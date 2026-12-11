@@ -8,6 +8,18 @@ A modular, pure-LSPosed system tweak hub for **Vivo / iQOO OriginOS 5 (Android 1
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/home.jpg" alt="Home" width="30%" />
+  &nbsp;
+  <img src="screenshots/features.jpg" alt="Features" width="30%" />
+  &nbsp;
+  <img src="screenshots/settings.jpg" alt="Settings" width="30%" />
+</p>
+
+---
+
 ## Highlights
 
 - **100% Pure LSPosed:** Runs entirely via `libxposed` hooks and `RemotePreferences` — no root shell (`su`), no Magisk/KernelSU overlay ZIPs required.
