@@ -1,0 +1,494 @@
+package com.originhooks.app.xposed.handlers
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
+import android.content.pm.ComponentInfo
+import android.content.pm.ResolveInfo
+import android.os.Binder
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.util.Log
+import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.model.FeatureRegistry
+import io.github.libxposed.api.XposedInterface
+import io.github.libxposed.api.XposedModule
+import java.lang.reflect.Field
+import java.lang.reflect.Method
+import kotlin.math.abs
+
+/**
+ * Feature #10 (system_server side): FCMFix optimized specifically for Vivo OriginOS (Android 16).
+ *
+ * Combines core AOSP FCM wake-up fixes with 3 OriginOS-specific bypasses discovered directly in
+ * /system/framework/vivo-services.jar:
+ *  1. BroadcastController.broadcastIntentLocked:
+ *     Adds FLAG_INCLUDE_STOPPED_PACKAGES and sets appOp = OP_POST_NOTIFICATION (11) for allow-listed
+ *     apps receiving FCM actions.
+ *  2. VivoBroadcastQueueModernImpl.filterBroadcastIfNeed:
+ *     Bypasses OriginOS CN autostart filter (which Vivo only exempted for TW ROMs) for FCM broadcasts.
+ *  3. VivoBringupController.shouldPreventStartProcess:
+ *     Bypasses VivoFirewall preventing GMS / self-receiver from bringing up allow-listed apps'
+ *     FCM messaging services.
+ *  4. FreezeStateHelperImpl.isKeepFrozenBroadcast:
+ *     Forces forceUnfreeze = true when an FCM broadcast targets a frozen allow-listed app so
+ *     OriginOS QuickFrozen immediately thaws the process and delivers the push on time.
+ *  5. NotificationManagerService.cancelAllNotificationsInt (optional):
+ *     Keeps notifications of allow-listed apps when swiped away from Recents.
+ *  6. Live manual GCM_RECONNECT broadcaster triggered via RemotePreferences.
+ */
+class FcmFixSystemHook(
+    private val module: XposedModule,
+    private val prefsProvider: () -> SharedPreferences?,
+) {
+    private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_FCM_FIX)
+
+    @Volatile private var enabled: Boolean = false
+    @Volatile private var allowList: Set<String> = emptySet()
+    @Volatile private var vivoBypassEnabled: Boolean = true
+    @Volatile private var unfreezeEnabled: Boolean = true
+    @Volatile private var keepNotifEnabled: Boolean = false
+
+    @Volatile private var systemContext: Context? = null
+    @Volatile private var lastReconnectToken: String? = null
+
+    @Volatile private var broadcastRecordIntentField: Field? = null
+    @Volatile private var processRecordInfoField: Field? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    fun install(classLoader: ClassLoader) {
+        reloadConfig()
+        hookActivityManagerContext(classLoader)
+        hookBroadcastController(classLoader)
+        hookVivoBroadcastQueue(classLoader)
+        hookVivoBringupController(classLoader)
+        hookFreezeStateHelper(classLoader)
+        hookNotificationManager(classLoader)
+    }
+
+    fun onRemotePrefsChanged(key: String?) {
+        if (key == HookPreferences.KEY_FCM_RECONNECT_REQUEST) {
+            handleManualReconnectRequest()
+            return
+        }
+        if (key == null ||
+            key == enabledKey ||
+            key == HookPreferences.KEY_FCM_ALLOW_LIST ||
+            key == HookPreferences.KEY_FCM_VIVO_BYPASS ||
+            key == HookPreferences.KEY_FCM_UNFREEZE ||
+            key == HookPreferences.KEY_FCM_KEEP_NOTIF
+        ) {
+            reloadConfig()
+        }
+    }
+
+    fun exportState(out: MutableMap<String, Any>) {
+        systemContext?.let { out["fcm_sys_ctx"] = it }
+    }
+
+    fun restoreState(saved: Map<*, *>) {
+        systemContext = saved["fcm_sys_ctx"] as? Context
+        reloadConfig()
+    }
+
+    private fun reloadConfig() {
+        val prefs = prefsProvider()
+        if (prefs == null) {
+            enabled = false
+            return
+        }
+        enabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
+        vivoBypassEnabled = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_FCM_VIVO_BYPASS, true)
+        }.getOrDefault(true)
+        unfreezeEnabled = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_FCM_UNFREEZE, true)
+        }.getOrDefault(true)
+        keepNotifEnabled = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_FCM_KEEP_NOTIF, false)
+        }.getOrDefault(false)
+
+        val rawList = runCatching {
+            prefs.getString(HookPreferences.KEY_FCM_ALLOW_LIST, "")
+        }.getOrNull().orEmpty()
+        allowList = HookPreferences.parsePackageSet(rawList)
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookActivityManagerContext(classLoader: ClassLoader) {
+        runCatching {
+            val amsCls = Class.forName(
+                "com.android.server.am.ActivityManagerService",
+                false,
+                classLoader,
+            )
+            val mContextField = runCatching {
+                amsCls.getDeclaredField("mContext").apply { isAccessible = true }
+            }.getOrNull() ?: return
+
+            for (method in amsCls.declaredMethods) {
+                if (method.name != "systemReady") continue
+                module.hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (systemContext == null) {
+                            systemContext = runCatching {
+                                mContextField.get(chain.thisObject) as? Context
+                            }.getOrNull()
+                        }
+                        chain.proceed()
+                    }
+            }
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookBroadcastController(classLoader: ClassLoader) {
+        runCatching {
+            val bcCls = runCatching {
+                Class.forName("com.android.server.am.BroadcastController", false, classLoader)
+            }.getOrElse {
+                Class.forName("com.android.server.am.ActivityManagerService", false, classLoader)
+            }
+
+            var targetMethod: Method? = null
+            var maxParams = -1
+            for (method in bcCls.declaredMethods) {
+                if (method.name != "broadcastIntentLocked") continue
+                val count = method.parameterTypes.size
+                if (count > maxParams) {
+                    maxParams = count
+                    targetMethod = method
+                }
+            }
+            val method = targetMethod ?: run {
+                module.log(Log.WARN, TAG, "broadcastIntentLocked not found in ${bcCls.name}")
+                return
+            }
+
+            val params = method.parameterTypes
+            val intentIdx = params.indexOfFirst { it == Intent::class.java }
+            val appOpIdx = findAppOpParamIndex(params, intentIdx)
+            if (intentIdx < 0) {
+                module.log(Log.WARN, TAG, "Intent param not found in broadcastIntentLocked")
+                return
+            }
+
+            module.hook(method)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    if (!enabled || allowList.isEmpty()) {
+                        return@intercept chain.proceed()
+                    }
+                    val intent = chain.getArg(intentIdx) as? Intent
+                        ?: return@intercept chain.proceed()
+                    if (!isFcmIntent(intent)) {
+                        return@intercept chain.proceed()
+                    }
+                    val targetPkg = resolveTargetPackage(intent)
+                    if (targetPkg == null || targetPkg !in allowList) {
+                        return@intercept chain.proceed()
+                    }
+
+                    // Ensure stopped packages can wake up on FCM push
+                    val newFlags = (intent.flags and Intent.FLAG_EXCLUDE_STOPPED_PACKAGES.inv()) or
+                        Intent.FLAG_INCLUDE_STOPPED_PACKAGES
+                    intent.flags = newFlags
+
+                    if (appOpIdx >= 0) {
+                        val currentAppOp = chain.getArg(appOpIdx) as? Int
+                        if (currentAppOp == -1) {
+                            val args = Array<Any?>(params.size) { i -> chain.getArg(i) }
+                            args[appOpIdx] = OP_POST_NOTIFICATION
+                            return@intercept chain.proceed(args)
+                        }
+                    }
+                    chain.proceed()
+                }
+
+            module.log(
+                Log.INFO,
+                TAG,
+                "Hooked ${bcCls.simpleName}.broadcastIntentLocked (params=${params.size}, intentIdx=$intentIdx, appOpIdx=$appOpIdx)",
+            )
+        }.onFailure { err ->
+            module.log(Log.ERROR, TAG, "Failed to hook BroadcastController", err)
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookVivoBroadcastQueue(classLoader: ClassLoader) {
+        runCatching {
+            val vivoBqCls = Class.forName(
+                "com.android.server.am.VivoBroadcastQueueModernImpl",
+                false,
+                classLoader,
+            )
+            var hooked = 0
+            for (method in vivoBqCls.declaredMethods) {
+                if (method.name != "filterBroadcastIfNeed") continue
+                val params = method.parameterTypes
+                if (params.size != 2 || params[1] != ResolveInfo::class.java) continue
+
+                module.hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (!enabled || !vivoBypassEnabled || allowList.isEmpty()) {
+                            return@intercept chain.proceed()
+                        }
+                        val info = chain.getArg(1) as? ResolveInfo
+                        val targetPkg = info?.activityInfo?.applicationInfo?.packageName
+                        if (targetPkg != null && targetPkg in allowList) {
+                            val record = chain.getArg(0)
+                            val intent = extractIntentFromBroadcastRecord(record)
+                            if (isFcmIntent(intent)) {
+                                return@intercept false
+                            }
+                        }
+                        chain.proceed()
+                    }
+                hooked++
+            }
+            module.log(Log.INFO, TAG, "Hooked VivoBroadcastQueueModernImpl.filterBroadcastIfNeed ($hooked)")
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "VivoBroadcastQueueModernImpl hook skipped: ${err.message}")
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookVivoBringupController(classLoader: ClassLoader) {
+        runCatching {
+            val ctrlCls = Class.forName(
+                "com.android.server.am.firewall.VivoBringupController",
+                false,
+                classLoader,
+            )
+            var hooked = 0
+            for (method in ctrlCls.declaredMethods) {
+                if (method.name != "shouldPreventStartProcess") continue
+                val params = method.parameterTypes
+                if (params.size != 6) continue
+                if (params[0] != String::class.java ||
+                    !ComponentInfo::class.java.isAssignableFrom(params[1]) ||
+                    params[2] != String::class.java
+                ) {
+                    continue
+                }
+
+                module.hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (!enabled || !vivoBypassEnabled || allowList.isEmpty()) {
+                            return@intercept chain.proceed()
+                        }
+                        val callerPkg = chain.getArg(0) as? String
+                        val bringupSide = chain.getArg(1) as? ComponentInfo
+                        val type = chain.getArg(2) as? String
+                        val targetPkg = bringupSide?.applicationInfo?.packageName
+                        if (targetPkg != null && targetPkg in allowList) {
+                            val allowBringup = callerPkg == FeatureRegistry.PKG_GMS ||
+                                (callerPkg == targetPkg && type == "service") ||
+                                (callerPkg == "android" && type == "broadcast")
+                            if (allowBringup) {
+                                return@intercept false
+                            }
+                        }
+                        chain.proceed()
+                    }
+                hooked++
+            }
+            module.log(Log.INFO, TAG, "Hooked VivoBringupController.shouldPreventStartProcess ($hooked)")
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "VivoBringupController hook skipped: ${err.message}")
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookFreezeStateHelper(classLoader: ClassLoader) {
+        runCatching {
+            val freezeCls = Class.forName(
+                "com.android.server.am.FreezeStateHelperImpl",
+                false,
+                classLoader,
+            )
+            var hooked = 0
+            for (method in freezeCls.declaredMethods) {
+                if (method.name != "isKeepFrozenBroadcast") continue
+                val params = method.parameterTypes
+                if (params.size != 4 || params[2] != Boolean::class.javaPrimitiveType) continue
+
+                module.hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (!enabled || !unfreezeEnabled || allowList.isEmpty()) {
+                            return@intercept chain.proceed()
+                        }
+                        val alreadyForce = chain.getArg(2) as? Boolean ?: false
+                        if (!alreadyForce) {
+                            val app = chain.getArg(1)
+                            val targetPkg = extractPackageFromProcessRecord(app)
+                            if (targetPkg != null && targetPkg in allowList) {
+                                val bro = chain.getArg(0)
+                                val intent = extractIntentFromBroadcastRecord(bro)
+                                if (isFcmIntent(intent)) {
+                                    val args = arrayOf(
+                                        bro,
+                                        app,
+                                        true, // forceUnfreeze = true -> unfreezes app immediately
+                                        chain.getArg(3),
+                                    )
+                                    return@intercept chain.proceed(args)
+                                }
+                            }
+                        }
+                        chain.proceed()
+                    }
+                hooked++
+            }
+            module.log(Log.INFO, TAG, "Hooked FreezeStateHelperImpl.isKeepFrozenBroadcast ($hooked)")
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "FreezeStateHelperImpl hook skipped: ${err.message}")
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookNotificationManager(classLoader: ClassLoader) {
+        runCatching {
+            val nmsCls = Class.forName(
+                "com.android.server.notification.NotificationManagerService",
+                false,
+                classLoader,
+            )
+            // Prefer the 9-param OriginOS Android 16 method (8-param delegates to it)
+            val candidates = nmsCls.declaredMethods.filter { m ->
+                m.name == "cancelAllNotificationsInt" &&
+                    m.parameterTypes.size >= 8 &&
+                    m.parameterTypes[2] == String::class.java &&
+                    m.parameterTypes[7] == Int::class.javaPrimitiveType
+            }
+            val target = candidates.maxByOrNull { it.parameterTypes.size } ?: return
+
+            module.hook(target)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    if (enabled && keepNotifEnabled && allowList.isNotEmpty()) {
+                        val pkg = chain.getArg(2) as? String
+                        val reason = chain.getArg(7) as? Int ?: -1
+                        if (pkg != null && pkg in allowList && reason in SWIPE_CANCEL_REASONS) {
+                            return@intercept null
+                        }
+                    }
+                    chain.proceed()
+                }
+
+            module.log(
+                Log.INFO,
+                TAG,
+                "Hooked NotificationManagerService.cancelAllNotificationsInt (params=${target.parameterTypes.size})",
+            )
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "NotificationManagerService keep-notif hook skipped: ${err.message}")
+        }
+    }
+
+    private fun handleManualReconnectRequest() {
+        val raw = runCatching {
+            prefsProvider()?.getString(HookPreferences.KEY_FCM_RECONNECT_REQUEST, null)
+        }.getOrNull() ?: return
+
+        if (raw == lastReconnectToken) return
+        lastReconnectToken = raw
+
+        val ts = raw.toLongOrNull() ?: return
+        if (abs(System.currentTimeMillis() - ts) > 30_000L) return
+
+        mainHandler.post {
+            val ctx = systemContext ?: return@post
+            val token = Binder.clearCallingIdentity()
+            try {
+                val intent = Intent(ACTION_GCM_RECONNECT).apply {
+                    setPackage(FeatureRegistry.PKG_GMS)
+                }
+                val userAll = runCatching {
+                    UserHandle::class.java.getField("ALL").get(null) as? UserHandle
+                }.getOrNull()
+                if (userAll != null) {
+                    val sendAsUser = Context::class.java.getMethod(
+                        "sendBroadcastAsUser",
+                        Intent::class.java,
+                        UserHandle::class.java,
+                    )
+                    sendAsUser.invoke(ctx, intent, userAll)
+                } else {
+                    ctx.sendBroadcast(intent)
+                }
+                module.log(Log.INFO, TAG, "Dispatched manual GCM_RECONNECT broadcast to GMS")
+            } catch (err: Throwable) {
+                module.log(Log.WARN, TAG, "Failed to dispatch GCM_RECONNECT", err)
+            } finally {
+                Binder.restoreCallingIdentity(token)
+            }
+        }
+    }
+
+    private fun findAppOpParamIndex(params: Array<Class<*>>, intentIdx: Int): Int {
+        // In Android 14-16 BroadcastController.broadcastIntentLocked:
+        // ... String[] requiredPermissions, String[] excludedPermissions, String[] excludedPackages, int appOp ...
+        val strArrayCls = Array<String>::class.java
+        var lastStrArrayIdx = -1
+        for (i in (intentIdx + 1) until params.size) {
+            if (params[i] == strArrayCls) {
+                lastStrArrayIdx = i
+            } else if (lastStrArrayIdx >= 0 && params[i] == Int::class.javaPrimitiveType) {
+                return i
+            }
+        }
+        return -1
+    }
+
+    private fun extractIntentFromBroadcastRecord(record: Any?): Intent? {
+        if (record == null) return null
+        val field = broadcastRecordIntentField ?: runCatching {
+            record.javaClass.getDeclaredField("intent").apply { isAccessible = true }
+        }.getOrNull()?.also { broadcastRecordIntentField = it } ?: return null
+        return runCatching { field.get(record) as? Intent }.getOrNull()
+    }
+
+    private fun extractPackageFromProcessRecord(app: Any?): String? {
+        if (app == null) return null
+        val field = processRecordInfoField ?: runCatching {
+            app.javaClass.getDeclaredField("info").apply { isAccessible = true }
+        }.getOrNull()?.also { processRecordInfoField = it } ?: return null
+        val appInfo = runCatching { field.get(app) as? ApplicationInfo }.getOrNull()
+        return appInfo?.packageName
+    }
+
+    private fun resolveTargetPackage(intent: Intent): String? {
+        intent.`package`?.takeIf { it.isNotEmpty() }?.let { return it }
+        intent.component?.packageName?.takeIf { it.isNotEmpty() }?.let { return it }
+        return null
+    }
+
+    private fun isFcmIntent(intent: Intent?): Boolean {
+        val action = intent?.action ?: return false
+        return action.endsWith(ACTION_C2DM_RECEIVE_SUFFIX) ||
+            action == ACTION_FIREBASE_MESSAGING ||
+            action == ACTION_FIREBASE_INSTANCE_ID
+    }
+
+    companion object {
+        private const val TAG = "OriginHooks/FcmSystem"
+        private const val OP_POST_NOTIFICATION = 11
+        private const val ACTION_C2DM_RECEIVE_SUFFIX = ".android.c2dm.intent.RECEIVE"
+        private const val ACTION_FIREBASE_MESSAGING = "com.google.firebase.MESSAGING_EVENT"
+        private const val ACTION_FIREBASE_INSTANCE_ID = "com.google.firebase.INSTANCE_ID_EVENT"
+        const val ACTION_GCM_RECONNECT = "com.google.android.intent.action.GCM_RECONNECT"
+
+        private val SWIPE_CANCEL_REASONS = setOf(5, 10020, 10021)
+    }
+}

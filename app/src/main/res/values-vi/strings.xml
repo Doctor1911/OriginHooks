@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">OriginHooks</string>
+    <string name="xposed_description">Bộ công cụ hook LSPosed dạng mô-đun cho các bản vá hệ thống OriginOS / Android</string>
+</resources>

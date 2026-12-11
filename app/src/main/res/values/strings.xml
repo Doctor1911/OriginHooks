@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">OriginHooks</string>
+    <string name="xposed_description">Modular LSPosed hook toolkit for OriginOS / Android system fixes</string>
+</resources>

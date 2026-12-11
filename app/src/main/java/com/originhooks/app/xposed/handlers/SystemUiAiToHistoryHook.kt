@@ -1,0 +1,176 @@
+package com.originhooks.app.xposed.handlers
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.util.Log
+import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.model.FeatureRegistry
+import io.github.libxposed.api.XposedInterface
+import io.github.libxposed.api.XposedModule
+import java.util.Collections
+import java.util.WeakHashMap
+
+/**
+ * Feature #6: Replaces the top-right Notification Center AI Reminder button
+ * (VivoQSHeader.handleAiLauncherClick inside SystemUIPlugin) with Android Notification History
+ * (android.settings.NOTIFICATION_HISTORY).
+ */
+class SystemUiAiToHistoryHook(
+    private val module: XposedModule,
+    private val prefsProvider: () -> SharedPreferences?,
+) {
+    private val enabledKey = HookPreferences.featureEnabledKey(
+        FeatureRegistry.FEATURE_SYSTEMUI_AI_TO_HISTORY,
+    )
+
+    private val hookedLoaders = Collections.synchronizedSet(
+        Collections.newSetFromMap(WeakHashMap<ClassLoader, Boolean>()),
+    )
+    @Volatile
+    private var lastPluginClassLoader: ClassLoader? = null
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    fun install(systemUiClassLoader: ClassLoader) {
+        tryHookPluginClassLoader(systemUiClassLoader)
+    }
+
+    fun tryHookPluginClassLoader(cl: ClassLoader?) {
+        if (cl == null) return
+        if (!hookedLoaders.add(cl)) return
+
+        // OriginOS 6: VivoQSHeader.handleAiLauncherClick()
+        val hookedOs6 = runCatching {
+            val headerCls = Class.forName(VIVO_QS_HEADER_CLASS, false, cl)
+            val clickMethod = headerCls.getDeclaredMethod("handleAiLauncherClick")
+            val dismissMethod = runCatching {
+                headerCls.getDeclaredMethod(
+                    "dismissKeyguardThenStartActivity",
+                    Intent::class.java,
+                    Long::class.javaPrimitiveType,
+                ).apply { isAccessible = true }
+            }.getOrNull()
+            val getContextMethod = runCatching {
+                headerCls.getMethod("getContext")
+            }.getOrNull()
+
+            lastPluginClassLoader = cl
+
+            module.hook(clickMethod)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    if (!isEnabled()) {
+                        return@intercept chain.proceed()
+                    }
+                    val target = chain.thisObject
+                    val intent = Intent(ACTION_NOTIFICATION_HISTORY).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    }
+                    val launched = if (target != null && dismissMethod != null) {
+                        runCatching {
+                            dismissMethod.invoke(target, intent, 0L)
+                            true
+                        }.getOrDefault(false)
+                    } else {
+                        false
+                    }
+                    if (!launched && target != null && getContextMethod != null) {
+                        runCatching {
+                            val ctx = getContextMethod.invoke(target) as? Context
+                            ctx?.startActivity(intent)
+                        }
+                    }
+                    module.log(Log.INFO, TAG, "Redirected AI button click -> Notification History (OS 6)")
+                    null
+                }
+
+            module.log(Log.INFO, TAG, "Hooked VivoQSHeader.handleAiLauncherClick() (OS 6)")
+            true
+        }.getOrDefault(false)
+
+        if (hookedOs6) return
+
+        // OriginOS 5: VivoAILauncherView.startAI()
+        val hookedOs5 = runCatching {
+            val aiViewCls = Class.forName(VIVO_AI_LAUNCHER_VIEW_CLASS, false, cl)
+            val startAiMethod = aiViewCls.getDeclaredMethod("startAI")
+            val starterField = runCatching {
+                aiViewCls.getDeclaredField("mActivityStarter").apply { isAccessible = true }
+            }.getOrNull()
+            val contextField = runCatching {
+                aiViewCls.getDeclaredField("mContext").apply { isAccessible = true }
+            }.getOrNull()
+            val getContextMethod = runCatching {
+                aiViewCls.getMethod("getContext")
+            }.getOrNull()
+
+            lastPluginClassLoader = cl
+
+            module.hook(startAiMethod)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    if (!isEnabled()) {
+                        return@intercept chain.proceed()
+                    }
+                    val target = chain.thisObject
+                    val intent = Intent(ACTION_NOTIFICATION_HISTORY).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    }
+                    val launched = if (target != null && starterField != null) {
+                        runCatching {
+                            val starter = starterField.get(target) ?: return@runCatching false
+                            val startM = starter.javaClass.getMethod(
+                                "start",
+                                Intent::class.java,
+                                Long::class.javaPrimitiveType,
+                            )
+                            startM.invoke(starter, intent, 0L)
+                            true
+                        }.getOrDefault(false)
+                    } else {
+                        false
+                    }
+                    if (!launched && target != null) {
+                        runCatching {
+                            val ctx = (contextField?.get(target) as? Context)
+                                ?: (getContextMethod?.invoke(target) as? Context)
+                            ctx?.startActivity(intent)
+                        }
+                    }
+                    module.log(Log.INFO, TAG, "Redirected AI button click -> Notification History (OS 5)")
+                    null
+                }
+
+            module.log(Log.INFO, TAG, "Hooked VivoAILauncherView.startAI() (OS 5)")
+            true
+        }.getOrDefault(false)
+
+        if (!hookedOs5) {
+            // Class not present in this ClassLoader — allow future checks only if different loader
+            hookedLoaders.remove(cl)
+        }
+    }
+
+    fun exportState(out: MutableMap<String, Any>) {
+        lastPluginClassLoader?.let { out["ai_plugin_cl"] = it }
+    }
+
+    fun restoreState(saved: Map<*, *>) {
+        val pluginCl = saved["ai_plugin_cl"] as? ClassLoader ?: return
+        tryHookPluginClassLoader(pluginCl)
+    }
+
+    private fun isEnabled(): Boolean = runCatching {
+        prefsProvider()?.getBoolean(enabledKey, false) == true
+    }.getOrDefault(false)
+
+    companion object {
+        private const val TAG = "OriginHooks/AiToHistory"
+        private const val VIVO_QS_HEADER_CLASS =
+            "com.vivo.systemuiplugin.systemui.statusbar.header.VivoQSHeader"
+        private const val VIVO_AI_LAUNCHER_VIEW_CLASS =
+            "com.vivo.systemuiplugin.systemui.statusbar.header.VivoAILauncherView"
+        private const val ACTION_NOTIFICATION_HISTORY = "android.settings.NOTIFICATION_HISTORY"
+    }
+}

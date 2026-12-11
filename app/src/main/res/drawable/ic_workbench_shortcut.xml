@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF1B5EF7"
+        android:pathData="M24,10H84A14,14 0,0 1,98 24V84A14,14 0,0 1,84 98H24A14,14 0,0 1,10 84V24A14,14 0,0 1,24 10Z" />
+    <!-- Left miniature side strip cards -->
+    <path
+        android:fillColor="#CCFFFFFF"
+        android:pathData="M24,26H36A4,4 0,0 1,40 30V43A4,4 0,0 1,36 47H24A4,4 0,0 1,20 43V30A4,4 0,0 1,24 26Z" />
+    <path
+        android:fillColor="#99FFFFFF"
+        android:pathData="M24,53H36A4,4 0,0 1,40 57V68A4,4 0,0 1,36 72H24A4,4 0,0 1,20 68V57A4,4 0,0 1,24 53Z" />
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M24,78H36A3,3 0,0 1,39 81V82A3,3 0,0 1,36 85H24A3,3 0,0 1,21 82V81A3,3 0,0 1,24 78Z" />
+    <!-- Main stage window card -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M51,26H82A6,6 0,0 1,88 32V79A6,6 0,0 1,82 85H51A6,6 0,0 1,45 79V32A6,6 0,0 1,51 26Z" />
+    <path
+        android:fillColor="#FF1B5EF7"
+        android:pathData="M60,31H73A2,2 0,0 1,75 33V33A2,2 0,0 1,73 35H60A2,2 0,0 1,58 33V33A2,2 0,0 1,60 31Z" />
+</vector>
