@@ -1,9 +1,11 @@
 package com.originhooks.app.xposed.handlers
 
 import android.annotation.SuppressLint
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.provider.Settings
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
@@ -13,9 +15,10 @@ import java.util.Collections
 import java.util.WeakHashMap
 
 /**
- * Feature #6: Replaces the top-right Notification Center AI Reminder button
- * (VivoQSHeader.handleAiLauncherClick inside SystemUIPlugin) with Android Notification History
- * (android.settings.NOTIFICATION_HISTORY).
+ * Feature #6 (OriginOS 5 & OriginOS 6):
+ * Replaces the top-right Notification Center AI Reminder button
+ * (OS 6: VivoQSHeader.handleAiLauncherClick / OS 5: VivoAILauncherView.startAI inside SystemUIPlugin)
+ * with Notification History, system settings shortcuts, OriginHooks, or any user-selected app.
  */
 class SystemUiAiToHistoryHook(
     private val module: XposedModule,
@@ -64,9 +67,12 @@ class SystemUiAiToHistoryHook(
                         return@intercept chain.proceed()
                     }
                     val target = chain.thisObject
-                    val intent = Intent(ACTION_NOTIFICATION_HISTORY).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    val ctx = if (target != null) {
+                        runCatching { getContextMethod?.invoke(target) as? Context }.getOrNull()
+                    } else {
+                        null
                     }
+                    val intent = buildTargetIntent(ctx)
                     val launched = if (target != null && dismissMethod != null) {
                         runCatching {
                             dismissMethod.invoke(target, intent, 0L)
@@ -75,13 +81,10 @@ class SystemUiAiToHistoryHook(
                     } else {
                         false
                     }
-                    if (!launched && target != null && getContextMethod != null) {
-                        runCatching {
-                            val ctx = getContextMethod.invoke(target) as? Context
-                            ctx?.startActivity(intent)
-                        }
+                    if (!launched && ctx != null) {
+                        runCatching { ctx.startActivity(intent) }
                     }
-                    module.log(Log.INFO, TAG, "Redirected AI button click -> Notification History (OS 6)")
+                    module.log(Log.INFO, TAG, "Redirected AI button click (OS 6) -> ${intent.action ?: intent.component}")
                     null
                 }
 
@@ -114,9 +117,15 @@ class SystemUiAiToHistoryHook(
                         return@intercept chain.proceed()
                     }
                     val target = chain.thisObject
-                    val intent = Intent(ACTION_NOTIFICATION_HISTORY).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    val ctx = if (target != null) {
+                        runCatching {
+                            (contextField?.get(target) as? Context)
+                                ?: (getContextMethod?.invoke(target) as? Context)
+                        }.getOrNull()
+                    } else {
+                        null
                     }
+                    val intent = buildTargetIntent(ctx)
                     val launched = if (target != null && starterField != null) {
                         runCatching {
                             val starter = starterField.get(target) ?: return@runCatching false
@@ -131,14 +140,10 @@ class SystemUiAiToHistoryHook(
                     } else {
                         false
                     }
-                    if (!launched && target != null) {
-                        runCatching {
-                            val ctx = (contextField?.get(target) as? Context)
-                                ?: (getContextMethod?.invoke(target) as? Context)
-                            ctx?.startActivity(intent)
-                        }
+                    if (!launched && ctx != null) {
+                        runCatching { ctx.startActivity(intent) }
                     }
-                    module.log(Log.INFO, TAG, "Redirected AI button click -> Notification History (OS 5)")
+                    module.log(Log.INFO, TAG, "Redirected AI button click (OS 5) -> ${intent.action ?: intent.component}")
                     null
                 }
 
@@ -147,9 +152,53 @@ class SystemUiAiToHistoryHook(
         }.getOrDefault(false)
 
         if (!hookedOs5) {
-            // Class not present in this ClassLoader — allow future checks only if different loader
             hookedLoaders.remove(cl)
         }
+    }
+
+    private fun buildTargetIntent(context: Context?): Intent {
+        val prefs = prefsProvider()
+        val actionMode = runCatching {
+            prefs?.getString(HookPreferences.KEY_AI_BTN_ACTION, HookPreferences.AI_ACTION_NOTIF_HISTORY)
+        }.getOrNull() ?: HookPreferences.AI_ACTION_NOTIF_HISTORY
+
+        val intent: Intent = when (actionMode) {
+            HookPreferences.AI_ACTION_SETTINGS -> Intent(Settings.ACTION_SETTINGS)
+            HookPreferences.AI_ACTION_WIFI -> Intent(Settings.ACTION_WIFI_SETTINGS)
+            HookPreferences.AI_ACTION_BLUETOOTH -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            HookPreferences.AI_ACTION_APPS -> Intent(Settings.ACTION_APPLICATION_SETTINGS)
+            HookPreferences.AI_ACTION_DEV_OPTIONS -> Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            HookPreferences.AI_ACTION_BATTERY -> Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
+            HookPreferences.AI_ACTION_ORIGINHOOKS -> {
+                resolveLaunchIntent(context, "com.originhooks.app")
+                    ?: Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_LAUNCHER)
+                        component = ComponentName("com.originhooks.app", "com.originhooks.app.MainActivity")
+                    }
+            }
+            HookPreferences.AI_ACTION_CUSTOM_APP -> {
+                val customPkg = runCatching {
+                    prefs?.getString(HookPreferences.KEY_AI_BTN_CUSTOM_PKG, "")
+                }.getOrNull().orEmpty().trim()
+                if (customPkg.isNotEmpty()) {
+                    resolveLaunchIntent(context, customPkg) ?: Intent(ACTION_NOTIFICATION_HISTORY)
+                } else {
+                    Intent(ACTION_NOTIFICATION_HISTORY)
+                }
+            }
+            else -> Intent(ACTION_NOTIFICATION_HISTORY)
+        }
+
+        return intent.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+    }
+
+    private fun resolveLaunchIntent(context: Context?, pkg: String): Intent? {
+        if (context == null || pkg.isEmpty()) return null
+        return runCatching {
+            context.packageManager.getLaunchIntentForPackage(pkg)
+        }.getOrNull()
     }
 
     fun exportState(out: MutableMap<String, Any>) {

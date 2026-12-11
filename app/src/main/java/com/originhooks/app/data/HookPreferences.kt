@@ -56,6 +56,28 @@ object HookPreferences {
     const val KEY_PRIVACY_ACTION_REQUEST = "privacy_action_request"
     const val KEY_HEADSUP_BLOCK_LIST = "headsup_block_list"
     const val KEY_HEADSUP_ALLOW_CALLS = "headsup_allow_calls"
+    const val KEY_SYSNOTIF_UNLOCK_SETTINGS = "sysnotif_unlock_settings"
+    const val KEY_SYSNOTIF_BLOCK_DEV_MODE = "sysnotif_block_dev_mode"
+    const val KEY_SYSNOTIF_BLOCK_USB = "sysnotif_block_usb"
+    const val KEY_SYSNOTIF_BLOCK_BG_OVERLAY = "sysnotif_block_bg_overlay"
+    const val KEY_SYSNOTIF_BLOCK_VPN_NETWORK = "sysnotif_block_vpn_network"
+    const val KEY_SYSNOTIF_BLOCK_VIVO_ALERTS = "sysnotif_block_vivo_alerts"
+    const val KEY_SYSNOTIF_PROTECT_CRITICAL = "sysnotif_protect_critical"
+    const val KEY_SYSNOTIF_BLOCKED_PACKAGES = "sysnotif_blocked_packages"
+    const val KEY_SYSNOTIF_BLOCKED_CHANNELS = "sysnotif_blocked_channels"
+    const val KEY_SYSNOTIF_BLOCKED_KEYWORDS = "sysnotif_blocked_keywords"
+    const val KEY_AI_BTN_ACTION = "ai_btn_action"
+    const val KEY_AI_BTN_CUSTOM_PKG = "ai_btn_custom_pkg"
+
+    const val AI_ACTION_NOTIF_HISTORY = "notification_history"
+    const val AI_ACTION_SETTINGS = "settings"
+    const val AI_ACTION_WIFI = "wifi_settings"
+    const val AI_ACTION_BLUETOOTH = "bluetooth_settings"
+    const val AI_ACTION_APPS = "app_settings"
+    const val AI_ACTION_DEV_OPTIONS = "dev_settings"
+    const val AI_ACTION_BATTERY = "battery_settings"
+    const val AI_ACTION_ORIGINHOOKS = "originhooks"
+    const val AI_ACTION_CUSTOM_APP = "custom_app"
     private const val LOCAL_MIRROR_PREFS_NAME = "originhooks_local_mirror"
     private const val UI_PREFS_NAME = "ui_prefs"
 
@@ -527,6 +549,120 @@ object HookPreferences {
     ) {
         getLocalMirrorPrefs(context).edit().putBoolean(KEY_SMARTSHOT_AUTO_ENABLE_ON_BOOT, enabled).apply()
         getRemotePrefs(service)?.edit()?.putBoolean(KEY_SMARTSHOT_AUTO_ENABLE_ON_BOOT, enabled)?.apply()
+    }
+
+    fun isSysNotifUnlockSettings(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SYSNOTIF_UNLOCK_SETTINGS, true)
+
+    fun setSysNotifUnlockSettings(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SYSNOTIF_UNLOCK_SETTINGS, enabled)
+
+    fun isSysNotifBlockDevMode(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SYSNOTIF_BLOCK_DEV_MODE, true)
+
+    fun setSysNotifBlockDevMode(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SYSNOTIF_BLOCK_DEV_MODE, enabled)
+
+    fun isSysNotifBlockUsb(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SYSNOTIF_BLOCK_USB, false)
+
+    fun setSysNotifBlockUsb(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SYSNOTIF_BLOCK_USB, enabled)
+
+    fun isSysNotifBlockBgOverlay(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SYSNOTIF_BLOCK_BG_OVERLAY, false)
+
+    fun setSysNotifBlockBgOverlay(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SYSNOTIF_BLOCK_BG_OVERLAY, enabled)
+
+    fun isSysNotifBlockVpnNetwork(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SYSNOTIF_BLOCK_VPN_NETWORK, false)
+
+    fun setSysNotifBlockVpnNetwork(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SYSNOTIF_BLOCK_VPN_NETWORK, enabled)
+
+    fun isSysNotifBlockVivoAlerts(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SYSNOTIF_BLOCK_VIVO_ALERTS, false)
+
+    fun setSysNotifBlockVivoAlerts(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SYSNOTIF_BLOCK_VIVO_ALERTS, enabled)
+
+    fun isSysNotifProtectCritical(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SYSNOTIF_PROTECT_CRITICAL, true)
+
+    fun setSysNotifProtectCritical(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SYSNOTIF_PROTECT_CRITICAL, enabled)
+
+    fun getSysNotifBlockedPackages(context: Context, service: XposedService?): Set<String> {
+        val raw = readStringPref(context, service, KEY_SYSNOTIF_BLOCKED_PACKAGES, "")
+        return parsePackageSet(raw)
+    }
+
+    fun setSysNotifBlockedPackages(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_SYSNOTIF_BLOCKED_PACKAGES, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SYSNOTIF_BLOCKED_PACKAGES, encoded)?.apply()
+    }
+
+    fun getSysNotifBlockedChannels(context: Context, service: XposedService?): Set<String> {
+        val raw = readStringPref(context, service, KEY_SYSNOTIF_BLOCKED_CHANNELS, "")
+        return parseLineSet(raw)
+    }
+
+    fun setSysNotifBlockedChannels(context: Context, service: XposedService?, channels: Set<String>) {
+        val encoded = channels.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString("\n")
+        getLocalMirrorPrefs(context).edit().putString(KEY_SYSNOTIF_BLOCKED_CHANNELS, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SYSNOTIF_BLOCKED_CHANNELS, encoded)?.apply()
+    }
+
+    fun getSysNotifBlockedKeywords(context: Context, service: XposedService?): Set<String> {
+        val raw = readStringPref(context, service, KEY_SYSNOTIF_BLOCKED_KEYWORDS, "")
+        return parseLineSet(raw)
+    }
+
+    fun setSysNotifBlockedKeywords(context: Context, service: XposedService?, keywords: Set<String>) {
+        val encoded = keywords.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString("\n")
+        getLocalMirrorPrefs(context).edit().putString(KEY_SYSNOTIF_BLOCKED_KEYWORDS, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SYSNOTIF_BLOCKED_KEYWORDS, encoded)?.apply()
+    }
+
+    fun getAiBtnAction(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_AI_BTN_ACTION, AI_ACTION_NOTIF_HISTORY)
+
+    fun setAiBtnAction(context: Context, service: XposedService?, action: String) {
+        getLocalMirrorPrefs(context).edit().putString(KEY_AI_BTN_ACTION, action).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_AI_BTN_ACTION, action)?.apply()
+    }
+
+    fun getAiBtnCustomPkg(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_AI_BTN_CUSTOM_PKG, "")
+
+    fun setAiBtnCustomPkg(context: Context, service: XposedService?, pkg: String) {
+        val clean = pkg.trim()
+        getLocalMirrorPrefs(context).edit().putString(KEY_AI_BTN_CUSTOM_PKG, clean).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_AI_BTN_CUSTOM_PKG, clean)?.apply()
+    }
+
+    fun parseLineSet(raw: String?): Set<String> {
+        if (raw.isNullOrBlank()) return emptySet()
+        return raw.split('\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+    }
+
+    private fun readStringPref(
+        context: Context,
+        service: XposedService?,
+        key: String,
+        defaultValue: String,
+    ): String {
+        val remote = getRemotePrefs(service)
+        val local = getLocalMirrorPrefs(context)
+        return when {
+            remote != null && remote.contains(key) -> remote.getString(key, defaultValue) ?: defaultValue
+            else -> local.getString(key, defaultValue) ?: defaultValue
+        }
     }
 
     fun isFeatureHookReady(service: XposedService?, feature: HookFeature): Boolean {

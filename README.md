@@ -26,9 +26,9 @@ A modular, pure-LSPosed system tweak hub for **Vivo / iQOO OriginOS 5 (Android 1
 | 3 | **Disable Screen-Off Background Network Restriction** | ✅ | ✅ | `system` |
 | 4 | **Unlock CN GMS** (Full Google services on China ROM) | ✅ | ✅ | `system` |
 | 5 | **Block Vivo OTA Updates** | ✅ | ✅ | `com.bbk.updater`, `com.vivo.daemonService` |
-| 6 | **AI Button → Notification History** | ✅ | ✅ | `com.android.systemui` |
+| 6 | **Customize Notification Center AI Button** (Notification History, Settings shortcuts, OriginHooks, or any custom app) | ✅ | ✅ | `com.android.systemui` |
 | 7 | **Wi-Fi Data Usage in Notification Shade** (Today / Month) | ✅ | ✅ | `com.android.systemui` |
-| 8 | **Hide Developer Options Warning** | ✅ | ✅ | `system`, `com.android.systemui` |
+| 8 | **System Notification Control & Blocker** (Unlock Settings toggles, 1-tap presets incl. Dev Options / USB / BG / VPN / Vivo, recent 1-tap block, channel/pkg/keyword rules) | ✅ | ✅ | `system`, `com.android.systemui` |
 | 9 | **Circle to Search (OriginCTS + MiCTS)** (QS Tile, Home long-press, bottom-left corner swipe, configurable delay) | ✅ | ✅ | `system`, `com.android.systemui`, `com.vivo.upslide`, `com.google.android.googlequicksearchbox` |
 | 10 | **FCMFix for OriginOS** (Per-app FCM wake-up, Force-Stop wake-up & push reliability) | ✅ | ✅ | `system`, `com.google.android.gms` |
 | 11 | **Clipboard Preview & Editor Overlay** (Global/Pixel style) | ✅ | ✅ | `com.android.systemui` |

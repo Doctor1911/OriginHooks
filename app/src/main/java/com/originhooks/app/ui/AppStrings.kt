@@ -155,6 +155,20 @@ interface AppStrings {
     val systemUiScopeLabel: String
     val systemUiScopeReady: String
     val aiHistoryDetailNote: String
+    val aiBtnTargetSection: String
+    val aiBtnActionTitle: String
+    val aiBtnActionNotifHistory: String
+    val aiBtnActionSettings: String
+    val aiBtnActionWifi: String
+    val aiBtnActionBluetooth: String
+    val aiBtnActionApps: String
+    val aiBtnActionDevOptions: String
+    val aiBtnActionBattery: String
+    val aiBtnActionOriginHooks: String
+    val aiBtnActionCustomApp: String
+    val aiBtnPickAppTitle: String
+    val aiBtnPickAppUnset: String
+    val appPickerTapToManage: String
     val systemUiLiveEffectDialogMsg: String
 
     // Feature #7: Wi-Fi & 4G Data Usage in Notification Center
@@ -178,7 +192,7 @@ interface AppStrings {
     val wifiFlowPreviewHidden: String
     val wifiFlowDetailNote: String
 
-    // Feature #8: Hide Developer Options Enabled Notification
+    // Feature #8: System Notification Control & Blocker (includes Dev Options warning)
     val featDevNotifTitle: String
     val featDevNotifDesc: String
     val featDevNotifLsposedHint: String
@@ -187,6 +201,39 @@ interface AppStrings {
     val devNotifTargetLabel: String
     val devNotifDetailNote: String
     val devNotifLiveEffectDialogMsg: String
+    val sysNotifUnlockSection: String
+    val sysNotifUnlockTitle: String
+    val sysNotifUnlockDesc: String
+    val sysNotifProtectCriticalTitle: String
+    val sysNotifProtectCriticalDesc: String
+    val sysNotifPresetsSection: String
+    val sysNotifDevModeTitle: String
+    val sysNotifDevModeDesc: String
+    val sysNotifUsbTitle: String
+    val sysNotifUsbDesc: String
+    val sysNotifBgOverlayTitle: String
+    val sysNotifBgOverlayDesc: String
+    val sysNotifVpnTitle: String
+    val sysNotifVpnDesc: String
+    val sysNotifVivoAlertsTitle: String
+    val sysNotifVivoAlertsDesc: String
+    val sysNotifRecentSection: String
+    val sysNotifRecentRefresh: String
+    val sysNotifRecentEmpty: String
+    val sysNotifBadgeBlocked: String
+    val sysNotifBadgeShown: String
+    val sysNotifBlockChannelBtn: String
+    val sysNotifUnblockChannelBtn: String
+    val sysNotifBlockTitleKwBtn: String
+    val sysNotifCustomRulesSection: String
+    val sysNotifKeywordsTitle: String
+    val sysNotifKeywordHint: String
+    val sysNotifAddBtn: String
+    val sysNotifChannelsTitle: String
+    val sysNotifRemoveBtn: String
+    val sysNotifSystemAppsSection: String
+    val sysNotifSystemAppsSearchHint: String
+    val sysNotifRuleCountLabel: String
 
     // Feature #9: Circle to Search (OriginCTS + MiCTS + Corner Swipe)
     val featCtsTitle: String
@@ -621,14 +668,28 @@ object VietnameseStrings : AppStrings {
     override val actionSoftRebootJokeMsg = "Vào quản lý root - góc bên phải trên cùng - chọn khởi động lại mềm. Chứ nút này bấm cho vui :))"
     override val cnGmsNeedRebootDialogMsg = "Tính năng này không cần buộc dừng ứng dụng.\n\nPackageManagerService chỉ đọc danh sách feature của SystemConfig đúng 1 lần lúc khởi động. Sau khi bật hoặc tắt công tắc Mở khóa CN GMS, hãy khởi động lại máy 1 lần để có hiệu lực."
 
-    override val featAiHistoryTitle = "Đổi nút AI → Lịch sử thông báo"
-    override val featAiHistoryDesc = "Đổi nút ở góc trên bên phải Trung tâm thông báo từ Trình gợi nhắc AI sang mở thẳng Lịch sử thông báo hệ thống."
+    override val featAiHistoryTitle = "Tùy chỉnh nút AI (Trung tâm thông báo)"
+    override val featAiHistoryDesc = "Đổi nút góc trên bên phải Trung tâm thông báo từ Trình gợi nhắc AI sang mở Lịch sử thông báo, phím tắt Cài đặt hoặc bất kỳ ứng dụng nào bạn chọn (OS 5 & 6)."
     override val featAiHistoryLsposedHint = "Yêu cầu LSPosed • Phạm vi: Giao diện hệ thống (com.android.systemui)"
-    override val aiHistoryEditorTitle = "Nút Lịch sử thông báo"
-    override val aiHistoryStateLabel = "Đổi nút AI → Lịch sử thông báo"
+    override val aiHistoryEditorTitle = "Tùy chỉnh nút AI"
+    override val aiHistoryStateLabel = "Tùy chỉnh nút AI góc phải"
     override val systemUiScopeLabel = "Phạm vi Giao diện hệ thống"
     override val systemUiScopeReady = "Đã cấp (com.android.systemui)"
-    override val aiHistoryDetailNote = "Hook trực tiếp VivoQSHeader.handleAiLauncherClick() trong SystemUIPlugin (chạy bên trong com.android.systemui) để khi bấm nút góc trên bên phải Trung tâm thông báo sẽ mở thẳng màn hình Lịch sử thông báo (android.settings.NOTIFICATION_HISTORY)."
+    override val aiHistoryDetailNote = "Hook trực tiếp nút AI trên Trung tâm thông báo (OS 6: VivoQSHeader.handleAiLauncherClick, OS 5: VivoAILauncherView.startAI trong SystemUIPlugin) để mở Lịch sử thông báo, các mục Cài đặt nhanh hoặc bất kỳ ứng dụng nào bạn chọn — có hiệu lực tức thì."
+    override val aiBtnTargetSection = "Tác vụ khi nhấn nút AI"
+    override val aiBtnActionTitle = "Hành động khi nhấn"
+    override val aiBtnActionNotifHistory = "Lịch sử thông báo"
+    override val aiBtnActionSettings = "Cài đặt hệ thống"
+    override val aiBtnActionWifi = "Cài đặt Wi-Fi"
+    override val aiBtnActionBluetooth = "Cài đặt Bluetooth"
+    override val aiBtnActionApps = "Quản lý ứng dụng"
+    override val aiBtnActionDevOptions = "Tùy chọn nhà phát triển"
+    override val aiBtnActionBattery = "Pin & Mức dùng pin"
+    override val aiBtnActionOriginHooks = "Mở OriginHooks"
+    override val aiBtnActionCustomApp = "Mở ứng dụng khác..."
+    override val aiBtnPickAppTitle = "Ứng dụng sẽ mở"
+    override val aiBtnPickAppUnset = "Chưa chọn ứng dụng — nhấn để chọn"
+    override val appPickerTapToManage = "Nhấn để chọn hoặc chỉnh danh sách"
     override val systemUiLiveEffectDialogMsg = "Sau khi đã cấp phạm vi Giao diện hệ thống (com.android.systemui) trong LSPosed và khởi động lại máy lần đầu, mọi thay đổi bật/tắt hoặc tùy chọn bên trong sẽ có hiệu lực ngay lập tức mà không cần buộc dừng hay khởi động lại nữa."
 
     override val featWifiFlowTitle = "Dung lượng Wi-Fi ở Trung tâm thông báo"
@@ -651,14 +712,47 @@ object VietnameseStrings : AppStrings {
     override val wifiFlowPreviewHidden = "Đang tắt cả 2 nguồn — khu vực dung lượng sẽ ẩn."
     override val wifiFlowDetailNote = "Tự động theo trạng thái mạng: chỉ bật Wi-Fi sẽ hiện Wi-Fi, chỉ bật 4G/5G sẽ hiện 4G/5G, bật cả 2 cùng lúc sẽ hiện cả 2 dòng. Bạn cũng có thể tắt riêng 1 trong 2 nguồn ở phía trên."
 
-    override val featDevNotifTitle = "Ẩn thông báo Tùy chọn nhà phát triển"
-    override val featDevNotifDesc = "Chặn hoàn toàn thông báo cảnh báo \"Tùy chọn nhà phát triển đã được bật\" do com.vivo.daemonService gửi (vốn không thể tắt trong Cài đặt)."
+    override val featDevNotifTitle = "Kiểm soát & Chặn thông báo hệ thống"
+    override val featDevNotifDesc = "Mở khóa tắt mọi kênh thông báo hệ thống trong Cài đặt gốc, chặn nhanh cảnh báo Nhà phát triển / USB / chạy nền / VPN / Vivo và lọc nâng cao theo ứng dụng, kênh hoặc từ khóa (OS 5 & 6)."
     override val featDevNotifLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system)"
-    override val devNotifEditorTitle = "Ẩn cảnh báo Nhà phát triển"
-    override val devNotifStateLabel = "Chặn cảnh báo Nhà phát triển"
-    override val devNotifTargetLabel = "Thông báo bị chặn"
-    override val devNotifDetailNote = "Hook trực tiếp NotificationManagerService trong system_server để chặn thông báo ID 10100 (kênh DEVELOPMENT_MODE) của com.vivo.daemonService và tự hủy nếu đang treo sẵn. Nếu đã cấp thêm phạm vi com.android.systemui, hook cũng ẩn luôn dải báo DevelopModeHood trên thanh trạng thái."
-    override val devNotifLiveEffectDialogMsg = "Tính năng chạy trực tiếp trong system_server và có hiệu lực tức thì khi bạn gạt bật — đồng thời tự xóa luôn thông báo cảnh báo nhà phát triển nếu đang hiển thị, không cần buộc dừng ứng dụng hay khởi động lại máy."
+    override val devNotifEditorTitle = "Thông báo hệ thống"
+    override val devNotifStateLabel = "Kiểm soát thông báo hệ thống"
+    override val devNotifTargetLabel = "Quy tắc đang bật"
+    override val devNotifDetailNote = "Hỗ trợ cả OriginOS 5 và OriginOS 6. Hook trực tiếp NotificationManagerService & PreferencesHelper trong system_server để mở khóa công tắc tắt thông báo cho mọi app hệ thống trong Cài đặt gốc, chặn theo nhóm/từ khóa/kênh/gói và ghi nhận 30 thông báo hệ thống gần nhất để bạn chặn 1 chạm (không cần quyền root). Nếu cấp thêm com.android.systemui, cũng ẩn luôn dải báo DevelopModeHood trên thanh trạng thái."
+    override val devNotifLiveEffectDialogMsg = "Bộ lọc chặn & mở khóa kênh chạy trực tiếp trong system_server và áp dụng tức thì khi bật/tắt quy tắc. Nếu đây là lần đầu cập nhật lên bản có mở khóa Cài đặt & nhật ký thông báo gần đây, hãy khởi động lại mềm 1 lần để system_server nạp hook PreferencesHelper mới."
+    override val sysNotifUnlockSection = "Mở khóa trong Cài đặt & An toàn"
+    override val sysNotifUnlockTitle = "Mở khóa gạt tắt thông báo trong Cài đặt gốc"
+    override val sysNotifUnlockDesc = "Gỡ khóa xám (isBlockable / isImportanceLocked) để bạn tự tắt thông báo hoặc từng kênh của mọi app hệ thống như Hệ thống Android, SystemUI, iQOO Secure, GMS..."
+    override val sysNotifProtectCriticalTitle = "Bảo vệ cuộc gọi & báo thức"
+    override val sysNotifProtectCriticalDesc = "Không bao giờ để bộ lọc nhóm hay từ khóa chặn nhầm cuộc gọi đến hoặc báo thức."
+    override val sysNotifPresetsSection = "Chặn nhanh thông báo phiền"
+    override val sysNotifDevModeTitle = "Cảnh báo Tùy chọn nhà phát triển"
+    override val sysNotifDevModeDesc = "Chặn thông báo \"Tùy chọn nhà phát triển đã được bật\" (#10100) của com.vivo.daemonService và dải báo thanh trạng thái."
+    override val sysNotifUsbTitle = "Gỡ lỗi USB & Kết nối USB"
+    override val sysNotifUsbDesc = "Ẩn thông báo Gỡ lỗi USB, Gỡ lỗi không dây, Đang sạc qua USB và Truyền tệp qua USB."
+    override val sysNotifBgOverlayTitle = "Chạy nền & Hiển thị trên app khác"
+    override val sysNotifBgOverlayDesc = "Ẩn thông báo hệ thống \"Đang hiển thị trên ứng dụng khác\" và \"Đang chạy trong nền\"."
+    override val sysNotifVpnTitle = "VPN & Cảnh báo mạng / Chứng chỉ CA"
+    override val sysNotifVpnDesc = "Ẩn thông báo VPN đang kết nối và cảnh báo \"Mạng có thể bị giám sát\" khi cài chứng chỉ CA."
+    override val sysNotifVivoAlertsTitle = "Cảnh báo hệ thống Vivo / iQOO"
+    override val sysNotifVivoAlertsDesc = "Chặn thông báo làm phiền từ Bảo mật iQOO / SafeCenter / quản lý pin / cảnh báo âm lượng cao."
+    override val sysNotifRecentSection = "Thông báo hệ thống gần đây (Chặn 1 chạm)"
+    override val sysNotifRecentRefresh = "Làm mới"
+    override val sysNotifRecentEmpty = "Chưa ghi nhận thông báo hệ thống nào gần đây. Nếu vừa cập nhật app, hãy khởi động lại mềm 1 lần rồi bấm Làm mới."
+    override val sysNotifBadgeBlocked = "Đã chặn"
+    override val sysNotifBadgeShown = "Đang hiện"
+    override val sysNotifBlockChannelBtn = "Chặn kênh"
+    override val sysNotifUnblockChannelBtn = "Bỏ chặn kênh"
+    override val sysNotifBlockTitleKwBtn = "Chặn tiêu đề"
+    override val sysNotifCustomRulesSection = "Bộ lọc tùy chỉnh"
+    override val sysNotifKeywordsTitle = "Từ khóa tiêu đề / nội dung"
+    override val sysNotifKeywordHint = "Nhập từ khóa muốn chặn (không phân biệt hoa/thường)..."
+    override val sysNotifAddBtn = "Thêm"
+    override val sysNotifChannelsTitle = "Kênh thông báo đã chặn"
+    override val sysNotifRemoveBtn = "Xóa"
+    override val sysNotifSystemAppsSection = "Chặn cả ứng dụng hệ thống"
+    override val sysNotifSystemAppsSearchHint = "Tìm ứng dụng hoặc tên gói hệ thống..."
+    override val sysNotifRuleCountLabel = "quy tắc"
 
     override val featCtsTitle = "Circle to Search (OriginCTS)"
     override val featCtsDesc = "Gộp trọn bộ OriginCTS + MiCTS: bật Circle to Search gốc trên OriginOS, giữ thanh cử chỉ đáy, vuốt chéo góc trái bên dưới (như máy quốc tế), giữ nút nguồn gọi Gemini, mở khóa Live Translate và ô Cài đặt nhanh."
@@ -1078,14 +1172,28 @@ object EnglishStrings : AppStrings {
     override val actionSoftRebootJokeMsg = "Open your root manager - top-right corner - choose Soft Reboot. This button is just for fun :))"
     override val cnGmsNeedRebootDialogMsg = "No app force-stop is needed for this feature.\n\nPackageManagerService reads SystemConfig features once during early boot. After toggling Unlock CN GMS ON or OFF, reboot your device once for changes to take effect."
 
-    override val featAiHistoryTitle = "AI Button → Notification History"
-    override val featAiHistoryDesc = "Redirects the top-right Notification Center AI Reminder button to open Android Notification History instead."
+    override val featAiHistoryTitle = "Customize Notification Center AI Button"
+    override val featAiHistoryDesc = "Remaps the top-right Notification Center AI button to open Notification History, quick Settings pages, or any installed app (OS 5 & 6)."
     override val featAiHistoryLsposedHint = "Requires LSPosed • Scope: System UI (com.android.systemui)"
-    override val aiHistoryEditorTitle = "Notification History Shortcut"
-    override val aiHistoryStateLabel = "AI Button → Notification History"
+    override val aiHistoryEditorTitle = "AI Button Shortcut"
+    override val aiHistoryStateLabel = "Customize Top-Right AI Button"
     override val systemUiScopeLabel = "System UI Scope"
     override val systemUiScopeReady = "Granted (com.android.systemui)"
-    override val aiHistoryDetailNote = "Hooks VivoQSHeader.handleAiLauncherClick() inside SystemUIPlugin (loaded in com.android.systemui) so tapping the top-right Notification Center icon launches android.settings.NOTIFICATION_HISTORY directly."
+    override val aiHistoryDetailNote = "Hooks the Notification Center AI button (OS 6: VivoQSHeader.handleAiLauncherClick, OS 5: VivoAILauncherView.startAI inside SystemUIPlugin) to launch Notification History, quick system shortcuts, or any app you choose — applies live."
+    override val aiBtnTargetSection = "Action on Tap"
+    override val aiBtnActionTitle = "Target action"
+    override val aiBtnActionNotifHistory = "Notification History"
+    override val aiBtnActionSettings = "System Settings"
+    override val aiBtnActionWifi = "Wi-Fi Settings"
+    override val aiBtnActionBluetooth = "Bluetooth Settings"
+    override val aiBtnActionApps = "Manage Apps"
+    override val aiBtnActionDevOptions = "Developer Options"
+    override val aiBtnActionBattery = "Battery Usage"
+    override val aiBtnActionOriginHooks = "Open OriginHooks"
+    override val aiBtnActionCustomApp = "Launch Custom App..."
+    override val aiBtnPickAppTitle = "App to launch"
+    override val aiBtnPickAppUnset = "No app selected — tap to choose"
+    override val appPickerTapToManage = "Tap to choose or manage apps"
     override val systemUiLiveEffectDialogMsg = "Once System UI (com.android.systemui) scope is enabled in LSPosed and loaded after reboot, toggling this feature or changing its options applies immediately without force-stopping or rebooting."
 
     override val featWifiFlowTitle = "Wi-Fi Data Usage in Notification Shade"
@@ -1108,14 +1216,47 @@ object EnglishStrings : AppStrings {
     override val wifiFlowPreviewHidden = "Both sources disabled — bottom usage area will stay hidden."
     override val wifiFlowDetailNote = "Automatically adapts to active networks: Wi-Fi only shows Wi-Fi, Mobile only shows SIM, and having both enabled shows both lines. You can disable either source independently above."
 
-    override val featDevNotifTitle = "Hide Developer Options Warning"
-    override val featDevNotifDesc = "Completely blocks OriginOS's persistent \"Developer options enabled\" notification from com.vivo.daemonService that cannot be disabled in Settings."
+    override val featDevNotifTitle = "System Notification Control & Blocker"
+    override val featDevNotifDesc = "Unlock system app & channel toggles in Android Settings, 1-tap mute Developer Options / USB / Background / VPN / Vivo alerts, and filter by package, channel, or keyword (OS 5 & 6)."
     override val featDevNotifLsposedHint = "Requires LSPosed • Scope: System Framework (system)"
-    override val devNotifEditorTitle = "Hide Developer Warning"
-    override val devNotifStateLabel = "Block Developer Options Warning"
-    override val devNotifTargetLabel = "Blocked notification"
-    override val devNotifDetailNote = "Hooks NotificationManagerService inside system_server to drop com.vivo.daemonService notification #10100 (channel DEVELOPMENT_MODE) and cancels any existing one. Also hides DevelopModeHood in SystemUI when System UI scope is enabled."
-    override val devNotifLiveEffectDialogMsg = "This hook runs live in system_server and takes effect immediately when toggled ON — automatically dismissing any active developer warning without force-stopping or rebooting."
+    override val devNotifEditorTitle = "System Notifications"
+    override val devNotifStateLabel = "System Notification Control"
+    override val devNotifTargetLabel = "Active rules"
+    override val devNotifDetailNote = "Supports both OriginOS 5 and OriginOS 6. Hooks NotificationManagerService & PreferencesHelper inside system_server to unlock greyed-out system notification toggles in Settings, block by preset / package / channel / keyword, and capture the last 30 system notifications for 1-tap blocking (zero root). Also hides DevelopModeHood in SystemUI when scoped."
+    override val devNotifLiveEffectDialogMsg = "Blocking rules take effect immediately inside system_server. If you just updated to this version, perform a single Soft Reboot so system_server loads the new PreferencesHelper unlock and recent-notification bridge."
+    override val sysNotifUnlockSection = "Settings Unlock & Safety"
+    override val sysNotifUnlockTitle = "Unlock toggles in System Settings"
+    override val sysNotifUnlockDesc = "Removes non-blockable locks (isBlockable / isImportanceLocked) so you can disable notifications or channels of any system app (Android System, SystemUI, iQOO Secure, GMS...)."
+    override val sysNotifProtectCriticalTitle = "Protect calls & alarms"
+    override val sysNotifProtectCriticalDesc = "Prevents presets and keyword filters from ever silencing incoming calls or alarms."
+    override val sysNotifPresetsSection = "Quick Mute Presets"
+    override val sysNotifDevModeTitle = "Developer Options warning"
+    override val sysNotifDevModeDesc = "Blocks \"Developer options enabled\" (#10100) from com.vivo.daemonService and its status-bar hood."
+    override val sysNotifUsbTitle = "USB Debugging & USB Connection"
+    override val sysNotifUsbDesc = "Hides USB debugging, Wireless debugging, Charging via USB, and File transfer alerts."
+    override val sysNotifBgOverlayTitle = "Background & Overlay alerts"
+    override val sysNotifBgOverlayDesc = "Hides Android System \"displaying over other apps\" and \"running in the background\" alerts."
+    override val sysNotifVpnTitle = "VPN & Network / CA Cert alerts"
+    override val sysNotifVpnDesc = "Hides active VPN alerts and \"Network may be monitored\" CA certificate warnings."
+    override val sysNotifVivoAlertsTitle = "Vivo / iQOO System nudges"
+    override val sysNotifVivoAlertsDesc = "Blocks annoying alerts from iQOO Secure, SafeCenter, power/battery nudges, and high-volume warnings."
+    override val sysNotifRecentSection = "Recent System Notifications (1-Tap Block)"
+    override val sysNotifRecentRefresh = "Refresh"
+    override val sysNotifRecentEmpty = "No recent system notifications captured yet. If you just updated, soft reboot once and tap Refresh."
+    override val sysNotifBadgeBlocked = "Blocked"
+    override val sysNotifBadgeShown = "Shown"
+    override val sysNotifBlockChannelBtn = "Block channel"
+    override val sysNotifUnblockChannelBtn = "Unblock channel"
+    override val sysNotifBlockTitleKwBtn = "Block title"
+    override val sysNotifCustomRulesSection = "Custom Filters"
+    override val sysNotifKeywordsTitle = "Title / text keywords"
+    override val sysNotifKeywordHint = "Enter keyword to block (case-insensitive)..."
+    override val sysNotifAddBtn = "Add"
+    override val sysNotifChannelsTitle = "Blocked channels"
+    override val sysNotifRemoveBtn = "Remove"
+    override val sysNotifSystemAppsSection = "Block Entire System Apps"
+    override val sysNotifSystemAppsSearchHint = "Search system apps or package names..."
+    override val sysNotifRuleCountLabel = "rules"
 
     override val featCtsTitle = "Circle to Search (OriginCTS)"
     override val featCtsDesc = "All-in-one OriginCTS + MiCTS: native Circle to Search on OriginOS, bottom-bar hold, bottom-left corner diagonal swipe (international style), power-key Gemini, Live Translate unlock, and QS Tile."

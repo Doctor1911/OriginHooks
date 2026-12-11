@@ -1,5 +1,7 @@
 package com.originhooks.app.ui.miuix
 
+import android.content.Context
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,8 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.originhooks.app.OriginHooksApplication
+import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -40,7 +45,20 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private val AI_BTN_ACTIONS = listOf(
+    HookPreferences.AI_ACTION_NOTIF_HISTORY,
+    HookPreferences.AI_ACTION_SETTINGS,
+    HookPreferences.AI_ACTION_WIFI,
+    HookPreferences.AI_ACTION_BLUETOOTH,
+    HookPreferences.AI_ACTION_APPS,
+    HookPreferences.AI_ACTION_DEV_OPTIONS,
+    HookPreferences.AI_ACTION_BATTERY,
+    HookPreferences.AI_ACTION_ORIGINHOOKS,
+    HookPreferences.AI_ACTION_CUSTOM_APP,
+)
 
 @Composable
 fun AiToHistorySettingsScreen(
@@ -48,9 +66,59 @@ fun AiToHistorySettingsScreen(
     isSystemUiScopeGranted: Boolean,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val service = OriginHooksApplication.currentService
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+
     var showGuideDialog by remember { mutableStateOf(false) }
+    var showAppPicker by remember { mutableStateOf(false) }
+    var selectedAction by remember {
+        mutableStateOf(HookPreferences.getAiBtnAction(context, service))
+    }
+    var customPkg by remember {
+        mutableStateOf(HookPreferences.getAiBtnCustomPkg(context, service))
+    }
+
+    if (showAppPicker) {
+        SingleAppPickerSubScreen(
+            title = strings.aiBtnPickAppTitle,
+            searchHint = strings.fcmSearchHint,
+            selectedPackage = customPkg,
+            loadApps = { ctx -> scanLaunchableApps(ctx) },
+            onSelectPackage = { pkg ->
+                customPkg = pkg
+                HookPreferences.setAiBtnCustomPkg(context, OriginHooksApplication.currentService, pkg)
+            },
+            onBack = { showAppPicker = false },
+        )
+        return
+    }
+
+    val actionLabels = remember(strings) {
+        listOf(
+            strings.aiBtnActionNotifHistory,
+            strings.aiBtnActionSettings,
+            strings.aiBtnActionWifi,
+            strings.aiBtnActionBluetooth,
+            strings.aiBtnActionApps,
+            strings.aiBtnActionDevOptions,
+            strings.aiBtnActionBattery,
+            strings.aiBtnActionOriginHooks,
+            strings.aiBtnActionCustomApp,
+        )
+    }
+    val selectedActionIdx = AI_BTN_ACTIONS.indexOf(selectedAction).let { if (it >= 0) it else 0 }
+    val customAppLabel = remember(customPkg) {
+        if (customPkg.isBlank()) {
+            ""
+        } else {
+            runCatching {
+                val ai = context.packageManager.getApplicationInfo(customPkg, 0)
+                context.packageManager.getApplicationLabel(ai).toString()
+            }.getOrDefault(customPkg)
+        }
+    }
 
     BackHandler(onBack = onBack)
 
@@ -148,6 +216,34 @@ fun AiToHistorySettingsScreen(
             }
 
             item {
+                SmallTitle(text = strings.aiBtnTargetSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    OverlayDropdownPreference(
+                        title = strings.aiBtnActionTitle,
+                        items = actionLabels,
+                        selectedIndex = selectedActionIdx,
+                        onSelectedIndexChange = { idx ->
+                            val next = AI_BTN_ACTIONS.getOrElse(idx) { HookPreferences.AI_ACTION_NOTIF_HISTORY }
+                            selectedAction = next
+                            HookPreferences.setAiBtnAction(context, OriginHooksApplication.currentService, next)
+                        },
+                    )
+                    if (selectedAction == HookPreferences.AI_ACTION_CUSTOM_APP) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        AppPickerEntryRow(
+                            title = strings.aiBtnPickAppTitle,
+                            summary = if (customPkg.isBlank()) {
+                                strings.aiBtnPickAppUnset
+                            } else {
+                                "$customAppLabel ($customPkg)"
+                            },
+                            onClick = { showAppPicker = true },
+                        )
+                    }
+                }
+            }
+
+            item {
                 SmallTitle(text = strings.bgNetNoteSection)
                 Card(modifier = Modifier.fillMaxWidth()) {
                     BasicComponent {
@@ -180,4 +276,20 @@ fun AiToHistorySettingsScreen(
             )
         }
     }
+}
+
+private fun scanLaunchableApps(context: Context): List<PickerAppItem> {
+    val pm = context.packageManager
+    val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    val resolved = runCatching { pm.queryIntentActivities(launcherIntent, 0) }
+        .getOrDefault(emptyList())
+    val seen = HashSet<String>()
+    val out = ArrayList<PickerAppItem>(resolved.size)
+    for (ri in resolved) {
+        val pkg = ri.activityInfo?.packageName ?: continue
+        if (!seen.add(pkg)) continue
+        val label = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(pkg).ifBlank { pkg }
+        out.add(PickerAppItem(packageName = pkg, label = label))
+    }
+    return out.sortedBy { it.label.lowercase() }
 }

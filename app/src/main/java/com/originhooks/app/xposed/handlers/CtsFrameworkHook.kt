@@ -1,6 +1,7 @@
 package com.originhooks.app.xposed.handlers
 
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
@@ -14,14 +15,22 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.view.WindowManager
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import java.lang.reflect.Proxy
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
 
 /**
  * Feature #9 (system_server side): Ported from OriginCTS v0.10.1 to Modern libxposed API 102.
@@ -44,6 +53,10 @@ class CtsFrameworkHook(
     @Volatile private var systemContext: Context? = null
     @Volatile private var savedPrevLeftBottomCorner: String? = null
     @Volatile private var lastTriggerToken: String? = null
+    @Volatile private var wmsInstance: Any? = null
+    @Volatile private var pointerEventListenerProxy: Any? = null
+    @Volatile private var pointerListenerRegistered: Boolean = false
+    private val cornerDetector = CornerSwipeDetector()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
@@ -55,8 +68,18 @@ class CtsFrameworkHook(
         installPermissionBypass(classLoader)
         installHomeKeyHook(classLoader)
         installPowerAssistantHook(classLoader)
-        mainHandler.postDelayed({ syncCornerSmallWindowOverride() }, 4_500L)
-        mainHandler.postDelayed({ syncCornerSmallWindowOverride() }, 12_000L)
+        mainHandler.postDelayed({
+            syncCornerSmallWindowOverride()
+            ensureCornerPointerListenerRegistered()
+        }, 4_500L)
+        mainHandler.postDelayed({
+            syncCornerSmallWindowOverride()
+            ensureCornerPointerListenerRegistered()
+        }, 12_000L)
+    }
+
+    fun cleanupForHotReload() {
+        unregisterCornerPointerListener()
     }
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi", "DiscouragedApi")
@@ -350,7 +373,10 @@ class CtsFrameworkHook(
 
     fun onRemotePrefsChanged(key: String?) {
         if (key == null || key == enabledKey || key == HookPreferences.KEY_CTS_CORNER_SWIPE) {
-            mainHandler.post { syncCornerSmallWindowOverride() }
+            mainHandler.post {
+                syncCornerSmallWindowOverride()
+                ensureCornerPointerListenerRegistered()
+            }
         }
         if (key != HookPreferences.KEY_CTS_TRIGGER_REQUEST) return
         val raw = runCatching {
@@ -484,6 +510,225 @@ class CtsFrameworkHook(
         prefsProvider()?.getBoolean(HookPreferences.KEY_CTS_POWER_GEMINI, true) ?: true
     }.getOrDefault(true)
 
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun ensureCornerPointerListenerRegistered() {
+        if (pointerListenerRegistered) return
+        val cl = systemClassLoader ?: return
+        runCatching {
+            val smCls = Class.forName("android.os.ServiceManager", false, cl)
+            val wms = smCls.getMethod("getService", String::class.java).invoke(null, "window") ?: return
+            val listenerCls = Class.forName(
+                "android.view.WindowManagerPolicyConstants\$PointerEventListener",
+                false,
+                cl,
+            )
+            val proxy = Proxy.newProxyInstance(cl, arrayOf(listenerCls)) { _, method, args ->
+                if (method.name == "onPointerEvent" && args != null && args.isNotEmpty()) {
+                    val evt = args[0] as? MotionEvent
+                    if (evt != null) {
+                        cornerDetector.onPointerEvent(evt)
+                    }
+                }
+                null
+            }
+            val registerM = wms.javaClass.getMethod(
+                "registerPointerEventListener",
+                listenerCls,
+                Int::class.javaPrimitiveType,
+            )
+            val token = Binder.clearCallingIdentity()
+            try {
+                registerM.invoke(wms, proxy, 0)
+            } finally {
+                Binder.restoreCallingIdentity(token)
+            }
+            wmsInstance = wms
+            pointerEventListenerProxy = proxy
+            pointerListenerRegistered = true
+            module.log(Log.INFO, TAG, "Registered full-corner PointerEventListener (48dp x 48dp, 20°-70°, 36dp)")
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "Corner PointerEventListener registration skipped: ${err.message}")
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun unregisterCornerPointerListener() {
+        val wms = wmsInstance ?: return
+        val proxy = pointerEventListenerProxy ?: return
+        val cl = systemClassLoader ?: return
+        pointerListenerRegistered = false
+        pointerEventListenerProxy = null
+        runCatching {
+            val listenerCls = Class.forName(
+                "android.view.WindowManagerPolicyConstants\$PointerEventListener",
+                false,
+                cl,
+            )
+            val unregisterM = wms.javaClass.getMethod(
+                "unregisterPointerEventListener",
+                listenerCls,
+                Int::class.javaPrimitiveType,
+            )
+            val token = Binder.clearCallingIdentity()
+            try {
+                unregisterM.invoke(wms, proxy, 0)
+            } finally {
+                Binder.restoreCallingIdentity(token)
+            }
+        }
+    }
+
+    /**
+     * Full-screen bottom-left corner swipe detector mirroring Vivo's exact Small Window
+     * (`BBKLauncher2` NavigationTouchRegionHelper + SmartWindowConsumer) thresholds:
+     * - Corner touch zone: 48dp x 48dp at bottom-left `(0..48dp, H-48dp..H)`
+     * - Slop gate: `scaledTouchSlop`
+     * - Valid diagonal angle: `20° < atan2(dy, dx) < 70°` (preserves <20° Back and >70° Home)
+     * - Trigger distance: `36dp` drag (or `24dp` quick flick on ACTION_UP)
+     */
+    private inner class CornerSwipeDetector {
+        private var tracking = false
+        private var passedSlop = false
+        private var triggered = false
+        private var activePointerId = -1
+        private var downX = 0f
+        private var downY = 0f
+        private var lastTriggerElapsedMs = 0L
+
+        fun onPointerEvent(event: MotionEvent) {
+            if (!isEnabled() || !isCornerSwipeEnabled()) {
+                reset()
+                return
+            }
+            val ctx = resolveSystemContext() ?: return
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    reset()
+                    if (event.pointerCount != 1 || event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) {
+                        return
+                    }
+                    if (isKeyguardLocked(ctx)) return
+                    val dm = ctx.resources.displayMetrics
+                    val screenHeight = resolveFullScreenHeight(ctx, dm.heightPixels)
+                    val cornerPx = CORNER_ZONE_DP * dm.density
+                    val x = event.rawX
+                    val y = event.rawY
+                    if (x in 0f..cornerPx && y >= screenHeight - cornerPx) {
+                        tracking = true
+                        activePointerId = event.getPointerId(0)
+                        downX = x
+                        downY = y
+                    }
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    if (!tracking || triggered) return
+                    val idx = event.findPointerIndex(activePointerId)
+                    if (idx < 0 || event.pointerCount != 1) {
+                        reset()
+                        return
+                    }
+                    val dx = event.getRawX(idx) - downX
+                    val dy = downY - event.getRawY(idx)
+                    val dist = hypot(dx, dy)
+                    val dm = ctx.resources.displayMetrics
+                    val slop = ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
+
+                    if (!passedSlop) {
+                        if (dist <= slop) return
+                        passedSlop = true
+                        if (!isValidCornerAngle(dx, dy)) {
+                            reset()
+                            return
+                        }
+                    }
+
+                    val dragThresholdPx = CORNER_DRAG_THRESHOLD_DP * dm.density
+                    if (dist >= dragThresholdPx && isValidCornerAngle(dx, dy)) {
+                        fireCtsFromCorner(ctx, "corner_drag")
+                    }
+                }
+
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (tracking && !triggered) reset()
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    if (tracking && !triggered) {
+                        val idx = event.findPointerIndex(activePointerId).let { if (it >= 0) it else 0 }
+                        val dx = event.getRawX(idx) - downX
+                        val dy = downY - event.getRawY(idx)
+                        val dist = hypot(dx, dy)
+                        val quickFlickPx = CORNER_FLICK_THRESHOLD_DP * ctx.resources.displayMetrics.density
+                        if (dist >= quickFlickPx && isValidCornerAngle(dx, dy)) {
+                            fireCtsFromCorner(ctx, "corner_flick")
+                        }
+                    }
+                    reset()
+                }
+
+                MotionEvent.ACTION_CANCEL -> reset()
+            }
+        }
+
+        private fun isValidCornerAngle(dx: Float, dy: Float): Boolean {
+            if (dx <= 0f || dy <= 0f) return false
+            val deg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
+            return deg > CORNER_MIN_ANGLE_DEG && deg < CORNER_MAX_ANGLE_DEG
+        }
+
+        private fun fireCtsFromCorner(ctx: Context, source: String) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastTriggerElapsedMs < CORNER_COOLDOWN_MS) return
+            lastTriggerElapsedMs = now
+            triggered = true
+
+            val cl = systemClassLoader ?: return
+            val delayMs = getTriggerDelayMs()
+            mainHandler.post {
+                performLightHaptic(ctx)
+                if (delayMs > 0L) {
+                    mainHandler.postDelayed(
+                        { CtsNativeLauncher.startContextualSearch(cl, CtsNativeLauncher.ENTRYPOINT_LONG_PRESS_NAV_HANDLE, clearIdentity = true) },
+                        delayMs,
+                    )
+                } else {
+                    CtsNativeLauncher.startContextualSearch(
+                        cl,
+                        CtsNativeLauncher.ENTRYPOINT_LONG_PRESS_NAV_HANDLE,
+                        clearIdentity = true,
+                    )
+                }
+                module.log(Log.INFO, TAG, "Triggered Circle to Search via $source (48dp corner)")
+            }
+        }
+
+        private fun resolveFullScreenHeight(ctx: Context, fallback: Int): Int = runCatching {
+            val wm = ctx.getSystemService(WindowManager::class.java)
+            val h = wm?.maximumWindowMetrics?.bounds?.height() ?: 0
+            if (h > 0) h else fallback
+        }.getOrDefault(fallback)
+
+        private fun isKeyguardLocked(ctx: Context): Boolean = runCatching {
+            val km = ctx.getSystemService(KeyguardManager::class.java)
+            km?.isKeyguardLocked == true
+        }.getOrDefault(false)
+
+        private fun performLightHaptic(ctx: Context) {
+            runCatching {
+                val vibrator = ctx.getSystemService(Vibrator::class.java) ?: return@runCatching
+                vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+            }
+        }
+
+        private fun reset() {
+            tracking = false
+            passedSlop = false
+            triggered = false
+            activePointerId = -1
+        }
+    }
+
     companion object {
         private const val TAG = "OriginHooks/CtsFramework"
         private const val CSMS_CLASS =
@@ -491,5 +736,12 @@ class CtsFrameworkHook(
         private const val KEY_VIVO_LEFT_BOTTOM_CORNER =
             "navigation_gesture_left_bottom_corner_side"
         private const val VALUE_CORNER_NONE = "side_none"
+        // Exact Vivo Small Window (BBKLauncher2 NavigationTouchRegionHelper + SmartWindowConsumer) thresholds
+        private const val CORNER_ZONE_DP = 48f
+        private const val CORNER_DRAG_THRESHOLD_DP = 36f
+        private const val CORNER_FLICK_THRESHOLD_DP = 24f
+        private const val CORNER_MIN_ANGLE_DEG = 20.0
+        private const val CORNER_MAX_ANGLE_DEG = 70.0
+        private const val CORNER_COOLDOWN_MS = 450L
     }
 }

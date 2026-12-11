@@ -21,6 +21,7 @@ import java.lang.reflect.Method
 import java.util.Collections
 import java.util.WeakHashMap
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -236,16 +237,18 @@ class CtsVivoGestureHook(
                     downRawX = event.rawX
                     downRawY = event.rawY
 
-                    // 1. Check expanded bottom-left corner zone:
-                    //    - Bottom bar: left ~32% of screen width (up to 125dp)
-                    //    - Left bar: lower ~22% of screen height (up to 175dp from bottom)
-                    val cornerWidthPx = min(dm.widthPixels * 0.32f, 125f * density)
-                    val cornerHeightPx = min(dm.heightPixels * 0.22f, 175f * density)
-                    val inBottomLeftCorner = allowCornerSwipe && if (isBottomBar) {
-                        downRawX <= cornerWidthPx
-                    } else {
-                        downRawY >= dm.heightPixels - cornerHeightPx
-                    }
+                    // 1. Match Vivo's exact Small Window corner zone (48dp x 48dp at bottom-left):
+                    //    Intercepts edge touches in this corner so SideSlideGestureBar doesn't fire
+                    //    Home/Back while CtsFrameworkHook's PointerEventListener triggers CTS cleanly.
+                    val cornerPx = VIVO_CORNER_ZONE_DP * density
+                    val fullHeight = runCatching {
+                        view.context.getSystemService(WindowManager::class.java)
+                            ?.maximumWindowMetrics?.bounds?.height()
+                            ?.takeIf { it > 0 }
+                    }.getOrNull() ?: dm.heightPixels
+                    val inBottomLeftCorner = allowCornerSwipe &&
+                        downRawX in 0f..cornerPx &&
+                        downRawY >= fullHeight - cornerPx
 
                     if (inBottomLeftCorner) {
                         mode = Mode.CORNER_PENDING
@@ -290,38 +293,20 @@ class CtsVivoGestureHook(
                             val dx = event.rawX - downRawX // positive = right (inward from left corner)
                             val dy = downRawY - event.rawY // positive = up (inward from bottom corner)
                             val dist = hypot(dx, dy)
-                            val triggerDist = 26f * view.resources.displayMetrics.density
 
-                            if (dist >= slop * 0.85f) {
-                                // Preserve native horizontal Back (on Left bar) and bottom-bar app-switch (on Bottom bar)
-                                val clearlyNotGoogleSwipe = if (isBottomBar) {
-                                    dy < -slop * 0.4f ||
-                                        dx < -slop * 0.9f ||
-                                        (dist >= slop * 1.4f && dx > dy * 2.4f)
-                                } else {
-                                    dx < -slop * 0.4f ||
-                                        dy < -slop * 0.4f ||
-                                        (dist >= slop * 1.4f && dx > dy * 2.0f)
-                                }
-
-                                if (clearlyNotGoogleSwipe) {
+                            if (dist > slop) {
+                                // Exact Vivo Small Window angle gate: 20° < atan2(dy, dx) < 70°
+                                // Preserves <20° Back/app-switch and >70° Home gestures.
+                                if (!isValidVivoCornerAngle(dx, dy)) {
                                     replayAndReset(invokeOriginal)
                                     return false
                                 }
-
-                                val validTrigger = if (isBottomBar) {
-                                    dist >= triggerDist && dy > slop * 0.55f && dx >= -slop * 0.4f
-                                } else {
-                                    dist >= triggerDist && dy > slop * 0.55f && dx > slop * 0.25f && dy >= dx * 0.40f
-                                }
-                                if (validTrigger) {
+                                val dragThresholdPx = VIVO_CORNER_DRAG_DP * view.resources.displayMetrics.density
+                                if (dist >= dragThresholdPx) {
                                     mode = Mode.CLAIMED
                                     recycleDown()
-                                    if (triggerCts("corner_swipe")) {
-                                        return true
-                                    }
-                                    reset()
-                                    return false
+                                    cancelVivoLauncherGesture()
+                                    return true
                                 }
                             }
                             return true
@@ -346,23 +331,19 @@ class CtsVivoGestureHook(
                             true
                         }
                         Mode.CORNER_PENDING -> {
-                            // Support quick flicks that lift before a late ACTION_MOVE crosses triggerDist
+                            // Consume valid quick corner flicks so SideSlideGestureBar doesn't fire Home/Back;
+                            // CtsFrameworkHook's PointerEventListener handles launching CTS cleanly without double-fire.
                             if (event.actionMasked == MotionEvent.ACTION_UP) {
                                 val dx = event.rawX - downRawX
                                 val dy = downRawY - event.rawY
                                 val dist = hypot(dx, dy)
-                                val quickTriggerDist = 20f * view.resources.displayMetrics.density
-                                val quickValid = if (isBottomBar) {
-                                    dist >= quickTriggerDist && dy > slop * 0.5f && dx >= -slop * 0.4f && dx <= dy * 2.4f
-                                } else {
-                                    dist >= quickTriggerDist && dy > slop * 0.5f && dx > slop * 0.25f && dy >= dx * 0.40f
-                                }
-                                if (quickValid) {
+                                val quickTriggerDist = VIVO_CORNER_FLICK_DP * view.resources.displayMetrics.density
+                                if (dist >= quickTriggerDist && isValidVivoCornerAngle(dx, dy)) {
                                     mode = Mode.CLAIMED
                                     recycleDown()
-                                    val ok = triggerCts("corner_flick")
+                                    cancelVivoLauncherGesture()
                                     reset()
-                                    if (ok) return true
+                                    return true
                                 }
                             }
                             replayAndReset(invokeOriginal)
@@ -402,6 +383,12 @@ class CtsVivoGestureHook(
                 }
                 down.recycle()
             }
+        }
+
+        private fun isValidVivoCornerAngle(dx: Float, dy: Float): Boolean {
+            if (dx <= 0f || dy <= 0f) return false
+            val deg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
+            return deg > VIVO_CORNER_MIN_ANGLE_DEG && deg < VIVO_CORNER_MAX_ANGLE_DEG
         }
 
         private fun triggerCts(source: String): Boolean {
@@ -480,5 +467,10 @@ class CtsVivoGestureHook(
         private const val KEY_VIVO_LEFT_BOTTOM_CORNER =
             "navigation_gesture_left_bottom_corner_side"
         private const val VALUE_CORNER_NONE = "side_none"
+        private const val VIVO_CORNER_ZONE_DP = 48f
+        private const val VIVO_CORNER_DRAG_DP = 36f
+        private const val VIVO_CORNER_FLICK_DP = 24f
+        private const val VIVO_CORNER_MIN_ANGLE_DEG = 20.0
+        private const val VIVO_CORNER_MAX_ANGLE_DEG = 70.0
     }
 }

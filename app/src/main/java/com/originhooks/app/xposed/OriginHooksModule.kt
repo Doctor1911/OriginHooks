@@ -176,6 +176,7 @@ class OriginHooksModule : XposedModule() {
             remotePrefs?.unregisterOnSharedPreferenceChangeListener(prefListener)
         }
         touchDotHook?.cleanupForHotReload()
+        ctsFrameworkHook?.cleanupForHotReload()
 
         val saved = HashMap<String, Any>()
         saved["is_system_server"] = isSystemServerProcess
