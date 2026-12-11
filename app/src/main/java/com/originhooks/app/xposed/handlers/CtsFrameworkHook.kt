@@ -8,6 +8,7 @@ import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.Resources
+import android.graphics.PixelFormat
 import android.os.Binder
 import android.os.Build
 import android.os.Bundle
@@ -21,13 +22,18 @@ import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.SurfaceControl
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import java.lang.reflect.Field
+import java.lang.reflect.Method
 import java.lang.reflect.Proxy
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -56,6 +62,14 @@ class CtsFrameworkHook(
     @Volatile private var wmsInstance: Any? = null
     @Volatile private var pointerEventListenerProxy: Any? = null
     @Volatile private var pointerListenerRegistered: Boolean = false
+    @Volatile private var googleLiveProjectionActive: Boolean = false
+    @Volatile private var windowAttrsField: Field? = null
+    @Volatile private var windowSurfaceControlField: Field? = null
+    @Volatile private var windowOwningPackageMethod: Method? = null
+    @Volatile private var windowSetSkipScreenshotMethod: Method? = null
+    @Volatile private var txSetSkipScreenshotMethod: Method? = null
+    private val trackedGoogleOverlays: MutableMap<Any, Boolean> =
+        Collections.synchronizedMap(WeakHashMap())
     private val cornerDetector = CornerSwipeDetector()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -66,6 +80,7 @@ class CtsFrameworkHook(
 
         installProviderAndBootHooks(classLoader)
         installPermissionBypass(classLoader)
+        installLiveTranslateProjectionFix(classLoader)
         installHomeKeyHook(classLoader)
         installPowerAssistantHook(classLoader)
         mainHandler.postDelayed({
@@ -95,16 +110,18 @@ class CtsFrameworkHook(
                 return
             }
 
-            // Deoptimize MediaProjection.setRecordingOverlay & SystemServer.startOtherServices
-            runCatching {
-                val mpCls = Class.forName(
-                    "com.android.server.media.projection.MediaProjectionManagerService\$MediaProjection",
-                    false,
-                    cl,
-                )
-                for (m in mpCls.declaredMethods) {
-                    if (m.name.contains("setRecordingOverlay")) {
-                        runCatching { module.deoptimize(m) }
+            // Deoptimize MediaProjection.setRecordingOverlay (API 36+) & SystemServer.startOtherServices
+            if (Build.VERSION.SDK_INT >= 36) {
+                runCatching {
+                    val mpCls = Class.forName(
+                        "com.android.server.media.projection.MediaProjectionManagerService\$MediaProjection",
+                        false,
+                        cl,
+                    )
+                    for (m in mpCls.declaredMethods) {
+                        if (m.name.contains("setRecordingOverlay")) {
+                            runCatching { module.deoptimize(m) }
+                        }
                     }
                 }
             }
@@ -129,7 +146,18 @@ class CtsFrameworkHook(
                     chain.proceed()
                 }
 
-            // Enable SystemServer.deviceHasConfigString(Context, int) boot check for CTS
+            // Enable SystemServer.deviceHasConfigString(Context, int) boot check for CTS.
+            // On OriginOS 5 (Android 15 / API 35), Vivo's vendor resource table shifts the CTS
+            // boot check resource ID to match `config_ethernet_tcp_buffers` (from OriginCTS 0.10.3).
+            val os5VendorResId = if (Build.VERSION.SDK_INT == 35) {
+                Resources.getSystem().getIdentifier(
+                    "config_ethernet_tcp_buffers",
+                    "string",
+                    "android",
+                )
+            } else {
+                0
+            }
             runCatching {
                 val ssCls = Class.forName("com.android.server.SystemServer", false, cl)
                 val deviceHasConfig = ssCls.getDeclaredMethod(
@@ -140,8 +168,18 @@ class CtsFrameworkHook(
                 module.hook(deviceHasConfig)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
+                        val ctxArg = chain.getArg(0) as? Context
                         val id = chain.getArg(1) as? Int ?: 0
-                        if (id == resId && isEnabled()) {
+                        val dynamicResId = runCatching {
+                            ctxArg?.resources?.getIdentifier(
+                                "config_defaultContextualSearchPackageName",
+                                "string",
+                                "android",
+                            ) ?: resId
+                        }.getOrDefault(resId)
+                        val matchedPrimary = (dynamicResId != 0 && id == dynamicResId) || (id == resId)
+                        val matchedOs5Vendor = os5VendorResId != 0 && id == os5VendorResId
+                        if ((matchedPrimary || matchedOs5Vendor) && isEnabled()) {
                             return@intercept true
                         }
                         chain.proceed()
@@ -213,6 +251,253 @@ class CtsFrameworkHook(
         }.onFailure { err ->
             module.log(Log.WARN, TAG, "CTS permission bridge skipped", err)
         }
+    }
+
+    /**
+     * Fixes Google Circle to Search Live Translate ("Scroll and Translate") on OriginOS 5 (Android 15)
+     * and OriginOS 6 (Android 16) builds that lack Android 16 QPR1's privileged
+     * `ContextualSearchManagerService.getMediaProjection` / `setRecordingOverlay`:
+     *
+     * 1. Auto-grants full-display MediaProjection permission to `com.google.android.googlequicksearchbox`
+     *    in `MediaProjectionManagerService$BinderService.hasProjectionPermission`, skipping the
+     *    repeated "Record or share screen with Google" (Single app / Entire screen) prompt.
+     * 2. While Google's MediaProjection session is active, sets SurfaceFlinger `SKIP_SCREENSHOT`
+     *    on Google's floating/translucent Live Translate overlay windows (and clears `isSecureLocked`
+     *    on those overlay windows so they are never blacked out). This stops Google's MediaProjection
+     *    from capturing its own translated overlay — eliminating the 500ms translate -> revert ->
+     *    1-2s infinite flicker loop on OriginOS 5 & 6.
+     */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun installLiveTranslateProjectionFix(cl: ClassLoader) {
+        // 1. MediaProjectionManagerService hooks (identical structure on OS 5 & OS 6)
+        runCatching {
+            val mpmsCls = Class.forName(
+                "com.android.server.media.projection.MediaProjectionManagerService",
+                false,
+                cl,
+            )
+            val binderCls = Class.forName(
+                "com.android.server.media.projection.MediaProjectionManagerService\$BinderService",
+                false,
+                cl,
+            )
+            val mpCls = Class.forName(
+                "com.android.server.media.projection.MediaProjectionManagerService\$MediaProjection",
+                false,
+                cl,
+            )
+            val pkgField = mpCls.getDeclaredField("packageName").apply { isAccessible = true }
+
+            // Auto-grant full-display MediaProjection for Google Live Translate (skips consent popup)
+            runCatching {
+                val hasPerm = binderCls.getDeclaredMethod(
+                    "hasProjectionPermission",
+                    Int::class.javaPrimitiveType,
+                    String::class.java,
+                )
+                module.hook(hasPerm)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val pkg = chain.getArg(1) as? String
+                        if (pkg == FeatureRegistry.PKG_GOOGLE_APP && isEnabled() && isLiveTranslateEnabled()) {
+                            return@intercept true
+                        }
+                        chain.proceed()
+                    }
+            }
+
+            // Track active Google MediaProjection lifecycle (OS 5: stopProjectionLocked(MP), OS 6: stopProjectionLocked(MP, int))
+            mpmsCls.declaredMethods
+                .filter { it.name == "startProjectionLocked" && it.parameterCount >= 1 }
+                .forEach { method ->
+                    method.isAccessible = true
+                    module.hook(method)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val proj = chain.args.getOrNull(0)
+                            val pkg = runCatching { proj?.let { pkgField.get(it) as? String } }.getOrNull()
+                            if (pkg == FeatureRegistry.PKG_GOOGLE_APP && isEnabled() && isLiveTranslateEnabled()) {
+                                googleLiveProjectionActive = true
+                                applySkipScreenshotToTrackedGoogleOverlays(true)
+                                module.log(Log.INFO, TAG, "Google Live Translate projection started -> SKIP_SCREENSHOT active")
+                            }
+                            chain.proceed()
+                        }
+                }
+
+            mpmsCls.declaredMethods
+                .filter { it.name == "stopProjectionLocked" && it.parameterCount >= 1 }
+                .forEach { method ->
+                    method.isAccessible = true
+                    module.hook(method)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val proj = chain.args.getOrNull(0)
+                            val pkg = runCatching { proj?.let { pkgField.get(it) as? String } }.getOrNull()
+                            val res = chain.proceed()
+                            if (pkg == FeatureRegistry.PKG_GOOGLE_APP && googleLiveProjectionActive) {
+                                googleLiveProjectionActive = false
+                                applySkipScreenshotToTrackedGoogleOverlays(false)
+                                module.log(Log.INFO, TAG, "Google Live Translate projection stopped -> SKIP_SCREENSHOT cleared")
+                            }
+                            res
+                        }
+                }
+
+            module.log(Log.INFO, TAG, "Installed Live Translate MediaProjection hooks")
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "Live Translate MediaProjection hooks skipped", err)
+        }
+
+        // 2. WindowState & WindowManagerService hooks to exclude Google's translation overlay from MediaProjection
+        runCatching {
+            val wsCls = Class.forName("com.android.server.wm.WindowState", false, cl)
+            windowAttrsField = findFieldInHierarchy(wsCls, "mAttrs")
+            windowSurfaceControlField = findFieldInHierarchy(wsCls, "mSurfaceControl")
+            windowOwningPackageMethod = runCatching {
+                wsCls.getDeclaredMethod("getOwningPackage").apply { isAccessible = true }
+            }.getOrNull()
+            windowSetSkipScreenshotMethod = runCatching {
+                wsCls.getDeclaredMethod("setSkipScreenshot", Boolean::class.javaPrimitiveType)
+                    .apply { isAccessible = true }
+            }.getOrNull()
+            txSetSkipScreenshotMethod = runCatching {
+                SurfaceControl.Transaction::class.java.getDeclaredMethod(
+                    "setSkipScreenshot",
+                    SurfaceControl::class.java,
+                    Boolean::class.javaPrimitiveType,
+                ).apply { isAccessible = true }
+            }.getOrNull()
+
+            // Mark Google overlay windows on initial SurfaceControl creation (zero first-frame leak)
+            wsCls.declaredMethods
+                .filter { it.name == "setInitialSurfaceControlProperties" && it.parameterCount == 1 }
+                .forEach { method ->
+                    method.isAccessible = true
+                    module.hook(method)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val res = chain.proceed()
+                            val win = chain.thisObject
+                            if (win != null && isEnabled() && isLiveTranslateEnabled() && isGoogleOverlayWindow(win)) {
+                                trackedGoogleOverlays[win] = googleLiveProjectionActive
+                                if (googleLiveProjectionActive) {
+                                    invokeWindowSetSkipScreenshot(win, true)
+                                }
+                            }
+                            res
+                        }
+                }
+
+            // Prevent Vivo relayout/vivoFLags from clearing SKIP_SCREENSHOT while Live Translate is active
+            windowSetSkipScreenshotMethod?.let { setSkipM ->
+                module.hook(setSkipM)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val win = chain.thisObject
+                        val skip = chain.args.getOrNull(0) as? Boolean ?: false
+                        if (!skip && win != null && googleLiveProjectionActive &&
+                            isEnabled() && isLiveTranslateEnabled() && isGoogleOverlayWindow(win)
+                        ) {
+                            trackedGoogleOverlays[win] = true
+                            return@intercept chain.proceed(arrayOf(true))
+                        }
+                        chain.proceed()
+                    }
+            }
+
+            // Catch already-created Google overlay windows becoming visible during Live Translate
+            runCatching {
+                val wmsCls = Class.forName("com.android.server.wm.WindowManagerService", false, cl)
+                wmsCls.declaredMethods
+                    .filter { it.name == "onWindowVisible" && it.parameterCount == 1 }
+                    .forEach { method ->
+                        method.isAccessible = true
+                        module.hook(method)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val res = chain.proceed()
+                                val win = chain.args.getOrNull(0)
+                                if (win != null && isEnabled() && isLiveTranslateEnabled() && isGoogleOverlayWindow(win)) {
+                                    if (googleLiveProjectionActive) {
+                                        trackedGoogleOverlays[win] = true
+                                        invokeWindowSetSkipScreenshot(win, true)
+                                    } else if (trackedGoogleOverlays[win] == true) {
+                                        trackedGoogleOverlays[win] = false
+                                        invokeWindowSetSkipScreenshot(win, false)
+                                    } else {
+                                        trackedGoogleOverlays.putIfAbsent(win, false)
+                                    }
+                                }
+                                res
+                            }
+                    }
+            }
+
+            module.log(Log.INFO, TAG, "Installed Live Translate overlay SKIP_SCREENSHOT hooks")
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "Live Translate overlay SKIP_SCREENSHOT hooks skipped", err)
+        }
+    }
+
+    private fun isGoogleOverlayWindow(win: Any): Boolean = runCatching {
+        val attrs = windowAttrsField?.get(win) as? WindowManager.LayoutParams ?: return@runCatching false
+        val pkg = (windowOwningPackageMethod?.invoke(win) as? String) ?: attrs.packageName
+        if (pkg != FeatureRegistry.PKG_GOOGLE_APP) return@runCatching false
+        if (attrs.type >= 1000) return@runCatching true
+        if ((attrs.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) return@runCatching true
+        if ((attrs.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0) return@runCatching true
+        if (attrs.format == PixelFormat.TRANSLUCENT || attrs.format == PixelFormat.TRANSPARENT) return@runCatching true
+        false
+    }.getOrDefault(false)
+
+    private fun invokeWindowSetSkipScreenshot(win: Any, skip: Boolean) {
+        runCatching {
+            windowSetSkipScreenshotMethod?.invoke(win, skip)
+        }
+    }
+
+    private fun applySkipScreenshotToTrackedGoogleOverlays(skip: Boolean) {
+        val txMethod = txSetSkipScreenshotMethod ?: return
+        val scField = windowSurfaceControlField ?: return
+        val snapshot = synchronized(trackedGoogleOverlays) {
+            trackedGoogleOverlays.entries.map { it.key to it.value }
+        }
+        if (snapshot.isEmpty()) return
+
+        val tx = SurfaceControl.Transaction()
+        var appliedAny = false
+        try {
+            for ((win, wasForced) in snapshot) {
+                if (!skip && !wasForced) continue
+                val sc = runCatching { scField.get(win) as? SurfaceControl }.getOrNull() ?: continue
+                if (!sc.isValid) continue
+                runCatching {
+                    txMethod.invoke(tx, sc, skip)
+                    trackedGoogleOverlays[win] = skip
+                    appliedAny = true
+                }
+            }
+            if (appliedAny) {
+                tx.apply()
+            }
+        } catch (err: Throwable) {
+            module.log(Log.WARN, TAG, "applySkipScreenshotToTrackedGoogleOverlays($skip) failed", err)
+        } finally {
+            runCatching { tx.close() }
+        }
+    }
+
+    private fun findFieldInHierarchy(cls: Class<*>, name: String): Field? {
+        var cur: Class<*>? = cls
+        while (cur != null) {
+            val found = runCatching {
+                cur.getDeclaredField(name).apply { isAccessible = true }
+            }.getOrNull()
+            if (found != null) return found
+            cur = cur.superclass
+        }
+        return null
     }
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
@@ -508,6 +793,10 @@ class CtsFrameworkHook(
 
     private fun isPowerGeminiEnabled(): Boolean = runCatching {
         prefsProvider()?.getBoolean(HookPreferences.KEY_CTS_POWER_GEMINI, true) ?: true
+    }.getOrDefault(true)
+
+    private fun isLiveTranslateEnabled(): Boolean = runCatching {
+        prefsProvider()?.getBoolean(HookPreferences.KEY_CTS_LIVE_TRANSLATE, true) ?: true
     }.getOrDefault(true)
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")

@@ -69,12 +69,24 @@ object CtsNativeLauncher {
             val svc = stubCls.getMethod("asInterface", IBinder::class.java)
                 .invoke(null, binder) ?: return false
             val currentUser = getCurrentUser(classLoader)
-            val startAsUser = svc.javaClass.getMethod(
-                "startContextualSearchAsUser",
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-            )
-            startAsUser.invoke(svc, entrypoint, currentUser)
+            // OriginOS 6 (Android 16) exposes startContextualSearchAsUser(int, int);
+            // OriginOS 5 (Android 15) exposes startContextualSearch(int).
+            val startAsUser = runCatching {
+                svc.javaClass.getMethod(
+                    "startContextualSearchAsUser",
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                )
+            }.getOrNull()
+            if (startAsUser != null) {
+                startAsUser.invoke(svc, entrypoint, currentUser)
+            } else {
+                val startStandard = svc.javaClass.getMethod(
+                    "startContextualSearch",
+                    Int::class.javaPrimitiveType,
+                )
+                startStandard.invoke(svc, entrypoint)
+            }
             true
         } catch (_: Throwable) {
             false

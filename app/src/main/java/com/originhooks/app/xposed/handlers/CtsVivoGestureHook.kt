@@ -421,13 +421,20 @@ class CtsVivoGestureHook(
                     helper?.javaClass?.getMethod("u", Boolean::class.javaPrimitiveType)?.invoke(helper, false)
                     true
                 }.getOrDefault(false)
-                // OriginOS 5 (unobfuscated): getInstance(Context) -> cancelRecentAnimation() + notifyGestureBarShrink(boolean)
+                // OriginOS 5 (unobfuscated): getInstance(Context) -> cancelRecentAnimation() + onSideSlipStatusChanged(boolean)
                 if (!os6Done) {
                     val helper = helperCls.getMethod("getInstance", Context::class.java).invoke(null, view.context)
                     runCatching { helper?.javaClass?.getMethod("cancelRecentAnimation")?.invoke(helper) }
-                    runCatching {
-                        helper?.javaClass?.getMethod("notifyGestureBarShrink", Boolean::class.javaPrimitiveType)
+                    val sideSlipDone = runCatching {
+                        helper?.javaClass?.getMethod("onSideSlipStatusChanged", Boolean::class.javaPrimitiveType)
                             ?.invoke(helper, false)
+                        true
+                    }.getOrDefault(false)
+                    if (!sideSlipDone) {
+                        runCatching {
+                            helper?.javaClass?.getMethod("notifyGestureBarShrink", Boolean::class.javaPrimitiveType)
+                                ?.invoke(helper, false)
+                        }
                     }
                 }
             }

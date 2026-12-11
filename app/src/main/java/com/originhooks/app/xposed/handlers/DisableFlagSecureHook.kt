@@ -3,11 +3,15 @@ package com.originhooks.app.xposed.handlers
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.SharedPreferences
+import android.graphics.PixelFormat
 import android.util.Log
+import android.view.WindowManager
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import java.lang.reflect.Field
+import java.lang.reflect.Method
 import java.util.Collections
 
 /**
@@ -68,6 +72,13 @@ class DisableFlagSecureHook(
     private fun hookWindowStateIsSecure(classLoader: ClassLoader) {
         runCatching {
             val wsCls = Class.forName("com.android.server.wm.WindowState", false, classLoader)
+            val attrsField: Field? = runCatching {
+                wsCls.getDeclaredField("mAttrs").apply { isAccessible = true }
+            }.getOrNull()
+            val owningPkgMethod: Method? = runCatching {
+                wsCls.getDeclaredMethod("getOwningPackage").apply { isAccessible = true }
+            }.getOrNull()
+
             val method = wsCls.declaredMethods.firstOrNull {
                 it.name == "isSecureLocked" && it.parameterCount == 0
             }
@@ -76,9 +87,20 @@ class DisableFlagSecureHook(
                 module.hook(method)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
-                        if (enabled) false else chain.proceed()
+                        if (enabled) {
+                            // Preserve FLAG_SECURE on Google's floating/translucent Live Translate
+                            // overlay windows so Google's MediaProjection never self-captures its
+                            // own translated overlay (which causes a 500ms translate/revert loop).
+                            val win = chain.thisObject
+                            if (win != null && isGoogleLiveTranslateOverlay(win, attrsField, owningPkgMethod)) {
+                                return@intercept chain.proceed()
+                            }
+                            false
+                        } else {
+                            chain.proceed()
+                        }
                     }
-                module.log(Log.INFO, TAG, "Hooked WindowState.isSecureLocked()")
+                module.log(Log.INFO, TAG, "Hooked WindowState.isSecureLocked() (preserving Google Live Translate overlays)")
             }
         }.onFailure { err ->
             module.log(Log.ERROR, TAG, "Failed hooking WindowState.isSecureLocked()", err)
@@ -249,6 +271,21 @@ class DisableFlagSecureHook(
             }
         }
     }
+
+    private fun isGoogleLiveTranslateOverlay(
+        win: Any,
+        attrsField: Field?,
+        owningPkgMethod: Method?,
+    ): Boolean = runCatching {
+        val attrs = attrsField?.get(win) as? WindowManager.LayoutParams ?: return@runCatching false
+        val pkg = (owningPkgMethod?.invoke(win) as? String) ?: attrs.packageName
+        if (pkg != FeatureRegistry.PKG_GOOGLE_APP) return@runCatching false
+        attrs.type >= 1000 ||
+            (attrs.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0 ||
+            (attrs.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0 ||
+            attrs.format == PixelFormat.TRANSLUCENT ||
+            attrs.format == PixelFormat.TRANSPARENT
+    }.getOrDefault(false)
 
     companion object {
         private const val TAG = "OriginHooks/FlagSecure"

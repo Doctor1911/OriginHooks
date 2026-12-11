@@ -715,3 +715,174 @@ class HideDevModeHoodSystemUiHook(
         private const val TAG = "OriginHooks/HideDevHood"
     }
 }
+
+/**
+ * Feature #8 (com.vivo.systemuiplugin & com.android.settings companion):
+ * Unlocks the hidden "Allow notifications" switch for system apps (e.g. Android System) and all
+ * of their sub-channels inside OriginOS's Notification Settings UI on BOTH OriginOS 5 & OriginOS 6.
+ *
+ * On OriginOS CN ROMs, SystemUIPlugin's NotificationOpsManagerPlugin.isUnBlockable() checks a
+ * local hardcoded list instead of system_server's isImportanceLocked(), hiding both
+ * AppBlockPrefController and ChannelBlockPrefController.
+ */
+class SysNotifUnlockUiHook(
+    private val module: XposedModule,
+    private val prefsProvider: () -> SharedPreferences?,
+) {
+    private val enabledKey = HookPreferences.featureEnabledKey(
+        FeatureRegistry.FEATURE_HIDE_DEV_MODE_NOTIF,
+    )
+    private val hookedLoaders = java.util.Collections.synchronizedSet(
+        java.util.Collections.newSetFromMap(java.util.WeakHashMap<ClassLoader, Boolean>()),
+    )
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    fun installSystemUiPlugin(classLoader: ClassLoader?) {
+        if (classLoader == null) return
+        if (!hookedLoaders.add(classLoader)) return
+        var hooks = 0
+
+        // 1. NotificationOpsManagerPlugin.isUnBlockable(String) -> false (OS 5 & OS 6)
+        runCatching {
+            val cls = Class.forName(
+                "com.vivo.systemuiplugin.systemui.statusbar.notification.NotificationOpsManagerPlugin",
+                false,
+                classLoader,
+            )
+            for (m in cls.declaredMethods) {
+                if (m.name == "isUnBlockable" && m.returnType == Boolean::class.javaPrimitiveType) {
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (isUnlockActive()) return@intercept false
+                            chain.proceed()
+                        }
+                    hooks++
+                }
+            }
+        }
+
+        // 2. NotificationBackend.isUnBlockable(String) -> false & skip markAppRowWithBlockables (OS 5 & OS 6)
+        runCatching {
+            val cls = Class.forName(
+                "com.vivo.systemui.statusbar.notification.settings.channels.NotificationBackend",
+                false,
+                classLoader,
+            )
+            for (m in cls.declaredMethods) {
+                if (m.name == "isUnBlockable" && m.returnType == Boolean::class.javaPrimitiveType) {
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (isUnlockActive()) return@intercept false
+                            chain.proceed()
+                        }
+                    hooks++
+                } else if (m.name == "markAppRowWithBlockables") {
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (isUnlockActive()) return@intercept null
+                            chain.proceed()
+                        }
+                    hooks++
+                }
+            }
+        }
+
+        // 3. BasePrefFragment.isChannelConfigurable -> true (OS 5 & OS 6)
+        runCatching {
+            val cls = Class.forName(
+                "com.vivo.systemui.statusbar.notification.settings.channels.BasePrefFragment",
+                false,
+                classLoader,
+            )
+            for (m in cls.declaredMethods) {
+                if (m.name == "isChannelConfigurable" && m.returnType == Boolean::class.javaPrimitiveType) {
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (isUnlockActive()) return@intercept true
+                            chain.proceed()
+                        }
+                    hooks++
+                }
+            }
+        }
+
+        // 4. AppBlockPrefController & ChannelBlockPrefController.isAvailable() -> true (OS 6)
+        val controllerNames = arrayOf(
+            "com.vivo.systemui.statusbar.notification.settings.channels.controllers.AppBlockPrefController",
+            "com.vivo.systemui.statusbar.notification.settings.channels.channelcontrollers.ChannelBlockPrefController",
+        )
+        for (name in controllerNames) {
+            runCatching {
+                val cls = Class.forName(name, false, classLoader)
+                val m = cls.getDeclaredMethod("isAvailable")
+                module.hook(m)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (isUnlockActive()) return@intercept true
+                        chain.proceed()
+                    }
+                hooks++
+            }
+        }
+
+        if (hooks > 0) {
+            module.log(Log.INFO, TAG, "Installed SystemUIPlugin notification-unlock hooks ($hooks)")
+        } else {
+            hookedLoaders.remove(classLoader)
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    fun installSettingsApp(classLoader: ClassLoader) {
+        runCatching {
+            val backendCls = Class.forName(
+                "com.android.settings.notification.NotificationBackend",
+                false,
+                classLoader,
+            )
+            var hooks = 0
+            for (m in backendCls.declaredMethods) {
+                if (m.name == "recordCanBeBlocked" && m.parameterTypes.size >= 2) {
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val res = chain.proceed()
+                            if (isUnlockActive()) {
+                                val row = chain.getArg(1)
+                                if (row != null) {
+                                    runCatching {
+                                        row.javaClass.getField("lockedImportance").setBoolean(row, false)
+                                    }
+                                    runCatching {
+                                        row.javaClass.getField("systemApp").setBoolean(row, false)
+                                    }
+                                    runCatching {
+                                        row.javaClass.getField("permissionStateLocked").setBoolean(row, false)
+                                    }
+                                }
+                            }
+                            res
+                        }
+                    hooks++
+                }
+            }
+            if (hooks > 0) {
+                module.log(Log.INFO, TAG, "Installed Settings NotificationBackend unlock hooks ($hooks)")
+            }
+        }
+    }
+
+    private fun isUnlockActive(): Boolean = runCatching {
+        val prefs = prefsProvider() ?: return false
+        prefs.getBoolean(enabledKey, false) &&
+            prefs.getBoolean(HookPreferences.KEY_SYSNOTIF_UNLOCK_SETTINGS, true)
+    }.getOrDefault(false)
+
+    companion object {
+        private const val TAG = "OriginHooks/SysNotifUnlockUI"
+    }
+}

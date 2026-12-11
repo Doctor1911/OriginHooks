@@ -22,6 +22,7 @@ import com.originhooks.app.xposed.handlers.FcmFixSystemHook
 import com.originhooks.app.xposed.handlers.ForceStopBridgeHook
 import com.originhooks.app.xposed.handlers.HideDevModeHoodSystemUiHook
 import com.originhooks.app.xposed.handlers.HideDevModeNotifSystemHook
+import com.originhooks.app.xposed.handlers.SysNotifUnlockUiHook
 import com.originhooks.app.xposed.handlers.MultiFreeformHook
 import com.originhooks.app.xposed.handlers.PerAppHeadsUpBlockHook
 import com.originhooks.app.xposed.handlers.SmartShotShowTouchesHook
@@ -78,6 +79,7 @@ class OriginHooksModule : XposedModule() {
     private var systemUiBlurHook: SystemUiBlurHook? = null
     private var vivoPrivacyControlHook: VivoPrivacyControlHook? = null
     private var perAppHeadsUpBlockHook: PerAppHeadsUpBlockHook? = null
+    private var sysNotifUnlockUiHook: SysNotifUnlockUiHook? = null
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         touchDotHook?.onRemotePrefsChanged(key)
@@ -156,6 +158,7 @@ class OriginHooksModule : XposedModule() {
         if (!param.isFirstPackage) {
             aiToHistoryHook?.tryHookPluginClassLoader(param.defaultClassLoader)
             systemUiBlurHook?.tryHookIslandPlugin(param.defaultClassLoader)
+            sysNotifUnlockUiHook?.installSystemUiPlugin(param.defaultClassLoader)
             return
         }
         loadedPackageName = param.packageName
@@ -349,6 +352,10 @@ class OriginHooksModule : XposedModule() {
                 blurHook.install(cl, packageName)
                 if (savedState != null) blurHook.restoreState(savedState)
 
+                val unlockUiHook = SysNotifUnlockUiHook(this) { ensureRemotePrefs() }
+                sysNotifUnlockUiHook = unlockUiHook
+                unlockUiHook.installSystemUiPlugin(cl)
+
                 listenForSystemUiPluginClassLoader()
 
                 val headsUpHook = PerAppHeadsUpBlockHook(this) { ensureRemotePrefs() }
@@ -388,10 +395,16 @@ class OriginHooksModule : XposedModule() {
                 systemUiBlurHook = blurHook
                 blurHook.install(cl, packageName)
                 if (savedState != null) blurHook.restoreState(savedState)
+
+                val unlockUiHook = SysNotifUnlockUiHook(this) { ensureRemotePrefs() }
+                sysNotifUnlockUiHook = unlockUiHook
+                unlockUiHook.installSystemUiPlugin(cl)
+
                 WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
             }
             FeatureRegistry.PKG_SETTINGS -> {
                 val cl = classLoader ?: return
+                SysNotifUnlockUiHook(this) { ensureRemotePrefs() }.installSettingsApp(cl)
                 WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
                 WorkbenchGates.hookSettingsDeviceType(this, cl) { ensureRemotePrefs() }
             }
@@ -425,6 +438,7 @@ class OriginHooksModule : XposedModule() {
                         if (cl != null && firstArg.contains("SystemUIPlugin", ignoreCase = true)) {
                             aiToHistoryHook?.tryHookPluginClassLoader(cl)
                             systemUiBlurHook?.tryHookIslandPlugin(cl)
+                            sysNotifUnlockUiHook?.installSystemUiPlugin(cl)
                         }
                         res
                     }
