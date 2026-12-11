@@ -212,6 +212,8 @@ object ChineseStrings : AppStrings {
     override val fcmUnfreezeDesc = "在 FreezeStateHelperImpl 中对白名单应用强制 forceUnfreeze = true。"
     override val fcmKeepNotifTitle = "划掉多任务卡片时保留通知"
     override val fcmKeepNotifDesc = "防止从最近任务划掉已选应用时系统清除其通知。"
+    override val fcmAllowForceStopWakeTitle = "强行停止后仍允许 FCM 唤醒"
+    override val fcmAllowForceStopWakeDesc = "强行停止时仍会结束进程释放内存，但为已选应用（如 Messenger、Zalo）保持不标记 FLAG_STOPPED，确保 GMS 仍能正常唤醒推送消息与来电（支持 OS 5 与 6）。"
     override val fcmGmsSection = "GMS 连接与心跳"
     override val fcmOptionalScopeMissing = "未勾选（可选）"
     override val fcmGmsFixTitle = "修复 GMS 重连与心跳周期"

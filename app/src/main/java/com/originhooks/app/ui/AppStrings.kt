@@ -227,6 +227,8 @@ interface AppStrings {
     val fcmUnfreezeDesc: String
     val fcmKeepNotifTitle: String
     val fcmKeepNotifDesc: String
+    val fcmAllowForceStopWakeTitle: String
+    val fcmAllowForceStopWakeDesc: String
     val fcmGmsSection: String
     val fcmOptionalScopeMissing: String
     val fcmGmsFixTitle: String
@@ -695,6 +697,8 @@ object VietnameseStrings : AppStrings {
     override val fcmUnfreezeDesc = "Ép forceUnfreeze = true trong FreezeStateHelperImpl khi có thông báo FCM gửi đến app đang bị QuickFrozen."
     override val fcmKeepNotifTitle = "Giữ thông báo khi vuốt xóa đa nhiệm"
     override val fcmKeepNotifDesc = "Chặn hệ thống tự xóa thông báo của ứng dụng đã chọn khi bạn vuốt đóng app khỏi màn hình gần đây."
+    override val fcmAllowForceStopWakeTitle = "Đánh thức app kể cả khi đã Buộc dừng"
+    override val fcmAllowForceStopWakeDesc = "Vẫn đóng tiến trình & giải phóng RAM khi buộc dừng, nhưng giữ sạch cờ FLAG_STOPPED cho app đã chọn (như Messenger, Zalo) để GMS vẫn gọi dậy nhận tin nhắn và cuộc gọi (OS 5 & 6)."
     override val fcmGmsSection = "Kết nối & Nhịp tim GMS"
     override val fcmOptionalScopeMissing = "Chưa bật (tùy chọn)"
     override val fcmGmsFixTitle = "Sửa kết nối & nhịp tim GMS"
@@ -1150,6 +1154,8 @@ object EnglishStrings : AppStrings {
     override val fcmUnfreezeDesc = "Forces forceUnfreeze = true in FreezeStateHelperImpl whenever an FCM push arrives for a QuickFrozen allow-listed app."
     override val fcmKeepNotifTitle = "Keep notifications on Recents swipe"
     override val fcmKeepNotifDesc = "Prevents NotificationManagerService from clearing selected apps' notifications when swiped away from Recents."
+    override val fcmAllowForceStopWakeTitle = "Allow FCM wake-up after Force Stop"
+    override val fcmAllowForceStopWakeDesc = "Still kills the process and frees RAM on Force Stop, but keeps FLAG_STOPPED cleared for selected apps (e.g. Messenger, Zalo) so GMS still delivers messages and calls (OS 5 & 6)."
     override val fcmGmsSection = "GMS Connection & Heartbeat"
     override val fcmOptionalScopeMissing = "Not enabled (optional)"
     override val fcmGmsFixTitle = "GMS Reconnect & Heartbeat fix"

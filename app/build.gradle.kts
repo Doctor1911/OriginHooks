@@ -15,8 +15,8 @@ android {
         applicationId = "com.originhooks.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 37
-        versionName = "2.9.4"
+        versionCode = 38
+        versionName = "2.9.5"
 
         ndk {
             abiFilters += "arm64-v8a"

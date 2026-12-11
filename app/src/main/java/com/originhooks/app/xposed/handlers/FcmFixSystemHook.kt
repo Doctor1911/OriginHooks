@@ -51,9 +51,14 @@ class FcmFixSystemHook(
     @Volatile private var vivoBypassEnabled: Boolean = true
     @Volatile private var unfreezeEnabled: Boolean = true
     @Volatile private var keepNotifEnabled: Boolean = false
+    @Volatile private var allowForceStopWakeEnabled: Boolean = true
 
+    @Volatile private var systemClassLoader: ClassLoader? = null
     @Volatile private var systemContext: Context? = null
     @Volatile private var lastReconnectToken: String? = null
+    @Volatile private var pmInternalInstance: Any? = null
+    @Volatile private var pmIsStoppedMethod: Method? = null
+    @Volatile private var pmSetStoppedMethod: Method? = null
 
     @Volatile private var broadcastRecordIntentField: Field? = null
     @Volatile private var processRecordInfoField: Field? = null
@@ -62,8 +67,10 @@ class FcmFixSystemHook(
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     fun install(classLoader: ClassLoader) {
+        systemClassLoader = classLoader
         reloadConfig()
         hookActivityManagerContext(classLoader)
+        hookPackageStoppedState(classLoader)
         hookBroadcastController(classLoader)
         hookVivoBroadcastQueue(classLoader)
         hookVivoBringupController(classLoader)
@@ -81,9 +88,15 @@ class FcmFixSystemHook(
             key == HookPreferences.KEY_FCM_ALLOW_LIST ||
             key == HookPreferences.KEY_FCM_VIVO_BYPASS ||
             key == HookPreferences.KEY_FCM_UNFREEZE ||
-            key == HookPreferences.KEY_FCM_KEEP_NOTIF
+            key == HookPreferences.KEY_FCM_KEEP_NOTIF ||
+            key == HookPreferences.KEY_FCM_ALLOW_FORCE_STOP_WAKE
         ) {
             reloadConfig()
+            if (enabled && allowForceStopWakeEnabled && allowList.isNotEmpty() &&
+                (key == null || key == enabledKey || key == HookPreferences.KEY_FCM_ALLOW_LIST || key == HookPreferences.KEY_FCM_ALLOW_FORCE_STOP_WAKE)
+            ) {
+                mainHandler.post { clearStoppedStateForAllowList() }
+            }
         }
     }
 
@@ -112,6 +125,9 @@ class FcmFixSystemHook(
         keepNotifEnabled = runCatching {
             prefs.getBoolean(HookPreferences.KEY_FCM_KEEP_NOTIF, false)
         }.getOrDefault(false)
+        allowForceStopWakeEnabled = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_FCM_ALLOW_FORCE_STOP_WAKE, true)
+        }.getOrDefault(true)
 
         val rawList = runCatching {
             prefs.getString(HookPreferences.KEY_FCM_ALLOW_LIST, "")
@@ -140,10 +156,120 @@ class FcmFixSystemHook(
                             systemContext = runCatching {
                                 mContextField.get(chain.thisObject) as? Context
                             }.getOrNull()
+                            if (enabled && allowForceStopWakeEnabled && allowList.isNotEmpty()) {
+                                mainHandler.postDelayed({ clearStoppedStateForAllowList() }, 3_000L)
+                            }
                         }
                         chain.proceed()
                     }
             }
+        }
+    }
+
+    /**
+     * Prevents Android 15/16 (OriginOS 5 & 6) from setting FLAG_STOPPED=true when the user
+     * force-stops an FCMFix allow-listed app (e.g., Messenger, Zalo).
+     *
+     * The process is still killed cleanly and RAM is freed, but keeping FLAG_STOPPED=false
+     * leaves the package in the same wakeable state as after a reboot so GMS delivers FCM
+     * pushes & incoming VoIP calls instead of dropping them.
+     */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookPackageStoppedState(classLoader: ClassLoader) {
+        var hooked = 0
+        val candidateClasses = arrayOf(
+            "com.android.server.pm.PackageManagerService",
+            "com.android.server.pm.PackageManagerInternalBase",
+        )
+        for (clsName in candidateClasses) {
+            runCatching {
+                val cls = Class.forName(clsName, false, classLoader)
+                for (method in cls.declaredMethods) {
+                    if (method.name != "setPackageStoppedState") continue
+                    val params = method.parameterTypes
+                    val strIdx = params.indexOfFirst { it == String::class.java }
+                    if (strIdx < 0 || strIdx + 1 >= params.size) continue
+                    if (params[strIdx + 1] != Boolean::class.javaPrimitiveType) continue
+
+                    val pkgIdx = strIdx
+                    val stoppedIdx = strIdx + 1
+                    module.hook(method)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (enabled && allowForceStopWakeEnabled && allowList.isNotEmpty()) {
+                                val stopped = chain.getArg(stoppedIdx) as? Boolean
+                                if (stopped == true) {
+                                    val pkg = chain.getArg(pkgIdx) as? String
+                                    if (pkg != null && pkg in allowList) {
+                                        module.log(Log.INFO, TAG, "Preserved FLAG_STOPPED=false on force-stop for $pkg")
+                                        return@intercept null
+                                    }
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    hooked++
+                }
+            }.onFailure { err ->
+                module.log(Log.WARN, TAG, "Skip setPackageStoppedState on $clsName: ${err.message}")
+            }
+        }
+        module.log(Log.INFO, TAG, "Hooked setPackageStoppedState ($hooked overloads)")
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun resolvePmInternal(): Any? {
+        pmInternalInstance?.let { return it }
+        val cl = systemClassLoader ?: return null
+        return runCatching {
+            val localServicesCls = Class.forName("com.android.server.LocalServices", false, cl)
+            val pmIntCls = Class.forName("android.content.pm.PackageManagerInternal", false, cl)
+            val inst = localServicesCls.getMethod("getService", Class::class.java).invoke(null, pmIntCls)
+                ?: return@runCatching null
+            pmIsStoppedMethod = pmIntCls.getMethod(
+                "isPackageStopped",
+                String::class.java,
+                Int::class.javaPrimitiveType,
+            )
+            pmSetStoppedMethod = pmIntCls.getMethod(
+                "setPackageStoppedState",
+                String::class.java,
+                Boolean::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+            )
+            pmInternalInstance = inst
+            inst
+        }.getOrNull()
+    }
+
+    private fun clearStoppedStateIfNeeded(pkg: String) {
+        val pmInt = resolvePmInternal() ?: return
+        val isStoppedM = pmIsStoppedMethod ?: return
+        val setStoppedM = pmSetStoppedMethod ?: return
+        val token = Binder.clearCallingIdentity()
+        try {
+            for (uid in TARGET_USER_IDS) {
+                val stopped = runCatching {
+                    isStoppedM.invoke(pmInt, pkg, uid) as? Boolean
+                }.getOrNull() ?: continue
+                if (stopped) {
+                    runCatching {
+                        setStoppedM.invoke(pmInt, pkg, false, uid)
+                        module.log(Log.INFO, TAG, "Cleared FLAG_STOPPED for $pkg (user=$uid)")
+                    }
+                }
+            }
+        } finally {
+            Binder.restoreCallingIdentity(token)
+        }
+    }
+
+    private fun clearStoppedStateForAllowList() {
+        if (!enabled || !allowForceStopWakeEnabled) return
+        val pkgs = allowList
+        if (pkgs.isEmpty()) return
+        for (pkg in pkgs) {
+            clearStoppedStateIfNeeded(pkg)
         }
     }
 
@@ -195,7 +321,10 @@ class FcmFixSystemHook(
                         return@intercept chain.proceed()
                     }
 
-                    // Ensure stopped packages can wake up on FCM push
+                    // Ensure stopped packages can wake up on FCM push (OS 5 & OS 6)
+                    if (allowForceStopWakeEnabled) {
+                        clearStoppedStateIfNeeded(targetPkg)
+                    }
                     val newFlags = (intent.flags and Intent.FLAG_EXCLUDE_STOPPED_PACKAGES.inv()) or
                         Intent.FLAG_INCLUDE_STOPPED_PACKAGES
                     intent.flags = newFlags
@@ -292,8 +421,8 @@ class FcmFixSystemHook(
                         val targetPkg = bringupSide?.applicationInfo?.packageName
                         if (targetPkg != null && targetPkg in allowList) {
                             val allowBringup = callerPkg == FeatureRegistry.PKG_GMS ||
-                                (callerPkg == targetPkg && type == "service") ||
-                                (callerPkg == "android" && type == "broadcast")
+                                callerPkg == targetPkg ||
+                                (callerPkg == "android" && (type == "broadcast" || type == "service"))
                             if (allowBringup) {
                                 return@intercept false
                             }
@@ -490,5 +619,7 @@ class FcmFixSystemHook(
         const val ACTION_GCM_RECONNECT = "com.google.android.intent.action.GCM_RECONNECT"
 
         private val SWIPE_CANCEL_REASONS = setOf(5, 10020, 10021)
+        // User 0 (primary) and User 999 (Vivo App Clone / Dual App)
+        private val TARGET_USER_IDS = intArrayOf(0, 999)
     }
 }

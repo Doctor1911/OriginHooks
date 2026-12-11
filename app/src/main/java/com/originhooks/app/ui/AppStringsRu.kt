@@ -212,6 +212,8 @@ object RussianStrings : AppStrings {
     override val fcmUnfreezeDesc = "Устанавливает forceUnfreeze = true в FreezeStateHelperImpl для замороженных приложений из списка."
     override val fcmKeepNotifTitle = "Сохранять уведомления при смахивании"
     override val fcmKeepNotifDesc = "Запрещает удалять уведомления выбранных приложений при закрытии из недавних."
+    override val fcmAllowForceStopWakeTitle = "Будить по FCM после остановки (Force Stop)"
+    override val fcmAllowForceStopWakeDesc = "Процесс всё равно завершается и освобождает ОЗУ, но флаг FLAG_STOPPED не ставится для выбранных приложений (Messenger, Zalo и др.), чтобы GMS доставлял звонки и сообщения (OS 5 и 6)."
     override val fcmGmsSection = "Соединение и Heartbeat GMS"
     override val fcmOptionalScopeMissing = "Не выбрано (опц.)"
     override val fcmGmsFixTitle = "Фикс Heartbeat и переподключения GMS"

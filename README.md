@@ -3,6 +3,7 @@
 A modular, pure-LSPosed system tweak hub for **Vivo / iQOO OriginOS 5 (Android 15)** and **OriginOS 6 (Android 16)** — built with **Jetpack Compose + Miuix** and **Modern `libxposed` API 102** (`minApiVersion = 101`, `targetApiVersion = 102`, Hot Reload enabled, **zero `su` / root shell required** inside the app).
 
 > **Author:** Đoctor · Telegram: `@The_Doctor_N`  
+> **Contributors:** Đoctor (`@Doctor1911`) & Antigravity AI (Google DeepMind)  
 > **Languages:** Tiếng Việt · English · Русский · 简体中文
 
 ---
@@ -29,7 +30,7 @@ A modular, pure-LSPosed system tweak hub for **Vivo / iQOO OriginOS 5 (Android 1
 | 7 | **Wi-Fi Data Usage in Notification Shade** (Today / Month) | ✅ | ✅ | `com.android.systemui` |
 | 8 | **Hide Developer Options Warning** | ✅ | ✅ | `system`, `com.android.systemui` |
 | 9 | **Circle to Search (OriginCTS + MiCTS)** (QS Tile, Home long-press, bottom-left corner swipe, configurable delay) | ✅ | ✅ | `system`, `com.android.systemui`, `com.vivo.upslide`, `com.google.android.googlequicksearchbox` |
-| 10 | **FCMFix for OriginOS** (Per-app FCM wake-up & push reliability) | ✅ | ✅ | `system`, `com.google.android.gms` |
+| 10 | **FCMFix for OriginOS** (Per-app FCM wake-up, Force-Stop wake-up & push reliability) | ✅ | ✅ | `system`, `com.google.android.gms` |
 | 11 | **Clipboard Preview & Editor Overlay** (Global/Pixel style) | ✅ | ✅ | `com.android.systemui` |
 | 12 | **Unlock 3rd-Party Launchers** | ✅ | ✅ | `system` |
 | 13 | **Block V-Appstore Redirects & CN Prompts** | ✅ | ✅ | `system` |
@@ -65,3 +66,10 @@ Requirements: JDK 17+, Android SDK (Compile SDK 37 / Target SDK 35).
 ```
 
 The built APK will be output to `app/build/outputs/apk/release/app-release.apk`.
+
+---
+
+## Contributors
+
+- **Đoctor** (`@Doctor1911` · Telegram `@The_Doctor_N`) — Project Author, Reverse Engineering Direction, Testing & Release Maintainer
+- **Antigravity AI** (Google DeepMind) — Co-Developer, Hook Architecture & Dual OriginOS 5 / 6 Implementation

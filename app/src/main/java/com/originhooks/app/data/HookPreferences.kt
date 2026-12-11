@@ -34,6 +34,7 @@ object HookPreferences {
     const val KEY_FCM_VIVO_BYPASS = "fcm_vivo_bypass"
     const val KEY_FCM_UNFREEZE = "fcm_unfreeze"
     const val KEY_FCM_KEEP_NOTIF = "fcm_keep_notif"
+    const val KEY_FCM_ALLOW_FORCE_STOP_WAKE = "fcm_allow_force_stop_wake"
     const val KEY_FCM_GMS_FIX = "fcm_gms_fix"
     const val KEY_FCM_HEARTBEAT_SEC = "fcm_heartbeat_sec"
     const val KEY_FCM_RECONNECT_SEC = "fcm_reconnect_sec"
@@ -175,6 +176,12 @@ object HookPreferences {
 
     fun setFcmKeepNotif(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_FCM_KEEP_NOTIF, enabled)
+
+    fun isFcmAllowForceStopWake(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_FCM_ALLOW_FORCE_STOP_WAKE, true)
+
+    fun setFcmAllowForceStopWake(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_FCM_ALLOW_FORCE_STOP_WAKE, enabled)
 
     fun isFcmGmsFix(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_FCM_GMS_FIX, true)

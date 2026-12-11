@@ -47,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import com.originhooks.app.OriginHooksApplication
+import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
@@ -107,6 +109,11 @@ fun FcmFixSettingsScreen(
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
 
     var showRebootDialog by remember { mutableStateOf(false) }
+    var allowForceStopWake by remember {
+        mutableStateOf(
+            HookPreferences.isFcmAllowForceStopWake(context, OriginHooksApplication.currentService),
+        )
+    }
     var searchQuery by remember { mutableStateOf("") }
     var onlyFcmApps by remember { mutableStateOf(true) }
     var isLoadingApps by remember { mutableStateOf(true) }
@@ -222,6 +229,20 @@ fun FcmFixSettingsScreen(
                         summary = strings.fcmKeepNotifDesc,
                         checked = keepNotifEnabled,
                         onCheckedChange = onToggleKeepNotif,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.fcmAllowForceStopWakeTitle,
+                        summary = strings.fcmAllowForceStopWakeDesc,
+                        checked = allowForceStopWake,
+                        onCheckedChange = { checked ->
+                            allowForceStopWake = checked
+                            HookPreferences.setFcmAllowForceStopWake(
+                                context,
+                                OriginHooksApplication.currentService,
+                                checked,
+                            )
+                        },
                     )
                 }
             }
