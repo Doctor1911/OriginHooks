@@ -3,6 +3,7 @@ package com.originhooks.app
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import com.originhooks.app.data.BackupRestoreManager
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import java.util.concurrent.CopyOnWriteArrayList
@@ -18,6 +19,7 @@ class OriginHooksApplication : Application() {
         XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {
             override fun onServiceBind(service: XposedService) {
                 currentService = service
+                BackupRestoreManager.syncLocalMirrorToRemoteIfNeeded(applicationContext, service)
                 notifyListeners(service)
             }
 

@@ -39,6 +39,7 @@ sealed interface RestoreResult {
 object BackupRestoreManager {
     private const val APP_TAG = "OriginHooks"
     private const val FORMAT_VERSION = 1
+    private const val KEY_PENDING_REMOTE_SYNC = "pending_remote_sync"
 
     private val EPHEMERAL_HOOK_KEYS = setOf(
         HookPreferences.KEY_FORCE_STOP_REQUEST,
@@ -158,6 +159,7 @@ object BackupRestoreManager {
             val remotePrefs = HookPreferences.getRemotePrefs(service)
 
             var restoredHooks = 0
+            var syncedToLsposed = false
             if (hooksObj != null) {
                 val localEditor = localMirror.edit().clear()
                 val remoteEditor = remotePrefs?.edit()?.clear()
@@ -173,8 +175,11 @@ object BackupRestoreManager {
                         restoredHooks++
                     }
                 }
-                localEditor.apply()
-                remoteEditor?.apply()
+                localEditor.commit()
+                syncedToLsposed = remoteEditor?.commit() == true
+                HookPreferences.getUiPrefs(context).edit()
+                    .putBoolean(KEY_PENDING_REMOTE_SYNC, !syncedToLsposed && restoredHooks > 0)
+                    .apply()
                 runCatching { TouchDotStorage.sendReloadBroadcast(context) }
             }
 
@@ -200,11 +205,79 @@ object BackupRestoreManager {
             RestoreResult.Success(
                 hookCount = restoredHooks,
                 uiCount = restoredUi,
-                syncedToLsposed = remotePrefs != null,
+                syncedToLsposed = syncedToLsposed,
             )
         }.getOrElse { err ->
             RestoreResult.Failed(err.message ?: err.javaClass.simpleName)
         }
+    }
+
+    /**
+     * Automatically pushes locally restored settings into LSPosed RemotePreferences as soon as
+     * XposedService binds (for example, when a user restores a JSON backup before enabling the
+     * module in LSPosed or after switching applicationId to io.github.doctor1911.originhooks).
+     */
+    fun syncLocalMirrorToRemoteIfNeeded(context: Context, service: XposedService?): Boolean {
+        val remotePrefs = HookPreferences.getRemotePrefs(service) ?: return false
+        val localAll = HookPreferences.getLocalMirrorPrefs(context).all
+        if (localAll.isEmpty()) return false
+
+        val uiPrefs = HookPreferences.getUiPrefs(context)
+        val pendingFlag = uiPrefs.getBoolean(KEY_PENDING_REMOTE_SYNC, false)
+        val remoteAll = runCatching { remotePrefs.all }.getOrDefault(emptyMap())
+
+        val missingKeys = localAll.keys.filter { key ->
+            key !in EPHEMERAL_HOOK_KEYS && !remoteAll.containsKey(key)
+        }
+        if (!pendingFlag && missingKeys.isEmpty()) return false
+
+        return runCatching {
+            val editor = remotePrefs.edit()
+            if (pendingFlag) {
+                editor.clear()
+            }
+            var written = 0
+            for ((key, value) in localAll) {
+                if (key in EPHEMERAL_HOOK_KEYS || value == null) continue
+                if (!pendingFlag && remoteAll.containsKey(key)) continue
+                when (value) {
+                    is Boolean -> {
+                        editor.putBoolean(key, value)
+                        written++
+                    }
+                    is Int -> {
+                        editor.putInt(key, value)
+                        written++
+                    }
+                    is Long -> {
+                        editor.putLong(key, value)
+                        written++
+                    }
+                    is Float -> {
+                        editor.putFloat(key, value)
+                        written++
+                    }
+                    is String -> {
+                        editor.putString(key, value)
+                        written++
+                    }
+                    is Set<*> -> {
+                        val copy = LinkedHashSet<String>()
+                        value.filterIsInstance<String>().forEach { copy.add(it) }
+                        editor.putStringSet(key, copy)
+                        written++
+                    }
+                }
+            }
+            val ok = if (written > 0 || pendingFlag) editor.commit() else true
+            if (ok && pendingFlag) {
+                uiPrefs.edit().putBoolean(KEY_PENDING_REMOTE_SYNC, false).apply()
+            }
+            if (ok && written > 0) {
+                runCatching { TouchDotStorage.sendReloadBroadcast(context) }
+            }
+            ok && written > 0
+        }.getOrDefault(false)
     }
 
     private fun encodePrefsMap(map: Map<String, Any?>): JSONObject {

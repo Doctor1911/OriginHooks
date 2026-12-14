@@ -1,4 +1,4 @@
-# OriginHooks v3.1.1
+# OriginHooks v3.1.2
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
