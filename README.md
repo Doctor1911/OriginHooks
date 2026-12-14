@@ -11,9 +11,9 @@
 ## Ảnh xem trước
 
 <p align="center">
-  <img src="docs/screenshots/preview_1.jpg" width="31%" alt="Trang chủ" />
-  <img src="docs/screenshots/preview_2.jpg" width="31%" alt="Tính năng" />
-  <img src="docs/screenshots/preview_3.jpg" width="31%" alt="Cài đặt" />
+  <img src="screenshots/home.jpg" width="31%" alt="Trang chủ" />
+  <img src="screenshots/features.jpg" width="31%" alt="Tính năng" />
+  <img src="screenshots/settings.jpg" width="31%" alt="Cài đặt" />
 </p>
 
 ## 26 tính năng chính

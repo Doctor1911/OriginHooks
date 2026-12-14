@@ -11,9 +11,9 @@
 ## Previews
 
 <p align="center">
-  <img src="docs/screenshots/preview_1.jpg" width="31%" alt="Home" />
-  <img src="docs/screenshots/preview_2.jpg" width="31%" alt="Features" />
-  <img src="docs/screenshots/preview_3.jpg" width="31%" alt="Settings" />
+  <img src="screenshots/home.jpg" width="31%" alt="Home" />
+  <img src="screenshots/features.jpg" width="31%" alt="Features" />
+  <img src="screenshots/settings.jpg" width="31%" alt="Settings" />
 </p>
 
 ## 26 Core Features
