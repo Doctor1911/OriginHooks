@@ -901,7 +901,7 @@ class HideDevModeNotifSystemHook(
 
     companion object {
         private const val TAG = "OriginHooks/SysNotifControl"
-        private const val SELF_PKG = "com.originhooks.app"
+        private const val SELF_PKG = com.originhooks.app.BuildConfig.APPLICATION_ID
         private const val MAX_RECENT_ENTRIES = 30
         const val TARGET_PKG = "com.vivo.daemonService"
         const val TARGET_NOTIF_ID = 10100

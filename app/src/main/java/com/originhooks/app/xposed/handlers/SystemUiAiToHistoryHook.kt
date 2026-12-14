@@ -170,10 +170,11 @@ class SystemUiAiToHistoryHook(
             HookPreferences.AI_ACTION_DEV_OPTIONS -> Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
             HookPreferences.AI_ACTION_BATTERY -> Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
             HookPreferences.AI_ACTION_ORIGINHOOKS -> {
-                resolveLaunchIntent(context, "com.originhooks.app")
+                val appId = com.originhooks.app.BuildConfig.APPLICATION_ID
+                resolveLaunchIntent(context, appId)
                     ?: Intent(Intent.ACTION_MAIN).apply {
                         addCategory(Intent.CATEGORY_LAUNCHER)
-                        component = ComponentName("com.originhooks.app", "com.originhooks.app.MainActivity")
+                        component = ComponentName(appId, "com.originhooks.app.MainActivity")
                     }
             }
             HookPreferences.AI_ACTION_CUSTOM_APP -> {

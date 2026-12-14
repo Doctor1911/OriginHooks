@@ -1,10 +1,10 @@
-# OriginHooks v3.1.0-beta (Debug Beta)
+# OriginHooks v3.1.1
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
-> ⚠️ **LƯU Ý QUAN TRỌNG — BẢN THỬ NGHIỆM (DEBUG BETA)**
+> ⚠️ **LƯU Ý**
 >
-> Ứng dụng đang ở giai đoạn **Debug Beta** và can thiệp sâu vào hệ thống OriginOS qua LSPosed. **Một số tính năng có thể không hoạt động đúng hoặc không tương thích với máy / phiên bản ROM của bạn. Vui lòng tự chịu trách nhiệm khi sử dụng.**
+> Ứng dụng can thiệp sâu vào hệ thống OriginOS qua LSPosed. **Một số tính năng có thể hoạt động khác nhau tùy dòng máy hoặc phiên bản ROM. Vui lòng tự chịu trách nhiệm khi sử dụng.**
 
 **OriginHooks** là bộ công cụ tổng hợp dành cho điện thoại **Vivo / iQOO chạy OriginOS 5 (Android 15) và OriginOS 6 (Android 16)**. Ứng dụng gom 26 tinh chỉnh hữu ích nhất vào một nơi duy nhất, giao diện gọn đẹp, hỗ trợ **Tiếng Việt, English, Русский, 简体中文** và bật/tắt áp dụng nhanh qua LSPosed.
 
@@ -65,6 +65,8 @@
 - **Mục triển khai Module TempRoot**: khu vực riêng trong Cài đặt hỗ trợ chép module vào `/data/adb/modules` (khi có quyền root).
 
 ## Cách cài đặt & sử dụng
+
+> **Lưu ý khi nâng cấp từ bản `v3.1.0-beta` trở về trước**: Từ bản `v3.1.1`, tên gói ứng dụng đã đổi sang `io.github.doctor1911.originhooks` và dùng khóa ký cố định để phát hành trên kho LSPosed. Hãy vào **Cài đặt → Sao lưu & Khôi phục** trên bản `v3.1.0-beta` để xuất tệp JSON, gỡ bản cũ, cài bản mới, bật lại trong LSPosed rồi **Khôi phục** tệp JSON chỉ với 1 chạm.
 
 1. Tải và cài đặt file APK mới nhất tại mục **[Releases](https://github.com/Doctor1911/OriginHooks/releases)**.
 2. Mở **LSPosed**, bật **OriginHooks** và giữ nguyên các ứng dụng được chọn sẵn (nhớ tích thêm `com.vivo.musicwidgetmix` nếu dùng Đảo nhạc; **không cần tích Dịch vụ Google Play / GMS** để giữ Play Integrity).

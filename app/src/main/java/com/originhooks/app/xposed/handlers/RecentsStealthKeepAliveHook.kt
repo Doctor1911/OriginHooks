@@ -625,7 +625,7 @@ class RecentsStealthKeepAliveHook(
 
         val callerPkg = resolvePackageForPid(amsInstance, callingPid)
         if (callerPkg != null) {
-            if (callerPkg == FeatureRegistry.PKG_SETTINGS || callerPkg == "com.originhooks.app") {
+            if (callerPkg == FeatureRegistry.PKG_SETTINGS || callerPkg == com.originhooks.app.BuildConfig.APPLICATION_ID) {
                 return false
             }
             if (callerPkg in RECENTS_AND_CLEANER_PACKAGES) {

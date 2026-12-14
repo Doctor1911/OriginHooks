@@ -333,7 +333,7 @@ internal object WorkbenchDesktopEntry {
 
 internal object WorkbenchLauncherEntryHook {
     private const val TAG = "OriginHooks.WB.Launcher"
-    private const val OWNER_PKG = "com.originhooks.app"
+    private const val OWNER_PKG = com.originhooks.app.BuildConfig.APPLICATION_ID
     private const val SYSTEMUI_PKG = "com.android.systemui"
 
     fun install(
