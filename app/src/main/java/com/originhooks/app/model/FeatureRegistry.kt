@@ -26,9 +26,14 @@ object FeatureRegistry {
     const val FEATURE_DISABLE_FLAG_SECURE = "disable_flag_secure"
     const val FEATURE_BLOCK_SILENT_REBOOT = "block_silent_reboot"
     const val FEATURE_MULTI_FREEFORM = "multi_freeform"
-    const val FEATURE_SYSTEMUI_BLUR_STYLE = "systemui_blur_style"
     const val FEATURE_VIVO_PRIVACY_CONTROL = "vivo_privacy_control"
     const val FEATURE_PER_APP_HEADSUP_BLOCK = "per_app_headsup_block"
+    const val FEATURE_STRONGAUTH_TIMEOUT = "strongauth_timeout"
+    const val FEATURE_FORCE_FREEFORM_ALL = "force_freeform_all"
+    const val FEATURE_RECENTS_STEALTH = "recents_stealth"
+    const val FEATURE_ISLAND_ALL_APPS = "island_all_apps"
+    const val FEATURE_UNIVERSAL_BADGE = "universal_badge"
+    const val FEATURE_CHAT_BUBBLES = "chat_bubbles"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -44,6 +49,7 @@ object FeatureRegistry {
     const val PKG_VIVO_SYSTEMUI_PLUGIN = "com.vivo.systemuiplugin"
     const val PKG_SETTINGS = "com.android.settings"
     const val PKG_VIVO_SPS = "com.vivo.sps"
+    const val PKG_VIVO_MUSIC_WIDGET = "com.vivo.musicwidgetmix"
 
     val features: List<HookFeature> = listOf(
         HookFeature(
@@ -138,6 +144,7 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
+            badge = FeatureBadge.FIX,
             titleProvider = { it.featDevNotifTitle },
             descriptionProvider = { it.featDevNotifDesc },
             lsposedInstructionProvider = { it.featDevNotifLsposedHint },
@@ -150,6 +157,7 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
+            badge = FeatureBadge.FIX,
             titleProvider = { it.featCtsTitle },
             descriptionProvider = { it.featCtsDesc },
             lsposedInstructionProvider = { it.featCtsLsposedHint },
@@ -162,6 +170,7 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
+            badge = FeatureBadge.FIX,
             titleProvider = { it.featFcmTitle },
             descriptionProvider = { it.featFcmDesc },
             lsposedInstructionProvider = { it.featFcmLsposedHint },
@@ -174,6 +183,7 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
+            badge = FeatureBadge.FIX,
             titleProvider = { it.featClipTitle },
             descriptionProvider = { it.featClipDesc },
             lsposedInstructionProvider = { it.featClipLsposedHint },
@@ -263,18 +273,6 @@ object FeatureRegistry {
             lsposedInstructionProvider = { it.featMultiFfLsposedHint },
         ),
         HookFeature(
-            id = FEATURE_SYSTEMUI_BLUR_STYLE,
-            category = FeatureCategory.UI_STATUSBAR,
-            targetPackage = PKG_SYSTEMUI,
-            targetAppLabel = "System UI",
-            requiresLsposed = true,
-            hasSettings = true,
-            defaultEnabled = false,
-            titleProvider = { it.featBlurTitle },
-            descriptionProvider = { it.featBlurDesc },
-            lsposedInstructionProvider = { it.featBlurLsposedHint },
-        ),
-        HookFeature(
             id = FEATURE_VIVO_PRIVACY_CONTROL,
             category = FeatureCategory.CN_RESTRICTIONS,
             targetPackage = PKG_SYSTEM,
@@ -282,6 +280,7 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
+            badge = FeatureBadge.FIX,
             titleProvider = { it.featPrivacyTitle },
             descriptionProvider = { it.featPrivacyDesc },
             lsposedInstructionProvider = { it.featPrivacyLsposedHint },
@@ -297,6 +296,84 @@ object FeatureRegistry {
             titleProvider = { it.featHeadsUpTitle },
             descriptionProvider = { it.featHeadsUpDesc },
             lsposedInstructionProvider = { it.featHeadsUpLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_STRONGAUTH_TIMEOUT,
+            category = FeatureCategory.SYSTEM_NETWORK,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            badge = FeatureBadge.NEW,
+            titleProvider = { it.featStrongAuthTitle },
+            descriptionProvider = { it.featStrongAuthDesc },
+            lsposedInstructionProvider = { it.featStrongAuthLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_FORCE_FREEFORM_ALL,
+            category = FeatureCategory.GESTURES_AI,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            badge = FeatureBadge.NEW,
+            titleProvider = { it.featForceFreeformTitle },
+            descriptionProvider = { it.featForceFreeformDesc },
+            lsposedInstructionProvider = { it.featForceFreeformLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_RECENTS_STEALTH,
+            category = FeatureCategory.SYSTEM_NETWORK,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            badge = FeatureBadge.NEW,
+            titleProvider = { it.featRecentsStealthTitle },
+            descriptionProvider = { it.featRecentsStealthDesc },
+            lsposedInstructionProvider = { it.featRecentsStealthLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_ISLAND_ALL_APPS,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            badge = FeatureBadge.NEW,
+            titleProvider = { it.featIslandAllAppsTitle },
+            descriptionProvider = { it.featIslandAllAppsDesc },
+            lsposedInstructionProvider = { it.featIslandAllAppsLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_UNIVERSAL_BADGE,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            badge = FeatureBadge.NEW,
+            titleProvider = { it.featUniversalBadgeTitle },
+            descriptionProvider = { it.featUniversalBadgeDesc },
+            lsposedInstructionProvider = { it.featUniversalBadgeLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_CHAT_BUBBLES,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            badge = FeatureBadge.NEW,
+            titleProvider = { it.featChatBubblesTitle },
+            descriptionProvider = { it.featChatBubblesDesc },
+            lsposedInstructionProvider = { it.featChatBubblesLsposedHint },
         ),
     )
 

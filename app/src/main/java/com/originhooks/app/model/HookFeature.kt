@@ -9,6 +9,12 @@ enum class FeatureCategory {
     GESTURES_AI,
 }
 
+enum class FeatureBadge {
+    NONE,
+    NEW,
+    FIX,
+}
+
 data class HookFeature(
     val id: String,
     val category: FeatureCategory,
@@ -17,6 +23,7 @@ data class HookFeature(
     val requiresLsposed: Boolean = true,
     val hasSettings: Boolean = false,
     val defaultEnabled: Boolean = false,
+    val badge: FeatureBadge = FeatureBadge.NONE,
     val titleProvider: (AppStrings) -> String,
     val descriptionProvider: (AppStrings) -> String,
     val lsposedInstructionProvider: (AppStrings) -> String,

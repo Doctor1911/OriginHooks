@@ -23,8 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.originhooks.app.OriginHooksApplication
+import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
@@ -68,9 +71,17 @@ fun CtsSettingsScreen(
     onTriggerCtsNow: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val service = OriginHooksApplication.currentService
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     var showRebootDialog by remember { mutableStateOf(false) }
+    var overlayOpacity by remember {
+        mutableStateOf(HookPreferences.getCtsOverlayOpacity(context, service))
+    }
+    var assistantRecovery by remember {
+        mutableStateOf(HookPreferences.isCtsAssistantRecovery(context, service))
+    }
 
     BackHandler(onBack = onBack)
 
@@ -182,6 +193,61 @@ fun CtsSettingsScreen(
                         summary = strings.ctsLiveTranslateDesc,
                         checked = liveTranslateEnabled,
                         onCheckedChange = onToggleLiveTranslate,
+                    )
+                    if (liveTranslateEnabled) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.ctsOverlayOpacityTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "$overlayOpacity%",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = strings.ctsOverlayOpacityDesc,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Slider(
+                                value = overlayOpacity.toFloat().coerceIn(50f, 100f),
+                                onValueChange = { raw ->
+                                    val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(50, 100)
+                                    if (snapped != overlayOpacity) {
+                                        overlayOpacity = snapped
+                                        HookPreferences.setCtsOverlayOpacity(context, service, snapped)
+                                    }
+                                },
+                                valueRange = 50f..100f,
+                            )
+                        }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.ctsAssistantRecoveryTitle,
+                        summary = strings.ctsAssistantRecoveryDesc,
+                        checked = assistantRecovery,
+                        onCheckedChange = { checked ->
+                            assistantRecovery = checked
+                            HookPreferences.setCtsAssistantRecovery(context, service, checked)
+                        },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SwitchPreference(

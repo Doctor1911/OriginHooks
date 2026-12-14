@@ -1,0 +1,82 @@
+# OriginHooks v3.0.0-beta (Debug Beta)
+
+> **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
+
+> ⚠️ **DISCLAIMER — DEBUG BETA BUILD**
+>
+> This app is a **Debug Beta** release that modifies OriginOS system behavior via LSPosed. **Some features may not work as expected on your device or ROM version. Please use at your own risk.**
+
+**OriginHooks** is an all-in-one customization hub for **Vivo / iQOO phones running OriginOS 5 (Android 15) and OriginOS 6 (Android 16)**. It brings 26 practical tweaks together in a clean interface with **Vietnamese, English, Russian, and Simplified Chinese** support.
+
+## Previews
+
+<p align="center">
+  <img src="docs/screenshots/preview_1.jpg" width="31%" alt="Home" />
+  <img src="docs/screenshots/preview_2.jpg" width="31%" alt="Features" />
+  <img src="docs/screenshots/preview_3.jpg" width="31%" alt="Settings" />
+</p>
+
+## 26 Core Features
+
+### UI, Atomic Island & Notifications
+| # | Feature | What it does | Support |
+| :-: | :--- | :--- | :-: |
+| 1 | **Atomic Island for All Apps** *(New)* | Show notifications, 3rd-party music players (YouTube, Spotify...), downloads, calls, and timers on Atomic Island; removes duplicate music notification cards; 1-tap OTP copy; smooth OriginOS 7 spring animations (no heavy blur). | OS 5 & 6 |
+| 2 | **Chat Bubbles Control** *(New)* | Turn chat bubbles on/off globally or per app; stop dismissed bubbles from popping back up; fix missing Heads-Up banners and status bar icons. | OS 5 & 6 |
+| 3 | **Accurate App Icon Badges** *(New)* | Show the real unread notification count on home screen app icons for all apps instead of staying stuck at 1 or missing completely. | OS 5 & 6 |
+| 4 | **System Notification Filter** *(Fix)* | Unlock hidden notification toggles for system apps and permanently silence annoying system alerts (Developer Mode, USB, VPN, DND...) so they don't re-enable themselves. | OS 5 & 6 |
+| 5 | **Floating Clipboard Preview** *(Fix)* | Preview and quickly edit copied text with a clean overlay that stays readable in both Dark and Light mode. | OS 5 & 6 |
+| 6 | **Wi-Fi & Mobile Data Usage** | View daily or monthly Wi-Fi and cellular data usage right inside Control Center. | OS 5 & 6 |
+| 7 | **Per-App Heads-Up Blocker** | Stop selected apps from dropping floating banners over your screen while keeping call alerts intact. | OS 5 & 6 |
+| 8 | **Compact Call Banner** | Turn incoming VoIP calls (Zalo, Messenger, Telegram...) into a compact top banner instead of taking over the screen. | OS 5 & 6 |
+| 9 | **Allow Screenshots & Recording** | Take screenshots and screen recordings inside apps that normally block them or show a black screen. | OS 5 & 6 |
+| 10 | **Keep Show Touches** | Prevent S-capture screen recording from turning off touch indicators, with optional auto-enable on boot. | OS 5 & 6 |
+| 11 | **Custom Touch Pointer (TouchDot)** | Replace the default white touch circle with your own image or animated GIF (with automatic background removal). | OS 5 & 6 |
+
+### Gestures, Multitasking & AI
+| # | Feature | What it does | Support |
+| :-: | :--- | :--- | :-: |
+| 12 | **Circle to Search & Live Translate** *(Fix)* | Circle anything on screen to search or live-translate via nav-bar hold, corner swipe, or power button; fixes text reverting loop during full-screen translation. | OS 5 & 6 |
+| 13 | **Small Window for All Apps & Games** *(New)* | Open any app or game in a floating mini-window, even if Vivo doesn't natively allow it. | OS 5 & 6 |
+| 14 | **Multiple Floating Windows** | Run 2 to 10 floating windows at the same time instead of being limited to 1–2. | OS 5 & 6 |
+| 15 | **Hide from Recents & Protect from Kill All** *(New)* | Keep selected apps running silently in the background while hidden from Recents and protected from the "Clear All" button. | OS 5 & 6 |
+| 16 | **Customize AI Button** | Remap the AI button to open Notification History, quick system settings, or any app you choose. | OS 5 & 6 |
+| 17 | **Origin Workbench** | Unlock the foldable-style multi-window workspace on regular bar phones. | OS 6 |
+
+### Push Notifications, Security & CN ROM Fixes
+| # | Feature | What it does | Support |
+| :-: | :--- | :--- | :-: |
+| 18 | **FCMFix — Reliable Push Alerts** *(Fix)* | Receive messages and calls on time from Messenger, Telegram, Zalo... without keeping apps draining battery in the background, while keeping 3/3 Google Play Integrity intact. | OS 5 & 6 |
+| 19 | **Lockscreen Password Timeout** *(New)* | Customize the 3-day mandatory password prompt or allow fingerprint unlock after a soft reboot (protected by a 10-second warning prompt). | OS 5 & 6 |
+| 20 | **Vivo Telemetry & Privacy Control** *(Fix)* | Disable unwanted Vivo background telemetry services and prevent `vivo.abe` from turning itself back on. | OS 5 & 6 |
+| 21 | **Keep Background Network Alive** | Prevent OriginOS from cutting off background downloads or sync when the screen turns off. | OS 5 & 6 |
+| 22 | **Unlock CN GMS** | Enable full Google Play Services support on Chinese OriginOS ROMs without a separate ZIP module. | OS 5 & 6 |
+| 23 | **Block Vivo OTA Updates** | Stop automatic system update checks, downloads, and update nags. | OS 5 & 6 |
+| 24 | **Unlock 3rd-Party Launchers** | Use Nova, Lawnchair, Niagara, or other custom launchers as default on CN ROMs. | OS 5 & 6 |
+| 25 | **Block V-Appstore Redirects** | Open store links directly in Google Play and skip annoying CN ROM popups. | OS 5 & 6 |
+| 26 | **Block Silent Auto-Reboot** | Prevent overnight or idle auto-reboots so you don't lose TempRoot sessions. | OS 5 & 6 |
+
+## App Extras
+
+- **Per-App Display Scale / DPI (`75%–125%`)** for OriginHooks only.
+- **Built-in GitHub Update Checker** shown right on the Home tab (auto-check toggle in Settings).
+- **Smart `New` / `Fix` Badges**: automatically disappear once you open a feature to configure it.
+- **TempRoot Module Hub**: deploy helper modules to `/data/adb/modules` (requires root).
+
+## Quick Setup
+
+1. Install the latest APK from **[Releases](https://github.com/Doctor1911/OriginHooks/releases)**.
+2. Enable **OriginHooks** in **LSPosed** with its recommended scopes (also check `com.vivo.musicwidgetmix` for Music Island; **leave Google Play Services / GMS unchecked** to keep Play Integrity).
+3. Reboot (or **Soft Reboot**) once.
+4. Open **OriginHooks** → **Features** tab → toggle what you need and tap any feature name to customize it.
+
+## Credits
+
+- **[OriginCTS](https://github.com/bonelag/origincts)** (bonelag), **NeOrigin** (nefanizzz), **DynamicAperture**, **MiCTS**, **FCMFix**, **FuckWB**, **Vivo Tool**, **Mooga**
+- **[Miuix](https://github.com/compose-miuix-ui/miuix)** (YuKongA), **[DexKit](https://github.com/LuckyPray/DexKit)** (LuckyPray)
+
+## Author & Contributors
+
+- **Author**: Đoctor ([@The_Doctor_N](https://t.me/The_Doctor_N))
+- **Co-developer**: Antigravity AI (Google DeepMind)
+- **Repository**: [https://github.com/Doctor1911/OriginHooks](https://github.com/Doctor1911/OriginHooks)

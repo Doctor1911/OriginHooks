@@ -1,10 +1,16 @@
 package com.originhooks.app.xposed.handlers
 
 import android.annotation.SuppressLint
+import android.content.ContentResolver
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
+import android.hardware.input.InputManager
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
@@ -55,6 +61,105 @@ class CtsGoogleAppHook(
         if (appInfo != null) {
             installLiveTranslateCapabilityHook(classLoader, appInfo, processName)
         }
+
+        // 3. OriginCTS v0.10.6 OverlayOpacityHook (Google App side):
+        //    Allows Live Translate overlay to render cleanly at up to 100% opacity without
+        //    requiring `settings put global maximum_obscuring_opacity_for_touch 1`.
+        installOverlayOpacityHook(classLoader)
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun installOverlayOpacityHook(classLoader: ClassLoader) {
+        val getOpacity: () -> Float = {
+            (getOverlayOpacityPercent().coerceIn(50, 100) / 100f)
+        }
+
+        // 1. InputManager.getMaximumObscuringOpacityForTouch()
+        runCatching {
+            val m = InputManager::class.java.getDeclaredMethod("getMaximumObscuringOpacityForTouch")
+            module.hook(m)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    if (isEnabled() && isLiveTranslateEnabled()) {
+                        return@intercept getOpacity()
+                    }
+                    chain.proceed()
+                }
+        }
+
+        // 2. android.hardware.input.InputSettings.getMaximumObscuringOpacityForTouch(Context)
+        runCatching {
+            val cls = Class.forName("android.hardware.input.InputSettings", false, classLoader)
+            for (m in cls.declaredMethods) {
+                if (m.name != "getMaximumObscuringOpacityForTouch") continue
+                module.hook(m)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (isEnabled() && isLiveTranslateEnabled()) {
+                            return@intercept getOpacity()
+                        }
+                        chain.proceed()
+                    }
+            }
+        }
+
+        // 3. Settings.Global.getFloat / getString / getStringForUser for maximum_obscuring_opacity_for_touch
+        runCatching {
+            val globalCls = Settings.Global::class.java
+            for (m in globalCls.declaredMethods) {
+                if (m.name == "getFloat" && m.parameterTypes.size >= 2 &&
+                    m.parameterTypes[0] == ContentResolver::class.java &&
+                    m.parameterTypes[1] == String::class.java
+                ) {
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val key = chain.getArg(1) as? String
+                            if (key == KEY_MAX_OBSCURING_OPACITY && isEnabled() && isLiveTranslateEnabled()) {
+                                return@intercept getOpacity()
+                            }
+                            chain.proceed()
+                        }
+                } else if ((m.name == "getString" || m.name == "getStringForUser") &&
+                    m.parameterTypes.size >= 2 &&
+                    m.parameterTypes[0] == ContentResolver::class.java &&
+                    m.parameterTypes[1] == String::class.java
+                ) {
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val key = chain.getArg(1) as? String
+                            if (key == KEY_MAX_OBSCURING_OPACITY && isEnabled() && isLiveTranslateEnabled()) {
+                                return@intercept getOpacity().toString()
+                            }
+                            chain.proceed()
+                        }
+                }
+            }
+        }
+
+        // 4. WindowManagerGlobal.addView / updateViewLayout -> apply configured alpha on TYPE_APPLICATION_OVERLAY
+        runCatching {
+            val wmgCls = Class.forName("android.view.WindowManagerGlobal", false, classLoader)
+            for (m in wmgCls.declaredMethods) {
+                if (m.name != "addView" && m.name != "updateViewLayout") continue
+                val lpIdx = m.parameterTypes.indexOfFirst { it == ViewGroup.LayoutParams::class.java }
+                if (lpIdx < 0) continue
+                module.hook(m)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (isEnabled() && isLiveTranslateEnabled()) {
+                            val lp = chain.getArg(lpIdx) as? WindowManager.LayoutParams
+                            if (lp != null && lp.type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) {
+                                lp.alpha = getOpacity()
+                            }
+                        }
+                        chain.proceed()
+                    }
+            }
+        }
+
+        module.log(Log.INFO, TAG, "Installed CTS OverlayOpacityHook in Google App")
     }
 
     private fun applyPixelDeviceSpoof(classLoader: ClassLoader) {
@@ -245,10 +350,15 @@ class CtsGoogleAppHook(
         prefsProvider()?.getBoolean(HookPreferences.KEY_CTS_DEVICE_SPOOF, false) == true
     }.getOrDefault(false)
 
+    private fun getOverlayOpacityPercent(): Int = runCatching {
+        (prefsProvider()?.getInt(HookPreferences.KEY_CTS_OVERLAY_OPACITY, 100) ?: 100).coerceIn(50, 100)
+    }.getOrDefault(100)
+
     companion object {
         private const val TAG = "OriginHooks/CtsGoogle"
         private const val FEATURE_LIVE_TRANSLATE =
             "com.google.android.feature.CONTEXTUAL_SEARCH_LIVE_TRANSLATE"
+        private const val KEY_MAX_OBSCURING_OPACITY = "maximum_obscuring_opacity_for_touch"
         private const val LIVE_TRANSLATE_ACTION_ID = 271520
 
         const val SPOOF_MANUFACTURER = "Google"

@@ -81,6 +81,7 @@ class CtsFrameworkHook(
         installProviderAndBootHooks(classLoader)
         installPermissionBypass(classLoader)
         installLiveTranslateProjectionFix(classLoader)
+        installOverlayOpacityTrustedHook(classLoader)
         installHomeKeyHook(classLoader)
         installPowerAssistantHook(classLoader)
         mainHandler.postDelayed({
@@ -434,11 +435,113 @@ class CtsFrameworkHook(
                     }
             }
 
+            // 2b. OriginCTS v0.10.6 CaptureExclusion: hook WindowStateAnimator.createSurfaceLocked
+            //     so Google's Live Translate overlay gets SKIP_SCREENSHOT immediately on surface creation.
+            runCatching {
+                val wsaCls = Class.forName("com.android.server.wm.WindowStateAnimator", false, cl)
+                val mWinField = findFieldInHierarchy(wsaCls, "mWin")
+                if (mWinField != null) {
+                    wsaCls.declaredMethods
+                        .filter { it.name == "createSurfaceLocked" && it.parameterCount == 0 }
+                        .forEach { method ->
+                            method.isAccessible = true
+                            module.hook(method)
+                                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept { chain ->
+                                    val res = chain.proceed()
+                                    val win = runCatching { mWinField.get(chain.thisObject) }.getOrNull()
+                                    if (win != null && isEnabled() && isLiveTranslateEnabled() && isGoogleOverlayWindow(win)) {
+                                        trackedGoogleOverlays[win] = googleLiveProjectionActive
+                                        if (googleLiveProjectionActive) {
+                                            invokeWindowSetSkipScreenshot(win, true)
+                                        }
+                                    }
+                                    res
+                                }
+                        }
+                }
+            }
+
             module.log(Log.INFO, TAG, "Installed Live Translate overlay SKIP_SCREENSHOT hooks")
         }.onFailure { err ->
             module.log(Log.WARN, TAG, "Live Translate overlay SKIP_SCREENSHOT hooks skipped", err)
         }
     }
+
+    /**
+     * OriginCTS v0.10.6 OverlayOpacityHook (system_server side, Dual OS 5 + OS 6):
+     * Marks ONLY Google App's `TYPE_APPLICATION_OVERLAY` windows as trusted overlays when
+     * configured opacity > 80%. This allows Live Translate text overlays to render at 100%
+     * opacity with zero touch-blocking bugs WITHOUT disabling Android's global
+     * `maximum_obscuring_opacity_for_touch` security check for other apps!
+     */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun installOverlayOpacityTrustedHook(cl: ClassLoader) {
+        runCatching {
+            val wsCls = Class.forName("com.android.server.wm.WindowState", false, cl)
+            if (windowAttrsField == null) windowAttrsField = findFieldInHierarchy(wsCls, "mAttrs")
+            if (windowOwningPackageMethod == null) {
+                windowOwningPackageMethod = runCatching {
+                    wsCls.getDeclaredMethod("getOwningPackage").apply { isAccessible = true }
+                }.getOrNull()
+            }
+
+            // Deoptimize callers that may inline isWindowTrustedOverlay / isTrustedOverlay
+            val wsDeoptNames = setOf(
+                "setInitialSurfaceControlProperties",
+                "updateTrustedOverlay",
+                "prepareSurfaces",
+                "makeSurface",
+                "getInputConfig",
+                "fillInputWindowInfo",
+            )
+            for (m in wsCls.declaredMethods) {
+                if (m.name in wsDeoptNames) {
+                    runCatching { module.deoptimize(m) }
+                }
+            }
+            runCatching {
+                val imCls = Class.forName("com.android.server.wm.InputMonitor", false, cl)
+                for (m in imCls.declaredMethods) {
+                    if (m.name == "populateInputWindowHandle") {
+                        runCatching { module.deoptimize(m) }
+                    }
+                }
+            }
+
+            var hooked = 0
+            for (m in wsCls.declaredMethods) {
+                if ((m.name == "isWindowTrustedOverlay" || m.name == "isTrustedOverlay") &&
+                    m.parameterCount == 0 &&
+                    m.returnType == Boolean::class.javaPrimitiveType
+                ) {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val win = chain.thisObject
+                            if (win != null && isEnabled() && isLiveTranslateEnabled() &&
+                                getOverlayOpacityPercent() > 80 && isGoogleAppOverlayType(win)
+                            ) {
+                                return@intercept true
+                            }
+                            chain.proceed()
+                        }
+                    hooked++
+                }
+            }
+            module.log(Log.INFO, TAG, "Installed CTS OverlayOpacity trusted-overlay hooks ($hooked)")
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "CTS OverlayOpacity trusted-overlay hooks skipped: ${err.message}")
+        }
+    }
+
+    private fun isGoogleAppOverlayType(win: Any): Boolean = runCatching {
+        val attrs = windowAttrsField?.get(win) as? WindowManager.LayoutParams ?: return@runCatching false
+        if (attrs.type != WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) return@runCatching false
+        val pkg = (windowOwningPackageMethod?.invoke(win) as? String) ?: attrs.packageName
+        pkg == FeatureRegistry.PKG_GOOGLE_APP
+    }.getOrDefault(false)
 
     private fun isGoogleOverlayWindow(win: Any): Boolean = runCatching {
         val attrs = windowAttrsField?.get(win) as? WindowManager.LayoutParams ?: return@runCatching false
@@ -648,7 +751,39 @@ class CtsFrameworkHook(
             val showMethod = vims.javaClass.methods.firstOrNull {
                 it.name == "showSessionForActiveService" && it.parameterCount == 5
             } ?: return false
-            (showMethod.invoke(vims, args, 3, null, null, null) as? Boolean) == true
+            val shown = (showMethod.invoke(vims, args, 3, null, null, null) as? Boolean) == true
+            if (!shown && isAssistantRecoveryEnabled()) {
+                // OriginCTS v0.10.6 AssistantRecovery: if OriginOS froze/killed Google's :interactor,
+                // kick-start VoiceInteractionService recovery and retry once.
+                runCatching {
+                    val vimsLocalCls = Class.forName(
+                        "com.android.server.voiceinteraction.VoiceInteractionManagerService\$LocalService",
+                        false,
+                        cl,
+                    )
+                    val lsCls = Class.forName("com.android.server.LocalServices", false, cl)
+                    val localSvc = lsCls.getMethod("getService", Class::class.java)
+                        .invoke(null, Class.forName("android.service.voice.VoiceInteractionManagerInternal", false, cl))
+                    if (localSvc != null) {
+                        val outerField = localSvc.javaClass.declaredFields.firstOrNull { it.name.startsWith("this$") }
+                            ?.apply { isAccessible = true }
+                        val outerVims = outerField?.get(localSvc)
+                        val mServiceStub = outerVims?.javaClass?.getDeclaredField("mServiceStub")
+                            ?.apply { isAccessible = true }?.get(outerVims)
+                        val resetM = mServiceStub?.javaClass?.declaredMethods?.firstOrNull {
+                            it.name == "initForUser" && it.parameterCount == 1
+                        }?.apply { isAccessible = true }
+                        val amCls = Class.forName("android.app.ActivityManager", false, cl)
+                        val uid = (amCls.getMethod("getCurrentUser").invoke(null) as? Int) ?: 0
+                        resetM?.invoke(mServiceStub, uid)
+                        module.log(Log.INFO, TAG, "AssistantRecovery: triggered VoiceInteractionService initForUser($uid)")
+                    }
+                    // Retry once after recovery
+                    val retried = (showMethod.invoke(vims, args, 3, null, null, null) as? Boolean) == true
+                    if (retried) return true
+                }
+            }
+            shown
         } catch (_: Throwable) {
             false
         } finally {
@@ -797,6 +932,14 @@ class CtsFrameworkHook(
 
     private fun isLiveTranslateEnabled(): Boolean = runCatching {
         prefsProvider()?.getBoolean(HookPreferences.KEY_CTS_LIVE_TRANSLATE, true) ?: true
+    }.getOrDefault(true)
+
+    private fun getOverlayOpacityPercent(): Int = runCatching {
+        (prefsProvider()?.getInt(HookPreferences.KEY_CTS_OVERLAY_OPACITY, 100) ?: 100).coerceIn(50, 100)
+    }.getOrDefault(100)
+
+    private fun isAssistantRecoveryEnabled(): Boolean = runCatching {
+        prefsProvider()?.getBoolean(HookPreferences.KEY_CTS_ASSISTANT_RECOVERY, true) ?: true
     }.getOrDefault(true)
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")

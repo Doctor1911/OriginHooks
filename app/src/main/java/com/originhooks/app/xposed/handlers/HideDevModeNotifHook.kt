@@ -63,7 +63,13 @@ class HideDevModeNotifSystemHook(
     @Volatile private var setBlockableMethod: Method? = null
     @Volatile private var setOemLockedMethod: Method? = null
     @Volatile private var setCriticalLockedMethod: Method? = null
+    @Volatile private var lockFieldsMethod: Method? = null
     @Volatile private var channelUnlockMethodsResolved: Boolean = false
+    @Volatile private var nmsAreNotifsEnabledMethod: Method? = null
+    @Volatile private var recordGetSbnMethod: Method? = null
+    @Volatile private var recordGetChannelMethod: Method? = null
+    @Volatile private var prefGetChannel4Method: Method? = null
+    @Volatile private var prefGetChannel3Method: Method? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recentLock = Any()
@@ -73,7 +79,9 @@ class HideDevModeNotifSystemHook(
     fun install(classLoader: ClassLoader) {
         reloadConfig()
         hookEnqueueNotification(classLoader)
+        hookIsRecordBlocked(classLoader)
         hookPreferencesHelper(classLoader)
+        hookVivoPreferencesHelper(classLoader)
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -201,6 +209,80 @@ class HideDevModeNotifSystemHook(
         }
     }
 
+    /**
+     * Enforces user-disabled master switches & channels even for core/system UIDs (e.g. `android`
+     * UID 1000, `com.android.systemui`) where `PermissionHelper.hasPermission(uid)` always returns
+     * true despite `setNotificationsEnabledForPackageLegacy` setting `p.importance = 0`.
+     */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookIsRecordBlocked(classLoader: ClassLoader) {
+        runCatching {
+            val nmsCls = Class.forName(
+                "com.android.server.notification.NotificationManagerService",
+                false,
+                classLoader,
+            )
+            nmsAreNotifsEnabledMethod = runCatching {
+                nmsCls.getDeclaredMethod(
+                    "areNotificationsEnabledForPackageInt",
+                    String::class.java,
+                    Int::class.javaPrimitiveType,
+                ).apply { isAccessible = true }
+            }.getOrNull()
+
+            var hooked = 0
+            for (m in nmsCls.declaredMethods) {
+                if (m.name == "isRecordBlockedLocked" &&
+                    m.parameterCount == 1 &&
+                    m.returnType == Boolean::class.javaPrimitiveType
+                ) {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val alreadyBlocked = chain.proceed() as? Boolean ?: false
+                            if (alreadyBlocked || !enabled || !unlockSettingsEnabled) {
+                                return@intercept alreadyBlocked
+                            }
+                            val rec = chain.getArg(0) ?: return@intercept false
+                            val ch = runCatching {
+                                val getCh = recordGetChannelMethod ?: rec.javaClass.getMethod("getChannel")
+                                    .also { recordGetChannelMethod = it }
+                                getCh.invoke(rec) as? NotificationChannel
+                            }.getOrNull()
+                            if (ch != null && ch.importance == NotificationManager.IMPORTANCE_NONE) {
+                                return@intercept true
+                            }
+                            val sbn = runCatching {
+                                val getSbn = recordGetSbnMethod ?: rec.javaClass.getMethod("getSbn")
+                                    .also { recordGetSbnMethod = it }
+                                getSbn.invoke(rec) as? android.service.notification.StatusBarNotification
+                            }.getOrNull()
+                            if (sbn != null && sbn.packageName != SELF_PKG) {
+                                val pkgEnabled = runCatching {
+                                    nmsAreNotifsEnabledMethod?.invoke(
+                                        chain.thisObject,
+                                        sbn.packageName,
+                                        sbn.uid,
+                                    ) as? Boolean
+                                }.getOrNull()
+                                if (pkgEnabled == false) {
+                                    return@intercept true
+                                }
+                            }
+                            false
+                        }
+                    hooked++
+                }
+            }
+            if (hooked > 0) {
+                module.log(Log.INFO, TAG, "Hooked NMS.isRecordBlockedLocked ($hooked)")
+            }
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "NMS.isRecordBlockedLocked hook skipped: ${err.message}")
+        }
+    }
+
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     private fun hookPreferencesHelper(classLoader: ClassLoader) {
         runCatching {
@@ -294,10 +376,191 @@ class HideDevModeNotifSystemHook(
                 }
             }
 
+            // Resolve getNotificationChannel helper for internal lookup during create/update
+            prefGetChannel4Method = runCatching {
+                prefCls.getDeclaredMethod(
+                    "getNotificationChannel",
+                    String::class.java,
+                    Int::class.javaPrimitiveType,
+                    String::class.java,
+                    Boolean::class.javaPrimitiveType,
+                ).apply { isAccessible = true }
+            }.getOrNull()
+            prefGetChannel3Method = runCatching {
+                prefCls.getDeclaredMethod(
+                    "getNotificationChannel",
+                    String::class.java,
+                    Int::class.javaPrimitiveType,
+                    String::class.java,
+                ).apply { isAccessible = true }
+            }.getOrNull()
+
+            // 5. updateNotificationChannel: unlock stored channel BEFORE proceeding so
+            //    `if (channel.isImportanceLockedByCriticalDeviceFunction() && !channel.isBlockable())`
+            //    NEVER silently reverts the user's IMPORTANCE_NONE (0) back to non-zero!
+            for (m in prefCls.declaredMethods) {
+                if (m.name == "updateNotificationChannel" &&
+                    m.parameterTypes.size >= 4 &&
+                    m.parameterTypes[0] == String::class.java &&
+                    m.parameterTypes[1] == Int::class.javaPrimitiveType &&
+                    m.parameterTypes[2] == NotificationChannel::class.java
+                ) {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (!enabled || !unlockSettingsEnabled) {
+                                return@intercept chain.proceed()
+                            }
+                            val pkg = chain.getArg(0) as? String
+                            val uid = chain.getArg(1) as? Int ?: -1
+                            val updatedCh = chain.getArg(2) as? NotificationChannel
+                            val fromUser = chain.getArg(3) as? Boolean ?: false
+                            val wantDisabled = fromUser && updatedCh != null &&
+                                updatedCh.importance == NotificationManager.IMPORTANCE_NONE
+
+                            if (updatedCh != null) {
+                                unlockChannelObject(updatedCh)
+                                if (wantDisabled) {
+                                    lockImportanceField(updatedCh)
+                                }
+                                if (pkg != null && uid >= 0) {
+                                    val existing = lookupStoredChannel(chain.thisObject, pkg, uid, updatedCh.id)
+                                    if (existing != null) {
+                                        unlockChannelObject(existing)
+                                    }
+                                }
+                            }
+                            val res = chain.proceed()
+                            if (wantDisabled && pkg != null && uid >= 0 && updatedCh != null) {
+                                val saved = lookupStoredChannel(chain.thisObject, pkg, uid, updatedCh.id)
+                                if (saved != null && saved.importance != NotificationManager.IMPORTANCE_NONE) {
+                                    saved.importance = NotificationManager.IMPORTANCE_NONE
+                                    lockImportanceField(saved)
+                                }
+                            }
+                            res
+                        }
+                    hooked++
+                }
+            }
+
+            // 6. createNotificationChannel: when system services (e.g. Do Not Disturb / ZenMode)
+            //    re-create or re-register a channel on toggle off -> on, NEVER re-enable a channel
+            //    that the user has disabled (importance == IMPORTANCE_NONE) and keep it blockable!
+            for (m in prefCls.declaredMethods) {
+                if (m.name == "createNotificationChannel" &&
+                    m.parameterTypes.size >= 3 &&
+                    m.parameterTypes[0] == String::class.java &&
+                    m.parameterTypes[1] == Int::class.javaPrimitiveType &&
+                    m.parameterTypes[2] == NotificationChannel::class.java
+                ) {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (!enabled || !unlockSettingsEnabled) {
+                                return@intercept chain.proceed()
+                            }
+                            val pkg = chain.getArg(0) as? String
+                            val uid = chain.getArg(1) as? Int ?: -1
+                            val incoming = chain.getArg(2) as? NotificationChannel
+                            val existingBefore = if (pkg != null && uid >= 0 && incoming != null) {
+                                lookupStoredChannel(chain.thisObject, pkg, uid, incoming.id)
+                            } else {
+                                null
+                            }
+                            val wasDisabled = existingBefore != null &&
+                                !isChannelDeleted(existingBefore) &&
+                                existingBefore.importance == NotificationManager.IMPORTANCE_NONE
+
+                            if (incoming != null) {
+                                unlockChannelObject(incoming)
+                                if (wasDisabled) {
+                                    incoming.importance = NotificationManager.IMPORTANCE_NONE
+                                    lockImportanceField(incoming)
+                                }
+                            }
+                            val res = chain.proceed()
+                            if (pkg != null && uid >= 0 && incoming != null) {
+                                val storedAfter = lookupStoredChannel(chain.thisObject, pkg, uid, incoming.id)
+                                if (storedAfter != null) {
+                                    unlockChannelObject(storedAfter)
+                                    if (wasDisabled && storedAfter.importance != NotificationManager.IMPORTANCE_NONE) {
+                                        storedAfter.importance = NotificationManager.IMPORTANCE_NONE
+                                        lockImportanceField(storedAfter)
+                                    }
+                                }
+                            }
+                            res
+                        }
+                    hooked++
+                }
+            }
+
             module.log(Log.INFO, TAG, "Hooked PreferencesHelper ($hooked hooks for OS 5 & OS 6)")
         }.onFailure { err ->
             module.log(Log.WARN, TAG, "PreferencesHelper hooks skipped: ${err.message}")
         }
+    }
+
+    /**
+     * OriginOS 5 & 6 (`VivoPreferencesHelperImpl.setSpecialImportance`):
+     * Vivo hardcodes `ZEN_MODE_CHANNEL_UNLOCK` -> importance 1 and `ZEN_MODE_CHANNEL_LOCK` ->
+     * importance 1/3 inside `setSpecialImportance()`, which runs on BOTH `updateNotificationChannel`
+     * and `createNotificationChannel` — immediately reverting user-disabled Do Not Disturb
+     * notifications back ON whenever DND is toggled!
+     */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookVivoPreferencesHelper(classLoader: ClassLoader) {
+        runCatching {
+            val cls = Class.forName(
+                "com.android.server.notification.VivoPreferencesHelperImpl",
+                false,
+                classLoader,
+            )
+            var hooked = 0
+            for (m in cls.declaredMethods) {
+                if (m.name == "setSpecialImportance" &&
+                    m.parameterTypes.size >= 2 &&
+                    m.parameterTypes[0] == NotificationChannel::class.java
+                ) {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (enabled && unlockSettingsEnabled) {
+                                val existing = chain.getArg(0) as? NotificationChannel
+                                val id = existing?.id
+                                if (id == "ZEN_MODE_CHANNEL_UNLOCK" || id == "ZEN_MODE_CHANNEL_LOCK") {
+                                    unlockChannelObject(existing)
+                                    return@intercept null
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    hooked++
+                }
+            }
+            if (hooked > 0) {
+                module.log(Log.INFO, TAG, "Hooked VivoPreferencesHelperImpl.setSpecialImportance ($hooked)")
+            }
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "VivoPreferencesHelperImpl hook skipped: ${err.message}")
+        }
+    }
+
+    private fun lookupStoredChannel(
+        prefHelper: Any?,
+        pkg: String,
+        uid: Int,
+        channelId: String?,
+    ): NotificationChannel? {
+        if (prefHelper == null || channelId.isNullOrEmpty()) return null
+        return runCatching {
+            (prefGetChannel4Method?.invoke(prefHelper, pkg, uid, channelId, true) as? NotificationChannel)
+                ?: (prefGetChannel3Method?.invoke(prefHelper, pkg, uid, channelId) as? NotificationChannel)
+        }.getOrNull()
     }
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
@@ -314,7 +577,20 @@ class HideDevModeNotifSystemHook(
         setCriticalLockedMethod = runCatching {
             cls.getMethod("setImportanceLockedByCriticalDeviceFunction", Boolean::class.javaPrimitiveType)
         }.getOrNull()
+        lockFieldsMethod = runCatching {
+            cls.getMethod("lockFields", Int::class.javaPrimitiveType)
+        }.getOrNull()
     }
+
+    private fun lockImportanceField(channel: NotificationChannel) {
+        ensureChannelUnlockMethods()
+        // NotificationChannel.USER_LOCKED_IMPORTANCE = 4
+        runCatching { lockFieldsMethod?.invoke(channel, 4) }
+    }
+
+    private fun isChannelDeleted(channel: NotificationChannel): Boolean = runCatching {
+        channel.javaClass.getMethod("isDeleted").invoke(channel) as? Boolean ?: false
+    }.getOrDefault(false)
 
     private fun unlockChannelObject(channel: NotificationChannel) {
         ensureChannelUnlockMethods()

@@ -85,8 +85,18 @@ fun VivoPrivacySettingsScreen(
             Toast.makeText(context, strings.privacyNeedEnableToast, Toast.LENGTH_SHORT).show()
             return
         }
+        val svc = OriginHooksApplication.currentService
+        // Persist guarded disabled groups so system_server blocks Vivo from auto re-enabling ABE/etc.
+        val currentSaved = HookPreferences.getPrivacyDisabledGroups(context, svc)
+        val updatedSaved = when {
+            groupId == VivoPrivacyGroups.ACTION_RESTORE_ALL -> emptySet()
+            disable -> currentSaved + groupId
+            else -> currentSaved - groupId
+        }
+        HookPreferences.setPrivacyDisabledGroups(context, svc, updatedSaved)
+
         val sent = HookPreferences.requestPrivacyAction(
-            OriginHooksApplication.currentService,
+            svc,
             groupId,
             disable,
         )

@@ -11,6 +11,7 @@ import android.os.Looper
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
+import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import kotlin.math.abs
 
@@ -81,8 +82,13 @@ object VivoPrivacyGroups {
 }
 
 /**
- * Feature #20 (system_server): Pure-LSPosed PackageManager bridge to disable/restore Vivo's
- * domestic telemetry, logging, feedback, and anti-fraud components without requiring root (`su`).
+ * Feature #20 (system_server, Dual OS 5 + OS 6):
+ * 1. Pure-LSPosed PackageManager bridge to disable/restore Vivo's domestic telemetry, logging,
+ *    feedback, ABE, and anti-fraud components without requiring root (`su`).
+ * 2. Persistent Guard: hooks PackageManagerService.setApplicationEnabledSetting &
+ *    setComponentEnabledSetting to BLOCK Vivo system watchdogs (which periodically re-enable
+ *    `com.vivo.abe`, `com.vivo.epm`, etc.) whenever the user has disabled a group!
+ * 3. Re-enforces user-disabled groups once after boot so disabled state persists across restarts.
  */
 class VivoPrivacyControlHook(
     private val module: XposedModule,
@@ -92,14 +98,177 @@ class VivoPrivacyControlHook(
 
     @Volatile private var systemClassLoader: ClassLoader? = null
     @Volatile private var lastToken: String? = null
+    @Volatile private var featureEnabled: Boolean = false
+    @Volatile private var disabledGroups: Set<String> = emptySet()
+    @Volatile private var guardedPackages: Set<String> = emptySet()
+    @Volatile private var guardedComponents: Set<String> = emptySet()
+
+    private val internalApplying = ThreadLocal<Boolean>()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun install(classLoader: ClassLoader) {
         systemClassLoader = classLoader
-        module.log(Log.INFO, TAG, "Installed VivoPrivacyControlHook (pure-LSPosed system_server bridge)")
+        reloadConfig()
+        installReEnableGuardHooks(classLoader)
+        // Re-enforce persisted disabled groups after system_server finishes booting
+        mainHandler.postDelayed({ enforceSavedDisabledGroups() }, 18_000L)
+        module.log(Log.INFO, TAG, "Installed VivoPrivacyControlHook with persistent anti-re-enable guard")
     }
 
+    private fun reloadConfig() {
+        val prefs = prefsProvider()
+        if (prefs == null) {
+            featureEnabled = false
+            disabledGroups = emptySet()
+            guardedPackages = emptySet()
+            guardedComponents = emptySet()
+            return
+        }
+        featureEnabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
+        val raw = runCatching {
+            prefs.getString(HookPreferences.KEY_PRIVACY_DISABLED_GROUPS, "")
+        }.getOrNull().orEmpty()
+        val groups = HookPreferences.parsePackageSet(raw)
+        disabledGroups = groups
+        val pkgs = HashSet<String>()
+        val comps = HashSet<String>()
+        if (featureEnabled) {
+            for (gid in groups) {
+                val targets = VivoPrivacyGroups.groups[gid] ?: continue
+                for (t in targets) {
+                    if (t.cls == null) {
+                        pkgs.add(t.pkg)
+                    } else {
+                        comps.add("${t.pkg}/${t.cls}")
+                    }
+                }
+            }
+        }
+        guardedPackages = pkgs
+        guardedComponents = comps
+    }
+
+    /**
+     * Blocks Vivo's internal watchdog / SPS / Daemon services from silently re-enabling packages
+     * like `com.vivo.abe` after the user explicitly disabled them in OriginHooks (OS 5 & OS 6).
+     */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun installReEnableGuardHooks(cl: ClassLoader) {
+        var hooked = 0
+        val candidateClasses = arrayOf(
+            "com.android.server.pm.PackageManagerService\$IPackageManagerImpl",
+            "com.android.server.pm.PackageManagerService",
+            "com.android.server.pm.PackageManagerInternalBase",
+        )
+        for (clsName in candidateClasses) {
+            runCatching {
+                val cls = Class.forName(clsName, false, cl)
+                for (method in cls.declaredMethods) {
+                    when (method.name) {
+                        "setApplicationEnabledSetting" -> {
+                            val params = method.parameterTypes
+                            val pkgIdx = params.indexOfFirst { it == String::class.java }
+                            val stateIdx = if (pkgIdx >= 0 && pkgIdx + 1 < params.size &&
+                                params[pkgIdx + 1] == Int::class.javaPrimitiveType
+                            ) pkgIdx + 1 else -1
+                            if (pkgIdx < 0 || stateIdx < 0) continue
+
+                            module.hook(method)
+                                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept { chain ->
+                                    if (featureEnabled && internalApplying.get() != true) {
+                                        val pkg = chain.getArg(pkgIdx) as? String
+                                        val newState = chain.getArg(stateIdx) as? Int ?: -1
+                                        if (pkg != null && pkg in guardedPackages && isEnableState(newState)) {
+                                            module.log(
+                                                Log.INFO,
+                                                TAG,
+                                                "Blocked Vivo system from re-enabling $pkg (state=$newState, uid=${Binder.getCallingUid()})",
+                                            )
+                                            return@intercept null
+                                        }
+                                    }
+                                    chain.proceed()
+                                }
+                            hooked++
+                        }
+
+                        "setComponentEnabledSetting", "setEnabledSetting" -> {
+                            val params = method.parameterTypes
+                            val cnIdx = params.indexOfFirst { it == ComponentName::class.java }
+                            val stateIdx = if (cnIdx >= 0 && cnIdx + 1 < params.size &&
+                                params[cnIdx + 1] == Int::class.javaPrimitiveType
+                            ) cnIdx + 1 else -1
+                            if (cnIdx >= 0 && stateIdx >= 0) {
+                                module.hook(method)
+                                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                    .intercept { chain ->
+                                        if (featureEnabled && internalApplying.get() != true) {
+                                            val cn = chain.getArg(cnIdx) as? ComponentName
+                                            val newState = chain.getArg(stateIdx) as? Int ?: -1
+                                            if (cn != null && isEnableState(newState)) {
+                                                val key = "${cn.packageName}/${cn.className}"
+                                                if (cn.packageName in guardedPackages || key in guardedComponents) {
+                                                    module.log(
+                                                        Log.INFO,
+                                                        TAG,
+                                                        "Blocked system from re-enabling component $key (state=$newState)",
+                                                    )
+                                                    return@intercept null
+                                                }
+                                            }
+                                        }
+                                        chain.proceed()
+                                    }
+                                hooked++
+                            } else if (method.name == "setEnabledSetting" && params.size >= 3 &&
+                                params[0] == String::class.java &&
+                                params[1] == String::class.java &&
+                                params[2] == Int::class.javaPrimitiveType
+                            ) {
+                                module.hook(method)
+                                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                    .intercept { chain ->
+                                        if (featureEnabled && internalApplying.get() != true) {
+                                            val pkg = chain.getArg(0) as? String
+                                            val clsArg = chain.getArg(1) as? String
+                                            val newState = chain.getArg(2) as? Int ?: -1
+                                            if (pkg != null && isEnableState(newState)) {
+                                                val blocked = (clsArg == null && pkg in guardedPackages) ||
+                                                    (clsArg != null && "$pkg/$clsArg" in guardedComponents) ||
+                                                    (pkg in guardedPackages)
+                                                if (blocked) {
+                                                    module.log(
+                                                        Log.INFO,
+                                                        TAG,
+                                                        "Blocked setEnabledSetting re-enable for $pkg/${clsArg ?: "*"} (state=$newState)",
+                                                    )
+                                                    return@intercept null
+                                                }
+                                            }
+                                        }
+                                        chain.proceed()
+                                    }
+                                hooked++
+                            }
+                        }
+                    }
+                }
+            }.onFailure { err ->
+                module.log(Log.WARN, TAG, "Skip PM guard on $clsName: ${err.message}")
+            }
+        }
+        module.log(Log.INFO, TAG, "Installed PackageManager re-enable guard ($hooked hooks)")
+    }
+
+    private fun isEnableState(state: Int): Boolean =
+        state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ||
+            state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+
     fun onRemotePrefsChanged(key: String?) {
+        if (key == null || key == enabledKey || key == HookPreferences.KEY_PRIVACY_DISABLED_GROUPS) {
+            reloadConfig()
+        }
         if (key != HookPreferences.KEY_PRIVACY_ACTION_REQUEST) return
         val raw = runCatching {
             prefsProvider()?.getString(HookPreferences.KEY_PRIVACY_ACTION_REQUEST, null)
@@ -115,7 +284,27 @@ class VivoPrivacyControlHook(
         if (abs(System.currentTimeMillis() - ts) > 30_000L) return
 
         mainHandler.post {
+            reloadConfig()
             executeAction(groupId, disable)
+        }
+    }
+
+    private fun enforceSavedDisabledGroups() {
+        reloadConfig()
+        if (!featureEnabled || disabledGroups.isEmpty()) return
+        val ctx = resolveSystemContext() ?: return
+        val pm = ctx.packageManager
+        val token = Binder.clearCallingIdentity()
+        internalApplying.set(true)
+        try {
+            for (gid in disabledGroups) {
+                val targets = VivoPrivacyGroups.groups[gid] ?: continue
+                applyTargets(pm, targets, disable = true)
+            }
+            module.log(Log.INFO, TAG, "Re-enforced saved disabled privacy groups on boot: $disabledGroups")
+        } finally {
+            internalApplying.set(false)
+            Binder.restoreCallingIdentity(token)
         }
     }
 
@@ -143,6 +332,7 @@ class VivoPrivacyControlHook(
         }
         val pm = ctx.packageManager
         val token = Binder.clearCallingIdentity()
+        internalApplying.set(true)
         try {
             if (groupId == VivoPrivacyGroups.ACTION_RESTORE_ALL) {
                 for (targets in VivoPrivacyGroups.groups.values) {
@@ -155,6 +345,7 @@ class VivoPrivacyControlHook(
                 module.log(Log.INFO, TAG, "Applied privacy group=$groupId disable=$disable")
             }
         } finally {
+            internalApplying.set(false)
             Binder.restoreCallingIdentity(token)
         }
     }

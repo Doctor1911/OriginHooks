@@ -188,6 +188,25 @@ class ClipboardOverlayHook(
                     }
             }
 
+            // 2b. Re-apply text colors after showTextPreview / showImagePreview (OS 5: CharSequence, OS 6: String)
+            viewCls.declaredMethods
+                .filter { it.name == "showTextPreview" || it.name == "showImagePreview" }
+                .forEach { method ->
+                    method.isAccessible = true
+                    runCatching {
+                        module.hook(method)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val res = chain.proceed()
+                                val view = chain.thisObject as? View
+                                if (view != null && isEnabled()) {
+                                    applyOverlayTheme(view, fields)
+                                }
+                                res
+                            }
+                    }
+                }
+
             // 3. Track IME visibility in setInsets; when IME closes, keep overlay alive,
             //    auto-expand from minimized pill, and reset the dismiss timeout.
             runCatching {
@@ -343,7 +362,8 @@ class ClipboardOverlayHook(
 
             val strokePx = dp(ctx, 1f).coerceAtLeast(1)
 
-            // 1. Preview outer border card
+            // 1. Preview outer border card — DO NOT raise elevation above mClipboardPreview (7dp in XML),
+            //    otherwise mPreviewBorder draws on top of mClipboardPreview and hides the text/image preview!
             (fields.previewBorder?.get(root) as? View)?.let { border ->
                 border.background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
@@ -351,7 +371,6 @@ class ClipboardOverlayHook(
                     setColor(outerSurface)
                     setStroke(strokePx, outerStroke)
                 }
-                border.elevation = dpF(ctx, 8f)
             }
 
             // 2. Preview inner frame
@@ -375,7 +394,7 @@ class ClipboardOverlayHook(
                 tv.setTextColor(secondaryText)
             }
 
-            // 4. Minimized pill above keyboard
+            // 4. Minimized pill above keyboard — keep native XML elevation (7dp, below 10dp dismiss button)
             (fields.minimizedPreview?.get(root) as? LinearLayout)?.let { mini ->
                 val insetPx = dp(ctx, 4f)
                 val pill = GradientDrawable().apply {
@@ -385,7 +404,6 @@ class ClipboardOverlayHook(
                     setStroke(strokePx, outerStroke)
                 }
                 mini.background = InsetDrawable(pill, insetPx, insetPx, insetPx, insetPx)
-                mini.elevation = dpF(ctx, 8f)
                 for (i in 0 until mini.childCount) {
                     when (val child = mini.getChildAt(i)) {
                         is ImageView -> {
@@ -397,7 +415,8 @@ class ClipboardOverlayHook(
                 }
             }
 
-            // 5. Action shelf background (pill with 12dp horizontal inset matching AOSP)
+            // 5. Action shelf background — DO NOT raise elevation above mActionContainer (4dp in XML),
+            //    otherwise mActionContainerBackground covers the Share & action chips!
             (fields.actionContainerBg?.get(root) as? View)?.let { shelfBg ->
                 val insetX = dp(ctx, 12f)
                 val pill = GradientDrawable().apply {
@@ -407,7 +426,6 @@ class ClipboardOverlayHook(
                     setStroke(strokePx, outerStroke)
                 }
                 shelfBg.background = InsetDrawable(pill, insetX, 0, insetX, 0)
-                shelfBg.elevation = dpF(ctx, 6f)
             }
 
             // 6. Action chips (Share, Remote Copy, and any Smart Action chips)
@@ -499,11 +517,21 @@ class ClipboardOverlayHook(
                 lightMask,
             )
 
-            (editTextField?.get(activity) as? EditText)?.let { et ->
+            val editText = editTextField?.get(activity) as? EditText
+            editText?.let { et ->
                 et.setTextColor(primaryText)
                 et.setHintTextColor(secondaryText)
+                // Default AOSP clipboard EditText uses 24sp which looks oversized; refine to 16sp
+                et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                et.layoutParams?.let { lp ->
+                    if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                        lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                        et.layoutParams = lp
+                    }
+                }
             }
-            (attributionField?.get(activity) as? TextView)?.setTextColor(secondaryText)
+            val attributionView = attributionField?.get(activity) as? TextView
+            attributionView?.setTextColor(secondaryText)
 
             val content = activity.findViewById<ViewGroup>(android.R.id.content)
             findFirstButton(content)?.let { btn ->
@@ -512,10 +540,128 @@ class ClipboardOverlayHook(
                     cornerRadius = dpF(activity, 20f)
                     setColor(accentBg)
                 }
+                btn.backgroundTintList = null
                 btn.background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape, null)
                 btn.setTextColor(Color.WHITE)
+                moveDoneButtonToTopRight(activity, btn, attributionView, editText)
             }
         }
+    }
+
+    /**
+     * Moves EditTextActivity's "Done" button from top-left to top-right (both OS 5 & OS 6)
+     * and re-anchors sibling views (`attribution` & `ScrollView`) back to PARENT_ID start/end.
+     *
+     * Without re-anchoring siblings, AOSP's `clipboard_edit_text_activity.xml` has
+     * `attribution.startToStart = @id/done_button` and `ScrollView.startToStart = @id/attribution`,
+     * which would squish the entire editor into a narrow column below the moved Done button!
+     */
+    private fun moveDoneButtonToTopRight(
+        activity: Activity,
+        btn: Button,
+        attribution: TextView?,
+        editText: EditText?,
+    ) {
+        runCatching {
+            val lp = btn.layoutParams ?: return
+            val lpCls = lp.javaClass
+            val marginPx = dp(activity, 16f)
+            val isConstraintLp = lpCls.name.contains("ConstraintLayout\$LayoutParams")
+
+            if (isConstraintLp) {
+                // 1. Move Done button to top-right
+                setIntField(lpCls, lp, "startToStart", -1)
+                setIntField(lpCls, lp, "leftToLeft", -1)
+                setIntField(lpCls, lp, "endToEnd", 0)
+                setIntField(lpCls, lp, "rightToRight", 0)
+                if (lp is ViewGroup.MarginLayoutParams) {
+                    lp.marginStart = 0
+                    lp.marginEnd = marginPx
+                }
+                btn.layoutParams = lp
+
+                // 2. Re-anchor siblings inside the same ConstraintLayout back to full-width left/right edges
+                val parent = btn.parent as? ViewGroup
+                val btnId = btn.id
+                val scrollView = (editText?.parent as? View)
+                    ?: parent?.let { findFirstScrollView(it) }
+
+                if (parent != null) {
+                    for (i in 0 until parent.childCount) {
+                        val child = parent.getChildAt(i)
+                        if (child === btn) continue
+                        val clp = child.layoutParams ?: continue
+                        val clpCls = clp.javaClass
+                        if (!clpCls.name.contains("ConstraintLayout\$LayoutParams")) continue
+
+                        val startRef = getIntField(clpCls, clp, "startToStart")
+                        val leftRef = getIntField(clpCls, clp, "leftToLeft")
+                        val isAttribution = (child === attribution) ||
+                            (btnId != View.NO_ID && (startRef == btnId || leftRef == btnId))
+                        val isEditorContainer = (child === scrollView) || (child is android.widget.ScrollView)
+
+                        if (isAttribution) {
+                            setIntField(clpCls, clp, "startToStart", 0)
+                            setIntField(clpCls, clp, "leftToLeft", -1)
+                            setIntField(clpCls, clp, "endToEnd", 0)
+                            setIntField(clpCls, clp, "rightToRight", -1)
+                            clp.width = 0 // MATCH_CONSTRAINT so long attribution text wraps cleanly
+                            if (clp is ViewGroup.MarginLayoutParams) {
+                                clp.marginStart = marginPx
+                                clp.marginEnd = marginPx
+                                clp.topMargin = dp(activity, 16f)
+                            }
+                            child.layoutParams = clp
+                        } else if (isEditorContainer) {
+                            setIntField(clpCls, clp, "startToStart", 0)
+                            setIntField(clpCls, clp, "leftToLeft", -1)
+                            setIntField(clpCls, clp, "endToEnd", 0)
+                            setIntField(clpCls, clp, "rightToRight", -1)
+                            clp.width = 0 // MATCH_CONSTRAINT full width between start & end margins
+                            if (clp is ViewGroup.MarginLayoutParams) {
+                                clp.marginStart = marginPx
+                                clp.marginEnd = marginPx
+                                clp.topMargin = dp(activity, 8f)
+                            }
+                            child.layoutParams = clp
+                        }
+                    }
+                    parent.requestLayout()
+                }
+            } else if (lp is android.widget.FrameLayout.LayoutParams) {
+                lp.gravity = android.view.Gravity.TOP or android.view.Gravity.END
+                lp.marginStart = 0
+                lp.marginEnd = marginPx
+                btn.layoutParams = lp
+            } else if (lp is android.widget.RelativeLayout.LayoutParams) {
+                lp.removeRule(android.widget.RelativeLayout.ALIGN_PARENT_START)
+                lp.removeRule(android.widget.RelativeLayout.ALIGN_PARENT_LEFT)
+                lp.addRule(android.widget.RelativeLayout.ALIGN_PARENT_END)
+                lp.marginStart = 0
+                lp.marginEnd = marginPx
+                btn.layoutParams = lp
+            } else if (lp is LinearLayout.LayoutParams) {
+                lp.gravity = android.view.Gravity.END
+                lp.marginStart = 0
+                lp.marginEnd = marginPx
+                btn.layoutParams = lp
+            }
+        }
+    }
+
+    private fun setIntField(cls: Class<*>, obj: Any, name: String, value: Int) {
+        runCatching { cls.getField(name).setInt(obj, value) }
+    }
+
+    private fun getIntField(cls: Class<*>, obj: Any, name: String): Int =
+        runCatching { cls.getField(name).getInt(obj) }.getOrDefault(-1)
+
+    private fun findFirstScrollView(vg: ViewGroup): View? {
+        for (i in 0 until vg.childCount) {
+            val child = vg.getChildAt(i)
+            if (child is android.widget.ScrollView) return child
+        }
+        return null
     }
 
     private fun findFirstButton(vg: ViewGroup?): Button? {

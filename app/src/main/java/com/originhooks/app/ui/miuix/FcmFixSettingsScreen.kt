@@ -82,6 +82,11 @@ fun FcmFixSettingsScreen(
             HookPreferences.isFcmAllowForceStopWake(context, OriginHooksApplication.currentService),
         )
     }
+    var lowBatteryStandby by remember {
+        mutableStateOf(
+            HookPreferences.isFcmLowBatteryStandby(context, OriginHooksApplication.currentService),
+        )
+    }
 
     if (showAppPicker) {
         MultiAppPickerSubScreen(
@@ -196,6 +201,20 @@ fun FcmFixSettingsScreen(
                             )
                         },
                     )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.fcmLowBatteryStandbyTitle,
+                        summary = strings.fcmLowBatteryStandbyDesc,
+                        checked = lowBatteryStandby,
+                        onCheckedChange = { checked ->
+                            lowBatteryStandby = checked
+                            HookPreferences.setFcmLowBatteryStandby(
+                                context,
+                                OriginHooksApplication.currentService,
+                                checked,
+                            )
+                        },
+                    )
                 }
             }
 
@@ -234,6 +253,14 @@ fun FcmFixSettingsScreen(
                             style = MiuixTheme.textStyles.footnote1,
                             fontWeight = FontWeight.SemiBold,
                             color = if (isGmsScopeGranted) activeGreen else warnAmber,
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    BasicComponent {
+                        Text(
+                            text = strings.fcmPlayIntegrityWarning,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = if (isGmsScopeGranted) warnAmber else activeGreen,
                         )
                     }
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))

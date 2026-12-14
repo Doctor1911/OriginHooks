@@ -52,6 +52,7 @@ class FcmFixSystemHook(
     @Volatile private var unfreezeEnabled: Boolean = true
     @Volatile private var keepNotifEnabled: Boolean = false
     @Volatile private var allowForceStopWakeEnabled: Boolean = true
+    @Volatile private var lowBatteryStandbyEnabled: Boolean = false
 
     @Volatile private var systemClassLoader: ClassLoader? = null
     @Volatile private var systemContext: Context? = null
@@ -89,7 +90,8 @@ class FcmFixSystemHook(
             key == HookPreferences.KEY_FCM_VIVO_BYPASS ||
             key == HookPreferences.KEY_FCM_UNFREEZE ||
             key == HookPreferences.KEY_FCM_KEEP_NOTIF ||
-            key == HookPreferences.KEY_FCM_ALLOW_FORCE_STOP_WAKE
+            key == HookPreferences.KEY_FCM_ALLOW_FORCE_STOP_WAKE ||
+            key == HookPreferences.KEY_FCM_LOW_BATTERY_STANDBY
         ) {
             reloadConfig()
             if (enabled && allowForceStopWakeEnabled && allowList.isNotEmpty() &&
@@ -128,6 +130,9 @@ class FcmFixSystemHook(
         allowForceStopWakeEnabled = runCatching {
             prefs.getBoolean(HookPreferences.KEY_FCM_ALLOW_FORCE_STOP_WAKE, true)
         }.getOrDefault(true)
+        lowBatteryStandbyEnabled = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_FCM_LOW_BATTERY_STANDBY, false)
+        }.getOrDefault(false)
 
         val rawList = runCatching {
             prefs.getString(HookPreferences.KEY_FCM_ALLOW_LIST, "")
@@ -273,6 +278,61 @@ class FcmFixSystemHook(
         }
     }
 
+    private val pendingStandbyRunnables = java.util.concurrent.ConcurrentHashMap<String, Runnable>()
+
+    /**
+     * Low-Battery Standby mode for FCM apps:
+     * 20s after an FCM push wakes up an allow-listed app, if the app is NOT in the foreground
+     * (no visible activity / active call foreground service), gently move it to STANDBY_BUCKET_RARE
+     * and trim its background processes while keeping FLAG_STOPPED=false so the next FCM push
+     * still arrives instantaneously.
+     */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun schedulePostFcmStandby(pkg: String) {
+        pendingStandbyRunnables.remove(pkg)?.let { mainHandler.removeCallbacks(it) }
+        val task = Runnable {
+            pendingStandbyRunnables.remove(pkg)
+            if (!enabled || !lowBatteryStandbyEnabled || pkg !in allowList) return@Runnable
+            val ctx = systemContext ?: return@Runnable
+            val token = Binder.clearCallingIdentity()
+            try {
+                val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                    ?: return@Runnable
+                val running = runCatching { am.runningAppProcesses }.getOrNull().orEmpty()
+                val isForegroundOrActive = running.any { p ->
+                    (p.processName == pkg || p.pkgList?.contains(pkg) == true) &&
+                        p.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+                }
+                if (isForegroundOrActive) {
+                    // User opened the app or has an active call/foreground service — do not touch!
+                    return@Runnable
+                }
+                // Put package into RARE standby bucket (40) and kill idle background processes
+                runCatching {
+                    val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE)
+                    if (usm != null) {
+                        val setBucket = usm.javaClass.getMethod(
+                            "setAppStandbyBucket",
+                            String::class.java,
+                            Int::class.javaPrimitiveType,
+                        )
+                        setBucket.invoke(usm, pkg, 40) // STANDBY_BUCKET_RARE
+                    }
+                }
+                runCatching {
+                    am.killBackgroundProcesses(pkg)
+                }
+                module.log(Log.INFO, TAG, "Low-Battery Standby: trimmed idle background process for $pkg (FLAG_STOPPED remains false)")
+            } catch (err: Throwable) {
+                module.log(Log.WARN, TAG, "schedulePostFcmStandby($pkg) skipped: ${err.message}")
+            } finally {
+                Binder.restoreCallingIdentity(token)
+            }
+        }
+        pendingStandbyRunnables[pkg] = task
+        mainHandler.postDelayed(task, 20_000L)
+    }
+
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     private fun hookBroadcastController(classLoader: ClassLoader) {
         runCatching {
@@ -324,6 +384,11 @@ class FcmFixSystemHook(
                     // Ensure stopped packages can wake up on FCM push (OS 5 & OS 6)
                     if (allowForceStopWakeEnabled) {
                         clearStoppedStateIfNeeded(targetPkg)
+                    }
+                    // Low-Battery Standby mode: after delivering the FCM push, put background-only
+                    // app back to sleep so it consumes ~0% background battery while staying wakeable.
+                    if (lowBatteryStandbyEnabled) {
+                        schedulePostFcmStandby(targetPkg)
                     }
                     val newFlags = (intent.flags and Intent.FLAG_EXCLUDE_STOPPED_PACKAGES.inv()) or
                         Intent.FLAG_INCLUDE_STOPPED_PACKAGES

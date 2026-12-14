@@ -9,6 +9,8 @@ import com.originhooks.app.xposed.handlers.AutoEnableShowTouchesBootHook
 import com.originhooks.app.xposed.handlers.BlockDomesticPromptsHook
 import com.originhooks.app.xposed.handlers.BlockSilentRebootHook
 import com.originhooks.app.xposed.handlers.BlockVivoOtaHook
+import com.originhooks.app.xposed.handlers.ChatBubblesSystemHook
+import com.originhooks.app.xposed.handlers.ChatBubblesSystemUiHook
 import com.originhooks.app.xposed.handlers.ClipboardOverlayHook
 import com.originhooks.app.xposed.handlers.CompactCallHeadsUpHook
 import com.originhooks.app.xposed.handlers.CtsFrameworkHook
@@ -19,17 +21,23 @@ import com.originhooks.app.xposed.handlers.DisableBgNetRestrictHook
 import com.originhooks.app.xposed.handlers.DisableFlagSecureHook
 import com.originhooks.app.xposed.handlers.FcmFixGmsHook
 import com.originhooks.app.xposed.handlers.FcmFixSystemHook
+import com.originhooks.app.xposed.handlers.ForceFreeformAllAppsHook
 import com.originhooks.app.xposed.handlers.ForceStopBridgeHook
 import com.originhooks.app.xposed.handlers.HideDevModeHoodSystemUiHook
 import com.originhooks.app.xposed.handlers.HideDevModeNotifSystemHook
+import com.originhooks.app.xposed.handlers.IslandAllAppsHook
+import com.originhooks.app.xposed.handlers.IslandSpringAnimHook
+import com.originhooks.app.xposed.handlers.MusicIslandHook
 import com.originhooks.app.xposed.handlers.SysNotifUnlockUiHook
 import com.originhooks.app.xposed.handlers.MultiFreeformHook
 import com.originhooks.app.xposed.handlers.PerAppHeadsUpBlockHook
+import com.originhooks.app.xposed.handlers.RecentsStealthKeepAliveHook
 import com.originhooks.app.xposed.handlers.SmartShotShowTouchesHook
+import com.originhooks.app.xposed.handlers.StrongAuthTimeoutHook
 import com.originhooks.app.xposed.handlers.SystemUiAiToHistoryHook
-import com.originhooks.app.xposed.handlers.SystemUiBlurHook
 import com.originhooks.app.xposed.handlers.SystemUiWifiFlowHook
 import com.originhooks.app.xposed.handlers.TouchDotSystemHook
+import com.originhooks.app.xposed.handlers.UniversalBadgeHook
 import com.originhooks.app.xposed.handlers.UnlockCnGmsHook
 import com.originhooks.app.xposed.handlers.UnlockThirdPartyLauncherHook
 import com.originhooks.app.xposed.handlers.VivoPrivacyControlHook
@@ -76,10 +84,18 @@ class OriginHooksModule : XposedModule() {
     private var blockSilentRebootHook: BlockSilentRebootHook? = null
     private var ctsVivoGestureHook: CtsVivoGestureHook? = null
     private var multiFreeformHook: MultiFreeformHook? = null
-    private var systemUiBlurHook: SystemUiBlurHook? = null
     private var vivoPrivacyControlHook: VivoPrivacyControlHook? = null
     private var perAppHeadsUpBlockHook: PerAppHeadsUpBlockHook? = null
     private var sysNotifUnlockUiHook: SysNotifUnlockUiHook? = null
+    private var strongAuthTimeoutHook: StrongAuthTimeoutHook? = null
+    private var forceFreeformAllAppsHook: ForceFreeformAllAppsHook? = null
+    private var recentsStealthHook: RecentsStealthKeepAliveHook? = null
+    private var islandAllAppsHook: IslandAllAppsHook? = null
+    private var islandSpringAnimHook: IslandSpringAnimHook? = null
+    private var musicIslandHook: MusicIslandHook? = null
+    private var universalBadgeHook: UniversalBadgeHook? = null
+    private var chatBubblesSystemHook: ChatBubblesSystemHook? = null
+    private var chatBubblesSystemUiHook: ChatBubblesSystemUiHook? = null
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         touchDotHook?.onRemotePrefsChanged(key)
@@ -97,9 +113,17 @@ class OriginHooksModule : XposedModule() {
         disableFlagSecureHook?.onRemotePrefsChanged(key)
         blockSilentRebootHook?.onRemotePrefsChanged(key)
         multiFreeformHook?.onRemotePrefsChanged(key)
-        systemUiBlurHook?.onRemotePrefsChanged(key)
         vivoPrivacyControlHook?.onRemotePrefsChanged(key)
         perAppHeadsUpBlockHook?.onRemotePrefsChanged(key)
+        strongAuthTimeoutHook?.onRemotePrefsChanged(key)
+        forceFreeformAllAppsHook?.onRemotePrefsChanged(key)
+        recentsStealthHook?.onRemotePrefsChanged(key)
+        islandAllAppsHook?.onRemotePrefsChanged(key)
+        islandSpringAnimHook?.onRemotePrefsChanged(key)
+        musicIslandHook?.onRemotePrefsChanged(key)
+        universalBadgeHook?.onRemotePrefsChanged(key)
+        chatBubblesSystemHook?.onRemotePrefsChanged(key)
+        chatBubblesSystemUiHook?.onRemotePrefsChanged(key)
     }
 
     private fun ensureRemotePrefs(): SharedPreferences? {
@@ -135,7 +159,8 @@ class OriginHooksModule : XposedModule() {
         )
         val shouldListenPrefs = param.isSystemServer ||
             param.processName == FeatureRegistry.PKG_SYSTEMUI ||
-            param.processName == FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN ||
+            param.processName.startsWith(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN) ||
+            param.processName == FeatureRegistry.PKG_VIVO_MUSIC_WIDGET ||
             param.processName == FeatureRegistry.PKG_VIVO_SMARTSHOT ||
             param.processName == FeatureRegistry.PKG_VIVO_UPSLIDE ||
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_SPS)
@@ -157,8 +182,9 @@ class OriginHooksModule : XposedModule() {
         super.onPackageLoaded(param)
         if (!param.isFirstPackage) {
             aiToHistoryHook?.tryHookPluginClassLoader(param.defaultClassLoader)
-            systemUiBlurHook?.tryHookIslandPlugin(param.defaultClassLoader)
             sysNotifUnlockUiHook?.installSystemUiPlugin(param.defaultClassLoader)
+            islandAllAppsHook?.installPlugin(param.defaultClassLoader)
+            islandSpringAnimHook?.install(param.defaultClassLoader)
             return
         }
         loadedPackageName = param.packageName
@@ -197,7 +223,6 @@ class OriginHooksModule : XposedModule() {
         aiToHistoryHook?.exportState(saved)
         wifiFlowHook?.exportState(saved)
         clipboardOverlayHook?.exportState(saved)
-        systemUiBlurHook?.exportState(saved)
         param.setSavedInstanceState(saved)
         return true
     }
@@ -224,6 +249,7 @@ class OriginHooksModule : XposedModule() {
         val shouldListenPrefs = wasSystem ||
             pkgName == FeatureRegistry.PKG_SYSTEMUI ||
             pkgName == FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN ||
+            pkgName == FeatureRegistry.PKG_VIVO_MUSIC_WIDGET ||
             pkgName == FeatureRegistry.PKG_VIVO_SMARTSHOT ||
             pkgName == FeatureRegistry.PKG_VIVO_UPSLIDE ||
             pkgName == FeatureRegistry.PKG_VIVO_SPS
@@ -296,6 +322,26 @@ class OriginHooksModule : XposedModule() {
         vivoPrivacyControlHook = privacyHook
         privacyHook.install(classLoader)
 
+        val saHook = StrongAuthTimeoutHook(this) { ensureRemotePrefs() }
+        strongAuthTimeoutHook = saHook
+        saHook.install(classLoader)
+
+        val ffAllHook = ForceFreeformAllAppsHook(this) { ensureRemotePrefs() }
+        forceFreeformAllAppsHook = ffAllHook
+        ffAllHook.install(classLoader)
+
+        val rsHook = RecentsStealthKeepAliveHook(this) { ensureRemotePrefs() }
+        recentsStealthHook = rsHook
+        rsHook.install(classLoader)
+
+        val badgeHook = UniversalBadgeHook(this) { ensureRemotePrefs() }
+        universalBadgeHook = badgeHook
+        badgeHook.install(classLoader)
+
+        val bubblesHook = ChatBubblesSystemHook(this) { ensureRemotePrefs() }
+        chatBubblesSystemHook = bubblesHook
+        bubblesHook.install(classLoader)
+
         WorkbenchGates.installSystemServer(this, classLoader) { ensureRemotePrefs() }
     }
 
@@ -347,20 +393,27 @@ class OriginHooksModule : XposedModule() {
                 disableFlagSecureHook = fsHook
                 fsHook.installCaptureHelper(cl)
 
-                val blurHook = SystemUiBlurHook(this) { ensureRemotePrefs() }
-                systemUiBlurHook = blurHook
-                blurHook.install(cl, packageName)
-                if (savedState != null) blurHook.restoreState(savedState)
-
                 val unlockUiHook = SysNotifUnlockUiHook(this) { ensureRemotePrefs() }
                 sysNotifUnlockUiHook = unlockUiHook
                 unlockUiHook.installSystemUiPlugin(cl)
+
+                val islHook = IslandAllAppsHook(this) { ensureRemotePrefs() }
+                islandAllAppsHook = islHook
+                islHook.installPlugin(cl)
+
+                val springHook = IslandSpringAnimHook(this) { ensureRemotePrefs() }
+                islandSpringAnimHook = springHook
+                springHook.install(cl)
 
                 listenForSystemUiPluginClassLoader()
 
                 val headsUpHook = PerAppHeadsUpBlockHook(this) { ensureRemotePrefs() }
                 perAppHeadsUpBlockHook = headsUpHook
                 headsUpHook.install(cl)
+
+                val bubblesUiHook = ChatBubblesSystemUiHook(this) { ensureRemotePrefs() }
+                chatBubblesSystemUiHook = bubblesUiHook
+                bubblesUiHook.install(cl)
 
                 WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
                 WorkbenchGates.installUi(this, cl) { ensureRemotePrefs() }
@@ -371,6 +424,11 @@ class OriginHooksModule : XposedModule() {
                 val gestureHook = CtsVivoGestureHook(this) { ensureRemotePrefs() }
                 ctsVivoGestureHook = gestureHook
                 gestureHook.install(cl)
+
+                val rsHook = RecentsStealthKeepAliveHook(this) { ensureRemotePrefs() }
+                recentsStealthHook = rsHook
+                rsHook.installUpSlide(cl)
+
                 WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
             }
             FeatureRegistry.PKG_BBK_LAUNCHER,
@@ -391,16 +449,21 @@ class OriginHooksModule : XposedModule() {
             }
             FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN -> {
                 val cl = classLoader ?: return
-                val blurHook = SystemUiBlurHook(this) { ensureRemotePrefs() }
-                systemUiBlurHook = blurHook
-                blurHook.install(cl, packageName)
-                if (savedState != null) blurHook.restoreState(savedState)
-
                 val unlockUiHook = SysNotifUnlockUiHook(this) { ensureRemotePrefs() }
                 sysNotifUnlockUiHook = unlockUiHook
                 unlockUiHook.installSystemUiPlugin(cl)
 
+                val springHook = IslandSpringAnimHook(this) { ensureRemotePrefs() }
+                islandSpringAnimHook = springHook
+                springHook.install(cl)
+
                 WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
+            }
+            FeatureRegistry.PKG_VIVO_MUSIC_WIDGET -> {
+                val cl = classLoader ?: return
+                val mHook = MusicIslandHook(this) { ensureRemotePrefs() }
+                musicIslandHook = mHook
+                mHook.install(cl, appInfo)
             }
             FeatureRegistry.PKG_SETTINGS -> {
                 val cl = classLoader ?: return
@@ -421,6 +484,10 @@ class OriginHooksModule : XposedModule() {
                 val silentRebootHook = BlockSilentRebootHook(this) { ensureRemotePrefs() }
                 blockSilentRebootHook = silentRebootHook
                 silentRebootHook.installVivoSps(cl)
+
+                val mHook = MusicIslandHook(this) { ensureRemotePrefs() }
+                musicIslandHook = mHook
+                listenForMusicWidgetSpsClassLoader(mHook)
             }
         }
     }
@@ -437,8 +504,9 @@ class OriginHooksModule : XposedModule() {
                         val firstArg = runCatching { chain.getArg(0)?.toString() }.getOrNull().orEmpty()
                         if (cl != null && firstArg.contains("SystemUIPlugin", ignoreCase = true)) {
                             aiToHistoryHook?.tryHookPluginClassLoader(cl)
-                            systemUiBlurHook?.tryHookIslandPlugin(cl)
                             sysNotifUnlockUiHook?.installSystemUiPlugin(cl)
+                            islandAllAppsHook?.installPlugin(cl)
+                            islandSpringAnimHook?.install(cl)
                         }
                         res
                     }
@@ -446,6 +514,29 @@ class OriginHooksModule : XposedModule() {
             log(Log.INFO, TAG, "Listening for SystemUIPlugin ClassLoader (shared)")
         }.onFailure { err ->
             log(Log.WARN, TAG, "Failed to hook BaseDexClassLoader", err)
+        }
+    }
+
+    private fun listenForMusicWidgetSpsClassLoader(mHook: MusicIslandHook) {
+        runCatching {
+            val baseDexCls = Class.forName("dalvik.system.BaseDexClassLoader")
+            for (ctor in baseDexCls.declaredConstructors) {
+                hook(ctor)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val res = chain.proceed()
+                        val cl = chain.thisObject as? ClassLoader
+                        val firstArg = runCatching { chain.getArg(0)?.toString() }.getOrNull().orEmpty()
+                        if (cl != null && firstArg.contains("musicwidgetmix", ignoreCase = true)) {
+                            val dexPath = firstArg.substringBefore(':').takeIf { it.endsWith(".apk") || it.endsWith(".jar") }
+                            mHook.installSpsPlugin(cl, dexPath)
+                        }
+                        res
+                    }
+            }
+            log(Log.INFO, TAG, "Listening for MusicWidgetMix ClassLoader in com.vivo.sps")
+        }.onFailure { err ->
+            log(Log.WARN, TAG, "Failed to hook BaseDexClassLoader in com.vivo.sps", err)
         }
     }
 

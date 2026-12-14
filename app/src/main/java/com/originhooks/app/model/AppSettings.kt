@@ -28,4 +28,6 @@ data class AppUiSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val useMonet: Boolean = true,
     val language: AppLanguage = AppLanguage.SYSTEM,
+    val uiScalePercent: Int = 100,
+    val autoCheckUpdate: Boolean = true,
 )

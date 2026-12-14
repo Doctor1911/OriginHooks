@@ -397,33 +397,6 @@ interface AppStrings {
     val multiFfPadBoundsDesc: String
     val multiFfDetailNote: String
 
-    // Feature #19: SystemUI Realtime Blur & Atomic Island Capsule Blur
-    val featBlurTitle: String
-    val featBlurDesc: String
-    val featBlurLsposedHint: String
-    val blurEditorTitle: String
-    val blurStateLabel: String
-    val blurGlobalSection: String
-    val blurIslandUnifyTitle: String
-    val blurIslandUnifyDesc: String
-    val blurRadiusTitle: String
-    val blurRadiusDesc: String
-    val blurAlphaTitle: String
-    val blurAlphaDesc: String
-    val blurPerSceneSection: String
-    val blurPerSceneTitle: String
-    val blurPerSceneDesc: String
-    val blurSceneShade: String
-    val blurSceneVolume: String
-    val blurSceneKeyguard: String
-    val blurScenePopup: String
-    val blurSceneIsland: String
-    val blurSceneOther: String
-    val blurRadiusShort: String
-    val blurAlphaShort: String
-    val blurResetDefaultBtn: String
-    val blurDetailNote: String
-
     // Feature #20: Vivo Privacy & Telemetry Control
     val featPrivacyTitle: String
     val featPrivacyDesc: String
@@ -530,6 +503,146 @@ interface AppStrings {
     val versionTitle: String
     val modularTitle: String
     val modularDesc: String
+
+    // Badges, In-App DPI, GitHub, Update Checker, Credits, TempRoot
+    val badgeNew: String
+    val badgeFix: String
+    val fcmLowBatteryStandbyTitle: String
+    val fcmLowBatteryStandbyDesc: String
+    val fcmPlayIntegrityWarning: String
+    val ctsOverlayOpacityTitle: String
+    val ctsOverlayOpacityDesc: String
+    val ctsAssistantRecoveryTitle: String
+    val ctsAssistantRecoveryDesc: String
+    val uiScaleTitle: String
+    val uiScaleDesc: String
+    val uiScaleReset: String
+    val githubRepoLabel: String
+    val autoUpdateCheckTitle: String
+    val autoUpdateCheckDesc: String
+    val updateCheckTitle: String
+    val updateCheckDesc: String
+    val updateChecking: String
+    val updateCheckingShort: String
+    val updateAvailablePrefix: String
+    val updateBannerTapHint: String
+    val updateUpToDate: String
+    val updateCheckFailed: String
+    val updateDownloadBtn: String
+    val creditsSection: String
+    val creditsIntro: String
+    val creditsList: String
+    val tempRootSection: String
+    val tempRootEntryTitle: String
+    val tempRootEntryDesc: String
+    val tempRootScreenTitle: String
+    val tempRootTargetSection: String
+    val tempRootTargetDirLabel: String
+    val tempRootSuStatusLabel: String
+    val tempRootSuGranted: String
+    val tempRootSuDenied: String
+    val tempRootSuUnchecked: String
+    val tempRootCheckingBtn: String
+    val tempRootRequestSuBtn: String
+    val tempRootListSection: String
+    val tempRootPlaceholderTitle: String
+    val tempRootPlaceholderDesc: String
+
+    // Feature #21 StrongAuth Timeout
+    val featStrongAuthTitle: String
+    val featStrongAuthDesc: String
+    val featStrongAuthLsposedHint: String
+    val strongAuthEditorTitle: String
+    val strongAuthConfigSection: String
+    val strongAuthDisableTitle: String
+    val strongAuthDisableDesc: String
+    val strongAuthDaysTitle: String
+    val strongAuthDaysDesc: String
+    val strongAuthDaysUnit: String
+    val strongAuthBioIdleTitle: String
+    val strongAuthBioIdleDesc: String
+    val strongAuthDetailNote: String
+    val strongAuthWarnTitle: String
+    val strongAuthWarnBody: String
+    val strongAuthWarnCheckbox: String
+    val strongAuthWarnOk: String
+
+    // Feature #22 Force Freeform All Apps
+    val featForceFreeformTitle: String
+    val featForceFreeformDesc: String
+    val featForceFreeformLsposedHint: String
+    val forceFreeformEditorTitle: String
+    val forceFreeformModeSection: String
+    val forceFreeformAllTitle: String
+    val forceFreeformAllDesc: String
+    val forceFreeformAppsTitle: String
+    val forceFreeformDetailNote: String
+
+    // Feature #23 Recents Stealth & Kill-All Protect
+    val featRecentsStealthTitle: String
+    val featRecentsStealthDesc: String
+    val featRecentsStealthLsposedHint: String
+    val recentsStealthEditorTitle: String
+    val recentsStealthConfigSection: String
+    val recentsStealthAppsTitle: String
+    val recentsStealthProtectTitle: String
+    val recentsStealthProtectDesc: String
+    val recentsStealthDetailNote: String
+
+    // Feature #24 Atomic Island All Apps
+    val featIslandAllAppsTitle: String
+    val featIslandAllAppsDesc: String
+    val featIslandAllAppsLsposedHint: String
+    val islandEditorTitle: String
+    val islandConfigSection: String
+    val islandAllModeTitle: String
+    val islandAllModeDesc: String
+    val islandAppsTitle: String
+    val islandMusicTitle: String
+    val islandMusicDesc: String
+    val islandLiveEventsTitle: String
+    val islandLiveEventsDesc: String
+    val islandOtpTitle: String
+    val islandOtpDesc: String
+    val islandSpringSection: String
+    val islandOs7SpringTitle: String
+    val islandOs7SpringDesc: String
+    val islandSpringPresetOs7: String
+    val islandSpringPresetSnappy: String
+    val islandSpringPresetElastic: String
+    val islandDurationTitle: String
+    val islandDetailNote: String
+
+    // Feature #25 Universal App Icon Badges
+    val featUniversalBadgeTitle: String
+    val featUniversalBadgeDesc: String
+    val featUniversalBadgeLsposedHint: String
+    val badgeEditorTitle: String
+    val badgeConfigSection: String
+    val badgeAllAppsTitle: String
+    val badgeAllAppsDesc: String
+    val badgeAppsTitle: String
+    val badgeDetailNote: String
+
+    // Feature #26 Chat Bubbles Control
+    val featChatBubblesTitle: String
+    val featChatBubblesDesc: String
+    val featChatBubblesLsposedHint: String
+    val bubbleEditorTitle: String
+    val bubbleModeSection: String
+    val bubbleModeOffTitle: String
+    val bubbleModeOffDesc: String
+    val bubbleModeOnTitle: String
+    val bubbleModeOnDesc: String
+    val bubbleModePerAppTitle: String
+    val bubbleModePerAppDesc: String
+    val bubbleAppsTitle: String
+    val bubbleFixSection: String
+    val bubbleNoAutoPopupTitle: String
+    val bubbleNoAutoPopupDesc: String
+    val bubbleKeepHunIconTitle: String
+    val bubbleKeepHunIconDesc: String
+    val bubbleDetailNote: String
 }
 
 object VietnameseStrings : AppStrings {
@@ -906,32 +1019,6 @@ object VietnameseStrings : AppStrings {
     override val multiFfPadBoundsDesc = "Tạm bật cờ máy tính bảng khi tính khung mặc định của cửa sổ nổi để cửa sổ rộng rãi hơn (từ Mooga)."
     override val multiFfDetailNote = "Tương thích cả OriginOS 5 (Android 15) và OriginOS 6 (Android 16). Sau khi nạp hook trong system_server (khởi động lại mềm 1 lần sau khi cài/nâng cấp), việc thay đổi thanh trượt giới hạn hoặc kiểu Pad có hiệu lực ngay lập tức. Hãy gỡ Vivo Tool / Mooga nếu bật trùng để tránh xung đột."
 
-    override val featBlurTitle = "Tùy biến độ mờ kính & đảo Island"
-    override val featBlurDesc = "Chỉnh bán kính mờ & độ đục của hiệu ứng kính thời gian thực trong SystemUI (toàn cục hoặc từng khu vực), đồng thời đồng bộ hóa blur của đảo Island (từ Mooga, hỗ trợ OS 5 & 6)."
-    override val featBlurLsposedHint = "Yêu cầu LSPosed • Phạm vi: Giao diện hệ thống (com.android.systemui) • Cần buộc dừng SystemUI khi bật/tắt"
-    override val blurEditorTitle = "Độ mờ kính & đảo Island"
-    override val blurStateLabel = "Tùy biến độ mờ SystemUI"
-    override val blurGlobalSection = "Cài đặt chung"
-    override val blurIslandUnifyTitle = "Đồng bộ hóa blur của đảo Island"
-    override val blurIslandUnifyDesc = "Đồng bộ hiệu ứng blur thời gian thực cho viên thuốc đảo Island và bỏ lớp nền màu đặc."
-    override val blurRadiusTitle = "Tỉ lệ bán kính mờ (Blur Radius)"
-    override val blurRadiusDesc = "Điều chỉnh độ mờ nhòe của nền kính (0% = trong suốt, 100% = mặc định, 200% = mờ đậm)."
-    override val blurAlphaTitle = "Tỉ lệ độ đục nền kính (Alpha)"
-    override val blurAlphaDesc = "Điều chỉnh độ đậm của lớp phủ mờ (thấp hơn sẽ trong trẻo hơn, 100% = mặc định)."
-    override val blurPerSceneSection = "Tinh chỉnh theo từng khu vực"
-    override val blurPerSceneTitle = "Bật chỉnh riêng từng khu vực"
-    override val blurPerSceneDesc = "Ghi đè tỉ lệ mờ/đục riêng cho Trung tâm điều khiển, Âm lượng, Màn hình khóa, Popup và Đảo nguyên tử."
-    override val blurSceneShade = "Trung tâm điều khiển / Thông báo"
-    override val blurSceneVolume = "Thanh âm lượng"
-    override val blurSceneKeyguard = "Màn hình khóa"
-    override val blurScenePopup = "Menu & Popup"
-    override val blurSceneIsland = "Đảo nguyên tử"
-    override val blurSceneOther = "Khu vực khác"
-    override val blurRadiusShort = "Bán kính mờ"
-    override val blurAlphaShort = "Độ đục"
-    override val blurResetDefaultBtn = "Đặt lại tất cả về 100%"
-    override val blurDetailNote = "Hỗ trợ cả OriginOS 5 và OriginOS 6. Chỉ cần cấp phạm vi com.android.systemui (tùy chọn thêm com.vivo.systemuiplugin). Sau khi bật/tắt tính năng hoặc đồng bộ hóa blur của đảo Island, bấm nút «Buộc dừng Giao diện hệ thống (SystemUI)» bên dưới để áp dụng đầy đủ.\n\n⚠️ Lưu ý xung đột & nhiệt độ: Không nên bật song song với các module chỉnh blur/kính mờ SystemUI khác (như Mooga, OriginRootToolbox / originceiler) vì cùng hook chồng lên View.setMaterial* có thể gây lag hoặc nóng máy. Nếu đang dùng module blur khác, hãy tắt tính năng này hoặc giữ tất cả thanh kéo ở 100% (khi đó không cài hook nào lên View)."
-
     override val featPrivacyTitle = "Tắt dịch vụ thu thập dữ liệu & Anti-Fraud"
     override val featPrivacyDesc = "Tắt hoặc khôi phục các tiến trình chống lừa đảo (Anti-Fraud) và thu thập nhật ký/chẩn đoán nền của Vivo CN ngay trong system_server — 100% thuần LSPosed, không cần quyền root (từ Mooga, hỗ trợ OS 5 & 6)."
     override val featPrivacyLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system)"
@@ -1034,6 +1121,139 @@ object VietnameseStrings : AppStrings {
     override val versionTitle = "Phiên bản"
     override val modularTitle = "Kiến trúc mở rộng"
     override val modularDesc = "Gom tất cả các bản vá hook LSPosed vào chung một APK duy nhất."
+
+    override val badgeNew = "Mới"
+    override val badgeFix = "Fix"
+    override val fcmLowBatteryStandbyTitle = "Chế độ tiết kiệm pin (ngủ nền sau khi nhận thông báo)"
+    override val fcmLowBatteryStandbyDesc = "Sau khi đẩy thông báo FCM 20 giây, nếu bạn không mở app thì hệ thống tự đưa app về trạng thái ngủ (Standby Rare) và dọn tiến trình nền để không tốn pin, nhưng vẫn giữ FLAG_STOPPED = false để lần sau vẫn nhận tin nhắn/cuộc gọi bình thường."
+    override val fcmPlayIntegrityWarning = "Bảo vệ Play Integrity (3/3 STRONG): Đã gỡ com.google.android.gms khỏi phạm vi mặc định. FCMFix chạy 100% trong Khung hệ thống (system) mà không cần tích GMS để tránh tụt chứng nhận Google Play."
+    override val ctsOverlayOpacityTitle = "Độ rõ lớp phủ Dịch trực tiếp (Live Translate)"
+    override val ctsOverlayOpacityDesc = "Đồng bộ OriginCTS v0.10.6: giữ độ mờ lớp phủ tối đa 100% mà không làm lỗi cảm ứng hay cần lệnh su settings put global."
+    override val ctsAssistantRecoveryTitle = "Tự khôi phục Google Assistant / Gemini"
+    override val ctsAssistantRecoveryDesc = "Tự động đánh thức lại dịch vụ :interactor của Google nếu OriginOS đóng băng hoặc thu hồi ngầm."
+    override val uiScaleTitle = "Tỷ lệ hiển thị / DPI ứng dụng"
+    override val uiScaleDesc = "Chỉ thu phóng giao diện bên trong ứng dụng OriginHooks (không ảnh hưởng DPI toàn máy)."
+    override val uiScaleReset = "Mặc định"
+    override val githubRepoLabel = "Mã nguồn GitHub"
+    override val autoUpdateCheckTitle = "Tự kiểm tra cập nhật"
+    override val autoUpdateCheckDesc = "Tự động kiểm tra bản phát hành mới trên GitHub khi mở ứng dụng"
+    override val updateCheckTitle = "Kiểm tra cập nhật"
+    override val updateCheckDesc = "Kiểm tra bản phát hành mới nhất (kể cả Beta) trên GitHub"
+    override val updateChecking = "Đang kiểm tra cập nhật trên GitHub..."
+    override val updateCheckingShort = "Đang kiểm tra..."
+    override val updateAvailablePrefix = "Có bản cập nhật mới:"
+    override val updateBannerTapHint = "Bấm để mở trang phát hành trên GitHub"
+    override val updateUpToDate = "Bạn đang dùng phiên bản mới nhất"
+    override val updateCheckFailed = "Không thể kiểm tra cập nhật"
+    override val updateDownloadBtn = "Tải về"
+    override val creditsSection = "Cảm ơn & Ghi công"
+    override val creditsIntro = "Xin cảm ơn các dự án mã nguồn mở, module và cộng đồng đã truyền cảm hứng & đóng góp kỹ thuật cho OriginHooks:"
+    override val creditsList = "• OriginCTS (bonelag) — Circle to Search, Live Translate & Overlay Opacity\n• MiCTS — Kích hoạt CTS & giả lập Pixel\n• FCMFix — Khắc phục thông báo đẩy FCM\n• FuckWB — Mở khóa Bàn làm việc Origin\n• NeOrigin (nefanizzz) — Đảo Nguyên Tử SuperX & Trình phát nhạc bên thứ 3\n• Vivo Tool & Mooga — Đa cửa sổ nổi, chặn thông báo & kiểm soát quyền riêng tư\n• Miuix (YuKongA), DexKit (LuckyPray), libxposed API 102"
+    override val tempRootSection = "TempRoot"
+    override val tempRootEntryTitle = "Module TempRoot"
+    override val tempRootEntryDesc = "Triển khai các module bổ sung vào /data/adb/modules (yêu cầu quyền su)"
+    override val tempRootScreenTitle = "Module TempRoot"
+    override val tempRootTargetSection = "Môi trường triển khai"
+    override val tempRootTargetDirLabel = "Thư mục đích"
+    override val tempRootSuStatusLabel = "Trạng thái quyền su"
+    override val tempRootSuGranted = "Đã cấp quyền root (su)"
+    override val tempRootSuDenied = "Chưa được cấp quyền su"
+    override val tempRootSuUnchecked = "Chưa kiểm tra"
+    override val tempRootCheckingBtn = "Đang yêu cầu quyền su..."
+    override val tempRootRequestSuBtn = "Kiểm tra / Yêu cầu quyền su"
+    override val tempRootListSection = "Danh sách module"
+    override val tempRootPlaceholderTitle = "Chưa có gói module nào được nạp"
+    override val tempRootPlaceholderDesc = "Khu vực này đã sẵn sàng để triển khai các tệp module bạn cung cấp vào /data/adb/modules sau khi bạn cấp quyền su."
+
+    override val featStrongAuthTitle = "Tùy chỉnh thời hạn nhập lại mật khẩu (3 ngày)"
+    override val featStrongAuthDesc = "Tùy chỉnh số ngày (1–365 ngày) hoặc tắt hoàn toàn yêu cầu bắt nhập lại mật khẩu/PIN sau 72 giờ không mở bằng mật khẩu trên OriginOS 5 & 6."
+    override val featStrongAuthLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system)"
+    override val strongAuthEditorTitle = "Thời hạn nhập mật khẩu"
+    override val strongAuthConfigSection = "Cấu hình thời hạn StrongAuth"
+    override val strongAuthDisableTitle = "Tắt hoàn toàn giới hạn 3 ngày"
+    override val strongAuthDisableDesc = "Không yêu cầu nhập lại mật khẩu định kỳ sau 72 giờ (vẫn mở khóa bình thường bằng vân tay/khuôn mặt)."
+    override val strongAuthDaysTitle = "Chu kỳ yêu cầu nhập mật khẩu"
+    override val strongAuthDaysDesc = "Thay thế mốc 3 ngày mặc định bằng số ngày bạn chọn."
+    override val strongAuthDaysUnit = "ngày"
+    override val strongAuthBioIdleTitle = "Gỡ giới hạn chờ sinh trắc học yếu"
+    override val strongAuthBioIdleDesc = "Kéo dài/tắt thời hạn hết hiệu lực của mở khóa khuôn mặt (Non-strong biometric idle timeout)."
+    override val strongAuthDetailNote = "Hỗ trợ cả OriginOS 5 & 6 (hook trực tiếp VivoLockSettingsStrongAuthImpl và LockSettingsStrongAuth).\n\nLưu ý bảo mật: Sau khi KHỞI ĐỘNG LẠI NGUỒN HOÀN TOÀN (Cold Reboot), chip mã hóa FBE bắt buộc nhập mật khẩu 1 lần để giải mã dữ liệu — đây là giới hạn phần cứng Android không thể bỏ qua. Tính năng này áp dụng cho giới hạn 3 ngày định kỳ và các lần Khởi động lại mềm (Soft Reboot)."
+    override val strongAuthWarnTitle = "Cảnh báo quan trọng — Tự chịu trách nhiệm"
+    override val strongAuthWarnBody = "Tính năng này CHỈ DÀNH CHO NGƯỜI CÓ TRÍ NHỚ TỐT hoặc đã ghi chép/lưu mật khẩu màn hình khóa ở nơi an toàn.\n\nNếu bạn tắt hoặc kéo dài chu kỳ nhập mật khẩu quá lâu và QUÊN MẬT KHẨU khi máy khởi động lại, bạn sẽ KHÔNG THỂ giải mã dữ liệu và buộc phải xóa sạch máy.\n\nKhi bật tính năng này, bạn hoàn toàn tự chịu trách nhiệm nếu quên mật khẩu."
+    override val strongAuthWarnCheckbox = "Tôi đã đọc và đồng ý tự chịu trách nhiệm"
+    override val strongAuthWarnOk = "OK"
+
+    override val featForceFreeformTitle = "Mở cửa sổ nhỏ cho mọi ứng dụng & game"
+    override val featForceFreeformDesc = "Gỡ danh sách đen và giới hạn game tải cao của Vivo Freeform để mở cửa sổ nhỏ cho các ứng dụng & trò chơi vốn không được hệ thống hỗ trợ (OS 5 & 6)."
+    override val featForceFreeformLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system)"
+    override val forceFreeformEditorTitle = "Ép cửa sổ nhỏ mọi app"
+    override val forceFreeformModeSection = "Phạm vi áp dụng"
+    override val forceFreeformAllTitle = "Mở khóa toàn bộ ứng dụng & game"
+    override val forceFreeformAllDesc = "Cho phép tất cả app và game (trừ Launcher/SystemUI) mở cửa sổ nhỏ mà không báo không hỗ trợ."
+    override val forceFreeformAppsTitle = "Chọn ứng dụng/game riêng"
+    override val forceFreeformDetailNote = "Hook VivoFreeformActivityManager & VivoFreeformMultiWindowConfig trên cả OriginOS 5 và 6. Khi tắt chế độ toàn bộ, bạn có thể chọn riêng từng game hoặc app muốn mở cửa sổ nhỏ."
+
+    override val featRecentsStealthTitle = "Ẩn khỏi đa nhiệm & chống tắt (Kill All)"
+    override val featRecentsStealthDesc = "Ẩn các ứng dụng đã chọn khỏi màn hình đa nhiệm (Recents) trong khi app vẫn chạy bình thường, đồng thời bảo vệ không bị nút Xóa tất cả (Kill All) dọn mất (OS 5 & 6)."
+    override val featRecentsStealthLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system)"
+    override val recentsStealthEditorTitle = "Ẩn đa nhiệm & giữ chạy nền"
+    override val recentsStealthConfigSection = "Danh sách & bảo vệ"
+    override val recentsStealthAppsTitle = "Ứng dụng ẩn khỏi đa nhiệm"
+    override val recentsStealthProtectTitle = "Bảo vệ khỏi nút Xóa tất cả (Kill All)"
+    override val recentsStealthProtectDesc = "Chặn Launcher, Recents và trình dọn RAM đóng hoặc buộc dừng các app trong danh sách (bạn vẫn có thể bấm Buộc dừng thủ công trong Cài đặt nếu muốn)."
+    override val recentsStealthDetailNote = "Hook RecentTasks, ActivityTaskManagerService và ActivityManagerService trên cả OriginOS 5 & 6. Ứng dụng được chọn sẽ biến mất khỏi thẻ đa nhiệm nhưng vẫn giữ nguyên trạng thái hoạt động."
+
+    override val featIslandAllAppsTitle = "Đưa mọi ứng dụng lên Đảo Nguyên Tử (Island)"
+    override val featIslandAllAppsDesc = "Cho phép thông báo từ các ứng dụng bạn chọn (hoặc tất cả app người dùng) hiển thị dạng viên thuốc động trên Đảo Nguyên Tử gốc của OriginOS 5 & 6."
+    override val featIslandAllAppsLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.android.systemui, com.vivo.systemuiplugin & com.vivo.musicwidgetmix"
+    override val islandEditorTitle = "Đảo Nguyên Tử cho mọi app"
+    override val islandConfigSection = "Cấu hình Đảo Nguyên Tử"
+    override val islandAllModeTitle = "Áp dụng cho tất cả ứng dụng người dùng"
+    override val islandAllModeDesc = "Tự động đưa thông báo, tiến trình tải & trình phát nhạc của mọi app đã cài lên Đảo (tắt đi để chỉ chọn các app cụ thể)."
+    override val islandAppsTitle = "Chọn ứng dụng lên Đảo"
+    override val islandMusicTitle = "Mở khóa Đảo nhạc cho app bên thứ 3"
+    override val islandMusicDesc = "Hỗ trợ Spotify, YouTube Music, Zing MP3, Apple Music, SoundCloud... hiện sóng nhạc & trình điều khiển trên Đảo gốc (cần phạm vi com.vivo.musicwidgetmix)."
+    override val islandLiveEventsTitle = "Vòng tải xuống, cuộc gọi VoIP & hẹn giờ"
+    override val islandLiveEventsDesc = "Hiển thị vòng tròn phần trăm tải xuống, sóng âm cuộc gọi VoIP (Telegram/Messenger/Zalo) và đếm ngược trực tiếp trên Đảo."
+    override val islandOtpTitle = "Phát hiện mã OTP 1 chạm trên Đảo"
+    override val islandOtpDesc = "Tự nhận diện mã OTP từ SMS, ngân hàng, Zalo, Telegram, email... và hiện lên Đảo — chạm 1 lần để sao chép ngay vào khay nhớ tạm."
+    override val islandSpringSection = "Chuyển động Đảo Island (Không Blur)"
+    override val islandOs7SpringTitle = "Hiệu ứng lò xo mượt kiểu OriginOS 7"
+    override val islandOs7SpringDesc = "Mang các đường cong vật lý Spring mở/đóng/co giãn mới của OriginOS 7 xuống OS 5 & 6 — hoàn toàn KHÔNG thêm blur để giữ máy mát và mượt."
+    override val islandSpringPresetOs7 = "OriginOS 7"
+    override val islandSpringPresetSnappy = "Nhanh gọn"
+    override val islandSpringPresetElastic = "Đàn hồi"
+    override val islandDurationTitle = "Thời gian hiển thị trên Đảo"
+    override val islandDetailNote = "Tiêm trực tiếp gói SuperX gốc (notification.superx.island) trước PluginNotificationListenerImpl & SuperXCapsuleDataController (tương thích cả OriginOS 5 & 6), đồng thời mở khóa danh sách trắng trong com.vivo.musicwidgetmix bằng DexKit. Hãy tích cả 3 phạm vi trong LSPosed rồi bấm Buộc dừng SystemUI bên dưới."
+
+    override val featUniversalBadgeTitle = "Sửa đếm số thông báo trên icon (All Apps)"
+    override val featUniversalBadgeDesc = "Đồng bộ chính xác số lượng thông báo đang có từ hệ thống sang huy hiệu biểu tượng trên màn hình chính cho mọi ứng dụng (hết lỗi đứng ở số 1 hoặc không hiện số, hoạt động kể cả khi đã tắt vivo.abe)."
+    override val featUniversalBadgeLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system)"
+    override val badgeEditorTitle = "Huy hiệu số thông báo"
+    override val badgeConfigSection = "Cấu hình đếm huy hiệu"
+    override val badgeAllAppsTitle = "Sửa cho tất cả ứng dụng"
+    override val badgeAllAppsDesc = "Tự động tính tổng số thông báo thực tế và đẩy trực tiếp lên BBKLauncher2 cho mọi ứng dụng."
+    override val badgeAppsTitle = "Chọn ứng dụng riêng"
+    override val badgeDetailNote = "Hoạt động hoàn toàn trong system_server trên cả OriginOS 5 & 6: lắng nghe NotificationManagerService và phát broadcast chuẩn abe.action.CHANGE_APPLICATION_NOTIFICATION_NUM trực tiếp tới com.bbk.launcher2 với tổng số thông báo chính xác."
+
+    override val featChatBubblesTitle = "Quản lý Bong bóng chat (Bubbles)"
+    override val featChatBubblesDesc = "Bật/tắt hoàn toàn hoặc chọn ứng dụng dùng bong bóng chat; chống tự bung lại bong bóng đã đóng và sửa lỗi mất thông báo nổi (Heads-Up) / icon thanh trạng thái (OS 5 & 6)."
+    override val featChatBubblesLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system) & com.android.systemui"
+    override val bubbleEditorTitle = "Bong bóng chat"
+    override val bubbleModeSection = "Chế độ Bong bóng chat"
+    override val bubbleModeOffTitle = "Tắt hoàn toàn bong bóng chat"
+    override val bubbleModeOffDesc = "Tắt notification_bubbles hệ thống, chặn hoàn toàn FLAG_BUBBLE. Khắc phục triệt để lỗi tự bật bong bóng, mất thông báo nổi và ẩn icon thanh trạng thái."
+    override val bubbleModeOnTitle = "Bật bong bóng chat (mọi ứng dụng)"
+    override val bubbleModeOnDesc = "Mở khóa công tắc bong bóng chat bị ẩn trên OriginOS CN để dùng nút bong bóng trên thông báo."
+    override val bubbleModePerAppTitle = "Chỉ cho phép ứng dụng đã chọn"
+    override val bubbleModePerAppDesc = "Chỉ các ứng dụng bạn chọn mới được mở bong bóng; mọi ứng dụng khác bị tắt hoàn toàn."
+    override val bubbleAppsTitle = "Chọn ứng dụng được dùng bong bóng"
+    override val bubbleFixSection = "Chống tự bật & sửa lỗi thông báo"
+    override val bubbleNoAutoPopupTitle = "Chống tự bung lại bong bóng đã đóng"
+    override val bubbleNoAutoPopupDesc = "Tin nhắn mới sẽ KHÔNG tự bật lại bong bóng sau khi bạn đã kéo tắt (vẫn giữ nút bong bóng trên bảng thông báo để bấm mở thủ công khi cần)."
+    override val bubbleKeepHunIconTitle = "Giữ Thông báo nổi & Icon thanh trạng thái"
+    override val bubbleKeepHunIconDesc = "Gỡ cờ FLAG_SUPPRESS_NOTIFICATION để thông báo nổi và biểu tượng trên thanh trạng thái không bị ẩn bất thường khi từng dùng bong bóng."
+    override val bubbleDetailNote = "Trên OriginOS CN, khi bấm nút bong bóng trên thông báo 1 lần, Android lưu vĩnh viễn trạng thái cho phép bong bóng của đoạn chat đó trong PreferencesHelper và gắn cờ FLAG_BUBBLE cho mọi tin nhắn sau — khiến bong bóng tự hiện lại dù đã đóng, đồng thời khiến SystemUI ẩn thông báo nổi (Heads-Up) và icon thanh trạng thái. Tính năng này đồng bộ trực tiếp Settings.Secure notification_bubbles + hook BubbleExtractor & SystemUI trên cả OriginOS 5 và 6 (có hiệu lực ngay)."
 }
 
 object EnglishStrings : AppStrings {
@@ -1410,32 +1630,6 @@ object EnglishStrings : AppStrings {
     override val multiFfPadBoundsDesc = "Temporarily enables tablet bounds when calculating default freeform window size for wider windows (from Mooga)."
     override val multiFfDetailNote = "Compatible with both OriginOS 5 (Android 15) and OriginOS 6 (Android 16). After system_server loads the hook (1 soft reboot after installing/upgrading), changing the limit slider or Pad Bounds applies live immediately. Remove Vivo Tool / Mooga if using the same hook to avoid conflicts."
 
-    override val featBlurTitle = "SystemUI Blur & Atomic Island Style"
-    override val featBlurDesc = "Customize SystemUI real-time glass blur radius & opacity globally or per-scene, and unify real-time blur on the Atomic Island capsule (from Mooga, works on OS 5 & 6)."
-    override val featBlurLsposedHint = "Requires LSPosed • Scope: System UI (com.android.systemui)"
-    override val blurEditorTitle = "Blur & Atomic Island Style"
-    override val blurStateLabel = "Customize SystemUI blur"
-    override val blurGlobalSection = "Global Settings"
-    override val blurIslandUnifyTitle = "Sync Island capsule blur"
-    override val blurIslandUnifyDesc = "Synchronizes real-time blur on the Island capsule and removes its solid background fill."
-    override val blurRadiusTitle = "Blur radius scale"
-    override val blurRadiusDesc = "Scales glass blur radius (0% = clear, 100% = stock, 200% = heavy blur)."
-    override val blurAlphaTitle = "Glass opacity scale (Alpha)"
-    override val blurAlphaDesc = "Scales blur mask opacity (lower is more transparent, 100% = stock)."
-    override val blurPerSceneSection = "Per-Scene Overrides"
-    override val blurPerSceneTitle = "Enable per-scene adjustments"
-    override val blurPerSceneDesc = "Override blur radius & opacity independently for Control Center, Volume, Lockscreen, Popups, and Atomic Island."
-    override val blurSceneShade = "Control Center / Shade"
-    override val blurSceneVolume = "Volume Panel"
-    override val blurSceneKeyguard = "Lockscreen"
-    override val blurScenePopup = "Popups & Menus"
-    override val blurSceneIsland = "Atomic Island"
-    override val blurSceneOther = "Other Surfaces"
-    override val blurRadiusShort = "Blur Radius"
-    override val blurAlphaShort = "Opacity"
-    override val blurResetDefaultBtn = "Reset All to 100%"
-    override val blurDetailNote = "Works on both OriginOS 5 and OriginOS 6. Grant com.android.systemui scope (optionally com.vivo.systemuiplugin). After toggling this feature or Island blur sync, tap \"Force Stop System UI\" below for changes to take full effect.\n\n⚠️ Conflict & Thermal Note: Do not run blur scaling alongside other SystemUI blur/glass modules (such as Mooga or OriginRootToolbox / originceiler), as double-hooking View.setMaterial* can cause lag or overheating. If you use another blur module, disable this feature or keep all sliders at 100% (zero View hooks installed)."
-
     override val featPrivacyTitle = "Disable Vivo Telemetry & Anti-Fraud"
     override val featPrivacyDesc = "Disable or restore Vivo CN's Anti-Fraud components and background telemetry/logging packages directly via system_server — 100% pure LSPosed, zero root needed (from Mooga, works on OS 5 & 6)."
     override val featPrivacyLsposedHint = "Requires LSPosed • Scope: System Framework (system)"
@@ -1538,6 +1732,139 @@ object EnglishStrings : AppStrings {
     override val versionTitle = "Version"
     override val modularTitle = "Extensible Hub"
     override val modularDesc = "All future LSPosed hooks managed cleanly inside a single APK."
+
+    override val badgeNew = "New"
+    override val badgeFix = "Fix"
+    override val fcmLowBatteryStandbyTitle = "Low-battery standby after push delivery"
+    override val fcmLowBatteryStandbyDesc = "20s after an FCM push wakes an app, if it is not in the foreground, automatically move it to RARE standby and trim idle background processes to save battery while keeping FLAG_STOPPED = false for future pushes."
+    override val fcmPlayIntegrityWarning = "Play Integrity (3/3 STRONG) protection: com.google.android.gms is excluded from default scope. FCMFix works 100% inside System Framework (system) without hooking GMS so Play Integrity stays intact."
+    override val ctsOverlayOpacityTitle = "Live Translate Overlay Opacity"
+    override val ctsOverlayOpacityDesc = "OriginCTS v0.10.6 sync: keeps Live Translate overlay crisp up to 100% opacity without touch-blocking issues or global settings root hacks."
+    override val ctsAssistantRecoveryTitle = "Auto-recover Google Assistant / Gemini"
+    override val ctsAssistantRecoveryDesc = "Automatically re-initializes Google's VoiceInteractionService if OriginOS kills or freezes :interactor."
+    override val uiScaleTitle = "App UI Scale / DPI"
+    override val uiScaleDesc = "Scales density inside OriginHooks only (does not change system display DPI)."
+    override val uiScaleReset = "Reset"
+    override val githubRepoLabel = "GitHub Repository"
+    override val autoUpdateCheckTitle = "Auto-check for updates"
+    override val autoUpdateCheckDesc = "Automatically check GitHub Releases when opening the app"
+    override val updateCheckTitle = "Check for Updates"
+    override val updateCheckDesc = "Check latest GitHub Releases (including Beta pre-releases)"
+    override val updateChecking = "Checking GitHub releases..."
+    override val updateCheckingShort = "Checking..."
+    override val updateAvailablePrefix = "Update available:"
+    override val updateBannerTapHint = "Tap to open release on GitHub"
+    override val updateUpToDate = "You are on the latest version"
+    override val updateCheckFailed = "Update check failed"
+    override val updateDownloadBtn = "Download"
+    override val creditsSection = "Credits & Acknowledgments"
+    override val creditsIntro = "Special thanks to the open-source projects, modules, and authors ported or referenced in OriginHooks:"
+    override val creditsList = "• OriginCTS (bonelag) — Circle to Search, Live Translate & Overlay Opacity\n• MiCTS — CTS launch & Pixel spoof\n• FCMFix — FCM push delivery hooks\n• FuckWB — Origin Workbench unlock\n• NeOrigin (nefanizzz) — Native SuperX Atomic Island & 3rd-party Music Island\n• Vivo Tool & Mooga — Multi-freeform, notification & privacy tools\n• Miuix (YuKongA), DexKit (LuckyPray), libxposed API 102"
+    override val tempRootSection = "TempRoot"
+    override val tempRootEntryTitle = "TempRoot Modules"
+    override val tempRootEntryDesc = "Deploy helper modules into /data/adb/modules (requires su)"
+    override val tempRootScreenTitle = "TempRoot Modules"
+    override val tempRootTargetSection = "Deployment Target"
+    override val tempRootTargetDirLabel = "Target directory"
+    override val tempRootSuStatusLabel = "Root (su) status"
+    override val tempRootSuGranted = "Root (su) granted"
+    override val tempRootSuDenied = "Root (su) denied"
+    override val tempRootSuUnchecked = "Not checked"
+    override val tempRootCheckingBtn = "Requesting su..."
+    override val tempRootRequestSuBtn = "Check / Request su Access"
+    override val tempRootListSection = "Bundled Modules"
+    override val tempRootPlaceholderTitle = "No module payloads bundled yet"
+    override val tempRootPlaceholderDesc = "This slot is ready to deploy user-provided module packages into /data/adb/modules once you grant su permission."
+
+    override val featStrongAuthTitle = "Customize Lockscreen 3-Day Password Timeout"
+    override val featStrongAuthDesc = "Customize the 72h StrongAuth password timeout (1–365 days) or disable periodic password re-entry completely on OriginOS 5 & 6."
+    override val featStrongAuthLsposedHint = "Requires LSPosed • Scope: System Framework (system)"
+    override val strongAuthEditorTitle = "Password Timeout (StrongAuth)"
+    override val strongAuthConfigSection = "StrongAuth Timeout Policy"
+    override val strongAuthDisableTitle = "Disable 3-day timeout completely"
+    override val strongAuthDisableDesc = "Suppresses the periodic 72-hour password prompt (fingerprint/biometrics keep working)."
+    override val strongAuthDaysTitle = "Password re-entry interval"
+    override val strongAuthDaysDesc = "Replaces the default 3-day StrongAuth interval with your chosen number of days."
+    override val strongAuthDaysUnit = "days"
+    override val strongAuthBioIdleTitle = "Relax non-strong biometric idle timeout"
+    override val strongAuthBioIdleDesc = "Extends or disables convenience/face biometric idle expiration."
+    override val strongAuthDetailNote = "Supports both OriginOS 5 & 6 (hooks VivoLockSettingsStrongAuthImpl & LockSettingsStrongAuth).\n\nNote: After a full COLD REBOOT, Android FBE hardware encryption always requires your PIN/password once to decrypt storage. This feature covers the 3-day timeout and Soft Reboots."
+    override val strongAuthWarnTitle = "Important Warning — Use At Your Own Risk"
+    override val strongAuthWarnBody = "This feature is ONLY for users with strong memory or who have safely backed up their lockscreen PIN/password.\n\nIf you disable or extend the password timeout and FORGET your password before a reboot, you will NOT be able to decrypt your device and will have to factory reset.\n\nBy enabling this feature, you accept full responsibility if you forget your password."
+    override val strongAuthWarnCheckbox = "I have read and agree to take full responsibility"
+    override val strongAuthWarnOk = "OK"
+
+    override val featForceFreeformTitle = "Force Small Window for All Apps & Games"
+    override val featForceFreeformDesc = "Unlocks Vivo Freeform / Small Window for unsupported apps and high-load games on OriginOS 5 & 6."
+    override val featForceFreeformLsposedHint = "Requires LSPosed • Scope: System Framework (system)"
+    override val forceFreeformEditorTitle = "Force Small Window"
+    override val forceFreeformModeSection = "Target Scope"
+    override val forceFreeformAllTitle = "Unlock all apps & games"
+    override val forceFreeformAllDesc = "Allows every app and game (except Launcher/SystemUI) to open in Small Window mode."
+    override val forceFreeformAppsTitle = "Pick specific apps / games"
+    override val forceFreeformDetailNote = "Hooks VivoFreeformActivityManager & VivoFreeformMultiWindowConfig on both OriginOS 5 & 6. Turn off \"Unlock all\" to pick individual apps or games."
+
+    override val featRecentsStealthTitle = "Hide from Recents & Protect from Kill All"
+    override val featRecentsStealthDesc = "Hides selected apps from Recents while keeping them running alive, and protects them from Recents Clear All / Kill All on OriginOS 5 & 6."
+    override val featRecentsStealthLsposedHint = "Requires LSPosed • Scope: System Framework (system)"
+    override val recentsStealthEditorTitle = "Recents Stealth & Keep-Alive"
+    override val recentsStealthConfigSection = "Apps & Protection"
+    override val recentsStealthAppsTitle = "Hidden & protected apps"
+    override val recentsStealthProtectTitle = "Protect from Kill All / Clear All"
+    override val recentsStealthProtectDesc = "Blocks Launcher, Recents, and RAM cleaners from killing listed apps (manual Force Stop from Settings still works)."
+    override val recentsStealthDetailNote = "Hooks RecentTasks, ActivityTaskManagerService, and ActivityManagerService on both OriginOS 5 & 6. Selected apps vanish from Recents cards while staying alive."
+
+    override val featIslandAllAppsTitle = "Atomic Island for All Apps"
+    override val featIslandAllAppsDesc = "Displays notifications from selected apps (or all user apps) as native Atomic Island capsules on OriginOS 5 & 6."
+    override val featIslandAllAppsLsposedHint = "Requires LSPosed • Scopes: com.android.systemui, com.vivo.systemuiplugin & com.vivo.musicwidgetmix"
+    override val islandEditorTitle = "Atomic Island All Apps"
+    override val islandConfigSection = "Atomic Island Settings"
+    override val islandAllModeTitle = "Enable for all user apps"
+    override val islandAllModeDesc = "Shows notifications, downloads & media players from all user apps on Atomic Island (turn off to pick specific apps)."
+    override val islandAppsTitle = "Select Island apps"
+    override val islandMusicTitle = "Unlock 3rd-party Music Players on Island"
+    override val islandMusicDesc = "Enables Spotify, YouTube Music, Apple Music, SoundCloud, Zing MP3, etc. on the native Music Island (requires com.vivo.musicwidgetmix scope)."
+    override val islandLiveEventsTitle = "Download ring, VoIP calls & timers"
+    override val islandLiveEventsDesc = "Shows native circular download progress, VoIP call audio wave, and live timer capsules on Atomic Island."
+    override val islandOtpTitle = "Smart 1-Tap OTP on Atomic Island"
+    override val islandOtpDesc = "Automatically detects OTP codes from SMS, banking, chat & email notifications and shows them on the Island — tap once to copy instantly."
+    override val islandSpringSection = "Island Spring Physics (No Blur)"
+    override val islandOs7SpringTitle = "OriginOS 7-style Spring Animations"
+    override val islandOs7SpringDesc = "Backports OriginOS 7 kinetic appear, collapse, card-bloom & width-morph spring physics to OS 5 & 6 — strictly NO GPU blur to keep the phone cool."
+    override val islandSpringPresetOs7 = "OriginOS 7"
+    override val islandSpringPresetSnappy = "Snappy"
+    override val islandSpringPresetElastic = "Elastic"
+    override val islandDurationTitle = "Capsule display duration"
+    override val islandDetailNote = "Injects native SuperX bundles (notification.superx.island) before PluginNotificationListenerImpl & SuperXCapsuleDataController on both OriginOS 5 & 6, and unlocks com.vivo.musicwidgetmix whitelists via DexKit. Enable all 3 scopes in LSPosed and tap Force Stop below."
+
+    override val featUniversalBadgeTitle = "Accurate App Icon Badges (All Apps)"
+    override val featUniversalBadgeDesc = "Syncs exact active notification counts to BBKLauncher2 app icon badges for all apps (fixes badges stuck at 1 or missing, even with vivo.abe disabled)."
+    override val featUniversalBadgeLsposedHint = "Requires LSPosed • Scope: System Framework (system)"
+    override val badgeEditorTitle = "App Icon Badges"
+    override val badgeConfigSection = "Badge Sync Settings"
+    override val badgeAllAppsTitle = "Fix badges for all apps"
+    override val badgeAllAppsDesc = "Computes exact live notification counts and pushes them directly to BBKLauncher2."
+    override val badgeAppsTitle = "Select specific apps"
+    override val badgeDetailNote = "Runs purely inside system_server on both OriginOS 5 & 6: observes NotificationManagerService and broadcasts abe.action.CHANGE_APPLICATION_NOTIFICATION_NUM directly to com.bbk.launcher2."
+
+    override val featChatBubblesTitle = "Chat Bubbles Control"
+    override val featChatBubblesDesc = "Enable, disable, or allow Chat Bubbles per app; prevents dismissed bubbles from auto-reopening and fixes missing Heads-Up banners & status bar icons (OS 5 & 6)."
+    override val featChatBubblesLsposedHint = "Requires LSPosed • Scopes: System Framework (system) & com.android.systemui"
+    override val bubbleEditorTitle = "Chat Bubbles"
+    override val bubbleModeSection = "Chat Bubbles Mode"
+    override val bubbleModeOffTitle = "Disable Chat Bubbles completely"
+    override val bubbleModeOffDesc = "Turns off notification_bubbles and strips FLAG_BUBBLE globally. Completely fixes phantom bubbles, missing Heads-Up, and missing status bar icons."
+    override val bubbleModeOnTitle = "Enable Chat Bubbles (all apps)"
+    override val bubbleModeOnDesc = "Unlocks the hidden AOSP Chat Bubbles toggle on OriginOS CN so the notification bubble button works reliably."
+    override val bubbleModePerAppTitle = "Allow only selected apps"
+    override val bubbleModePerAppDesc = "Only selected apps can show chat bubbles; all other apps are blocked."
+    override val bubbleAppsTitle = "Select bubble-enabled apps"
+    override val bubbleFixSection = "Anti-Phantom Bubble & Notification Fixes"
+    override val bubbleNoAutoPopupTitle = "Prevent auto-reopening dismissed bubbles"
+    override val bubbleNoAutoPopupDesc = "New messages will NOT auto-pop a bubble after you dismissed it (the manual bubble button in the notification shade still works)."
+    override val bubbleKeepHunIconTitle = "Keep Heads-Up & Status Bar icons"
+    override val bubbleKeepHunIconDesc = "Strips FLAG_SUPPRESS_NOTIFICATION so Heads-Up banners and status bar notification icons are never unexpectedly hidden."
+    override val bubbleDetailNote = "On OriginOS CN, tapping a notification's bubble button once permanently enables bubbles for that conversation in PreferencesHelper and attaches FLAG_BUBBLE to future messages — causing bubbles to reappear after dismissal and SystemUI to suppress Heads-Up and status bar icons. Syncs Settings.Secure notification_bubbles live and hooks BubbleExtractor & SystemUI on both OriginOS 5 & 6."
 }
 
 val LocalAppStrings = staticCompositionLocalOf<AppStrings> { VietnameseStrings }

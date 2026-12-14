@@ -30,11 +30,14 @@ object HookPreferences {
     const val KEY_CTS_DEVICE_SPOOF = "cts_device_spoof"
     const val KEY_CTS_TRIGGER_DELAY_MS = "cts_trigger_delay_ms"
     const val KEY_CTS_TRIGGER_REQUEST = "cts_trigger_request"
+    const val KEY_CTS_OVERLAY_OPACITY = "cts_overlay_opacity"
+    const val KEY_CTS_ASSISTANT_RECOVERY = "cts_assistant_recovery"
     const val KEY_FCM_ALLOW_LIST = "fcm_allow_list"
     const val KEY_FCM_VIVO_BYPASS = "fcm_vivo_bypass"
     const val KEY_FCM_UNFREEZE = "fcm_unfreeze"
     const val KEY_FCM_KEEP_NOTIF = "fcm_keep_notif"
     const val KEY_FCM_ALLOW_FORCE_STOP_WAKE = "fcm_allow_force_stop_wake"
+    const val KEY_FCM_LOW_BATTERY_STANDBY = "fcm_low_battery_standby"
     const val KEY_FCM_GMS_FIX = "fcm_gms_fix"
     const val KEY_FCM_HEARTBEAT_SEC = "fcm_heartbeat_sec"
     const val KEY_FCM_RECONNECT_SEC = "fcm_reconnect_sec"
@@ -49,11 +52,36 @@ object HookPreferences {
     const val KEY_SILENT_REBOOT_BLOCK_INACTIVITY = "silent_reboot_block_inactivity"
     const val KEY_MULTI_FREEFORM_LIMIT = "multi_freeform_limit"
     const val KEY_MULTI_FREEFORM_PAD_BOUNDS = "multi_freeform_pad_bounds"
-    const val KEY_BLUR_ISLAND_UNIFY = "blur_island_unify"
-    const val KEY_BLUR_RADIUS_SCALE = "blur_radius_scale"
-    const val KEY_BLUR_ALPHA_SCALE = "blur_alpha_scale"
-    const val KEY_BLUR_PER_SCENE = "blur_per_scene"
     const val KEY_PRIVACY_ACTION_REQUEST = "privacy_action_request"
+    const val KEY_PRIVACY_DISABLED_GROUPS = "privacy_disabled_groups"
+    const val KEY_STRONGAUTH_DISABLE_TIMEOUT = "strongauth_disable_timeout"
+    const val KEY_STRONGAUTH_DAYS = "strongauth_days"
+    const val KEY_STRONGAUTH_BIOMETRIC_IDLE = "strongauth_biometric_idle"
+    const val KEY_STRONGAUTH_ACK_ACCEPTED = "strongauth_ack_accepted"
+    const val KEY_FORCE_FREEFORM_ALL_APPS = "force_freeform_all_apps"
+    const val KEY_FORCE_FREEFORM_PACKAGES = "force_freeform_packages"
+    const val KEY_RECENTS_STEALTH_HIDE_LIST = "recents_stealth_hide_list"
+    const val KEY_RECENTS_STEALTH_PROTECT_KILL = "recents_stealth_protect_kill"
+    const val KEY_ISLAND_ALL_MODE = "island_all_mode"
+    const val KEY_ISLAND_APP_LIST = "island_app_list"
+    const val KEY_ISLAND_DURATION_SEC = "island_duration_sec"
+    const val KEY_ISLAND_MUSIC_ENABLED = "island_music_enabled"
+    const val KEY_ISLAND_LIVE_EVENTS = "island_live_events"
+    const val KEY_ISLAND_OTP_ENABLED = "island_otp_enabled"
+    const val KEY_ISLAND_OS7_SPRING = "island_os7_spring"
+    const val KEY_ISLAND_SPRING_PRESET = "island_spring_preset"
+    const val ISLAND_SPRING_OS7 = "os7"
+    const val ISLAND_SPRING_SNAPPY = "snappy"
+    const val ISLAND_SPRING_ELASTIC = "elastic"
+    const val KEY_BADGE_ALL_APPS = "badge_all_apps"
+    const val KEY_BADGE_APP_LIST = "badge_app_list"
+    const val KEY_BUBBLE_MODE = "bubble_mode"
+    const val KEY_BUBBLE_APP_LIST = "bubble_app_list"
+    const val KEY_BUBBLE_NO_AUTO_POPUP = "bubble_no_auto_popup"
+    const val KEY_BUBBLE_KEEP_HUN_ICON = "bubble_keep_hun_icon"
+    const val BUBBLE_MODE_OFF = "off"
+    const val BUBBLE_MODE_ON = "on"
+    const val BUBBLE_MODE_PER_APP = "per_app"
     const val KEY_HEADSUP_BLOCK_LIST = "headsup_block_list"
     const val KEY_HEADSUP_ALLOW_CALLS = "headsup_allow_calls"
     const val KEY_SYSNOTIF_UNLOCK_SETTINGS = "sysnotif_unlock_settings"
@@ -84,6 +112,9 @@ object HookPreferences {
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_USE_MONET = "use_monet"
     private const val KEY_LANGUAGE = "language"
+    private const val KEY_UI_SCALE_PERCENT = "ui_scale_percent"
+    private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+    private const val KEY_SEEN_BADGES_PREFIX = "seen_badges_v_"
 
     fun featureEnabledKey(featureId: String): String = "feature_$featureId"
 
@@ -134,6 +165,21 @@ object HookPreferences {
     fun isSpsScopeGranted(service: XposedService?): Boolean {
         if (service == null) return false
         return getGrantedScopes(service).contains(FeatureRegistry.PKG_VIVO_SPS)
+    }
+
+    fun isSystemUiPluginScopeGranted(service: XposedService?): Boolean {
+        if (service == null) return false
+        return getGrantedScopes(service).contains(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN)
+    }
+
+    fun isMusicWidgetScopeGranted(service: XposedService?): Boolean {
+        if (service == null) return false
+        return getGrantedScopes(service).contains(FeatureRegistry.PKG_VIVO_MUSIC_WIDGET)
+    }
+
+    fun isBbkLauncherScopeGranted(service: XposedService?): Boolean {
+        if (service == null) return false
+        return getGrantedScopes(service).contains(FeatureRegistry.PKG_BBK_LAUNCHER)
     }
 
     fun parsePackageSet(raw: String?): Set<String> {
@@ -205,8 +251,14 @@ object HookPreferences {
     fun setFcmAllowForceStopWake(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_FCM_ALLOW_FORCE_STOP_WAKE, enabled)
 
+    fun isFcmLowBatteryStandby(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_FCM_LOW_BATTERY_STANDBY, false)
+
+    fun setFcmLowBatteryStandby(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_FCM_LOW_BATTERY_STANDBY, enabled)
+
     fun isFcmGmsFix(context: Context, service: XposedService?): Boolean =
-        readBoolPref(context, service, KEY_FCM_GMS_FIX, true)
+        readBoolPref(context, service, KEY_FCM_GMS_FIX, false)
 
     fun setFcmGmsFix(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_FCM_GMS_FIX, enabled)
@@ -293,46 +345,6 @@ object HookPreferences {
     fun setMultiFreeformPadBounds(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_MULTI_FREEFORM_PAD_BOUNDS, enabled)
 
-    fun blurSceneRadiusKey(suffix: String): String = "blur_radius_scale_$suffix"
-
-    fun blurSceneAlphaKey(suffix: String): String = "blur_alpha_scale_$suffix"
-
-    fun isBlurIslandUnify(context: Context, service: XposedService?): Boolean =
-        readBoolPref(context, service, KEY_BLUR_ISLAND_UNIFY, true)
-
-    fun setBlurIslandUnify(context: Context, service: XposedService?, enabled: Boolean) =
-        writeBoolPref(context, service, KEY_BLUR_ISLAND_UNIFY, enabled)
-
-    fun getBlurRadiusScale(context: Context, service: XposedService?): Int =
-        readIntPref(context, service, KEY_BLUR_RADIUS_SCALE, 100).coerceIn(0, 200)
-
-    fun setBlurRadiusScale(context: Context, service: XposedService?, scale: Int) =
-        writeIntPref(context, service, KEY_BLUR_RADIUS_SCALE, scale.coerceIn(0, 200))
-
-    fun getBlurAlphaScale(context: Context, service: XposedService?): Int =
-        readIntPref(context, service, KEY_BLUR_ALPHA_SCALE, 100).coerceIn(0, 200)
-
-    fun setBlurAlphaScale(context: Context, service: XposedService?, scale: Int) =
-        writeIntPref(context, service, KEY_BLUR_ALPHA_SCALE, scale.coerceIn(0, 200))
-
-    fun isBlurPerScene(context: Context, service: XposedService?): Boolean =
-        readBoolPref(context, service, KEY_BLUR_PER_SCENE, false)
-
-    fun setBlurPerScene(context: Context, service: XposedService?, enabled: Boolean) =
-        writeBoolPref(context, service, KEY_BLUR_PER_SCENE, enabled)
-
-    fun getBlurSceneRadius(context: Context, service: XposedService?, suffix: String, default: Int = 100): Int =
-        readIntPref(context, service, blurSceneRadiusKey(suffix), default).coerceIn(0, 200)
-
-    fun setBlurSceneRadius(context: Context, service: XposedService?, suffix: String, scale: Int) =
-        writeIntPref(context, service, blurSceneRadiusKey(suffix), scale.coerceIn(0, 200))
-
-    fun getBlurSceneAlpha(context: Context, service: XposedService?, suffix: String, default: Int = 100): Int =
-        readIntPref(context, service, blurSceneAlphaKey(suffix), default).coerceIn(0, 200)
-
-    fun setBlurSceneAlpha(context: Context, service: XposedService?, suffix: String, scale: Int) =
-        writeIntPref(context, service, blurSceneAlphaKey(suffix), scale.coerceIn(0, 200))
-
     fun requestPrivacyAction(service: XposedService?, groupId: String, disable: Boolean): Boolean {
         val remote = getRemotePrefs(service)
         if (!isSystemScopeGranted(service) || remote == null) return false
@@ -341,6 +353,197 @@ object HookPreferences {
             remote.edit().putString(KEY_PRIVACY_ACTION_REQUEST, token).commit()
         }.getOrDefault(false)
     }
+
+    fun getPrivacyDisabledGroups(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_PRIVACY_DISABLED_GROUPS, ""))
+
+    fun setPrivacyDisabledGroups(context: Context, service: XposedService?, groups: Set<String>) {
+        val encoded = groups.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_PRIVACY_DISABLED_GROUPS, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_PRIVACY_DISABLED_GROUPS, encoded)?.apply()
+    }
+
+    fun getCtsOverlayOpacity(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_CTS_OVERLAY_OPACITY, 100).coerceIn(50, 100)
+
+    fun setCtsOverlayOpacity(context: Context, service: XposedService?, percent: Int) =
+        writeIntPref(context, service, KEY_CTS_OVERLAY_OPACITY, percent.coerceIn(50, 100))
+
+    fun isCtsAssistantRecovery(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CTS_ASSISTANT_RECOVERY, true)
+
+    fun setCtsAssistantRecovery(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CTS_ASSISTANT_RECOVERY, enabled)
+
+    fun isStrongAuthDisableTimeout(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_STRONGAUTH_DISABLE_TIMEOUT, false)
+
+    fun setStrongAuthDisableTimeout(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_STRONGAUTH_DISABLE_TIMEOUT, enabled)
+
+    fun getStrongAuthDays(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_STRONGAUTH_DAYS, 30).coerceIn(1, 365)
+
+    fun setStrongAuthDays(context: Context, service: XposedService?, days: Int) =
+        writeIntPref(context, service, KEY_STRONGAUTH_DAYS, days.coerceIn(1, 365))
+
+    fun isStrongAuthBiometricIdle(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_STRONGAUTH_BIOMETRIC_IDLE, false)
+
+    fun setStrongAuthBiometricIdle(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_STRONGAUTH_BIOMETRIC_IDLE, enabled)
+
+    fun isStrongAuthAckAccepted(context: Context): Boolean =
+        getLocalMirrorPrefs(context).getBoolean(KEY_STRONGAUTH_ACK_ACCEPTED, false)
+
+    fun setStrongAuthAckAccepted(context: Context, accepted: Boolean) {
+        getLocalMirrorPrefs(context).edit().putBoolean(KEY_STRONGAUTH_ACK_ACCEPTED, accepted).apply()
+    }
+
+    fun isForceFreeformAllApps(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_FORCE_FREEFORM_ALL_APPS, true)
+
+    fun setForceFreeformAllApps(context: Context, service: XposedService?, allApps: Boolean) =
+        writeBoolPref(context, service, KEY_FORCE_FREEFORM_ALL_APPS, allApps)
+
+    fun getForceFreeformPackages(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_FORCE_FREEFORM_PACKAGES, ""))
+
+    fun setForceFreeformPackages(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_FORCE_FREEFORM_PACKAGES, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_FORCE_FREEFORM_PACKAGES, encoded)?.apply()
+    }
+
+    fun getRecentsStealthHideList(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_RECENTS_STEALTH_HIDE_LIST, ""))
+
+    fun setRecentsStealthHideList(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_RECENTS_STEALTH_HIDE_LIST, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_RECENTS_STEALTH_HIDE_LIST, encoded)?.apply()
+    }
+
+    fun isRecentsStealthProtectKill(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_RECENTS_STEALTH_PROTECT_KILL, true)
+
+    fun setRecentsStealthProtectKill(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_RECENTS_STEALTH_PROTECT_KILL, enabled)
+
+    fun isIslandAllMode(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_ALL_MODE, false)
+
+    fun setIslandAllMode(context: Context, service: XposedService?, allMode: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_ALL_MODE, allMode)
+
+    fun getIslandAppList(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_ISLAND_APP_LIST, ""))
+
+    fun setIslandAppList(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_ISLAND_APP_LIST, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_ISLAND_APP_LIST, encoded)?.apply()
+    }
+
+    fun getIslandDurationSec(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_DURATION_SEC, 6).coerceIn(3, 30)
+
+    fun setIslandDurationSec(context: Context, service: XposedService?, sec: Int) =
+        writeIntPref(context, service, KEY_ISLAND_DURATION_SEC, sec.coerceIn(3, 30))
+
+    fun isIslandMusicEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_MUSIC_ENABLED, true)
+
+    fun setIslandMusicEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_MUSIC_ENABLED, enabled)
+
+    fun isIslandLiveEventsEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_LIVE_EVENTS, true)
+
+    fun setIslandLiveEventsEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_LIVE_EVENTS, enabled)
+
+    fun isIslandOtpEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_OTP_ENABLED, true)
+
+    fun setIslandOtpEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_OTP_ENABLED, enabled)
+
+    fun isIslandOs7SpringEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_OS7_SPRING, true)
+
+    fun setIslandOs7SpringEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_OS7_SPRING, enabled)
+
+    fun getIslandSpringPreset(context: Context, service: XposedService?): String {
+        val raw = readStringPref(context, service, KEY_ISLAND_SPRING_PRESET, ISLAND_SPRING_OS7)
+        return when (raw) {
+            ISLAND_SPRING_SNAPPY, ISLAND_SPRING_ELASTIC, ISLAND_SPRING_OS7 -> raw
+            else -> ISLAND_SPRING_OS7
+        }
+    }
+
+    fun setIslandSpringPreset(context: Context, service: XposedService?, preset: String) {
+        val safe = when (preset) {
+            ISLAND_SPRING_SNAPPY, ISLAND_SPRING_ELASTIC, ISLAND_SPRING_OS7 -> preset
+            else -> ISLAND_SPRING_OS7
+        }
+        getLocalMirrorPrefs(context).edit().putString(KEY_ISLAND_SPRING_PRESET, safe).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_ISLAND_SPRING_PRESET, safe)?.apply()
+    }
+
+    fun isBadgeAllApps(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_BADGE_ALL_APPS, true)
+
+    fun setBadgeAllApps(context: Context, service: XposedService?, allApps: Boolean) =
+        writeBoolPref(context, service, KEY_BADGE_ALL_APPS, allApps)
+
+    fun getBadgeAppList(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_BADGE_APP_LIST, ""))
+
+    fun setBadgeAppList(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_BADGE_APP_LIST, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_BADGE_APP_LIST, encoded)?.apply()
+    }
+
+    fun getBubbleMode(context: Context, service: XposedService?): String {
+        val raw = readStringPref(context, service, KEY_BUBBLE_MODE, BUBBLE_MODE_OFF)
+        return when (raw) {
+            BUBBLE_MODE_ON, BUBBLE_MODE_PER_APP, BUBBLE_MODE_OFF -> raw
+            else -> BUBBLE_MODE_OFF
+        }
+    }
+
+    fun setBubbleMode(context: Context, service: XposedService?, mode: String) {
+        val safe = when (mode) {
+            BUBBLE_MODE_ON, BUBBLE_MODE_PER_APP, BUBBLE_MODE_OFF -> mode
+            else -> BUBBLE_MODE_OFF
+        }
+        getLocalMirrorPrefs(context).edit().putString(KEY_BUBBLE_MODE, safe).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_BUBBLE_MODE, safe)?.apply()
+    }
+
+    fun getBubbleAppList(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_BUBBLE_APP_LIST, ""))
+
+    fun setBubbleAppList(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_BUBBLE_APP_LIST, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_BUBBLE_APP_LIST, encoded)?.apply()
+    }
+
+    fun isBubbleNoAutoPopup(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_BUBBLE_NO_AUTO_POPUP, true)
+
+    fun setBubbleNoAutoPopup(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_BUBBLE_NO_AUTO_POPUP, enabled)
+
+    fun isBubbleKeepHunIcon(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_BUBBLE_KEEP_HUN_ICON, true)
+
+    fun setBubbleKeepHunIcon(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_BUBBLE_KEEP_HUN_ICON, enabled)
 
     fun isHeadsUpAllowCalls(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_HEADSUP_ALLOW_CALLS, true)
@@ -682,7 +885,19 @@ object HookPreferences {
             themeMode = ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.key)),
             useMonet = prefs.getBoolean(KEY_USE_MONET, true),
             language = AppLanguage.fromKey(prefs.getString(KEY_LANGUAGE, AppLanguage.SYSTEM.key)),
+            uiScalePercent = prefs.getInt(KEY_UI_SCALE_PERCENT, 100).coerceIn(75, 125),
+            autoCheckUpdate = prefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true),
         )
+    }
+
+    fun saveAutoCheckUpdate(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_AUTO_CHECK_UPDATE, enabled).apply()
+    }
+
+    fun saveUiScalePercent(context: Context, percent: Int) {
+        context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_UI_SCALE_PERCENT, percent.coerceIn(75, 125)).apply()
     }
 
     fun saveThemeMode(context: Context, mode: ThemeMode) {
@@ -698,6 +913,23 @@ object HookPreferences {
     fun saveLanguage(context: Context, language: AppLanguage) {
         context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString(KEY_LANGUAGE, language.key).apply()
+    }
+
+    private fun seenBadgesPrefsKey(): String =
+        "$KEY_SEEN_BADGES_PREFIX${com.originhooks.app.BuildConfig.VERSION_CODE}"
+
+    fun loadSeenBadgeFeatureIds(context: Context): Set<String> {
+        val prefs = context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getStringSet(seenBadgesPrefsKey(), emptySet())?.toSet().orEmpty()
+    }
+
+    fun markBadgeSeen(context: Context, featureId: String): Set<String> {
+        val prefs = context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+        val key = seenBadgesPrefsKey()
+        val updated = prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
+        updated.add(featureId)
+        prefs.edit().putStringSet(key, updated).apply()
+        return updated.toSet()
     }
 
     fun setFeatureEnabled(

@@ -51,7 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.originhooks.app.BuildConfig
+import com.originhooks.app.data.ReleaseInfo
+import com.originhooks.app.data.UpdateChecker
 import com.originhooks.app.model.AppLanguage
+import com.originhooks.app.model.FeatureBadge
 import com.originhooks.app.model.FeatureCategory
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.model.FeatureRuntimeState
@@ -60,6 +63,7 @@ import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
 import com.originhooks.app.ui.OriginHooksActions
 import com.originhooks.app.ui.OriginHooksUiState
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -70,6 +74,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
@@ -106,6 +111,11 @@ fun MiuixShell(
     var featureSearchQuery by rememberSaveable { mutableStateOf("") }
 
     MiuixTheme(controller = themeController) {
+        if (state.openTempRootModules) {
+            TempRootModulesScreen(onBack = actions.onCloseTempRootModules)
+            return@MiuixTheme
+        }
+
         // Dedicated feature sub-screens (opened by tapping the left text area of a feature row)
         when (state.openFeatureSettingsId) {
             FeatureRegistry.FEATURE_SMARTSHOT_KEEP_SHOW_TOUCHES -> {
@@ -350,19 +360,6 @@ fun MiuixShell(
                 return@MiuixTheme
             }
 
-            FeatureRegistry.FEATURE_SYSTEMUI_BLUR_STYLE -> {
-                val isEnabled = state.features
-                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_SYSTEMUI_BLUR_STYLE }
-                    ?.isEnabled == true
-                BlurStyleSettingsScreen(
-                    isFeatureEnabled = isEnabled,
-                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
-                    onForceStopSystemUi = { actions.onForceStopPackages(listOf(FeatureRegistry.PKG_SYSTEMUI)) },
-                    onBack = actions.onCloseFeatureSettings,
-                )
-                return@MiuixTheme
-            }
-
             FeatureRegistry.FEATURE_VIVO_PRIVACY_CONTROL -> {
                 val isEnabled = state.features
                     .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_VIVO_PRIVACY_CONTROL }
@@ -381,6 +378,82 @@ fun MiuixShell(
                     ?.isEnabled == true
                 HeadsUpBlockSettingsScreen(
                     isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
+
+            FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT }
+                    ?.isEnabled == true
+                StrongAuthSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
+
+            FeatureRegistry.FEATURE_FORCE_FREEFORM_ALL -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_FORCE_FREEFORM_ALL }
+                    ?.isEnabled == true
+                ForceFreeformSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
+
+            FeatureRegistry.FEATURE_RECENTS_STEALTH -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_RECENTS_STEALTH }
+                    ?.isEnabled == true
+                RecentsStealthSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
+
+            FeatureRegistry.FEATURE_ISLAND_ALL_APPS -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_ISLAND_ALL_APPS }
+                    ?.isEnabled == true
+                IslandAllAppsSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    isSystemUiPluginScopeGranted = state.isSystemUiPluginScopeGranted,
+                    isMusicWidgetScopeGranted = state.isMusicWidgetScopeGranted,
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
+
+            FeatureRegistry.FEATURE_UNIVERSAL_BADGE -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_UNIVERSAL_BADGE }
+                    ?.isEnabled == true
+                UniversalBadgeSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
+
+            FeatureRegistry.FEATURE_CHAT_BUBBLES -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_CHAT_BUBBLES }
+                    ?.isEnabled == true
+                ChatBubblesSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
@@ -444,6 +517,7 @@ fun MiuixShell(
             when (state.selectedTab) {
                 0 -> MiuixHomeTab(
                     state = state,
+                    actions = actions,
                     listState = homeListState,
                     contentPadding = innerPadding,
                     modifier = listModifier,
@@ -483,6 +557,7 @@ fun MiuixShell(
 @Composable
 private fun MiuixHomeTab(
     state: OriginHooksUiState,
+    actions: OriginHooksActions,
     listState: LazyListState,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -530,12 +605,6 @@ private fun MiuixHomeTab(
     }
     val systemBuild = remember {
         readSystemProp("ro.build.display.id").ifBlank { Build.DISPLAY }
-    }
-    val scopeShortList = remember(state.grantedScopes) {
-        state.grantedScopes
-            .map { shortScopeName(it) }
-            .distinct()
-            .sorted()
     }
 
     LazyColumn(
@@ -644,19 +713,55 @@ private fun MiuixHomeTab(
             }
         }
 
-        // 2. Compact Scope Summary Card
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = if (scopeShortList.isNotEmpty()) {
-                        "${strings.homeScopesSummaryPrefix} (${scopeShortList.size}): ${scopeShortList.joinToString(" · ")}"
-                    } else {
-                        strings.homeScopesNoneHint
-                    },
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                )
+        // 2. GitHub Update Banner (replaces Granted Scopes card — shown when a new release is on GitHub; tap to open)
+        val newRelease = state.updateAvailable
+        if (newRelease != null) {
+            item(key = "home_github_update") {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { actions.onOpenUrl(newRelease.htmlUrl) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Refresh,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${strings.updateAvailablePrefix} ${newRelease.tagName}",
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = strings.updateBannerTapHint,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        Icon(
+                            imageVector = AppIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
         }
 
@@ -740,6 +845,53 @@ private fun MiuixHomeTab(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UpdateReleaseDialog(
+    release: ReleaseInfo,
+    onDownload: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    OverlayDialog(
+        title = "${strings.updateAvailablePrefix} ${release.tagName}",
+        show = true,
+        onDismissRequest = onDismiss,
+    ) {
+        Text(
+            text = release.title,
+            style = MiuixTheme.textStyles.body1,
+            fontWeight = FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
+        if (release.notes.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = release.notes.take(420),
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            TextButton(
+                text = strings.cancel,
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(),
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                text = strings.updateDownloadBtn,
+                onClick = { onDownload(release.apkDownloadUrl ?: release.htmlUrl) },
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -877,24 +1029,6 @@ private fun readSystemProp(key: String): String = runCatching {
     (get.invoke(null, key, "") as? String).orEmpty().trim()
 }.getOrDefault("")
 
-private fun shortScopeName(pkg: String): String = when (pkg) {
-    "system", "android" -> "system"
-    FeatureRegistry.PKG_SYSTEMUI -> "systemui"
-    FeatureRegistry.PKG_VIVO_SMARTSHOT -> "smartshot"
-    FeatureRegistry.PKG_BBK_UPDATER -> "updater"
-    FeatureRegistry.PKG_VIVO_DAEMON -> "daemon"
-    FeatureRegistry.PKG_VIVO_UPSLIDE -> "upslide"
-    FeatureRegistry.PKG_GOOGLE_APP -> "google"
-    FeatureRegistry.PKG_GMS -> "gms"
-    FeatureRegistry.PKG_BBK_LAUNCHER -> "launcher"
-    FeatureRegistry.PKG_AOSP_LAUNCHER -> "launcher3"
-    FeatureRegistry.PKG_VIVO_RECENTS -> "recents"
-    FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN -> "sysuiplugin"
-    FeatureRegistry.PKG_SETTINGS -> "settings"
-    FeatureRegistry.PKG_VIVO_SPS -> "sps"
-    else -> pkg.substringAfterLast('.')
-}
-
 @Composable
 private fun MiuixInfoRow(label: String, value: String) {
     Row(
@@ -926,6 +1060,7 @@ private fun MiuixFeaturesTab(
 ) {
     val strings = LocalAppStrings.current
     var infoDialogFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
+    var pendingStrongAuthEnable by remember { mutableStateOf(false) }
 
     val enabledTotal = remember(state.features) { state.features.count { it.isEnabled } }
     val normalizedQuery = searchQuery.trim().lowercase()
@@ -1146,13 +1281,21 @@ private fun MiuixFeaturesTab(
                             items.forEachIndexed { idx, item ->
                                 SplitFeatureRow(
                                     item = item,
+                                    showBadge = item.feature.badge != FeatureBadge.NONE &&
+                                        item.feature.id !in state.seenBadgeFeatureIds,
                                     onOpenSettings = {
                                         if (item.feature.hasSettings) {
                                             actions.onOpenFeatureSettings(item.feature.id)
                                         }
                                     },
                                     onOpenInfo = { infoDialogFeature = item },
-                                    onToggle = { checked -> actions.onToggleFeature(item.feature.id, checked) },
+                                    onToggle = { checked ->
+                                        if (checked && item.feature.id == FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT) {
+                                            pendingStrongAuthEnable = true
+                                        } else {
+                                            actions.onToggleFeature(item.feature.id, checked)
+                                        }
+                                    },
                                 )
                                 if (idx < items.lastIndex) {
                                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -1240,6 +1383,15 @@ private fun MiuixFeaturesTab(
             )
         }
     }
+
+    StrongAuthWarningDialog(
+        show = pendingStrongAuthEnable,
+        onDismiss = { pendingStrongAuthEnable = false },
+        onConfirm = {
+            pendingStrongAuthEnable = false
+            actions.onToggleFeature(FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT, true)
+        },
+    )
 }
 
 /**
@@ -1252,6 +1404,7 @@ private fun MiuixFeaturesTab(
 @Composable
 private fun SplitFeatureRow(
     item: FeatureRuntimeState,
+    showBadge: Boolean,
     onOpenSettings: () -> Unit,
     onOpenInfo: () -> Unit,
     onToggle: (Boolean) -> Unit,
@@ -1285,8 +1438,26 @@ private fun SplitFeatureRow(
                 style = MiuixTheme.textStyles.body1,
                 fontWeight = FontWeight.SemiBold,
                 color = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (showBadge) {
+                Spacer(Modifier.width(6.dp))
+                val isNew = item.feature.badge == FeatureBadge.NEW
+                val badgeColor = if (isNew) MiuixTheme.colorScheme.primary else Color(0xFFD97706)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(badgeColor.copy(alpha = 0.14f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = if (isNew) strings.badgeNew else strings.badgeFix,
+                        style = MiuixTheme.textStyles.footnote2,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeColor,
+                    )
+                }
+            }
         }
 
         // Info icon button: amber warning tint when scope is not granted in LSPosed, normal tint when ready
@@ -1337,6 +1508,7 @@ private fun MiuixSettingsTab(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
+    var showUpdateDialog by remember { mutableStateOf(false) }
     val themeOptions = listOf(strings.themeSystem, strings.themeLight, strings.themeDark)
     val languageOptions = listOf(
         strings.languageSystem,
@@ -1384,6 +1556,76 @@ private fun MiuixSettingsTab(
                     checked = state.settings.useMonet,
                     onCheckedChange = actions.onChangeUseMonet,
                 )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = strings.uiScaleTitle,
+                            style = MiuixTheme.textStyles.body1,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "${state.settings.uiScalePercent}%",
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                            if (state.settings.uiScalePercent != 100) {
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = strings.uiScaleReset,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                        .clickable { actions.onChangeUiScalePercent(100) }
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = strings.uiScaleDesc,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Slider(
+                        value = state.settings.uiScalePercent.toFloat().coerceIn(75f, 125f),
+                        onValueChange = { raw ->
+                            val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(75, 125)
+                            if (snapped != state.settings.uiScalePercent) {
+                                actions.onChangeUiScalePercent(snapped)
+                            }
+                        },
+                        valueRange = 75f..125f,
+                    )
+                }
+            }
+        }
+
+        item {
+            SmallTitle(text = strings.tempRootSection)
+            Card(modifier = Modifier.fillMaxWidth()) {
+                AppPickerEntryRow(
+                    title = strings.tempRootEntryTitle,
+                    summary = strings.tempRootEntryDesc,
+                    valueText = "/data/adb/modules",
+                    onClick = actions.onOpenTempRootModules,
+                )
             }
         }
 
@@ -1420,6 +1662,13 @@ private fun MiuixSettingsTab(
                 MiuixInfoRow(strings.authorLabel, "Đoctor")
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 MiuixInfoRow(strings.telegramLabel, "@The_Doctor_N")
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                AppPickerEntryRow(
+                    title = strings.githubRepoLabel,
+                    summary = UpdateChecker.REPO_URL,
+                    valueText = "GitHub",
+                    onClick = { actions.onOpenUrl(UpdateChecker.REPO_URL) },
+                )
             }
         }
 
@@ -1428,6 +1677,30 @@ private fun MiuixSettingsTab(
             Card(modifier = Modifier.fillMaxWidth()) {
                 MiuixInfoRow(strings.versionTitle, "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                SwitchPreference(
+                    title = strings.autoUpdateCheckTitle,
+                    summary = strings.autoUpdateCheckDesc,
+                    checked = state.settings.autoCheckUpdate,
+                    onCheckedChange = actions.onChangeAutoCheckUpdate,
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                AppPickerEntryRow(
+                    title = strings.updateCheckTitle,
+                    summary = state.updateStatusMessage ?: strings.updateCheckDesc,
+                    valueText = when {
+                        state.isCheckingUpdate -> strings.updateCheckingShort
+                        state.updateAvailable != null -> state.updateAvailable.tagName
+                        else -> null
+                    },
+                    onClick = {
+                        if (state.updateAvailable != null) {
+                            showUpdateDialog = true
+                        } else {
+                            actions.onCheckUpdates()
+                        }
+                    },
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 BasicComponent {
                     Text(strings.modularTitle, style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(2.dp))
@@ -1435,5 +1708,36 @@ private fun MiuixSettingsTab(
                 }
             }
         }
+
+        item {
+            SmallTitle(text = strings.creditsSection)
+            Card(modifier = Modifier.fillMaxWidth()) {
+                BasicComponent {
+                    Text(
+                        text = strings.creditsIntro,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = strings.creditsList,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+
+    val rel = state.updateAvailable
+    if (showUpdateDialog && rel != null) {
+        UpdateReleaseDialog(
+            release = rel,
+            onDownload = { url ->
+                showUpdateDialog = false
+                actions.onOpenUrl(url)
+            },
+            onDismiss = { showUpdateDialog = false },
+        )
     }
 }

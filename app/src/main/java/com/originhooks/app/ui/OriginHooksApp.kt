@@ -7,26 +7,35 @@ import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.originhooks.app.OriginHooksApplication
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.data.ReleaseInfo
+import com.originhooks.app.data.UpdateCheckResult
+import com.originhooks.app.data.UpdateChecker
 import com.originhooks.app.model.AppLanguage
 import com.originhooks.app.model.AppUiSettings
+import com.originhooks.app.model.FeatureBadge
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.model.FeatureRuntimeState
 import com.originhooks.app.model.ThemeMode
 import com.originhooks.app.ui.miuix.MiuixShell
 import com.originhooks.app.workbench.WorkbenchShortcutHelper
 import io.github.libxposed.service.XposedService
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 data class OriginHooksUiState(
@@ -42,6 +51,12 @@ data class OriginHooksUiState(
     val isGoogleScopeGranted: Boolean,
     val isGmsScopeGranted: Boolean,
     val isSpsScopeGranted: Boolean,
+    val isSystemUiPluginScopeGranted: Boolean,
+    val isMusicWidgetScopeGranted: Boolean,
+    val openTempRootModules: Boolean,
+    val updateAvailable: ReleaseInfo?,
+    val isCheckingUpdate: Boolean,
+    val updateStatusMessage: String?,
     val autoEnableShowTouchesOnBoot: Boolean,
     val otaBlockSpaceNotif: Boolean,
     val otaBlockDeviceNotif: Boolean,
@@ -71,6 +86,7 @@ data class OriginHooksUiState(
     val silentRebootBlockInactivity: Boolean,
     val frameworkBanner: String,
     val features: List<FeatureRuntimeState>,
+    val seenBadgeFeatureIds: Set<String>,
 )
 
 data class OriginHooksActions(
@@ -114,16 +130,28 @@ data class OriginHooksActions(
     val onChangeThemeMode: (ThemeMode) -> Unit,
     val onChangeUseMonet: (Boolean) -> Unit,
     val onChangeLanguage: (AppLanguage) -> Unit,
+    val onChangeUiScalePercent: (Int) -> Unit,
+    val onChangeAutoCheckUpdate: (Boolean) -> Unit,
+    val onOpenTempRootModules: () -> Unit,
+    val onCloseTempRootModules: () -> Unit,
+    val onCheckUpdates: () -> Unit,
+    val onOpenUrl: (String) -> Unit,
 )
 
 @Composable
 fun OriginHooksApp() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var openFeatureSettingsId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openTempRootModules by rememberSaveable { mutableStateOf(false) }
+    var updateAvailable by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateStatusMessage by remember { mutableStateOf<String?>(null) }
     var settings by remember { mutableStateOf(HookPreferences.loadUiSettings(context)) }
+    var seenBadgeFeatureIds by remember { mutableStateOf(HookPreferences.loadSeenBadgeFeatureIds(context)) }
     var xposedService by remember { mutableStateOf(OriginHooksApplication.currentService) }
     var features by remember { mutableStateOf(HookPreferences.loadFeatureStates(context, xposedService)) }
     var autoEnableOnBoot by remember {
@@ -275,6 +303,41 @@ fun OriginHooksApp() {
         }
     }
 
+    fun runUpdateCheck(manual: Boolean) {
+        if (isCheckingUpdate) return
+        isCheckingUpdate = true
+        if (manual) updateStatusMessage = strings.updateChecking
+        coroutineScope.launch {
+            when (val res = UpdateChecker.checkForUpdates()) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    updateAvailable = res.release
+                    updateStatusMessage = "${strings.updateAvailablePrefix} ${res.release.tagName}"
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    updateAvailable = null
+                    if (manual) {
+                        updateStatusMessage = strings.updateUpToDate
+                        Toast.makeText(context, strings.updateUpToDate, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is UpdateCheckResult.Failed -> {
+                    if (manual) {
+                        updateStatusMessage = "${strings.updateCheckFailed}: ${res.reason}"
+                        Toast.makeText(context, strings.updateCheckFailed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            isCheckingUpdate = false
+        }
+    }
+
+    // Silent background check once on app launch (when auto-check is enabled in Settings)
+    LaunchedEffect(Unit) {
+        if (settings.autoCheckUpdate) {
+            runUpdateCheck(manual = false)
+        }
+    }
+
     val frameworkBanner = remember(xposedService) {
         val svc = xposedService ?: return@remember ""
         runCatching { "${svc.frameworkName} • API ${svc.apiVersion}" }.getOrDefault("LSPosed • API 102")
@@ -293,6 +356,12 @@ fun OriginHooksApp() {
         isGoogleScopeGranted = HookPreferences.isGoogleScopeGranted(xposedService),
         isGmsScopeGranted = HookPreferences.isGmsScopeGranted(xposedService),
         isSpsScopeGranted = HookPreferences.isSpsScopeGranted(xposedService),
+        isSystemUiPluginScopeGranted = HookPreferences.isSystemUiPluginScopeGranted(xposedService),
+        isMusicWidgetScopeGranted = HookPreferences.isMusicWidgetScopeGranted(xposedService),
+        openTempRootModules = openTempRootModules,
+        updateAvailable = updateAvailable,
+        isCheckingUpdate = isCheckingUpdate,
+        updateStatusMessage = updateStatusMessage,
         autoEnableShowTouchesOnBoot = autoEnableOnBoot,
         otaBlockSpaceNotif = otaBlockSpaceNotif,
         otaBlockDeviceNotif = otaBlockDeviceNotif,
@@ -322,11 +391,18 @@ fun OriginHooksApp() {
         silentRebootBlockInactivity = silentRebootBlockInactivity,
         frameworkBanner = frameworkBanner,
         features = features,
+        seenBadgeFeatureIds = seenBadgeFeatureIds,
     )
 
     val actions = OriginHooksActions(
         onSelectTab = { selectedTab = it },
-        onOpenFeatureSettings = { openFeatureSettingsId = it },
+        onOpenFeatureSettings = { featureId ->
+            val feature = FeatureRegistry.findById(featureId)
+            if (feature != null && feature.badge != FeatureBadge.NONE && featureId !in seenBadgeFeatureIds) {
+                seenBadgeFeatureIds = HookPreferences.markBadgeSeen(context, featureId)
+            }
+            openFeatureSettingsId = featureId
+        },
         onCloseFeatureSettings = { openFeatureSettingsId = null },
         onRefresh = { refreshState(OriginHooksApplication.currentService) },
         onToggleFeature = { featureId, enabled ->
@@ -524,9 +600,41 @@ fun OriginHooksApp() {
             HookPreferences.saveLanguage(context, lang)
             settings = settings.copy(language = lang)
         },
+        onChangeUiScalePercent = { percent ->
+            val clamped = percent.coerceIn(75, 125)
+            HookPreferences.saveUiScalePercent(context, clamped)
+            settings = settings.copy(uiScalePercent = clamped)
+        },
+        onChangeAutoCheckUpdate = { enabled ->
+            HookPreferences.saveAutoCheckUpdate(context, enabled)
+            settings = settings.copy(autoCheckUpdate = enabled)
+        },
+        onOpenTempRootModules = { openTempRootModules = true },
+        onCloseTempRootModules = { openTempRootModules = false },
+        onCheckUpdates = { runUpdateCheck(manual = true) },
+        onOpenUrl = { url ->
+            runCatching {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            }
+        },
     )
 
-    CompositionLocalProvider(LocalAppStrings provides strings) {
+    val baseDensity = LocalDensity.current
+    val scaleFactor = settings.uiScalePercent.coerceIn(75, 125) / 100f
+    val appDensity = remember(baseDensity, scaleFactor) {
+        Density(
+            density = baseDensity.density * scaleFactor,
+            fontScale = baseDensity.fontScale,
+        )
+    }
+
+    CompositionLocalProvider(
+        LocalAppStrings provides strings,
+        LocalDensity provides appDensity,
+    ) {
         MiuixShell(
             state = uiState,
             actions = actions,
