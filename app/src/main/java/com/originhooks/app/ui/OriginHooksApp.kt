@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -22,8 +24,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.originhooks.app.OriginHooksApplication
+import com.originhooks.app.data.BackupPreview
+import com.originhooks.app.data.BackupRestoreManager
+import com.originhooks.app.data.BackupResult
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.data.ReleaseInfo
+import com.originhooks.app.data.RestoreResult
 import com.originhooks.app.data.UpdateCheckResult
 import com.originhooks.app.data.UpdateChecker
 import com.originhooks.app.model.AppLanguage
@@ -87,6 +93,7 @@ data class OriginHooksUiState(
     val frameworkBanner: String,
     val features: List<FeatureRuntimeState>,
     val seenBadgeFeatureIds: Set<String>,
+    val pendingRestorePreview: BackupPreview?,
 )
 
 data class OriginHooksActions(
@@ -136,6 +143,10 @@ data class OriginHooksActions(
     val onCloseTempRootModules: () -> Unit,
     val onCheckUpdates: () -> Unit,
     val onOpenUrl: (String) -> Unit,
+    val onRequestBackupExport: () -> Unit,
+    val onRequestBackupImport: () -> Unit,
+    val onConfirmBackupRestore: () -> Unit,
+    val onDismissBackupRestore: () -> Unit,
 )
 
 @Composable
@@ -150,6 +161,7 @@ fun OriginHooksApp() {
     var updateAvailable by remember { mutableStateOf<ReleaseInfo?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateStatusMessage by remember { mutableStateOf<String?>(null) }
+    var pendingRestorePreview by remember { mutableStateOf<BackupPreview?>(null) }
     var settings by remember { mutableStateOf(HookPreferences.loadUiSettings(context)) }
     var seenBadgeFeatureIds by remember { mutableStateOf(HookPreferences.loadSeenBadgeFeatureIds(context)) }
     var xposedService by remember { mutableStateOf(OriginHooksApplication.currentService) }
@@ -303,6 +315,47 @@ fun OriginHooksApp() {
         }
     }
 
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            when (val res = BackupRestoreManager.exportToUri(context, xposedService, uri)) {
+                is BackupResult.Success -> {
+                    Toast.makeText(
+                        context,
+                        "${strings.backupExportSuccessPrefix} (${res.totalItems})",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                is BackupResult.Failed -> {
+                    Toast.makeText(
+                        context,
+                        "${strings.backupExportFailPrefix}: ${res.reason}",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
+    }
+
+    val backupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            BackupRestoreManager.inspectBackupUri(context, uri)
+                .onSuccess { preview ->
+                    pendingRestorePreview = preview
+                }
+                .onFailure {
+                    Toast.makeText(
+                        context,
+                        strings.backupInvalidFileToast,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+        }
+    }
+
     fun runUpdateCheck(manual: Boolean) {
         if (isCheckingUpdate) return
         isCheckingUpdate = true
@@ -392,6 +445,7 @@ fun OriginHooksApp() {
         frameworkBanner = frameworkBanner,
         features = features,
         seenBadgeFeatureIds = seenBadgeFeatureIds,
+        pendingRestorePreview = pendingRestorePreview,
     )
 
     val actions = OriginHooksActions(
@@ -620,6 +674,55 @@ fun OriginHooksApp() {
                 context.startActivity(intent)
             }
         },
+        onRequestBackupExport = {
+            runCatching {
+                backupExportLauncher.launch(BackupRestoreManager.defaultBackupFileName())
+            }.onFailure { err ->
+                Toast.makeText(
+                    context,
+                    "${strings.backupExportFailPrefix}: ${err.message}",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        },
+        onRequestBackupImport = {
+            runCatching {
+                backupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            }.onFailure { err ->
+                Toast.makeText(
+                    context,
+                    "${strings.backupRestoreFailPrefix}: ${err.message}",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        },
+        onConfirmBackupRestore = {
+            val preview = pendingRestorePreview
+            pendingRestorePreview = null
+            if (preview != null) {
+                when (val res = BackupRestoreManager.restoreFromPreview(context, xposedService, preview)) {
+                    is RestoreResult.Success -> {
+                        settings = HookPreferences.loadUiSettings(context)
+                        refreshState(xposedService)
+                        val total = res.hookCount + res.uiCount
+                        val msg = if (res.syncedToLsposed) {
+                            "${strings.backupRestoreSuccessPrefix} ($total)"
+                        } else {
+                            "${strings.backupRestoreSuccessPrefix} ($total) ${strings.backupRestoreLocalOnlyNote}"
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    }
+                    is RestoreResult.Failed -> {
+                        Toast.makeText(
+                            context,
+                            "${strings.backupRestoreFailPrefix}: ${res.reason}",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }
+        },
+        onDismissBackupRestore = { pendingRestorePreview = null },
     )
 
     val baseDensity = LocalDensity.current

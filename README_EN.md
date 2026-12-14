@@ -1,4 +1,4 @@
-# OriginHooks v3.0.0-beta (Debug Beta)
+# OriginHooks v3.1.0-beta (Debug Beta)
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -58,6 +58,7 @@
 
 ## App Extras
 
+- **Backup & Restore Configuration (JSON)** *(New)*: export all feature switches, custom app lists, and UI preferences to a JSON file, then restore with 1 tap and auto-sync directly to LSPosed.
 - **Per-App Display Scale / DPI (`75%–125%`)** for OriginHooks only.
 - **Built-in GitHub Update Checker** shown right on the Home tab (auto-check toggle in Settings).
 - **Smart `New` / `Fix` Badges**: automatically disappear once you open a feature to configure it.

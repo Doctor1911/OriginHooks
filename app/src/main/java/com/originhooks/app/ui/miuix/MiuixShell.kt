@@ -1618,6 +1618,25 @@ private fun MiuixSettingsTab(
         }
 
         item {
+            SmallTitle(text = strings.backupRestoreSection)
+            Card(modifier = Modifier.fillMaxWidth()) {
+                AppPickerEntryRow(
+                    title = strings.backupExportTitle,
+                    summary = strings.backupExportDesc,
+                    valueText = strings.backupExportBtn,
+                    onClick = actions.onRequestBackupExport,
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                AppPickerEntryRow(
+                    title = strings.backupImportTitle,
+                    summary = strings.backupImportDesc,
+                    valueText = strings.backupImportBtn,
+                    onClick = actions.onRequestBackupImport,
+                )
+            }
+        }
+
+        item {
             SmallTitle(text = strings.tempRootSection)
             Card(modifier = Modifier.fillMaxWidth()) {
                 AppPickerEntryRow(
@@ -1739,5 +1758,51 @@ private fun MiuixSettingsTab(
             },
             onDismiss = { showUpdateDialog = false },
         )
+    }
+
+    val restorePreview = state.pendingRestorePreview
+    if (restorePreview != null) {
+        val dateText = remember(restorePreview.exportedAtMs) {
+            if (restorePreview.exportedAtMs > 0L) {
+                java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+                    .format(java.util.Date(restorePreview.exportedAtMs))
+            } else {
+                "—"
+            }
+        }
+        OverlayDialog(
+            title = strings.backupConfirmTitle,
+            show = true,
+            onDismissRequest = actions.onDismissBackupRestore,
+        ) {
+            Text(
+                text = strings.backupConfirmBodyPrefix,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "• OriginHooks v${restorePreview.appVersionName}\n• $dateText\n• Hooks: ${restorePreview.hookCount}  •  UI: ${restorePreview.uiCount}",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TextButton(
+                    text = strings.cancel,
+                    onClick = actions.onDismissBackupRestore,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = strings.backupConfirmBtn,
+                    onClick = actions.onConfirmBackupRestore,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 }

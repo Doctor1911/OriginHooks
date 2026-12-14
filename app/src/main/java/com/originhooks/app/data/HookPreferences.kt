@@ -121,6 +121,9 @@ object HookPreferences {
     fun getLocalMirrorPrefs(context: Context): SharedPreferences =
         context.getSharedPreferences(LOCAL_MIRROR_PREFS_NAME, Context.MODE_PRIVATE)
 
+    fun getUiPrefs(context: Context): SharedPreferences =
+        context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+
     fun getRemotePrefs(service: XposedService? = OriginHooksApplication.currentService): SharedPreferences? {
         if (service == null) return null
         return runCatching { service.getRemotePreferences(REMOTE_PREFS_NAME) }.getOrNull()

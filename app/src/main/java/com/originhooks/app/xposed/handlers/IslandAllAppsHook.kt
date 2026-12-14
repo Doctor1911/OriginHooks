@@ -71,12 +71,14 @@ class IslandAllAppsHook(
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     private val hookedCapsuleClasses: MutableSet<Class<*>> =
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
-    private val activeTrackers: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val ongoingLiveTrackers: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val syntheticKeys: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val callRecords: ConcurrentHashMap<String, CallRecord> = ConcurrentHashMap()
     private val loadClassHookInstalled = AtomicBoolean(false)
     private val mediaDedupeHookInstalled = AtomicBoolean(false)
     private val otpReceiverRegistered = AtomicBoolean(false)
     private val otpReqCounter = AtomicInteger(9100)
+    private val nodeSeq = AtomicInteger(1)
     private val otpSessionNonce = UUID.randomUUID().toString()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -396,8 +398,11 @@ class IslandAllAppsHook(
 
         // Never clash with native Music Atomic Island (handled by MusicIslandHook in com.vivo.musicwidgetmix)
         if (isMediaNotification(pkg, notif, extras)) {
-            if (key != null && activeTrackers.remove(key)) {
-                postIslandRemoval(cl ?: pluginClassLoader, key)
+            if (key != null) {
+                ongoingLiveTrackers.remove(key)
+                if (syntheticKeys.remove(key)) {
+                    postIslandRemoval(cl ?: pluginClassLoader, key)
+                }
             }
             return
         }
@@ -439,8 +444,12 @@ class IslandAllAppsHook(
             }
         }
 
-        // If this key previously showed an ongoing tracker (e.g. finished download) and no longer qualifies, remove it
-        if (key != null && activeTrackers.remove(key)) {
+        // If this key previously showed an ongoing live tracker (e.g. finished download / ended call)
+        // and no longer qualifies as a live event, remove it cleanly.
+        // IMPORTANT: Never include general/OTP notifications in ongoingLiveTrackers, otherwise chat apps
+        // that reuse the same sbn.key (Telegram, Messenger, Zalo) would drop every 2nd message!
+        if (key != null && ongoingLiveTrackers.remove(key)) {
+            syntheticKeys.remove(key)
             extras.putBoolean(KEY_SYNTHETIC_ISLAND, true)
             extras.putInt(KEY_SUPERX_DISPLAYS, 0)
             extras.putParcelable(KEY_SUPERX_ISLAND, Bundle())
@@ -487,14 +496,22 @@ class IslandAllAppsHook(
             putBoolean("island.superx.permanent", false)
             putBoolean("island.superx.forceShow", true)
             putInt("island.superx.showTime", durationSec)
+            // islandType = 1 (TypeInfo.ACTIVE_SUGGESTION) maps natively on BOTH OS 5 & OS 6 to:
+            // - OS 6: BUSINESS_SUGGESTION, priority = 2 (beats Music=4 & Live=3), BUSINESS_SHORT_REMIND,
+            //         atomIslandsType = 1 (single pop-over pill that automatically restores Music after showTime)
+            // - OS 5: BUSINESS_SUGGESTION, priority = 5 (beats Music=1 & Live=2), atomIslandsType = 1
+            putInt("island.superx.islandType", 1)
             putString("island.superx.business", "ORIGINHOOKS_APP")
         }
 
         extras.putParcelable(KEY_SUPERX_ISLAND, islandBundle)
         extras.putInt(KEY_SUPERX_DISPLAYS, DISPLAYS_ISLAND_AND_STATUSBAR)
+        // Monotonic newNode ensures repeated messages sharing the same sbn.key always bypass
+        // newNode <= newNodeAfterSlide and update newNodeUpdateTime on both OS 5 & OS 6
+        extras.putInt("notification.superx.newNode", nodeSeq.incrementAndGet())
         extras.putBoolean(KEY_SYNTHETIC_ISLAND, true)
         extras.putBoolean(KEY_SYNTHETIC_PROCESSED, true)
-        if (key != null) activeTrackers.add(key)
+        if (key != null) syntheticKeys.add(key)
     }
 
     private fun handleOtp(
@@ -558,13 +575,15 @@ class IslandAllAppsHook(
             putBoolean("island.superx.permanent", false)
             putBoolean("island.superx.forceShow", true)
             putInt("island.superx.showTime", durationSec.coerceAtLeast(12))
+            putInt("island.superx.islandType", 1)
             putString("island.superx.business", "ORIGINHOOKS_OTP")
         }
 
         extras.putParcelable(KEY_SUPERX_ISLAND, islandBundle)
         extras.putInt(KEY_SUPERX_DISPLAYS, DISPLAYS_ISLAND_AND_STATUSBAR)
+        extras.putInt("notification.superx.newNode", nodeSeq.incrementAndGet())
         extras.putBoolean(KEY_SYNTHETIC_ISLAND, true)
-        if (key != null) activeTrackers.add(key)
+        if (key != null) syntheticKeys.add(key)
         return true
     }
 
@@ -592,7 +611,8 @@ class IslandAllAppsHook(
                         Toast.makeText(targetCtx, toastMsg, Toast.LENGTH_SHORT).show()
                     }
                     if (!notifKey.isNullOrEmpty()) {
-                        activeTrackers.remove(notifKey)
+                        ongoingLiveTrackers.remove(notifKey)
+                        syntheticKeys.remove(notifKey)
                         postIslandRemoval(pluginClassLoader, notifKey)
                     }
                 }
@@ -701,12 +721,18 @@ class IslandAllAppsHook(
             if (percent < 100) {
                 putBoolean("island.superx.permanent", true)
                 putBoolean("island.superx.forceShow", true)
-                if (key != null) activeTrackers.add(key)
+                if (key != null) {
+                    ongoingLiveTrackers.add(key)
+                    syntheticKeys.add(key)
+                }
             } else {
                 rightInfo.putInt("island.superx.rightCommonIconValue", 1)
                 putBoolean("island.superx.permanent", false)
                 putInt("island.superx.showTime", 3)
-                if (key != null) activeTrackers.remove(key)
+                if (key != null) {
+                    ongoingLiveTrackers.remove(key)
+                    syntheticKeys.add(key)
+                }
             }
         }
 
@@ -765,7 +791,10 @@ class IslandAllAppsHook(
         extras.putParcelable(KEY_SUPERX_ISLAND, islandBundle)
         extras.putInt(KEY_SUPERX_DISPLAYS, DISPLAYS_ISLAND_AND_STATUSBAR)
         extras.putBoolean(KEY_SYNTHETIC_ISLAND, true)
-        if (key != null) activeTrackers.add(key)
+        if (key != null) {
+            ongoingLiveTrackers.add(key)
+            syntheticKeys.add(key)
+        }
         return true
     }
 
@@ -812,7 +841,10 @@ class IslandAllAppsHook(
         extras.putParcelable(KEY_SUPERX_ISLAND, islandBundle)
         extras.putInt(KEY_SUPERX_DISPLAYS, DISPLAYS_ISLAND_AND_STATUSBAR)
         extras.putBoolean(KEY_SYNTHETIC_ISLAND, true)
-        if (key != null) activeTrackers.add(key)
+        if (key != null) {
+            ongoingLiveTrackers.add(key)
+            syntheticKeys.add(key)
+        }
         return true
     }
 
@@ -822,7 +854,8 @@ class IslandAllAppsHook(
         if (pkg != null) {
             callRecords[pkg]?.lastSeen = System.currentTimeMillis()
         }
-        if (activeTrackers.remove(key)) {
+        ongoingLiveTrackers.remove(key)
+        if (syntheticKeys.remove(key)) {
             postIslandRemoval(cl ?: pluginClassLoader, key)
         }
     }

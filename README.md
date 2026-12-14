@@ -1,4 +1,4 @@
-# OriginHooks v3.0.0-beta (Debug Beta)
+# OriginHooks v3.1.0-beta (Debug Beta)
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -58,6 +58,7 @@
 
 ## Tiện ích đi kèm trong ứng dụng
 
+- **Sao lưu & Khôi phục cấu hình (JSON)** *(Mới)*: xuất toàn bộ công tắc tính năng, danh sách app tùy chỉnh và cài đặt giao diện ra tệp JSON, khôi phục 1 chạm và đồng bộ ngay sang LSPosed (rất tiện khi cài lại hoặc chuyển sang bản kho LSPosed).
 - **Chỉnh cỡ hiển thị (DPI) riêng cho OriginHooks** (`75%–125%`) mà không làm thay đổi kích thước chữ toàn máy.
 - **Tự động báo khi có bản mới trên GitHub** ngay ở Trang chủ (có thể tắt/bật trong Cài đặt).
 - **Nhãn `Mới` / `Fix` thông minh**: tự động biến mất sau khi bạn bấm vào xem hoặc tùy chỉnh tính năng đó.

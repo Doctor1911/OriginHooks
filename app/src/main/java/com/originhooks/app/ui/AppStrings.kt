@@ -643,6 +643,24 @@ interface AppStrings {
     val bubbleKeepHunIconTitle: String
     val bubbleKeepHunIconDesc: String
     val bubbleDetailNote: String
+
+    // Settings: Backup & Restore
+    val backupRestoreSection: String
+    val backupExportTitle: String
+    val backupExportDesc: String
+    val backupExportBtn: String
+    val backupImportTitle: String
+    val backupImportDesc: String
+    val backupImportBtn: String
+    val backupExportSuccessPrefix: String
+    val backupExportFailPrefix: String
+    val backupInvalidFileToast: String
+    val backupConfirmTitle: String
+    val backupConfirmBodyPrefix: String
+    val backupConfirmBtn: String
+    val backupRestoreSuccessPrefix: String
+    val backupRestoreLocalOnlyNote: String
+    val backupRestoreFailPrefix: String
 }
 
 object VietnameseStrings : AppStrings {
@@ -1254,6 +1272,23 @@ object VietnameseStrings : AppStrings {
     override val bubbleKeepHunIconTitle = "Giữ Thông báo nổi & Icon thanh trạng thái"
     override val bubbleKeepHunIconDesc = "Gỡ cờ FLAG_SUPPRESS_NOTIFICATION để thông báo nổi và biểu tượng trên thanh trạng thái không bị ẩn bất thường khi từng dùng bong bóng."
     override val bubbleDetailNote = "Trên OriginOS CN, khi bấm nút bong bóng trên thông báo 1 lần, Android lưu vĩnh viễn trạng thái cho phép bong bóng của đoạn chat đó trong PreferencesHelper và gắn cờ FLAG_BUBBLE cho mọi tin nhắn sau — khiến bong bóng tự hiện lại dù đã đóng, đồng thời khiến SystemUI ẩn thông báo nổi (Heads-Up) và icon thanh trạng thái. Tính năng này đồng bộ trực tiếp Settings.Secure notification_bubbles + hook BubbleExtractor & SystemUI trên cả OriginOS 5 và 6 (có hiệu lực ngay)."
+
+    override val backupRestoreSection = "Sao lưu & Khôi phục"
+    override val backupExportTitle = "Sao lưu cấu hình"
+    override val backupExportDesc = "Xuất toàn bộ công tắc tính năng, danh sách ứng dụng và cài đặt giao diện ra tệp JSON."
+    override val backupExportBtn = "Xuất"
+    override val backupImportTitle = "Khôi phục từ bản sao lưu"
+    override val backupImportDesc = "Nạp lại toàn bộ cài đặt từ tệp JSON đã sao lưu và đồng bộ ngay sang LSPosed."
+    override val backupImportBtn = "Nhập"
+    override val backupExportSuccessPrefix = "Đã sao lưu thành công"
+    override val backupExportFailPrefix = "Sao lưu thất bại"
+    override val backupInvalidFileToast = "Tệp sao lưu OriginHooks không hợp lệ"
+    override val backupConfirmTitle = "Xác nhận khôi phục"
+    override val backupConfirmBodyPrefix = "Khôi phục sẽ ghi đè toàn bộ cấu hình hiện tại bằng bản sao lưu:"
+    override val backupConfirmBtn = "Khôi phục ngay"
+    override val backupRestoreSuccessPrefix = "Đã khôi phục cấu hình"
+    override val backupRestoreLocalOnlyNote = "(chưa kết nối LSPosed, sẽ tự đồng bộ khi kích hoạt)"
+    override val backupRestoreFailPrefix = "Khôi phục thất bại"
 }
 
 object EnglishStrings : AppStrings {
@@ -1865,6 +1900,23 @@ object EnglishStrings : AppStrings {
     override val bubbleKeepHunIconTitle = "Keep Heads-Up & Status Bar icons"
     override val bubbleKeepHunIconDesc = "Strips FLAG_SUPPRESS_NOTIFICATION so Heads-Up banners and status bar notification icons are never unexpectedly hidden."
     override val bubbleDetailNote = "On OriginOS CN, tapping a notification's bubble button once permanently enables bubbles for that conversation in PreferencesHelper and attaches FLAG_BUBBLE to future messages — causing bubbles to reappear after dismissal and SystemUI to suppress Heads-Up and status bar icons. Syncs Settings.Secure notification_bubbles live and hooks BubbleExtractor & SystemUI on both OriginOS 5 & 6."
+
+    override val backupRestoreSection = "Backup & Restore"
+    override val backupExportTitle = "Backup configuration"
+    override val backupExportDesc = "Export all feature switches, custom app lists, and UI settings to a JSON file."
+    override val backupExportBtn = "Export"
+    override val backupImportTitle = "Restore from backup"
+    override val backupImportDesc = "Import settings from a saved JSON backup and sync immediately to LSPosed."
+    override val backupImportBtn = "Import"
+    override val backupExportSuccessPrefix = "Backup saved"
+    override val backupExportFailPrefix = "Backup failed"
+    override val backupInvalidFileToast = "Invalid OriginHooks backup file"
+    override val backupConfirmTitle = "Confirm Restore"
+    override val backupConfirmBodyPrefix = "Restoring will overwrite your current configuration with this backup:"
+    override val backupConfirmBtn = "Restore Now"
+    override val backupRestoreSuccessPrefix = "Configuration restored"
+    override val backupRestoreLocalOnlyNote = "(LSPosed inactive, saved locally)"
+    override val backupRestoreFailPrefix = "Restore failed"
 }
 
 val LocalAppStrings = staticCompositionLocalOf<AppStrings> { VietnameseStrings }
