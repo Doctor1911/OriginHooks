@@ -84,6 +84,39 @@ object HookPreferences {
     const val KEY_MULTI_AUDIO_PAUSE_CALL_ALARM = "multi_audio_pause_call_alarm"
     const val KEY_MULTI_AUDIO_NO_DUCK = "multi_audio_no_duck"
     const val KEY_LOCK_NOTIF_FOLD_BUBBLE = "lock_notif_fold_bubble"
+    const val KEY_SB_EXTRA_HEIGHT_DP = "sb_extra_height_dp"
+    const val KEY_SB_SHOW_SECONDS = "sb_show_seconds"
+    const val KEY_SB_LANDSCAPE_ADAPT = "sb_landscape_adapt"
+    const val KEY_SB_BATTERY_UNIT = "sb_battery_unit"
+    const val KEY_SB_BATTERY_REFRESH_SEC = "sb_battery_refresh_sec"
+    const val SB_BATTERY_UNIT_W = "w"
+    const val SB_BATTERY_UNIT_MA = "ma"
+    const val KEY_SB_SUB_TEXT_SP = "sb_sub_text_sp"
+    const val KEY_SB_LEFT_CONTENT = "sb_left_content"
+    const val KEY_SB_RIGHT_CONTENT = "sb_right_content"
+    const val KEY_SB_CUSTOM_TEXT = "sb_custom_text"
+    const val KEY_SB_LEFT_CUSTOM_TEXT = "sb_left_custom_text"
+    const val KEY_SB_RIGHT_CUSTOM_TEXT = "sb_right_custom_text"
+    const val KEY_SB_LEFT_COLOR_HEX = "sb_left_color_hex"
+    const val KEY_SB_RIGHT_COLOR_HEX = "sb_right_color_hex"
+    const val KEY_SB_LEFT_TEXT_SP = "sb_left_text_sp"
+    const val KEY_SB_RIGHT_TEXT_SP = "sb_right_text_sp"
+    const val KEY_SB_LEFT_OFFSET_Y_DP = "sb_left_offset_y_dp"
+    const val KEY_SB_LEFT_OFFSET_X_DP = "sb_left_offset_x_dp"
+    const val KEY_SB_RIGHT_OFFSET_Y_DP = "sb_right_offset_y_dp"
+    const val KEY_SB_RIGHT_OFFSET_X_DP = "sb_right_offset_x_dp"
+    const val KEY_SB_LOCK_LEFT_CONTENT = "sb_lock_left_content"
+    const val KEY_SB_LOCK_LEFT_CUSTOM_TEXT = "sb_lock_left_custom_text"
+    const val KEY_SB_LOCK_LEFT_COLOR_HEX = "sb_lock_left_color_hex"
+    const val KEY_SB_LOCK_LEFT_TEXT_SP = "sb_lock_left_text_sp"
+    const val KEY_SB_LOCK_LEFT_OFFSET_Y_DP = "sb_lock_left_offset_y_dp"
+    const val KEY_SB_LOCK_LEFT_OFFSET_X_DP = "sb_lock_left_offset_x_dp"
+    const val SB_CONTENT_NONE = "none"
+    const val SB_CONTENT_SOLAR = "solar"
+    const val SB_CONTENT_LUNAR = "lunar"
+    const val SB_CONTENT_SOLAR_LUNAR = "solar_lunar"
+    const val SB_CONTENT_CUSTOM = "custom"
+    const val SB_CONTENT_BATTERY = "battery"
     const val BUBBLE_MODE_OFF = "off"
     const val BUBBLE_MODE_ON = "on"
     const val BUBBLE_MODE_PER_APP = "per_app"
@@ -585,6 +618,230 @@ object HookPreferences {
 
     fun setLockNotifFoldBubble(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_LOCK_NOTIF_FOLD_BUBBLE, enabled)
+
+    fun getSbExtraHeightDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_EXTRA_HEIGHT_DP, 0).coerceIn(0, 12)
+
+    fun setSbExtraHeightDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_SB_EXTRA_HEIGHT_DP, dp.coerceIn(0, 12))
+
+    fun isSbShowSeconds(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SB_SHOW_SECONDS, false)
+
+    fun setSbShowSeconds(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SB_SHOW_SECONDS, enabled)
+
+    fun isSbLandscapeAdapt(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SB_LANDSCAPE_ADAPT, true)
+
+    fun setSbLandscapeAdapt(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SB_LANDSCAPE_ADAPT, enabled)
+
+    fun getSbBatteryUnit(context: Context, service: XposedService?): String {
+        val raw = readStringPref(context, service, KEY_SB_BATTERY_UNIT, SB_BATTERY_UNIT_W)
+        return if (raw == SB_BATTERY_UNIT_MA) SB_BATTERY_UNIT_MA else SB_BATTERY_UNIT_W
+    }
+
+    fun setSbBatteryUnit(context: Context, service: XposedService?, unit: String) {
+        val safe = if (unit == SB_BATTERY_UNIT_MA) SB_BATTERY_UNIT_MA else SB_BATTERY_UNIT_W
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_BATTERY_UNIT, safe).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_BATTERY_UNIT, safe)?.apply()
+    }
+
+    fun getSbBatteryRefreshSec(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_BATTERY_REFRESH_SEC, 3).coerceIn(1, 30)
+
+    fun setSbBatteryRefreshSec(context: Context, service: XposedService?, sec: Int) =
+        writeIntPref(context, service, KEY_SB_BATTERY_REFRESH_SEC, sec.coerceIn(1, 30))
+
+    fun getSbSubTextSp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_SUB_TEXT_SP, 9).coerceIn(7, 11)
+
+    fun setSbSubTextSp(context: Context, service: XposedService?, sp: Int) =
+        writeIntPref(context, service, KEY_SB_SUB_TEXT_SP, sp.coerceIn(7, 11))
+
+    fun getSbLeftContent(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_SB_LEFT_CONTENT, SB_CONTENT_SOLAR_LUNAR)
+
+    fun setSbLeftContent(context: Context, service: XposedService?, mode: String) {
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_LEFT_CONTENT, mode).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_LEFT_CONTENT, mode)?.apply()
+    }
+
+    fun getSbRightContent(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_SB_RIGHT_CONTENT, SB_CONTENT_CUSTOM)
+
+    fun setSbRightContent(context: Context, service: XposedService?, mode: String) {
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_RIGHT_CONTENT, mode).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_RIGHT_CONTENT, mode)?.apply()
+    }
+
+    fun getSbCustomText(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_SB_CUSTOM_TEXT, "")
+
+    fun setSbCustomText(context: Context, service: XposedService?, text: String) {
+        val clean = text.trim()
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_CUSTOM_TEXT, clean).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_CUSTOM_TEXT, clean)?.apply()
+    }
+
+    fun getSbLeftCustomText(context: Context, service: XposedService?): String {
+        val remote = getRemotePrefs(service)
+        val local = getLocalMirrorPrefs(context)
+        return when {
+            remote != null && remote.contains(KEY_SB_LEFT_CUSTOM_TEXT) ->
+                remote.getString(KEY_SB_LEFT_CUSTOM_TEXT, "").orEmpty()
+            local.contains(KEY_SB_LEFT_CUSTOM_TEXT) ->
+                local.getString(KEY_SB_LEFT_CUSTOM_TEXT, "").orEmpty()
+            else -> getSbCustomText(context, service)
+        }
+    }
+
+    fun setSbLeftCustomText(context: Context, service: XposedService?, text: String) {
+        val clean = text.trim()
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_LEFT_CUSTOM_TEXT, clean).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_LEFT_CUSTOM_TEXT, clean)?.apply()
+    }
+
+    fun getSbRightCustomText(context: Context, service: XposedService?): String {
+        val remote = getRemotePrefs(service)
+        val local = getLocalMirrorPrefs(context)
+        return when {
+            remote != null && remote.contains(KEY_SB_RIGHT_CUSTOM_TEXT) ->
+                remote.getString(KEY_SB_RIGHT_CUSTOM_TEXT, "").orEmpty()
+            local.contains(KEY_SB_RIGHT_CUSTOM_TEXT) ->
+                local.getString(KEY_SB_RIGHT_CUSTOM_TEXT, "").orEmpty()
+            else -> getSbCustomText(context, service)
+        }
+    }
+
+    fun setSbRightCustomText(context: Context, service: XposedService?, text: String) {
+        val clean = text.trim()
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_RIGHT_CUSTOM_TEXT, clean).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_RIGHT_CUSTOM_TEXT, clean)?.apply()
+    }
+
+    fun getSbLeftColorHex(context: Context, service: XposedService?): String =
+        normalizeColorHex(readStringPref(context, service, KEY_SB_LEFT_COLOR_HEX, ""))
+
+    fun setSbLeftColorHex(context: Context, service: XposedService?, hex: String) {
+        val clean = normalizeColorHex(hex)
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_LEFT_COLOR_HEX, clean).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_LEFT_COLOR_HEX, clean)?.apply()
+    }
+
+    fun getSbRightColorHex(context: Context, service: XposedService?): String =
+        normalizeColorHex(readStringPref(context, service, KEY_SB_RIGHT_COLOR_HEX, ""))
+
+    fun setSbRightColorHex(context: Context, service: XposedService?, hex: String) {
+        val clean = normalizeColorHex(hex)
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_RIGHT_COLOR_HEX, clean).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_RIGHT_COLOR_HEX, clean)?.apply()
+    }
+
+    fun getSbLeftTextSp(context: Context, service: XposedService?): Int {
+        val remote = getRemotePrefs(service)
+        val local = getLocalMirrorPrefs(context)
+        val raw = when {
+            remote != null && remote.contains(KEY_SB_LEFT_TEXT_SP) -> remote.getInt(KEY_SB_LEFT_TEXT_SP, 9)
+            local.contains(KEY_SB_LEFT_TEXT_SP) -> local.getInt(KEY_SB_LEFT_TEXT_SP, 9)
+            else -> getSbSubTextSp(context, service)
+        }
+        return raw.coerceIn(7, 12)
+    }
+
+    fun setSbLeftTextSp(context: Context, service: XposedService?, sp: Int) =
+        writeIntPref(context, service, KEY_SB_LEFT_TEXT_SP, sp.coerceIn(7, 12))
+
+    fun getSbRightTextSp(context: Context, service: XposedService?): Int {
+        val remote = getRemotePrefs(service)
+        val local = getLocalMirrorPrefs(context)
+        val raw = when {
+            remote != null && remote.contains(KEY_SB_RIGHT_TEXT_SP) -> remote.getInt(KEY_SB_RIGHT_TEXT_SP, 9)
+            local.contains(KEY_SB_RIGHT_TEXT_SP) -> local.getInt(KEY_SB_RIGHT_TEXT_SP, 9)
+            else -> getSbSubTextSp(context, service)
+        }
+        return raw.coerceIn(7, 12)
+    }
+
+    fun setSbRightTextSp(context: Context, service: XposedService?, sp: Int) =
+        writeIntPref(context, service, KEY_SB_RIGHT_TEXT_SP, sp.coerceIn(7, 12))
+
+    fun normalizeColorHex(raw: String): String {
+        val trimmed = raw.trim().removePrefix("#").uppercase()
+        if (trimmed.isEmpty()) return ""
+        val valid = (trimmed.length == 6 || trimmed.length == 8) &&
+            trimmed.all { it in '0'..'9' || it in 'A'..'F' }
+        return if (valid) "#$trimmed" else ""
+    }
+
+    fun getSbLeftOffsetYDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_LEFT_OFFSET_Y_DP, 0).coerceIn(-10, 12)
+
+    fun setSbLeftOffsetYDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_SB_LEFT_OFFSET_Y_DP, dp.coerceIn(-10, 12))
+
+    fun getSbLeftOffsetXDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_LEFT_OFFSET_X_DP, 0).coerceIn(-20, 24)
+
+    fun setSbLeftOffsetXDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_SB_LEFT_OFFSET_X_DP, dp.coerceIn(-20, 24))
+
+    fun getSbRightOffsetYDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_RIGHT_OFFSET_Y_DP, 0).coerceIn(-10, 12)
+
+    fun setSbRightOffsetYDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_SB_RIGHT_OFFSET_Y_DP, dp.coerceIn(-10, 12))
+
+    fun getSbRightOffsetXDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_RIGHT_OFFSET_X_DP, 0).coerceIn(-24, 20)
+
+    fun setSbRightOffsetXDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_SB_RIGHT_OFFSET_X_DP, dp.coerceIn(-24, 20))
+
+    fun getSbLockLeftContent(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_SB_LOCK_LEFT_CONTENT, SB_CONTENT_NONE)
+
+    fun setSbLockLeftContent(context: Context, service: XposedService?, mode: String) {
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_LOCK_LEFT_CONTENT, mode).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_LOCK_LEFT_CONTENT, mode)?.apply()
+    }
+
+    fun getSbLockLeftCustomText(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_SB_LOCK_LEFT_CUSTOM_TEXT, "")
+
+    fun setSbLockLeftCustomText(context: Context, service: XposedService?, text: String) {
+        val clean = text.trim()
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_LOCK_LEFT_CUSTOM_TEXT, clean).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_LOCK_LEFT_CUSTOM_TEXT, clean)?.apply()
+    }
+
+    fun getSbLockLeftColorHex(context: Context, service: XposedService?): String =
+        normalizeColorHex(readStringPref(context, service, KEY_SB_LOCK_LEFT_COLOR_HEX, ""))
+
+    fun setSbLockLeftColorHex(context: Context, service: XposedService?, hex: String) {
+        val clean = normalizeColorHex(hex)
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_LOCK_LEFT_COLOR_HEX, clean).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_LOCK_LEFT_COLOR_HEX, clean)?.apply()
+    }
+
+    fun getSbLockLeftTextSp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_LOCK_LEFT_TEXT_SP, 13).coerceIn(9, 16)
+
+    fun setSbLockLeftTextSp(context: Context, service: XposedService?, sp: Int) =
+        writeIntPref(context, service, KEY_SB_LOCK_LEFT_TEXT_SP, sp.coerceIn(9, 16))
+
+    fun getSbLockLeftOffsetYDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_LOCK_LEFT_OFFSET_Y_DP, 0).coerceIn(-12, 12)
+
+    fun setSbLockLeftOffsetYDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_SB_LOCK_LEFT_OFFSET_Y_DP, dp.coerceIn(-12, 12))
+
+    fun getSbLockLeftOffsetXDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_LOCK_LEFT_OFFSET_X_DP, 0).coerceIn(-16, 32)
+
+    fun setSbLockLeftOffsetXDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_SB_LOCK_LEFT_OFFSET_X_DP, dp.coerceIn(-16, 32))
 
     fun isHeadsUpAllowCalls(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_HEADSUP_ALLOW_CALLS, true)

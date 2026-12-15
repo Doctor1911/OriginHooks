@@ -483,6 +483,18 @@ fun MiuixShell(
                 )
                 return@MiuixTheme
             }
+
+            FeatureRegistry.FEATURE_CUSTOM_STATUS_BAR -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_CUSTOM_STATUS_BAR }
+                    ?.isEnabled == true
+                CustomStatusBarSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
         }
 
         val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())

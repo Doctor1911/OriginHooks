@@ -669,6 +669,56 @@ interface AppStrings {
     val keepLockNotifFoldBubbleDesc: String
     val keepLockNotifDetailNote: String
 
+    // Feature #29 Custom Status Bar (2-line & Height Expansion)
+    val featCustomSbTitle: String
+    val featCustomSbDesc: String
+    val featCustomSbLsposedHint: String
+    val sbEditorTitle: String
+    val sbPreviewSection: String
+    val sbLayoutSection: String
+    val sbExtraHeightTitle: String
+    val sbExtraHeightDesc: String
+    val sbShowSecondsTitle: String
+    val sbShowSecondsDesc: String
+    val sbLandscapeAdaptTitle: String
+    val sbLandscapeAdaptDesc: String
+    val sbBatteryUnitTitle: String
+    val sbBatteryUnitDesc: String
+    val sbBatteryUnitW: String
+    val sbBatteryUnitMa: String
+    val sbBatteryRefreshTitle: String
+    val sbBatteryRefreshDesc: String
+    val sbSubSizeTitle: String
+    val sbTabLeft: String
+    val sbTabRight: String
+    val sbTabLockLeft: String
+    val sbLockLeftSection: String
+    val sbColorTitle: String
+    val sbColorAuto: String
+    val sbColorHexHint: String
+    val sbOffsetYTitle: String
+    val sbOffsetXTitle: String
+    val sbOffsetSection: String
+    val sbOffsetDesc: String
+    val sbLeftOffsetYTitle: String
+    val sbLeftOffsetXTitle: String
+    val sbRightOffsetYTitle: String
+    val sbRightOffsetXTitle: String
+    val sbOffsetResetBtn: String
+    val sbCustomTextSection: String
+    val sbCustomTextDesc: String
+    val sbCustomTextHint: String
+    val sbSaveBtn: String
+    val sbLeftSection: String
+    val sbRightSection: String
+    val sbOptNone: String
+    val sbOptSolar: String
+    val sbOptLunar: String
+    val sbOptSolarLunar: String
+    val sbOptCustom: String
+    val sbOptBattery: String
+    val sbDetailNote: String
+
     // Settings: Backup & Restore
     val backupRestoreSection: String
     val backupExportTitle: String
@@ -717,7 +767,7 @@ object VietnameseStrings : AppStrings {
     override val guideStep3Title = "Bật & tùy chỉnh tính năng"
     override val guideStep3Desc = "Sang tab Tính năng để gạt bật. Bấm vào từng dòng để mở tùy chỉnh riêng, hoặc bấm biểu tượng (i) để xem mô tả và phạm vi."
     override val guideCompatTitle = "Lưu ý tương thích OriginOS 5 & 6"
-    override val guideCompatDesc = "• OriginOS 6 (Android 16): Hỗ trợ đầy đủ 28/28 tính năng.\n• OriginOS 5 (Android 15): Hỗ trợ 27/28 tính năng (riêng \"Bàn làm việc Origin\" chỉ có trên OriginOS 6 và sẽ tự ẩn/bỏ qua an toàn trên máy OS 5)."
+    override val guideCompatDesc = "• OriginOS 6 (Android 16): Hỗ trợ đầy đủ 29/29 tính năng.\n• OriginOS 5 (Android 15): Hỗ trợ 28/29 tính năng (riêng \"Bàn làm việc Origin\" chỉ có trên OriginOS 6 và sẽ tự ẩn/bỏ qua an toàn trên máy OS 5)."
     override val deviceInfoSection = "Thông tin thiết bị"
     override val appVersionLabel = "Phiên bản ứng dụng"
     override val deviceModelLabel = "Thiết bị"
@@ -1321,6 +1371,55 @@ object VietnameseStrings : AppStrings {
     override val keepLockNotifFoldBubbleDesc = "Thu gọn thông báo thành viên nang \"N thông báo\" ở dưới màn hình khoá (chạm để mở ra xem). Tắt để dùng kiểu mặc định trong Cài đặt máy."
     override val keepLockNotifDetailNote = "Mặc định trên OriginOS, sau khi bạn mở khoá máy thì thông báo cũ sẽ biến mất khỏi màn hình khoá. Bật tính năng này sẽ giữ thông báo ở lại trên cả OriginOS 5 & 6 cho tới khi bạn bấm xem hoặc vuốt xoá, áp dụng ngay khi bật/tắt."
 
+    override val featCustomSbTitle = "Tùy biến thanh trạng thái (2 dòng & mở rộng)"
+    override val featCustomSbDesc = "Mở rộng chiều cao thanh trạng thái và thêm ngày dương lịch, âm lịch Việt Nam, tên riêng (vd: Nguyễn Văn A), giây đồng hồ hoặc nhiệt độ pin ở cả 2 bên trái/phải."
+    override val featCustomSbLsposedHint = "Yêu cầu LSPosed • Phạm vi: Giao diện hệ thống (com.android.systemui)"
+    override val sbEditorTitle = "Tùy biến thanh trạng thái"
+    override val sbPreviewSection = "Xem trước trực tiếp"
+    override val sbLayoutSection = "Chiều cao & đồng hồ"
+    override val sbExtraHeightTitle = "Mở rộng chiều cao thanh trạng thái"
+    override val sbExtraHeightDesc = "Tăng thêm chiều cao khi cầm dọc (0 → +12 dp) để 2 dòng chữ thoáng và dễ đọc hơn, tự đẩy nội dung ứng dụng xuống không bị che."
+    override val sbShowSecondsTitle = "Hiện giây trên đồng hồ"
+    override val sbShowSecondsDesc = "Hiển thị đầy đủ giờ:phút:giây (vd: 08:02:56) và tự dừng đếm khi tắt màn hình để tiết kiệm pin."
+    override val sbLandscapeAdaptTitle = "Thích ứng khi xoay ngang màn hình"
+    override val sbLandscapeAdaptDesc = "Tự động cân chỉnh chiều cao, cỡ chữ và chiều rộng dòng phụ khi xoay ngang để vẫn hiển thị gọn đẹp không bị cắt chữ."
+    override val sbBatteryUnitTitle = "Đơn vị công suất / dòng điện pin"
+    override val sbBatteryUnitDesc = "Hiển thị cả khi đang sạc (⚡) và khi đang dùng pin (dấu -), tùy chọn giữa W hoặc mA (mAh)."
+    override val sbBatteryUnitW = "Watt (W)"
+    override val sbBatteryUnitMa = "mA (mAh)"
+    override val sbBatteryRefreshTitle = "Chu kỳ cập nhật nhiệt độ & công suất"
+    override val sbBatteryRefreshDesc = "Tự động cập nhật thông số pin theo số giây bạn chọn (tự dừng khi tắt màn hình để không tốn pin)."
+    override val sbSubSizeTitle = "Cỡ chữ dòng phụ"
+    override val sbTabLeft = "Trái"
+    override val sbTabRight = "Phải"
+    override val sbTabLockLeft = "Khóa (Trái)"
+    override val sbLockLeftSection = "Góc trái màn hình khóa"
+    override val sbColorTitle = "Màu chữ dòng phụ"
+    override val sbColorAuto = "Tự động"
+    override val sbColorHexHint = "#FF6B6B"
+    override val sbOffsetYTitle = "Khoảng cách Trên / Dưới"
+    override val sbOffsetXTitle = "Dịch Trái / Phải"
+    override val sbOffsetSection = "Khoảng cách dòng phụ (Trên / Dưới / Trái / Phải)"
+    override val sbOffsetDesc = "Chỉnh vị trí dòng bên dưới cho từng bên để không bị dính sát với dòng trên hoặc mép màn hình (âm = lên trên / sang trái, dương = xuống dưới / sang phải)."
+    override val sbLeftOffsetYTitle = "Bên trái — Trên / Dưới"
+    override val sbLeftOffsetXTitle = "Bên trái — Trái / Phải"
+    override val sbRightOffsetYTitle = "Bên phải — Trên / Dưới"
+    override val sbRightOffsetXTitle = "Bên phải — Trái / Phải"
+    override val sbOffsetResetBtn = "Đặt lại vị trí (0 dp)"
+    override val sbCustomTextSection = "Tên / Chữ tùy chỉnh"
+    override val sbCustomTextDesc = "Nhập tên của bạn, biệt danh hoặc biểu tượng (vd: Nguyễn Văn A) rồi chọn \"Tên / Chữ tùy chỉnh\" ở bên trái hoặc bên phải phía dưới."
+    override val sbCustomTextHint = "Ví dụ: Nguyễn Văn A..."
+    override val sbSaveBtn = "Lưu"
+    override val sbLeftSection = "Dòng phụ bên trái (dưới đồng hồ)"
+    override val sbRightSection = "Dòng phụ bên phải (dưới Wi-Fi / Pin)"
+    override val sbOptNone = "Tắt"
+    override val sbOptSolar = "Ngày dương lịch (T3, 15/12)"
+    override val sbOptLunar = "Ngày âm lịch Việt Nam (07/11 ÂL)"
+    override val sbOptSolarLunar = "Dương + Âm lịch (15/12 • 07/11)"
+    override val sbOptCustom = "Tên / Chữ tùy chỉnh"
+    override val sbOptBattery = "Nhiệt độ pin & công suất sạc"
+    override val sbDetailNote = "Hỗ trợ cả OriginOS 5 & 6. Tự động đổi màu Sáng/Tối theo nền ứng dụng và ẩn gọn khi xem video hoặc chơi game toàn màn hình. Mọi thay đổi (kể cả thanh kéo chiều cao) áp dụng ngay lập tức sau lần khởi động lại mềm đầu tiên."
+
     override val backupRestoreSection = "Sao lưu & Khôi phục"
     override val backupExportTitle = "Sao lưu cấu hình"
     override val backupExportDesc = "Xuất toàn bộ công tắc tính năng, danh sách ứng dụng và cài đặt giao diện ra tệp JSON."
@@ -1368,7 +1467,7 @@ object EnglishStrings : AppStrings {
     override val guideStep3Title = "Toggle & customize"
     override val guideStep3Desc = "Switch to the Features tab to enable hooks. Tap any row to customize it, or tap (i) to view details and required scopes."
     override val guideCompatTitle = "OriginOS 5 & 6 Compatibility"
-    override val guideCompatDesc = "• OriginOS 6 (Android 16): Full support for all 28/28 features.\n• OriginOS 5 (Android 15): Supports 27/28 features (only \"Origin Workbench\" is exclusive to OriginOS 6 and safely skipped on OS 5)."
+    override val guideCompatDesc = "• OriginOS 6 (Android 16): Full support for all 29/29 features.\n• OriginOS 5 (Android 15): Supports 28/29 features (only \"Origin Workbench\" is exclusive to OriginOS 6 and safely skipped on OS 5)."
     override val deviceInfoSection = "Device Info"
     override val appVersionLabel = "App Version"
     override val deviceModelLabel = "Device"
@@ -1971,6 +2070,55 @@ object EnglishStrings : AppStrings {
     override val keepLockNotifFoldBubbleTitle = "Fold into \"N notifications\" bubble (OS 6)"
     override val keepLockNotifFoldBubbleDesc = "Folds kept notifications into Vivo's \"N notifications\" pill at the bottom of the lockscreen (tap to expand). Turn off to follow system settings."
     override val keepLockNotifDetailNote = "OriginOS normally hides old notifications from the lock screen after unlocking. This keeps them visible on both OriginOS 5 & 6 until opened or swiped away, and applies live when toggled."
+
+    override val featCustomSbTitle = "Custom Status Bar (2-Line & Expand)"
+    override val featCustomSbDesc = "Expand status bar height and add solar date, Vietnamese lunar date, custom name, clock seconds, or battery temp/wattage on both left and right sides."
+    override val featCustomSbLsposedHint = "Requires LSPosed • Scope: System UI (com.android.systemui)"
+    override val sbEditorTitle = "Custom Status Bar"
+    override val sbPreviewSection = "Live Preview"
+    override val sbLayoutSection = "Height & Clock"
+    override val sbExtraHeightTitle = "Expand status bar height"
+    override val sbExtraHeightDesc = "Adds extra vertical room in portrait (0 → +12 dp) for crisp 2-line text and automatically pushes app content down."
+    override val sbShowSecondsTitle = "Show clock seconds"
+    override val sbShowSecondsDesc = "Display HH:mm:ss on the top clock (automatically pauses when screen is off to save battery)."
+    override val sbLandscapeAdaptTitle = "Adapt in landscape orientation"
+    override val sbLandscapeAdaptDesc = "Automatically adapts status bar height, text scale, and width when rotated sideways so both lines stay crisp."
+    override val sbBatteryUnitTitle = "Battery power / current unit"
+    override val sbBatteryUnitDesc = "Shows live charging (⚡) and discharging (-) values, selectable between Watts (W) and mA (mAh)."
+    override val sbBatteryUnitW = "Watts (W)"
+    override val sbBatteryUnitMa = "mA (mAh)"
+    override val sbBatteryRefreshTitle = "Battery temp & power refresh interval"
+    override val sbBatteryRefreshDesc = "Refresh live battery stats every N seconds while the screen is on (auto-pauses when screen turns off)."
+    override val sbSubSizeTitle = "Second-line text size"
+    override val sbTabLeft = "Left"
+    override val sbTabRight = "Right"
+    override val sbTabLockLeft = "Lock (Left)"
+    override val sbLockLeftSection = "Lockscreen top-left"
+    override val sbColorTitle = "Second-line text color"
+    override val sbColorAuto = "Auto"
+    override val sbColorHexHint = "#FF6B6B"
+    override val sbOffsetYTitle = "Up / Down spacing"
+    override val sbOffsetXTitle = "Left / Right shift"
+    override val sbOffsetSection = "Second-Line Position (Up / Down / Left / Right)"
+    override val sbOffsetDesc = "Fine-tune vertical and horizontal spacing for each side so lines never crowd each other (negative = up / left, positive = down / right)."
+    override val sbLeftOffsetYTitle = "Left side — Up / Down"
+    override val sbLeftOffsetXTitle = "Left side — Left / Right"
+    override val sbRightOffsetYTitle = "Right side — Up / Down"
+    override val sbRightOffsetXTitle = "Right side — Left / Right"
+    override val sbOffsetResetBtn = "Reset positions (0 dp)"
+    override val sbCustomTextSection = "Custom Text / Name"
+    override val sbCustomTextDesc = "Enter any custom name or text, then pick \"Custom text\" on either the left or right side below."
+    override val sbCustomTextHint = "e.g. Your Name..."
+    override val sbSaveBtn = "Save"
+    override val sbLeftSection = "Left second line (under clock)"
+    override val sbRightSection = "Right second line (under Wi-Fi / Battery)"
+    override val sbOptNone = "Off"
+    override val sbOptSolar = "Solar date (Tue, 15/12)"
+    override val sbOptLunar = "Vietnamese lunar date (07/11 ÂL)"
+    override val sbOptSolarLunar = "Solar + Lunar date (15/12 • 07/11)"
+    override val sbOptCustom = "Custom text / name"
+    override val sbOptBattery = "Battery temperature & wattage"
+    override val sbDetailNote = "Works on both OriginOS 5 & 6. Automatically adapts light/dark text colors and hides cleanly in fullscreen videos or games. All options including height apply live after 1 soft reboot."
 
     override val backupRestoreSection = "Backup & Restore"
     override val backupExportTitle = "Backup configuration"

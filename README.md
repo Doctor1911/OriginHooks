@@ -1,4 +1,4 @@
-# OriginHooks v3.2.0
+# OriginHooks v3.3.0
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -6,7 +6,7 @@
 >
 > Ứng dụng can thiệp sâu vào hệ thống OriginOS qua LSPosed. **Một số tính năng có thể hoạt động khác nhau tùy dòng máy hoặc phiên bản ROM. Vui lòng tự chịu trách nhiệm khi sử dụng.**
 
-**OriginHooks** là bộ công cụ tổng hợp dành cho điện thoại **Vivo / iQOO chạy OriginOS 5 (Android 15) và OriginOS 6 (Android 16)**. Ứng dụng gom 28 tinh chỉnh hữu ích nhất vào một nơi duy nhất, giao diện gọn đẹp, hỗ trợ **Tiếng Việt, English, Русский, 简体中文** và bật/tắt áp dụng nhanh qua LSPosed.
+**OriginHooks** là bộ công cụ tổng hợp dành cho điện thoại **Vivo / iQOO chạy OriginOS 5 (Android 15) và OriginOS 6 (Android 16)**. Ứng dụng gom 29 tinh chỉnh hữu ích nhất vào một nơi duy nhất, giao diện gọn đẹp, hỗ trợ **Tiếng Việt, English, Русский, 简体中文** và bật/tắt áp dụng nhanh qua LSPosed.
 
 ## Ảnh xem trước
 
@@ -16,16 +16,16 @@
   <img src="screenshots/settings.jpg" width="31%" alt="Cài đặt" />
 </p>
 
-## 28 tính năng chính
+## 29 tính năng chính
 
 ### Giao diện, Đảo Island & Thông báo
 | # | Tính năng | Mô tả dễ hiểu | Hỗ trợ |
 | :-: | :--- | :--- | :-: |
-| 1 | **Đảo Nguyên Tử cho mọi app** *(Mới)* | Đưa thông báo, trình phát nhạc (YouTube, Spotify...), tiến trình tải, cuộc gọi và bộ đếm giờ lên Đảo Island; tự gom gọn không bị lặp 2 thẻ nhạc; nhận diện mã OTP để sao chép chỉ với 1 chạm; hiệu ứng bật nảy mượt kiểu OriginOS 7 (không làm nóng máy). | OS 5 & 6 |
-| 2 | **Quản lý bong bóng chat** *(Mới)* | Bật/tắt bong bóng chat cho toàn máy hoặc từng app; chặn lỗi bong bóng tự bật lại sau khi đã đóng; khắc phục lỗi thỉnh thoảng mất thông báo nổi hoặc mất biểu tượng trên thanh trạng thái. | OS 5 & 6 |
-| 3 | **Sửa số đếm thông báo trên biểu tượng** *(Mới)* | Hiển thị đúng số lượng thông báo chưa đọc trên icon ngoài màn hình chính cho mọi ứng dụng (Zalo, Telegram, Messenger...) thay vì bị đứng ở số 1 hoặc không hiện. | OS 5 & 6 |
-| 4 | **Chặn thông báo hệ thống** *(Fix)* | Mở khóa nút tắt thông báo của các ứng dụng hệ thống vốn bị ẩn và chặn triệt để các thông báo phiền (Chế độ nhà phát triển, USB, VPN, Không làm phiền...) không cho tự bật lại. | OS 5 & 6 |
-| 5 | **Khung Clipboard nổi** *(Fix)* | Hiện bảng xem trước và chỉnh sửa nhanh ngay khi sao chép văn bản; sửa lỗi mất chữ ở chế độ Sáng/Tối, chữ vừa mắt và nút Xong dễ bấm. | OS 5 & 6 |
+| 1 | **Đảo Nguyên Tử cho mọi app** | Đưa thông báo, trình phát nhạc (YouTube, Spotify...), tiến trình tải, cuộc gọi và bộ đếm giờ lên Đảo Island; tự gom gọn không bị lặp 2 thẻ nhạc; nhận diện mã OTP để sao chép chỉ với 1 chạm; hiệu ứng bật nảy mượt kiểu OriginOS 7 (không làm nóng máy). | OS 5 & 6 |
+| 2 | **Quản lý bong bóng chat** | Bật/tắt bong bóng chat cho toàn máy hoặc từng app; chặn lỗi bong bóng tự bật lại sau khi đã đóng; khắc phục lỗi thỉnh thoảng mất thông báo nổi hoặc mất biểu tượng trên thanh trạng thái. | OS 5 & 6 |
+| 3 | **Sửa số đếm thông báo trên biểu tượng** | Hiển thị đúng số lượng thông báo chưa đọc trên icon ngoài màn hình chính cho mọi ứng dụng (Zalo, Telegram, Messenger...) thay vì bị đứng ở số 1 hoặc không hiện. | OS 5 & 6 |
+| 4 | **Chặn thông báo hệ thống** | Mở khóa nút tắt thông báo của các ứng dụng hệ thống vốn bị ẩn và chặn triệt để các thông báo phiền (Chế độ nhà phát triển, USB, VPN, Không làm phiền...) không cho tự bật lại. | OS 5 & 6 |
+| 5 | **Khung Clipboard nổi** | Hiện bảng xem trước và chỉnh sửa nhanh ngay khi sao chép văn bản; sửa lỗi mất chữ ở chế độ Sáng/Tối, chữ vừa mắt và nút Xong dễ bấm. | OS 5 & 6 |
 | 6 | **Hiển thị lưu lượng Wi-Fi & 4G/5G** | Xem trực tiếp lượng dữ liệu Wi-Fi và mạng di động đã dùng (theo ngày hoặc tháng) ngay trong Trung tâm điều khiển. | OS 5 & 6 |
 | 7 | **Chặn thông báo nổi theo từng app** | Chọn ứng dụng không được phép hiện thông báo trượt từ trên xuống khi đang dùng máy hoặc chơi game (vẫn giữ thông báo cuộc gọi). | OS 5 & 6 |
 | 8 | **Thông báo cuộc gọi thu gọn** | Biến màn hình cuộc gọi đến từ ứng dụng chat (Zalo, Messenger, Telegram...) thành thanh nhỏ gọn ở trên cùng, không che mất màn hình đang xem. | OS 5 & 6 |
@@ -33,34 +33,35 @@
 | 10 | **Giữ hiển thị thao tác chạm** | Không bị tự tắt dấu chấm chạm khi dùng quay màn hình S-capture, hỗ trợ tự bật lại sau khi khởi động máy. | OS 5 & 6 |
 | 11 | **Tùy biến điểm chạm (TouchDot)** | Thay chấm tròn chạm mặc định bằng ảnh hoặc ảnh động GIF của riêng bạn (hỗ trợ tách nền tự động). | OS 5 & 6 |
 | 12 | **Giữ thông báo trên màn hình khoá** *(Mới)* | Không bị tự ẩn thông báo khỏi màn hình khoá sau khi mở máy cho tới khi bạn bấm xem hoặc vuốt xoá; hỗ trợ gom gọn vào bong bóng "N thông báo" gốc của Vivo (chạm để mở). | OS 5 & 6 |
+| 13 | **Tùy biến thanh trạng thái (2 dòng & mở rộng)** *(Mới)* | Mở rộng chiều cao thanh trạng thái (`0 → +12dp`), hiển thị ngày dương lịch, âm lịch Việt Nam, tên riêng, giây đồng hồ hoặc nhiệt độ/công suất pin (`W`/`mA`, cả khi không sạc với chu kỳ tự chọn); tùy chỉnh độc lập từng bên trái, phải và góc trái màn hình khóa (nội dung, tên riêng, màu chữ, cỡ chữ, khoảng cách 4 hướng) cùng thích ứng xoay ngang. | OS 5 & 6 |
 
 ### Cử chỉ, Đa nhiệm & Trợ lý AI
 | # | Tính năng | Mô tả dễ hiểu | Hỗ trợ |
 | :-: | :--- | :--- | :-: |
-| 13 | **Circle to Search & Dịch trực tiếp** *(Fix)* | Khoanh tròn để tìm kiếm hoặc dịch văn bản ngay trên màn hình bằng cách giữ thanh điều hướng, vuốt góc hoặc giữ nút nguồn; sửa lỗi dịch bị nháy quay về chữ gốc. | OS 5 & 6 |
-| 14 | **Mở cửa sổ nhỏ cho mọi app & game** *(Mới)* | Cho phép mở dạng cửa sổ nổi (Mini Window) kể cả với các game hoặc ứng dụng vốn bị máy không hỗ trợ. | OS 5 & 6 |
-| 15 | **Mở nhiều cửa sổ nổi cùng lúc** | Mở đồng thời từ 2 đến 10 cửa sổ nhỏ thay vì bị giới hạn 1–2 cửa sổ như mặc định. | OS 5 & 6 |
-| 16 | **Ẩn khỏi đa nhiệm & chống đóng tất cả** *(Mới)* | Giấu ứng dụng đã chọn khỏi màn hình đa nhiệm nhưng vẫn cho chạy ngầm bình thường, và không bị đóng khi bấm nút Xóa tất cả. | OS 5 & 6 |
-| 17 | **Tùy chỉnh nút AI** | Đổi tác vụ của phím/nút AI sang mở Lịch sử thông báo, Cài đặt nhanh hoặc mở thẳng một ứng dụng bất kỳ bạn chọn. | OS 5 & 6 |
-| 18 | **Bàn làm việc Origin (Workbench)** | Mở khóa chế độ đa nhiệm chia khung kiểu máy gập ngay trên điện thoại thanh thường. | OS 6 |
+| 14 | **Circle to Search & Dịch trực tiếp** | Khoanh tròn để tìm kiếm hoặc dịch văn bản ngay trên màn hình bằng cách giữ thanh điều hướng, vuốt góc hoặc giữ nút nguồn; sửa lỗi dịch bị nháy quay về chữ gốc. | OS 5 & 6 |
+| 15 | **Mở cửa sổ nhỏ cho mọi app & game** | Cho phép mở dạng cửa sổ nổi (Mini Window) kể cả với các game hoặc ứng dụng vốn bị máy không hỗ trợ. | OS 5 & 6 |
+| 16 | **Mở nhiều cửa sổ nổi cùng lúc** | Mở đồng thời từ 2 đến 10 cửa sổ nhỏ thay vì bị giới hạn 1–2 cửa sổ như mặc định. | OS 5 & 6 |
+| 17 | **Ẩn khỏi đa nhiệm & chống đóng tất cả** | Giấu ứng dụng đã chọn khỏi màn hình đa nhiệm nhưng vẫn cho chạy ngầm bình thường, và không bị đóng khi bấm nút Xóa tất cả. | OS 5 & 6 |
+| 18 | **Tùy chỉnh nút AI** | Đổi tác vụ của phím/nút AI sang mở Lịch sử thông báo, Cài đặt nhanh hoặc mở thẳng một ứng dụng bất kỳ bạn chọn. | OS 5 & 6 |
+| 19 | **Bàn làm việc Origin (Workbench)** | Mở khóa chế độ đa nhiệm chia khung kiểu máy gập ngay trên điện thoại thanh thường. | OS 6 |
 
 ### Thông báo đẩy, Bảo mật & Tối ưu ROM nội địa
 | # | Tính năng | Mô tả dễ hiểu | Hỗ trợ |
 | :-: | :--- | :--- | :-: |
-| 19 | **FCMFix — Sửa chậm thông báo** *(Fix)* | Giúp nhận tin nhắn và cuộc gọi đến kịp thời từ Messenger, Zalo, Telegram... mà không cần giữ app chạy nặng nền (tiết kiệm pin) và vẫn giữ trọn 3/3 chứng nhận Google Play Integrity. | OS 5 & 6 |
-| 20 | **Tùy chỉnh hạn nhập lại mật khẩu** *(Mới)* | Tùy chỉnh chu kỳ 3 ngày bắt nhập lại mật khẩu mở khóa hoặc cho phép dùng vân tay sau khi khởi động lại mềm (có bảng cảnh báo kỹ trước khi bật). | OS 5 & 6 |
-| 21 | **Tắt dịch vụ thu thập dữ liệu Vivo** *(Fix)* | Tắt các tiến trình đo lường/chạy ngầm của Vivo để máy nhẹ hơn và giữ nguyên trạng thái tắt (không để `vivo.abe` tự chạy lại). | OS 5 & 6 |
-| 22 | **Tắt chặn mạng nền khi tắt màn hình** | Giữ kết nối mạng ổn định cho các ứng dụng tải file hoặc đồng bộ khi khóa màn hình. | OS 5 & 6 |
-| 23 | **Mở khóa dịch vụ Google (CN GMS)** | Kích hoạt sẵn hỗ trợ Google Play / GMS trên ROM nội địa mà không cần flash thêm module riêng. | OS 5 & 6 |
-| 24 | **Chặn cập nhật hệ thống (OTA)** | Ngăn máy tự kiểm tra, tải về hoặc nhắc cập nhật phần mềm Vivo ngoài ý muốn. | OS 5 & 6 |
-| 25 | **Mở khóa Launcher bên thứ 3** | Cho phép đặt Nova, Lawnchair, Niagara... làm màn hình chính mặc định trên ROM nội địa. | OS 5 & 6 |
-| 26 | **Chặn chuyển hướng V-Appstore** | Giữ liên kết tải ứng dụng mở đúng Google Play và bỏ qua các cảnh báo phiền của ROM nội địa. | OS 5 & 6 |
-| 27 | **Chặn tự khởi động lại ngầm** | Ngăn máy tự khởi động lại lúc nửa đêm hoặc khi không dùng lâu — rất hữu ích để không bị mất TempRoot. | OS 5 & 6 |
-| 28 | **Phát nhiều âm thanh cùng lúc** *(Mới)* | Cho phép nhiều ứng dụng phát nhạc và video song song mà không tự dừng nhau (ví dụ: nghe nhạc nền khi lướt video Facebook, TikTok hoặc chơi game), vẫn hỗ trợ tự tạm dừng khi có cuộc gọi & báo thức. | OS 5 & 6 |
+| 20 | **FCMFix — Sửa chậm thông báo** | Giúp nhận tin nhắn và cuộc gọi đến kịp thời từ Messenger, Zalo, Telegram... mà không cần giữ app chạy nặng nền (tiết kiệm pin) và vẫn giữ trọn 3/3 chứng nhận Google Play Integrity. | OS 5 & 6 |
+| 21 | **Tùy chỉnh hạn nhập lại mật khẩu** | Tùy chỉnh chu kỳ 3 ngày bắt nhập lại mật khẩu mở khóa hoặc cho phép dùng vân tay sau khi khởi động lại mềm (có bảng cảnh báo kỹ trước khi bật). | OS 5 & 6 |
+| 22 | **Tắt dịch vụ thu thập dữ liệu Vivo** | Tắt các tiến trình đo lường/chạy ngầm của Vivo để máy nhẹ hơn và giữ nguyên trạng thái tắt (không để `vivo.abe` tự chạy lại). | OS 5 & 6 |
+| 23 | **Tắt chặn mạng nền khi tắt màn hình** | Giữ kết nối mạng ổn định cho các ứng dụng tải file hoặc đồng bộ khi khóa màn hình. | OS 5 & 6 |
+| 24 | **Mở khóa dịch vụ Google (CN GMS)** | Kích hoạt sẵn hỗ trợ Google Play / GMS trên ROM nội địa mà không cần flash thêm module riêng. | OS 5 & 6 |
+| 25 | **Chặn cập nhật hệ thống (OTA)** | Ngăn máy tự kiểm tra, tải về hoặc nhắc cập nhật phần mềm Vivo ngoài ý muốn. | OS 5 & 6 |
+| 26 | **Mở khóa Launcher bên thứ 3** | Cho phép đặt Nova, Lawnchair, Niagara... làm màn hình chính mặc định trên ROM nội địa. | OS 5 & 6 |
+| 27 | **Chặn chuyển hướng V-Appstore** | Giữ liên kết tải ứng dụng mở đúng Google Play và bỏ qua các cảnh báo phiền của ROM nội địa. | OS 5 & 6 |
+| 28 | **Chặn tự khởi động lại ngầm** | Ngăn máy tự khởi động lại lúc nửa đêm hoặc khi không dùng lâu — rất hữu ích để không bị mất TempRoot. | OS 5 & 6 |
+| 29 | **Phát nhiều âm thanh cùng lúc** *(Mới)* | Cho phép nhiều ứng dụng phát nhạc và video song song mà không tự dừng nhau (ví dụ: nghe nhạc nền khi lướt video Facebook, TikTok hoặc chơi game), vẫn hỗ trợ tự tạm dừng khi có cuộc gọi & báo thức. | OS 5 & 6 |
 
 ## Tiện ích đi kèm trong ứng dụng
 
-- **Sao lưu & Khôi phục cấu hình (JSON)** *(Mới)*: xuất toàn bộ công tắc tính năng, danh sách app tùy chỉnh và cài đặt giao diện ra tệp JSON, khôi phục 1 chạm và đồng bộ ngay sang LSPosed (rất tiện khi cài lại hoặc chuyển sang bản kho LSPosed).
+- **Sao lưu & Khôi phục cấu hình (JSON)**: xuất toàn bộ công tắc tính năng, danh sách app tùy chỉnh và cài đặt giao diện ra tệp JSON, khôi phục 1 chạm và đồng bộ ngay sang LSPosed (rất tiện khi cài lại hoặc chuyển sang bản kho LSPosed).
 - **Chỉnh cỡ hiển thị (DPI) riêng cho OriginHooks** (`75%–125%`) mà không làm thay đổi kích thước chữ toàn máy.
 - **Tự động báo khi có bản mới trên GitHub** ngay ở Trang chủ (có thể tắt/bật trong Cài đặt).
 - **Nhãn `Mới` / `Fix` thông minh**: tự động biến mất sau khi bạn bấm vào xem hoặc tùy chỉnh tính năng đó.

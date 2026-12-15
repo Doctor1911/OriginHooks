@@ -36,6 +36,7 @@ object FeatureRegistry {
     const val FEATURE_CHAT_BUBBLES = "chat_bubbles"
     const val FEATURE_MULTI_AUDIO_FOCUS = "multi_audio_focus"
     const val FEATURE_KEEP_LOCKSCREEN_NOTIF = "keep_lockscreen_notif"
+    const val FEATURE_CUSTOM_STATUS_BAR = "custom_status_bar"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -146,7 +147,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.FIX,
             titleProvider = { it.featDevNotifTitle },
             descriptionProvider = { it.featDevNotifDesc },
             lsposedInstructionProvider = { it.featDevNotifLsposedHint },
@@ -159,7 +159,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.FIX,
             titleProvider = { it.featCtsTitle },
             descriptionProvider = { it.featCtsDesc },
             lsposedInstructionProvider = { it.featCtsLsposedHint },
@@ -172,7 +171,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.FIX,
             titleProvider = { it.featFcmTitle },
             descriptionProvider = { it.featFcmDesc },
             lsposedInstructionProvider = { it.featFcmLsposedHint },
@@ -185,7 +183,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.FIX,
             titleProvider = { it.featClipTitle },
             descriptionProvider = { it.featClipDesc },
             lsposedInstructionProvider = { it.featClipLsposedHint },
@@ -282,7 +279,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.FIX,
             titleProvider = { it.featPrivacyTitle },
             descriptionProvider = { it.featPrivacyDesc },
             lsposedInstructionProvider = { it.featPrivacyLsposedHint },
@@ -307,7 +303,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.NEW,
             titleProvider = { it.featStrongAuthTitle },
             descriptionProvider = { it.featStrongAuthDesc },
             lsposedInstructionProvider = { it.featStrongAuthLsposedHint },
@@ -320,7 +315,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.NEW,
             titleProvider = { it.featForceFreeformTitle },
             descriptionProvider = { it.featForceFreeformDesc },
             lsposedInstructionProvider = { it.featForceFreeformLsposedHint },
@@ -333,7 +327,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.NEW,
             titleProvider = { it.featRecentsStealthTitle },
             descriptionProvider = { it.featRecentsStealthDesc },
             lsposedInstructionProvider = { it.featRecentsStealthLsposedHint },
@@ -346,7 +339,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.NEW,
             titleProvider = { it.featIslandAllAppsTitle },
             descriptionProvider = { it.featIslandAllAppsDesc },
             lsposedInstructionProvider = { it.featIslandAllAppsLsposedHint },
@@ -359,7 +351,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.NEW,
             titleProvider = { it.featUniversalBadgeTitle },
             descriptionProvider = { it.featUniversalBadgeDesc },
             lsposedInstructionProvider = { it.featUniversalBadgeLsposedHint },
@@ -372,7 +363,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.NEW,
             titleProvider = { it.featChatBubblesTitle },
             descriptionProvider = { it.featChatBubblesDesc },
             lsposedInstructionProvider = { it.featChatBubblesLsposedHint },
@@ -402,6 +392,19 @@ object FeatureRegistry {
             titleProvider = { it.featKeepLockNotifTitle },
             descriptionProvider = { it.featKeepLockNotifDesc },
             lsposedInstructionProvider = { it.featKeepLockNotifLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_CUSTOM_STATUS_BAR,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            badge = FeatureBadge.NEW,
+            titleProvider = { it.featCustomSbTitle },
+            descriptionProvider = { it.featCustomSbDesc },
+            lsposedInstructionProvider = { it.featCustomSbLsposedHint },
         ),
     )
 

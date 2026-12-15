@@ -17,6 +17,7 @@ import com.originhooks.app.xposed.handlers.CtsFrameworkHook
 import com.originhooks.app.xposed.handlers.CtsGoogleAppHook
 import com.originhooks.app.xposed.handlers.CtsSystemUiHomeHook
 import com.originhooks.app.xposed.handlers.CtsVivoGestureHook
+import com.originhooks.app.xposed.handlers.CustomStatusBarHook
 import com.originhooks.app.xposed.handlers.DisableBgNetRestrictHook
 import com.originhooks.app.xposed.handlers.DisableFlagSecureHook
 import com.originhooks.app.xposed.handlers.FcmFixGmsHook
@@ -100,6 +101,7 @@ class OriginHooksModule : XposedModule() {
     private var chatBubblesSystemUiHook: ChatBubblesSystemUiHook? = null
     private var multiAudioFocusHook: MultiAudioFocusHook? = null
     private var keepLockscreenNotifHook: KeepLockscreenNotifHook? = null
+    private var customStatusBarHook: CustomStatusBarHook? = null
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         touchDotHook?.onRemotePrefsChanged(key)
@@ -130,6 +132,7 @@ class OriginHooksModule : XposedModule() {
         chatBubblesSystemUiHook?.onRemotePrefsChanged(key)
         multiAudioFocusHook?.onRemotePrefsChanged(key)
         keepLockscreenNotifHook?.onRemotePrefsChanged(key)
+        customStatusBarHook?.onRemotePrefsChanged(key)
     }
 
     private fun ensureRemotePrefs(): SharedPreferences? {
@@ -428,6 +431,10 @@ class OriginHooksModule : XposedModule() {
                 val lockNotifHook = KeepLockscreenNotifHook(this) { ensureRemotePrefs() }
                 keepLockscreenNotifHook = lockNotifHook
                 lockNotifHook.install(cl)
+
+                val sbHook = CustomStatusBarHook(this) { ensureRemotePrefs() }
+                customStatusBarHook = sbHook
+                sbHook.install(cl)
 
                 WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
                 WorkbenchGates.installUi(this, cl) { ensureRemotePrefs() }
