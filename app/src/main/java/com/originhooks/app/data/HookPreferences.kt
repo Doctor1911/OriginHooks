@@ -86,7 +86,10 @@ object HookPreferences {
     const val KEY_LOCK_NOTIF_FOLD_BUBBLE = "lock_notif_fold_bubble"
     const val KEY_SB_EXTRA_HEIGHT_DP = "sb_extra_height_dp"
     const val KEY_SB_SHOW_SECONDS = "sb_show_seconds"
+    const val KEY_SB_CLOCK_SCALE_PCT = "sb_clock_scale_pct"
+    const val KEY_SB_RIGHT_ICON_SCALE_PCT = "sb_right_icon_scale_pct"
     const val KEY_SB_LANDSCAPE_ADAPT = "sb_landscape_adapt"
+    const val KEY_SB_LANDSCAPE_EXTRA_HEIGHT_DP = "sb_landscape_extra_height_dp"
     const val KEY_SB_BATTERY_UNIT = "sb_battery_unit"
     const val KEY_SB_BATTERY_REFRESH_SEC = "sb_battery_refresh_sec"
     const val SB_BATTERY_UNIT_W = "w"
@@ -99,8 +102,22 @@ object HookPreferences {
     const val KEY_SB_RIGHT_CUSTOM_TEXT = "sb_right_custom_text"
     const val KEY_SB_LEFT_COLOR_HEX = "sb_left_color_hex"
     const val KEY_SB_RIGHT_COLOR_HEX = "sb_right_color_hex"
+    const val KEY_SB_LEFT_RGB_MODE = "sb_left_rgb_mode"
+    const val KEY_SB_RIGHT_RGB_MODE = "sb_right_rgb_mode"
+    const val KEY_SB_LOCK_LEFT_RGB_MODE = "sb_lock_left_rgb_mode"
+    const val KEY_SB_LEFT_RGB_COLORS = "sb_left_rgb_colors"
+    const val KEY_SB_RIGHT_RGB_COLORS = "sb_right_rgb_colors"
+    const val KEY_SB_LOCK_LEFT_RGB_COLORS = "sb_lock_left_rgb_colors"
+    const val KEY_SB_RGB_SPEED = "sb_rgb_speed"
+    const val SB_RGB_OFF = "off"
+    const val SB_RGB_AUTO = "auto"
+    const val SB_RGB_CUSTOM = "custom"
+    const val DEFAULT_SB_RGB_COLORS = "#FF4D6D,#38BDF8,#34D399"
     const val KEY_SB_LEFT_TEXT_SP = "sb_left_text_sp"
     const val KEY_SB_RIGHT_TEXT_SP = "sb_right_text_sp"
+    const val KEY_SB_LEFT_FONT_WEIGHT = "sb_left_font_weight"
+    const val KEY_SB_RIGHT_FONT_WEIGHT = "sb_right_font_weight"
+    const val KEY_SB_LOCK_LEFT_FONT_WEIGHT = "sb_lock_left_font_weight"
     const val KEY_SB_LEFT_OFFSET_Y_DP = "sb_left_offset_y_dp"
     const val KEY_SB_LEFT_OFFSET_X_DP = "sb_left_offset_x_dp"
     const val KEY_SB_RIGHT_OFFSET_Y_DP = "sb_right_offset_y_dp"
@@ -631,11 +648,29 @@ object HookPreferences {
     fun setSbShowSeconds(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_SB_SHOW_SECONDS, enabled)
 
+    fun getSbClockScalePct(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_CLOCK_SCALE_PCT, 100).coerceIn(75, 140)
+
+    fun setSbClockScalePct(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_SB_CLOCK_SCALE_PCT, pct.coerceIn(75, 140))
+
+    fun getSbRightIconScalePct(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_RIGHT_ICON_SCALE_PCT, 100).coerceIn(75, 130)
+
+    fun setSbRightIconScalePct(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_SB_RIGHT_ICON_SCALE_PCT, pct.coerceIn(75, 130))
+
     fun isSbLandscapeAdapt(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_SB_LANDSCAPE_ADAPT, true)
 
     fun setSbLandscapeAdapt(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_SB_LANDSCAPE_ADAPT, enabled)
+
+    fun getSbLandscapeExtraHeightDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_LANDSCAPE_EXTRA_HEIGHT_DP, 6).coerceIn(0, 14)
+
+    fun setSbLandscapeExtraHeightDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_SB_LANDSCAPE_EXTRA_HEIGHT_DP, dp.coerceIn(0, 14))
 
     fun getSbBatteryUnit(context: Context, service: XposedService?): String {
         val raw = readStringPref(context, service, KEY_SB_BATTERY_UNIT, SB_BATTERY_UNIT_W)
@@ -655,10 +690,10 @@ object HookPreferences {
         writeIntPref(context, service, KEY_SB_BATTERY_REFRESH_SEC, sec.coerceIn(1, 30))
 
     fun getSbSubTextSp(context: Context, service: XposedService?): Int =
-        readIntPref(context, service, KEY_SB_SUB_TEXT_SP, 9).coerceIn(7, 11)
+        readIntPref(context, service, KEY_SB_SUB_TEXT_SP, 9).coerceIn(7, 18)
 
     fun setSbSubTextSp(context: Context, service: XposedService?, sp: Int) =
-        writeIntPref(context, service, KEY_SB_SUB_TEXT_SP, sp.coerceIn(7, 11))
+        writeIntPref(context, service, KEY_SB_SUB_TEXT_SP, sp.coerceIn(7, 18))
 
     fun getSbLeftContent(context: Context, service: XposedService?): String =
         readStringPref(context, service, KEY_SB_LEFT_CONTENT, SB_CONTENT_SOLAR_LUNAR)
@@ -739,6 +774,79 @@ object HookPreferences {
         getRemotePrefs(service)?.edit()?.putString(KEY_SB_RIGHT_COLOR_HEX, clean)?.apply()
     }
 
+    private fun normalizeRgbMode(raw: String): String = when (raw) {
+        SB_RGB_AUTO, SB_RGB_CUSTOM -> raw
+        else -> SB_RGB_OFF
+    }
+
+    fun parseRgbColorList(raw: String): List<String> {
+        val parsed = raw.split(",")
+            .map { normalizeColorHex(it) }
+            .filter { it.isNotEmpty() }
+            .take(6)
+        return if (parsed.size >= 2) parsed else DEFAULT_SB_RGB_COLORS.split(",")
+    }
+
+    fun getSbLeftRgbMode(context: Context, service: XposedService?): String =
+        normalizeRgbMode(readStringPref(context, service, KEY_SB_LEFT_RGB_MODE, SB_RGB_OFF))
+
+    fun setSbLeftRgbMode(context: Context, service: XposedService?, mode: String) {
+        val safe = normalizeRgbMode(mode)
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_LEFT_RGB_MODE, safe).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_LEFT_RGB_MODE, safe)?.apply()
+    }
+
+    fun getSbRightRgbMode(context: Context, service: XposedService?): String =
+        normalizeRgbMode(readStringPref(context, service, KEY_SB_RIGHT_RGB_MODE, SB_RGB_OFF))
+
+    fun setSbRightRgbMode(context: Context, service: XposedService?, mode: String) {
+        val safe = normalizeRgbMode(mode)
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_RIGHT_RGB_MODE, safe).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_RIGHT_RGB_MODE, safe)?.apply()
+    }
+
+    fun getSbLockLeftRgbMode(context: Context, service: XposedService?): String =
+        normalizeRgbMode(readStringPref(context, service, KEY_SB_LOCK_LEFT_RGB_MODE, SB_RGB_OFF))
+
+    fun setSbLockLeftRgbMode(context: Context, service: XposedService?, mode: String) {
+        val safe = normalizeRgbMode(mode)
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_LOCK_LEFT_RGB_MODE, safe).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_LOCK_LEFT_RGB_MODE, safe)?.apply()
+    }
+
+    fun getSbLeftRgbColors(context: Context, service: XposedService?): List<String> =
+        parseRgbColorList(readStringPref(context, service, KEY_SB_LEFT_RGB_COLORS, DEFAULT_SB_RGB_COLORS))
+
+    fun setSbLeftRgbColors(context: Context, service: XposedService?, colors: List<String>) {
+        val encoded = parseRgbColorList(colors.joinToString(",")).joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_LEFT_RGB_COLORS, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_LEFT_RGB_COLORS, encoded)?.apply()
+    }
+
+    fun getSbRightRgbColors(context: Context, service: XposedService?): List<String> =
+        parseRgbColorList(readStringPref(context, service, KEY_SB_RIGHT_RGB_COLORS, DEFAULT_SB_RGB_COLORS))
+
+    fun setSbRightRgbColors(context: Context, service: XposedService?, colors: List<String>) {
+        val encoded = parseRgbColorList(colors.joinToString(",")).joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_RIGHT_RGB_COLORS, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_RIGHT_RGB_COLORS, encoded)?.apply()
+    }
+
+    fun getSbLockLeftRgbColors(context: Context, service: XposedService?): List<String> =
+        parseRgbColorList(readStringPref(context, service, KEY_SB_LOCK_LEFT_RGB_COLORS, DEFAULT_SB_RGB_COLORS))
+
+    fun setSbLockLeftRgbColors(context: Context, service: XposedService?, colors: List<String>) {
+        val encoded = parseRgbColorList(colors.joinToString(",")).joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_SB_LOCK_LEFT_RGB_COLORS, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_SB_LOCK_LEFT_RGB_COLORS, encoded)?.apply()
+    }
+
+    fun getSbRgbSpeed(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_RGB_SPEED, 5).coerceIn(1, 10)
+
+    fun setSbRgbSpeed(context: Context, service: XposedService?, speed: Int) =
+        writeIntPref(context, service, KEY_SB_RGB_SPEED, speed.coerceIn(1, 10))
+
     fun getSbLeftTextSp(context: Context, service: XposedService?): Int {
         val remote = getRemotePrefs(service)
         val local = getLocalMirrorPrefs(context)
@@ -747,11 +855,11 @@ object HookPreferences {
             local.contains(KEY_SB_LEFT_TEXT_SP) -> local.getInt(KEY_SB_LEFT_TEXT_SP, 9)
             else -> getSbSubTextSp(context, service)
         }
-        return raw.coerceIn(7, 12)
+        return raw.coerceIn(7, 18)
     }
 
     fun setSbLeftTextSp(context: Context, service: XposedService?, sp: Int) =
-        writeIntPref(context, service, KEY_SB_LEFT_TEXT_SP, sp.coerceIn(7, 12))
+        writeIntPref(context, service, KEY_SB_LEFT_TEXT_SP, sp.coerceIn(7, 18))
 
     fun getSbRightTextSp(context: Context, service: XposedService?): Int {
         val remote = getRemotePrefs(service)
@@ -761,11 +869,29 @@ object HookPreferences {
             local.contains(KEY_SB_RIGHT_TEXT_SP) -> local.getInt(KEY_SB_RIGHT_TEXT_SP, 9)
             else -> getSbSubTextSp(context, service)
         }
-        return raw.coerceIn(7, 12)
+        return raw.coerceIn(7, 18)
     }
 
     fun setSbRightTextSp(context: Context, service: XposedService?, sp: Int) =
-        writeIntPref(context, service, KEY_SB_RIGHT_TEXT_SP, sp.coerceIn(7, 12))
+        writeIntPref(context, service, KEY_SB_RIGHT_TEXT_SP, sp.coerceIn(7, 18))
+
+    fun getSbLeftFontWeight(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_LEFT_FONT_WEIGHT, 500).coerceIn(200, 900)
+
+    fun setSbLeftFontWeight(context: Context, service: XposedService?, weight: Int) =
+        writeIntPref(context, service, KEY_SB_LEFT_FONT_WEIGHT, weight.coerceIn(200, 900))
+
+    fun getSbRightFontWeight(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_RIGHT_FONT_WEIGHT, 500).coerceIn(200, 900)
+
+    fun setSbRightFontWeight(context: Context, service: XposedService?, weight: Int) =
+        writeIntPref(context, service, KEY_SB_RIGHT_FONT_WEIGHT, weight.coerceIn(200, 900))
+
+    fun getSbLockLeftFontWeight(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_LOCK_LEFT_FONT_WEIGHT, 500).coerceIn(200, 900)
+
+    fun setSbLockLeftFontWeight(context: Context, service: XposedService?, weight: Int) =
+        writeIntPref(context, service, KEY_SB_LOCK_LEFT_FONT_WEIGHT, weight.coerceIn(200, 900))
 
     fun normalizeColorHex(raw: String): String {
         val trimmed = raw.trim().removePrefix("#").uppercase()
@@ -826,10 +952,10 @@ object HookPreferences {
     }
 
     fun getSbLockLeftTextSp(context: Context, service: XposedService?): Int =
-        readIntPref(context, service, KEY_SB_LOCK_LEFT_TEXT_SP, 13).coerceIn(9, 16)
+        readIntPref(context, service, KEY_SB_LOCK_LEFT_TEXT_SP, 13).coerceIn(9, 20)
 
     fun setSbLockLeftTextSp(context: Context, service: XposedService?, sp: Int) =
-        writeIntPref(context, service, KEY_SB_LOCK_LEFT_TEXT_SP, sp.coerceIn(9, 16))
+        writeIntPref(context, service, KEY_SB_LOCK_LEFT_TEXT_SP, sp.coerceIn(9, 20))
 
     fun getSbLockLeftOffsetYDp(context: Context, service: XposedService?): Int =
         readIntPref(context, service, KEY_SB_LOCK_LEFT_OFFSET_Y_DP, 0).coerceIn(-12, 12)

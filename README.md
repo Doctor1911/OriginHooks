@@ -1,4 +1,4 @@
-# OriginHooks v3.3.0
+# OriginHooks v3.3.1
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -33,7 +33,7 @@
 | 10 | **Giữ hiển thị thao tác chạm** | Không bị tự tắt dấu chấm chạm khi dùng quay màn hình S-capture, hỗ trợ tự bật lại sau khi khởi động máy. | OS 5 & 6 |
 | 11 | **Tùy biến điểm chạm (TouchDot)** | Thay chấm tròn chạm mặc định bằng ảnh hoặc ảnh động GIF của riêng bạn (hỗ trợ tách nền tự động). | OS 5 & 6 |
 | 12 | **Giữ thông báo trên màn hình khoá** *(Mới)* | Không bị tự ẩn thông báo khỏi màn hình khoá sau khi mở máy cho tới khi bạn bấm xem hoặc vuốt xoá; hỗ trợ gom gọn vào bong bóng "N thông báo" gốc của Vivo (chạm để mở). | OS 5 & 6 |
-| 13 | **Tùy biến thanh trạng thái (2 dòng & mở rộng)** *(Mới)* | Mở rộng chiều cao thanh trạng thái (`0 → +12dp`), hiển thị ngày dương lịch, âm lịch Việt Nam, tên riêng, giây đồng hồ hoặc nhiệt độ/công suất pin (`W`/`mA`, cả khi không sạc với chu kỳ tự chọn); tùy chỉnh độc lập từng bên trái, phải và góc trái màn hình khóa (nội dung, tên riêng, màu chữ, cỡ chữ, khoảng cách 4 hướng) cùng thích ứng xoay ngang. | OS 5 & 6 |
+| 13 | **Tùy biến thanh trạng thái (2 dòng & mở rộng)** *(Mới)* | Mở rộng chiều cao riêng cho dọc (`0 → +12dp`) & ngang (`0 → +14dp`), chỉnh cỡ đồng hồ (`75–140%`) & icon phải (`75–130%`), hiển thị dương/âm lịch Việt Nam, tên riêng, giây đồng hồ hoặc nhiệt độ/công suất pin (`W`/`mA` cả khi không sạc, chu kỳ `1–30s`); tùy chỉnh độc lập **Trái \| Phải \| Khóa (Trái)** với bảng chọn màu HSV, chữ **RGB cầu vồng / RGB tùy chỉnh** kèm tốc độ, độ đậm chữ (`200–900`) & khoảng cách 4 hướng. | OS 5 & 6 |
 
 ### Cử chỉ, Đa nhiệm & Trợ lý AI
 | # | Tính năng | Mô tả dễ hiểu | Hỗ trợ |

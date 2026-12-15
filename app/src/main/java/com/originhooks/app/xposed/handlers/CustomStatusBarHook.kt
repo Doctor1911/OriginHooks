@@ -20,6 +20,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.RelativeLayout
 import android.widget.TextView
@@ -63,17 +64,31 @@ class CustomStatusBarHook(
     @Volatile private var enabled: Boolean = false
     @Volatile private var extraHeightDp: Int = 0
     @Volatile private var showSeconds: Boolean = false
+    @Volatile private var clockScalePct: Int = 100
+    @Volatile private var rightIconScalePct: Int = 100
     @Volatile private var landscapeAdapt: Boolean = true
+    @Volatile private var landscapeExtraHeightDp: Int = 6
     @Volatile private var batteryUnit: String = HookPreferences.SB_BATTERY_UNIT_W
     @Volatile private var batteryRefreshSec: Int = 3
     @Volatile private var leftTextSp: Int = 9
     @Volatile private var rightTextSp: Int = 9
+    @Volatile private var leftFontWeight: Int = 500
+    @Volatile private var rightFontWeight: Int = 500
+    @Volatile private var lockLeftFontWeight: Int = 500
     @Volatile private var leftContent: String = HookPreferences.SB_CONTENT_SOLAR_LUNAR
     @Volatile private var rightContent: String = HookPreferences.SB_CONTENT_CUSTOM
     @Volatile private var leftCustomText: String = ""
     @Volatile private var rightCustomText: String = ""
     @Volatile private var leftColorInt: Int? = null
     @Volatile private var rightColorInt: Int? = null
+    @Volatile private var leftRgbMode: String = HookPreferences.SB_RGB_OFF
+    @Volatile private var rightRgbMode: String = HookPreferences.SB_RGB_OFF
+    @Volatile private var lockLeftRgbMode: String = HookPreferences.SB_RGB_OFF
+    @Volatile private var leftRgbColors: IntArray = intArrayOf(0xFFFF4D6D.toInt(), 0xFF38BDF8.toInt(), 0xFF34D399.toInt())
+    @Volatile private var rightRgbColors: IntArray = intArrayOf(0xFFFF4D6D.toInt(), 0xFF38BDF8.toInt(), 0xFF34D399.toInt())
+    @Volatile private var lockLeftRgbColors: IntArray = intArrayOf(0xFFFF4D6D.toInt(), 0xFF38BDF8.toInt(), 0xFF34D399.toInt())
+    @Volatile private var rgbSpeed: Int = 5
+    @Volatile private var rgbStartMs: Long = System.currentTimeMillis()
     @Volatile private var leftOffsetYDp: Int = 0
     @Volatile private var leftOffsetXDp: Int = 0
     @Volatile private var rightOffsetYDp: Int = 0
@@ -91,6 +106,7 @@ class CustomStatusBarHook(
     @Volatile private var clockUpdateDirectlyMethod: Method? = null
     @Volatile private var clockUpdateMethod: Method? = null
     @Volatile private var secondsForcedByUs: Boolean = false
+    @Volatile private var defaultClockTextSizePx: Float = 0f
     @Volatile private var lastClockTintColor: Int = Color.WHITE
 
     @Volatile private var topClockRef: WeakReference<TextView>? = null
@@ -99,8 +115,17 @@ class CustomStatusBarHook(
     @Volatile private var keyguardCarrierField: Field? = null
     @Volatile private var sbContentsField: Field? = null
     @Volatile private var psbvUpdateHeightMethod: Method? = null
+    @Volatile private var psbvUpdateWindowHeightMethod: Method? = null
     @Volatile private var windowControllerRef: WeakReference<Any>? = null
     @Volatile private var refreshHeightMethod: Method? = null
+    @Volatile private var wcBarHeightField: Field? = null
+    @Volatile private var wcLpField: Field? = null
+    @Volatile private var wcLpChangedField: Field? = null
+    @Volatile private var wcWindowManagerField: Field? = null
+    @Volatile private var wcStatusBarWindowViewField: Field? = null
+    @Volatile private var wcIsAttachedField: Field? = null
+    @Volatile private var initialHeightSynced: Boolean = false
+    private val inHeightHook = ThreadLocal<Boolean>()
 
     @Volatile private var appContext: Context? = null
     @Volatile private var batteryReceiverRegistered: Boolean = false
@@ -129,6 +154,14 @@ class CustomStatusBarHook(
         }
     }
 
+    private val rgbTickRunnable: Runnable = object : Runnable {
+        override fun run() {
+            if (!batteryReceiverRegistered || !isScreenInteractive || !needsRgbTicker()) return
+            applyRgbColorsNow()
+            mainHandler.postDelayed(this, rgbTickIntervalMs())
+        }
+    }
+
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val action = intent?.action ?: return
@@ -136,6 +169,7 @@ class CustomStatusBarHook(
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
                     mainHandler.removeCallbacks(batteryPollRunnable)
+                    mainHandler.removeCallbacks(rgbTickRunnable)
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     isScreenInteractive = true
@@ -145,10 +179,16 @@ class CustomStatusBarHook(
                         mainHandler.post { refreshAllUiLive() }
                         scheduleBatteryPoll()
                     }
+                    if (needsRgbTicker()) {
+                        applyRgbColorsNow()
+                        scheduleRgbTick()
+                    }
                 }
                 Intent.ACTION_BATTERY_CHANGED -> {
-                    updateBatterySnapshot(context ?: appContext, intent)
-                    mainHandler.post { refreshAllUiLive() }
+                    if (needsBatteryData()) {
+                        updateBatterySnapshot(context ?: appContext, intent)
+                        mainHandler.post { refreshAllUiLive() }
+                    }
                 }
             }
         }
@@ -169,12 +209,18 @@ class CustomStatusBarHook(
             key == enabledKey ||
             key == HookPreferences.KEY_SB_EXTRA_HEIGHT_DP ||
             key == HookPreferences.KEY_SB_SHOW_SECONDS ||
+            key == HookPreferences.KEY_SB_CLOCK_SCALE_PCT ||
+            key == HookPreferences.KEY_SB_RIGHT_ICON_SCALE_PCT ||
             key == HookPreferences.KEY_SB_LANDSCAPE_ADAPT ||
+            key == HookPreferences.KEY_SB_LANDSCAPE_EXTRA_HEIGHT_DP ||
             key == HookPreferences.KEY_SB_BATTERY_UNIT ||
             key == HookPreferences.KEY_SB_BATTERY_REFRESH_SEC ||
             key == HookPreferences.KEY_SB_SUB_TEXT_SP ||
             key == HookPreferences.KEY_SB_LEFT_TEXT_SP ||
             key == HookPreferences.KEY_SB_RIGHT_TEXT_SP ||
+            key == HookPreferences.KEY_SB_LEFT_FONT_WEIGHT ||
+            key == HookPreferences.KEY_SB_RIGHT_FONT_WEIGHT ||
+            key == HookPreferences.KEY_SB_LOCK_LEFT_FONT_WEIGHT ||
             key == HookPreferences.KEY_SB_LEFT_CONTENT ||
             key == HookPreferences.KEY_SB_RIGHT_CONTENT ||
             key == HookPreferences.KEY_SB_CUSTOM_TEXT ||
@@ -182,6 +228,13 @@ class CustomStatusBarHook(
             key == HookPreferences.KEY_SB_RIGHT_CUSTOM_TEXT ||
             key == HookPreferences.KEY_SB_LEFT_COLOR_HEX ||
             key == HookPreferences.KEY_SB_RIGHT_COLOR_HEX ||
+            key == HookPreferences.KEY_SB_LEFT_RGB_MODE ||
+            key == HookPreferences.KEY_SB_RIGHT_RGB_MODE ||
+            key == HookPreferences.KEY_SB_LOCK_LEFT_RGB_MODE ||
+            key == HookPreferences.KEY_SB_LEFT_RGB_COLORS ||
+            key == HookPreferences.KEY_SB_RIGHT_RGB_COLORS ||
+            key == HookPreferences.KEY_SB_LOCK_LEFT_RGB_COLORS ||
+            key == HookPreferences.KEY_SB_RGB_SPEED ||
             key == HookPreferences.KEY_SB_LEFT_OFFSET_Y_DP ||
             key == HookPreferences.KEY_SB_LEFT_OFFSET_X_DP ||
             key == HookPreferences.KEY_SB_RIGHT_OFFSET_Y_DP ||
@@ -218,9 +271,18 @@ class CustomStatusBarHook(
         showSeconds = runCatching {
             prefs.getBoolean(HookPreferences.KEY_SB_SHOW_SECONDS, false)
         }.getOrDefault(false)
+        clockScalePct = runCatching {
+            prefs.getInt(HookPreferences.KEY_SB_CLOCK_SCALE_PCT, 100)
+        }.getOrDefault(100).coerceIn(75, 140)
+        rightIconScalePct = runCatching {
+            prefs.getInt(HookPreferences.KEY_SB_RIGHT_ICON_SCALE_PCT, 100)
+        }.getOrDefault(100).coerceIn(75, 130)
         landscapeAdapt = runCatching {
             prefs.getBoolean(HookPreferences.KEY_SB_LANDSCAPE_ADAPT, true)
         }.getOrDefault(true)
+        landscapeExtraHeightDp = runCatching {
+            prefs.getInt(HookPreferences.KEY_SB_LANDSCAPE_EXTRA_HEIGHT_DP, 6)
+        }.getOrDefault(6).coerceIn(0, 14)
         batteryUnit = runCatching {
             val raw = prefs.getString(HookPreferences.KEY_SB_BATTERY_UNIT, HookPreferences.SB_BATTERY_UNIT_W)
             if (raw == HookPreferences.SB_BATTERY_UNIT_MA) {
@@ -234,21 +296,30 @@ class CustomStatusBarHook(
         }.getOrDefault(3).coerceIn(1, 30)
         val legacySp = runCatching {
             prefs.getInt(HookPreferences.KEY_SB_SUB_TEXT_SP, 9)
-        }.getOrDefault(9).coerceIn(7, 12)
+        }.getOrDefault(9).coerceIn(7, 18)
         leftTextSp = runCatching {
             if (prefs.contains(HookPreferences.KEY_SB_LEFT_TEXT_SP)) {
                 prefs.getInt(HookPreferences.KEY_SB_LEFT_TEXT_SP, legacySp)
             } else {
                 legacySp
             }
-        }.getOrDefault(legacySp).coerceIn(7, 12)
+        }.getOrDefault(legacySp).coerceIn(7, 18)
         rightTextSp = runCatching {
             if (prefs.contains(HookPreferences.KEY_SB_RIGHT_TEXT_SP)) {
                 prefs.getInt(HookPreferences.KEY_SB_RIGHT_TEXT_SP, legacySp)
             } else {
                 legacySp
             }
-        }.getOrDefault(legacySp).coerceIn(7, 12)
+        }.getOrDefault(legacySp).coerceIn(7, 18)
+        leftFontWeight = runCatching {
+            prefs.getInt(HookPreferences.KEY_SB_LEFT_FONT_WEIGHT, 500)
+        }.getOrDefault(500).coerceIn(200, 900)
+        rightFontWeight = runCatching {
+            prefs.getInt(HookPreferences.KEY_SB_RIGHT_FONT_WEIGHT, 500)
+        }.getOrDefault(500).coerceIn(200, 900)
+        lockLeftFontWeight = runCatching {
+            prefs.getInt(HookPreferences.KEY_SB_LOCK_LEFT_FONT_WEIGHT, 500)
+        }.getOrDefault(500).coerceIn(200, 900)
         leftContent = runCatching {
             prefs.getString(HookPreferences.KEY_SB_LEFT_CONTENT, HookPreferences.SB_CONTENT_SOLAR_LUNAR)
         }.getOrNull() ?: HookPreferences.SB_CONTENT_SOLAR_LUNAR
@@ -278,6 +349,27 @@ class CustomStatusBarHook(
         rightColorInt = parseOptionalColor(
             runCatching { prefs.getString(HookPreferences.KEY_SB_RIGHT_COLOR_HEX, "") }.getOrNull().orEmpty()
         )
+        leftRgbMode = runCatching {
+            prefs.getString(HookPreferences.KEY_SB_LEFT_RGB_MODE, HookPreferences.SB_RGB_OFF)
+        }.getOrNull() ?: HookPreferences.SB_RGB_OFF
+        rightRgbMode = runCatching {
+            prefs.getString(HookPreferences.KEY_SB_RIGHT_RGB_MODE, HookPreferences.SB_RGB_OFF)
+        }.getOrNull() ?: HookPreferences.SB_RGB_OFF
+        lockLeftRgbMode = runCatching {
+            prefs.getString(HookPreferences.KEY_SB_LOCK_LEFT_RGB_MODE, HookPreferences.SB_RGB_OFF)
+        }.getOrNull() ?: HookPreferences.SB_RGB_OFF
+        leftRgbColors = parseRgbIntArray(
+            runCatching { prefs.getString(HookPreferences.KEY_SB_LEFT_RGB_COLORS, HookPreferences.DEFAULT_SB_RGB_COLORS) }.getOrNull().orEmpty()
+        )
+        rightRgbColors = parseRgbIntArray(
+            runCatching { prefs.getString(HookPreferences.KEY_SB_RIGHT_RGB_COLORS, HookPreferences.DEFAULT_SB_RGB_COLORS) }.getOrNull().orEmpty()
+        )
+        lockLeftRgbColors = parseRgbIntArray(
+            runCatching { prefs.getString(HookPreferences.KEY_SB_LOCK_LEFT_RGB_COLORS, HookPreferences.DEFAULT_SB_RGB_COLORS) }.getOrNull().orEmpty()
+        )
+        rgbSpeed = runCatching {
+            prefs.getInt(HookPreferences.KEY_SB_RGB_SPEED, 5)
+        }.getOrDefault(5).coerceIn(1, 10)
         leftOffsetYDp = runCatching {
             prefs.getInt(HookPreferences.KEY_SB_LEFT_OFFSET_Y_DP, 0)
         }.getOrDefault(0).coerceIn(-10, 12)
@@ -301,7 +393,7 @@ class CustomStatusBarHook(
         )
         lockLeftTextSp = runCatching {
             prefs.getInt(HookPreferences.KEY_SB_LOCK_LEFT_TEXT_SP, 13)
-        }.getOrDefault(13).coerceIn(9, 16)
+        }.getOrDefault(13).coerceIn(9, 20)
         lockLeftOffsetYDp = runCatching {
             prefs.getInt(HookPreferences.KEY_SB_LOCK_LEFT_OFFSET_Y_DP, 0)
         }.getOrDefault(0).coerceIn(-12, 12)
@@ -317,6 +409,32 @@ class CustomStatusBarHook(
             var hooked = 0
             for (method in sbuCls.declaredMethods) {
                 if (method.name == "getStatusBarHeight" &&
+                    method.parameterCount == 1 &&
+                    method.parameterTypes[0] == Context::class.java
+                ) {
+                    method.isAccessible = true
+                    module.hook(method)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (inHeightHook.get() == true) return@intercept chain.proceed()
+                            inHeightHook.set(true)
+                            val base = try {
+                                (chain.proceed() as? Int) ?: return@intercept 0
+                            } finally {
+                                inHeightHook.set(false)
+                            }
+                            if (!enabled) return@intercept base
+                            val ctx = chain.getArg(0) as? Context ?: return@intercept base
+                            val isPortrait = ctx.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+                            val extra = extraHeightForOrientation(isPortrait)
+                            if (extra > 0) {
+                                base + (extra * ctx.resources.displayMetrics.density).roundToInt()
+                            } else {
+                                base
+                            }
+                        }
+                    hooked++
+                } else if (method.name == "getStatusBarHeight" &&
                     method.parameterCount == 2 &&
                     method.parameterTypes[0] == Resources::class.java
                 ) {
@@ -324,7 +442,13 @@ class CustomStatusBarHook(
                     module.hook(method)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
-                            val base = (chain.proceed() as? Int) ?: return@intercept 0
+                            if (inHeightHook.get() == true) return@intercept chain.proceed()
+                            inHeightHook.set(true)
+                            val base = try {
+                                (chain.proceed() as? Int) ?: return@intercept 0
+                            } finally {
+                                inHeightHook.set(false)
+                            }
                             if (!enabled) return@intercept base
                             val res = chain.getArg(0) as? Resources ?: return@intercept base
                             val isPortrait = res.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
@@ -344,7 +468,13 @@ class CustomStatusBarHook(
                     module.hook(method)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
-                            val base = (chain.proceed() as? Int) ?: return@intercept 0
+                            if (inHeightHook.get() == true) return@intercept chain.proceed()
+                            inHeightHook.set(true)
+                            val base = try {
+                                (chain.proceed() as? Int) ?: return@intercept 0
+                            } finally {
+                                inHeightHook.set(false)
+                            }
                             if (!enabled) return@intercept base
                             val ctx = chain.getArg(0) as? Context ?: return@intercept base
                             val rot = (chain.getArg(1) as? Int) ?: 0
@@ -371,21 +501,56 @@ class CustomStatusBarHook(
             "com.android.systemui.statusbar.window.StatusBarWindowControllerImpl", // OS 6
             "com.android.systemui.statusbar.window.StatusBarWindowController",     // OS 5
         )
+        val captureMethods = setOf(
+            "refreshStatusBarHeight",
+            "attach",
+            "apply",
+            "applyHeight",
+            "onRotationChanged",
+            "getBarLayoutParams",
+        )
         for (clsName in candidates) {
             runCatching {
                 val cls = Class.forName(clsName, false, cl)
                 if (cls.isInterface) return@runCatching
-                val refreshM = cls.declaredMethods.firstOrNull {
-                    it.name == "refreshStatusBarHeight" && it.parameterCount == 0
-                }?.apply { isAccessible = true }
-                if (refreshM != null) {
-                    refreshHeightMethod = refreshM
-                    module.hook(refreshM)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                        .intercept { chain ->
-                            chain.thisObject?.let { windowControllerRef = WeakReference(it) }
-                            chain.proceed()
+                if (wcBarHeightField == null) {
+                    wcBarHeightField = findField(cls, "mBarHeight") ?: findField(cls, "barHeight")
+                }
+                if (wcLpField == null) {
+                    wcLpField = findField(cls, "mLp") ?: findField(cls, "lp")
+                }
+                if (wcLpChangedField == null) {
+                    wcLpChangedField = findField(cls, "mLpChanged") ?: findField(cls, "lpChanged")
+                }
+                if (wcWindowManagerField == null) {
+                    wcWindowManagerField = findField(cls, "mWindowManager") ?: findField(cls, "windowManager")
+                }
+                if (wcStatusBarWindowViewField == null) {
+                    wcStatusBarWindowViewField = findField(cls, "mStatusBarWindowView")
+                        ?: findField(cls, "statusBarWindowView")
+                }
+                if (wcIsAttachedField == null) {
+                    wcIsAttachedField = findField(cls, "mIsAttached") ?: findField(cls, "isAttached")
+                }
+
+                var hooked = 0
+                for (method in cls.declaredMethods) {
+                    if (method.name == "refreshStatusBarHeight" && method.parameterCount == 0) {
+                        method.isAccessible = true
+                        if (refreshHeightMethod == null) {
+                            refreshHeightMethod = method
                         }
+                    }
+                    if (method.name in captureMethods) {
+                        method.isAccessible = true
+                        module.hook(method)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                chain.thisObject?.let { captureWindowController(it) }
+                                chain.proceed()
+                            }
+                        hooked++
+                    }
                 }
                 for (ctor in cls.declaredConstructors) {
                     ctor.isAccessible = true
@@ -393,13 +558,42 @@ class CustomStatusBarHook(
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
                             val res = chain.proceed()
-                            chain.thisObject?.let { windowControllerRef = WeakReference(it) }
+                            chain.thisObject?.let { captureWindowController(it) }
                             res
                         }
+                    hooked++
                 }
-                module.log(Log.INFO, TAG, "Hooked $clsName for live height refresh")
-                return
+                module.log(Log.INFO, TAG, "Hooked $clsName ($hooked hooks) for live height refresh")
             }
+        }
+    }
+
+    private fun captureWindowController(instance: Any) {
+        windowControllerRef = WeakReference(instance)
+        val cls = instance.javaClass
+        if (refreshHeightMethod == null || refreshHeightMethod?.declaringClass != cls) {
+            cls.declaredMethods.firstOrNull {
+                it.name == "refreshStatusBarHeight" && it.parameterCount == 0
+            }?.apply { isAccessible = true }?.let { refreshHeightMethod = it }
+        }
+        if (wcBarHeightField == null || wcBarHeightField?.declaringClass != cls) {
+            wcBarHeightField = findField(cls, "mBarHeight") ?: findField(cls, "barHeight")
+        }
+        if (wcLpField == null || wcLpField?.declaringClass != cls) {
+            wcLpField = findField(cls, "mLp") ?: findField(cls, "lp")
+        }
+        if (wcLpChangedField == null || wcLpChangedField?.declaringClass != cls) {
+            wcLpChangedField = findField(cls, "mLpChanged") ?: findField(cls, "lpChanged")
+        }
+        if (wcWindowManagerField == null || wcWindowManagerField?.declaringClass != cls) {
+            wcWindowManagerField = findField(cls, "mWindowManager") ?: findField(cls, "windowManager")
+        }
+        if (wcStatusBarWindowViewField == null || wcStatusBarWindowViewField?.declaringClass != cls) {
+            wcStatusBarWindowViewField = findField(cls, "mStatusBarWindowView")
+                ?: findField(cls, "statusBarWindowView")
+        }
+        if (wcIsAttachedField == null || wcIsAttachedField?.declaringClass != cls) {
+            wcIsAttachedField = findField(cls, "mIsAttached") ?: findField(cls, "isAttached")
         }
     }
 
@@ -410,6 +604,9 @@ class CustomStatusBarHook(
             sbContentsField = findField(cls, "mSbContents")
             psbvUpdateHeightMethod = cls.declaredMethods.firstOrNull {
                 it.name == "updateStatusBarHeight" && it.parameterCount == 0
+            }?.apply { isAccessible = true }
+            psbvUpdateWindowHeightMethod = cls.declaredMethods.firstOrNull {
+                it.name == "updateWindowHeight" && it.parameterCount == 0
             }?.apply { isAccessible = true }
 
             var hooked = 0
@@ -433,6 +630,10 @@ class CustomStatusBarHook(
                                     appContext = psbv.context.applicationContext ?: psbv.context
                                     mainHandler.post { syncBatteryReceiverState() }
                                 }
+                                if (!initialHeightSynced) {
+                                    initialHeightSynced = true
+                                    mainHandler.postDelayed({ refreshStatusBarHeightLive() }, 350L)
+                                }
                                 psbv.post { updateAllSubLineOverlays(psbv) }
                             }
                             res
@@ -448,42 +649,55 @@ class CustomStatusBarHook(
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     private fun hookKeyguardStatusBarView(cl: ClassLoader) {
-        runCatching {
-            val cls = Class.forName("com.android.systemui.statusbar.phone.KeyguardStatusBarView", false, cl)
-            keyguardCarrierField = findField(cls, "mCarrierLabel")
-            var hooked = 0
-            for (method in cls.declaredMethods) {
-                val isZeroArgTarget = (method.name == "onFinishInflate" ||
-                    method.name == "onAttachedToWindow" ||
-                    method.name == "updateIconsAndTextColors" ||
-                    method.name == "updateVisibilities" ||
-                    method.name == "onThemeChanged") && method.parameterCount == 0
-                val isConfigTarget = method.name == "onConfigurationChanged" &&
-                    method.parameterCount == 1 &&
-                    method.parameterTypes[0] == Configuration::class.java
-                if (isZeroArgTarget || isConfigTarget) {
-                    method.isAccessible = true
-                    module.hook(method)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                        .intercept { chain ->
-                            val res = chain.proceed()
-                            val ksbv = chain.thisObject as? ViewGroup
-                            if (ksbv != null) {
-                                keyguardStatusBarRef = WeakReference(ksbv)
-                                if (appContext == null) {
-                                    appContext = ksbv.context.applicationContext ?: ksbv.context
-                                    mainHandler.post { syncBatteryReceiverState() }
-                                }
-                                ksbv.post { updateLockscreenLeftOverlay(ksbv) }
-                            }
-                            res
-                        }
-                    hooked++
+        val candidates = listOf(
+            "com.vivo.systemui.statusbar.phone.VivoKeyguardStatusBarView", // OriginOS 5 & 6 primary
+            "com.android.systemui.statusbar.phone.KeyguardStatusBarView",  // AOSP fallback
+        )
+        val targetNames = setOf(
+            "onFinishInflate",
+            "onAttachedToWindow",
+            "updateIconsAndTextColors",
+            "onThemeChanged",
+            "setIconsColor",
+            "setDarkOnKeyguard",
+            "updateVisibilities",
+            "updatePadding",
+            "updateKeyguardStatusBarHeight",
+            "onConfigurationChanged",
+            "setVisibility",
+        )
+        for (clsName in candidates) {
+            runCatching {
+                val cls = Class.forName(clsName, false, cl)
+                if (keyguardCarrierField == null) {
+                    keyguardCarrierField = findField(cls, "mCarrierLabel")
                 }
+                var hooked = 0
+                for (method in cls.declaredMethods) {
+                    if (method.name in targetNames) {
+                        method.isAccessible = true
+                        module.hook(method)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val res = chain.proceed()
+                                val ksbv = chain.thisObject as? ViewGroup
+                                if (ksbv != null) {
+                                    keyguardStatusBarRef = WeakReference(ksbv)
+                                    if (appContext == null) {
+                                        appContext = ksbv.context.applicationContext ?: ksbv.context
+                                        mainHandler.post { syncBatteryReceiverState() }
+                                    }
+                                    ksbv.post { updateLockscreenLeftOverlay(ksbv) }
+                                }
+                                res
+                            }
+                        hooked++
+                    }
+                }
+                module.log(Log.INFO, TAG, "Hooked $clsName ($hooked methods)")
+            }.onFailure { err ->
+                module.log(Log.WARN, TAG, "$clsName hook skipped: ${err.message}")
             }
-            module.log(Log.INFO, TAG, "Hooked KeyguardStatusBarView ($hooked methods)")
-        }.onFailure { err ->
-            module.log(Log.WARN, TAG, "KeyguardStatusBarView hook failed: ${err.message}")
         }
     }
 
@@ -517,6 +731,9 @@ class CustomStatusBarHook(
                         if (!isTopStatusBarClock(clock)) return@intercept chain.proceed()
 
                         topClockRef = WeakReference(clock)
+                        if (defaultClockTextSizePx <= 0f) {
+                            defaultClockTextSizePx = clock.textSize
+                        }
                         if (appContext == null) {
                             appContext = clock.context.applicationContext ?: clock.context
                             mainHandler.post { syncBatteryReceiverState() }
@@ -524,11 +741,14 @@ class CustomStatusBarHook(
 
                         if (!enabled) {
                             restoreClockSecondsIfNeeded(clock)
+                            applyClockScale(clock)
                             phoneStatusBarRef?.get()?.let { psbv ->
                                 updateAllSubLineOverlays(psbv)
                             }
                             return@intercept chain.proceed()
                         }
+
+                        applyClockScale(clock)
 
                         if (showSeconds) {
                             runCatching {
@@ -631,6 +851,44 @@ class CustomStatusBarHook(
         }
     }
 
+    private fun applyClockScale(clock: TextView) {
+        val basePx = defaultClockTextSizePx
+        if (basePx <= 0f) return
+        val factor = if (enabled) clockScalePct / 100f else 1.0f
+        val targetPx = basePx * factor
+        if (abs(clock.textSize - targetPx) > 0.5f) {
+            clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, targetPx)
+        }
+    }
+
+    private fun applyRightIconScale(endContainer: FrameLayout, endContent: View?) {
+        if (endContent == null) return
+        val scale = if (enabled) rightIconScalePct / 100f else 1.0f
+        if (scale != 1.0f) {
+            endContainer.clipChildren = false
+            endContainer.clipToPadding = false
+            if (endContent is ViewGroup) {
+                endContent.clipChildren = false
+                endContent.clipToPadding = false
+            }
+        }
+        if (endContent.width > 0 && endContent.height > 0) {
+            endContent.pivotX = endContent.width.toFloat()
+            endContent.pivotY = endContent.height * 0.5f
+        }
+        if (endContent.getTag(TAG_KEY_PIVOT_LISTENER) != true) {
+            endContent.setTag(TAG_KEY_PIVOT_LISTENER, true)
+            endContent.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                if (v.width > 0 && v.height > 0) {
+                    v.pivotX = v.width.toFloat()
+                    v.pivotY = v.height * 0.5f
+                }
+            }
+        }
+        if (endContent.scaleX != scale) endContent.scaleX = scale
+        if (endContent.scaleY != scale) endContent.scaleY = scale
+    }
+
     private fun updateAllSubLineOverlays(psbv: ViewGroup, cal: Calendar = Calendar.getInstance()) {
         updateLeftSideOverlay(psbv, cal)
         updateRightSideOverlay(psbv, cal)
@@ -657,13 +915,13 @@ class CustomStatusBarHook(
 
         val liveTint = topClockRef?.get()?.currentTextColor ?: lastClockTintColor
         lastClockTintColor = liveTint
-        val resolvedLeftColor = leftColorInt ?: withSubAlpha(liveTint)
+        val resolvedLeftColor = resolveSideColor(leftRgbMode, leftRgbColors, leftColorInt, withSubAlpha(liveTint), 0f)
 
         val ctx = psbv.context
         val clockStartPad = topClockRef?.get()?.paddingStart ?: 0
         val desiredBottomMargin = dpToPx(ctx, if (isLandscape) 0 else if (extraHeightDp >= 4) 1 else 0)
         val effectiveSp = if (isLandscape) (leftTextSp - 1).coerceAtLeast(7) else leftTextSp
-        val effectiveMaxWidth = dpToPx(ctx, if (isLandscape) 196 else 144)
+        val effectiveMaxWidth = dpToPx(ctx, if (isLandscape) 220 else 160)
         val effectiveOffsetY = if (isLandscape) leftOffsetYDp.coerceIn(-6, 6) else leftOffsetYDp
 
         if (subView == null) {
@@ -697,6 +955,7 @@ class CustomStatusBarHook(
         }
 
         subView.maxWidth = effectiveMaxWidth
+        subView.typeface = createWeightTypeface(leftFontWeight)
         subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, effectiveSp.toFloat())
         subView.setTextColor(resolvedLeftColor)
         subView.translationX = dpToPx(ctx, leftOffsetXDp).toFloat()
@@ -720,6 +979,7 @@ class CustomStatusBarHook(
     private fun updateRightSideOverlay(psbv: ViewGroup, cal: Calendar = Calendar.getInstance()) {
         val endContainer = findEndSideContainer(psbv) ?: return
         val endContent = findPrimaryChild(endContainer, TAG_RIGHT_SUB_VIEW)
+        applyRightIconScale(endContainer, endContent)
         var subView = endContainer.findViewWithTag<TextView>(TAG_RIGHT_SUB_VIEW)
 
         val isLandscape = psbv.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -738,12 +998,12 @@ class CustomStatusBarHook(
 
         val liveTint = topClockRef?.get()?.currentTextColor ?: lastClockTintColor
         lastClockTintColor = liveTint
-        val resolvedRightColor = rightColorInt ?: withSubAlpha(liveTint)
+        val resolvedRightColor = resolveSideColor(rightRgbMode, rightRgbColors, rightColorInt, withSubAlpha(liveTint), 120f)
 
         val ctx = psbv.context
         val desiredBottomMargin = dpToPx(ctx, if (isLandscape) 0 else if (extraHeightDp >= 4) 1 else 0)
         val effectiveSp = if (isLandscape) (rightTextSp - 1).coerceAtLeast(7) else rightTextSp
-        val effectiveMaxWidth = dpToPx(ctx, if (isLandscape) 196 else 144)
+        val effectiveMaxWidth = dpToPx(ctx, if (isLandscape) 220 else 160)
         val effectiveOffsetY = if (isLandscape) rightOffsetYDp.coerceIn(-6, 6) else rightOffsetYDp
 
         if (subView == null) {
@@ -775,6 +1035,7 @@ class CustomStatusBarHook(
         }
 
         subView.maxWidth = effectiveMaxWidth
+        subView.typeface = createWeightTypeface(rightFontWeight)
         subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, effectiveSp.toFloat())
         subView.setTextColor(resolvedRightColor)
         subView.translationX = dpToPx(ctx, rightOffsetXDp).toFloat()
@@ -806,21 +1067,94 @@ class CustomStatusBarHook(
     private fun extraHeightForOrientation(isPortrait: Boolean): Int {
         if (isPortrait) return extraHeightDp
         if (!landscapeAdapt) return 0
-        return if (hasAnySubLineEnabled()) {
-            extraHeightDp.coerceAtLeast(6).coerceAtMost(10)
-        } else {
-            extraHeightDp.coerceAtMost(8)
-        }
+        return landscapeExtraHeightDp
     }
 
     private fun applySubTextColors(tint: Int) {
         val psbv = phoneStatusBarRef?.get() ?: return
         val subTint = withSubAlpha(tint)
         findStartSideContainer(psbv)?.findViewWithTag<TextView>(TAG_LEFT_SUB_VIEW)
-            ?.setTextColor(leftColorInt ?: subTint)
+            ?.setTextColor(resolveSideColor(leftRgbMode, leftRgbColors, leftColorInt, subTint, 0f))
         findEndSideContainer(psbv)?.findViewWithTag<TextView>(TAG_RIGHT_SUB_VIEW)
-            ?.setTextColor(rightColorInt ?: subTint)
+            ?.setTextColor(resolveSideColor(rightRgbMode, rightRgbColors, rightColorInt, subTint, 120f))
     }
+
+    private fun applyRgbColorsNow() {
+        val psbv = phoneStatusBarRef?.get()
+        if (psbv != null) {
+            val subTint = withSubAlpha(lastClockTintColor)
+            if (leftRgbMode != HookPreferences.SB_RGB_OFF) {
+                findStartSideContainer(psbv)?.findViewWithTag<TextView>(TAG_LEFT_SUB_VIEW)
+                    ?.setTextColor(resolveSideColor(leftRgbMode, leftRgbColors, leftColorInt, subTint, 0f))
+            }
+            if (rightRgbMode != HookPreferences.SB_RGB_OFF) {
+                findEndSideContainer(psbv)?.findViewWithTag<TextView>(TAG_RIGHT_SUB_VIEW)
+                    ?.setTextColor(resolveSideColor(rightRgbMode, rightRgbColors, rightColorInt, subTint, 120f))
+            }
+        }
+        val ksbv = keyguardStatusBarRef?.get()
+        if (ksbv != null && lockLeftRgbMode != HookPreferences.SB_RGB_OFF) {
+            ksbv.findViewWithTag<TextView>(TAG_LOCK_LEFT_VIEW)
+                ?.setTextColor(resolveSideColor(lockLeftRgbMode, lockLeftRgbColors, lockLeftColorInt, lastClockTintColor, 240f))
+        }
+    }
+
+    private fun resolveSideColor(
+        rgbMode: String,
+        rgbColors: IntArray,
+        staticColor: Int?,
+        fallbackAuto: Int,
+        phaseOffsetDeg: Float,
+    ): Int {
+        val speedFactor = rgbSpeed * 0.2f
+        val elapsedSec = (((System.currentTimeMillis() - rgbStartMs) % 3_600_000L) / 1000f) * speedFactor
+        return when (rgbMode) {
+            HookPreferences.SB_RGB_AUTO -> {
+                val hue = ((elapsedSec * 72f) + phaseOffsetDeg) % 360f
+                Color.HSVToColor(floatArrayOf(if (hue < 0f) hue + 360f else hue, 0.85f, 1.0f))
+            }
+            HookPreferences.SB_RGB_CUSTOM -> {
+                if (rgbColors.size < 2) {
+                    staticColor ?: fallbackAuto
+                } else {
+                    val segDuration = 1.6f
+                    val total = (elapsedSec / segDuration) + (phaseOffsetDeg / 360f)
+                    val idx0 = total.toInt() % rgbColors.size
+                    val idx1 = (idx0 + 1) % rgbColors.size
+                    val frac = total - total.toInt()
+                    lerpArgb(rgbColors[idx0], rgbColors[idx1], frac)
+                }
+            }
+            else -> staticColor ?: fallbackAuto
+        }
+    }
+
+    private fun lerpArgb(c0: Int, c1: Int, t: Float): Int {
+        val f = t.coerceIn(0f, 1f)
+        val a = (Color.alpha(c0) + (Color.alpha(c1) - Color.alpha(c0)) * f).roundToInt().coerceIn(0, 255)
+        val r = (Color.red(c0) + (Color.red(c1) - Color.red(c0)) * f).roundToInt().coerceIn(0, 255)
+        val g = (Color.green(c0) + (Color.green(c1) - Color.green(c0)) * f).roundToInt().coerceIn(0, 255)
+        val b = (Color.blue(c0) + (Color.blue(c1) - Color.blue(c0)) * f).roundToInt().coerceIn(0, 255)
+        return Color.argb(a, r, g, b)
+    }
+
+    private fun parseRgbIntArray(raw: String): IntArray {
+        val list = HookPreferences.parseRgbColorList(raw).mapNotNull { hex ->
+            runCatching { Color.parseColor(hex) }.getOrNull()
+        }
+        return if (list.size >= 2) {
+            list.toIntArray()
+        } else {
+            intArrayOf(0xFFFF4D6D.toInt(), 0xFF38BDF8.toInt(), 0xFF34D399.toInt())
+        }
+    }
+
+    private fun createWeightTypeface(weight: Int): Typeface =
+        runCatching {
+            Typeface.create(Typeface.DEFAULT, weight.coerceIn(200, 900), false)
+        }.getOrElse {
+            Typeface.create("sans-serif-medium", if (weight >= 650) Typeface.BOLD else Typeface.NORMAL)
+        }
 
     private fun parseOptionalColor(hex: String): Int? {
         val clean = HookPreferences.normalizeColorHex(hex)
@@ -887,7 +1221,15 @@ class CustomStatusBarHook(
     }
 
     private fun updateLockscreenLeftOverlay(ksbv: ViewGroup, cal: Calendar = Calendar.getInstance()) {
+        val ctx = ksbv.context
         val carrierView = findKeyguardCarrierLabel(ksbv)
+        val startContainerId = ctx.resources.getIdentifier("status_bar_start_side_container", "id", ctx.packageName)
+        val targetHost: ViewGroup = (if (startContainerId != 0) {
+            ksbv.findViewById<View>(startContainerId) as? FrameLayout
+        } else {
+            null
+        }) ?: ksbv
+
         var lockView = ksbv.findViewWithTag<TextView>(TAG_LOCK_LEFT_VIEW)
 
         val lockText = if (enabled) buildSlotText(lockLeftContent, lockLeftCustomText, cal) else ""
@@ -901,17 +1243,36 @@ class CustomStatusBarHook(
 
         ksbv.clipChildren = false
         ksbv.clipToPadding = false
+        targetHost.clipChildren = false
+        targetHost.clipToPadding = false
+        (targetHost.parent as? ViewGroup)?.let {
+            it.clipChildren = false
+            it.clipToPadding = false
+        }
         if (carrierView != null && carrierView.alpha != 0f) {
             carrierView.alpha = 0f
         }
 
-        val ctx = ksbv.context
         val carrierTint = carrierView?.currentTextColor?.takeIf { Color.alpha(it) > 0 }
-        val resolvedColor = lockLeftColorInt ?: (carrierTint ?: lastClockTintColor)
-        val startMargin = (carrierView?.layoutParams as? ViewGroup.MarginLayoutParams)
-            ?.marginStart
-            ?.takeIf { it > 0 }
-            ?: dpToPx(ctx, 18)
+        val resolvedColor = resolveSideColor(
+            lockLeftRgbMode,
+            lockLeftRgbColors,
+            lockLeftColorInt,
+            carrierTint ?: lastClockTintColor,
+            240f,
+        )
+        val insideStartContainer = targetHost !== ksbv && targetHost is FrameLayout
+        val startMargin = if (insideStartContainer) {
+            (carrierView?.layoutParams as? ViewGroup.MarginLayoutParams)
+                ?.marginStart
+                ?.coerceIn(0, dpToPx(ctx, 16))
+                ?: dpToPx(ctx, 4)
+        } else {
+            (carrierView?.layoutParams as? ViewGroup.MarginLayoutParams)
+                ?.marginStart
+                ?.takeIf { it > 0 }
+                ?: dpToPx(ctx, 18)
+        }
         val topPad = carrierView?.paddingTop ?: 0
 
         if (lockView == null) {
@@ -922,12 +1283,12 @@ class CustomStatusBarHook(
                 ellipsize = TextUtils.TruncateAt.END
                 includeFontPadding = false
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                maxWidth = dpToPx(ctx, 156)
+                typeface = createWeightTypeface(lockLeftFontWeight)
+                maxWidth = dpToPx(ctx, 180)
                 setPaddingRelative(0, topPad, 0, 0)
                 setTextColor(resolvedColor)
             }
-            val lp = if (ksbv is RelativeLayout) {
+            val lp = if (targetHost is RelativeLayout) {
                 RelativeLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -944,7 +1305,7 @@ class CustomStatusBarHook(
                     marginStart = startMargin
                 }
             }
-            ksbv.addView(lockView, lp)
+            targetHost.addView(lockView, lp)
         } else {
             if (lockView.paddingTop != topPad) {
                 lockView.setPaddingRelative(0, topPad, 0, 0)
@@ -956,6 +1317,7 @@ class CustomStatusBarHook(
             }
         }
 
+        lockView.typeface = createWeightTypeface(lockLeftFontWeight)
         lockView.setTextSize(TypedValue.COMPLEX_UNIT_SP, lockLeftTextSp.toFloat())
         lockView.setTextColor(resolvedColor)
         lockView.translationX = dpToPx(ctx, lockLeftOffsetXDp).toFloat()
@@ -969,13 +1331,12 @@ class CustomStatusBarHook(
     }
 
     private fun findKeyguardCarrierLabel(ksbv: ViewGroup): TextView? {
-        (runCatching { keyguardCarrierField?.get(ksbv) as? TextView }.getOrNull())?.let { return it }
         val ctx = ksbv.context
         val resId = ctx.resources.getIdentifier("keyguard_carrier_text", "id", ctx.packageName)
         if (resId != 0) {
             (ksbv.findViewById<View>(resId) as? TextView)?.let { return it }
         }
-        return null
+        return runCatching { keyguardCarrierField?.get(ksbv) as? TextView }.getOrNull()
     }
 
     private fun needsBatteryData(): Boolean =
@@ -992,10 +1353,28 @@ class CustomStatusBarHook(
         }
     }
 
+    private fun needsRgbTicker(): Boolean =
+        enabled && (
+            (leftRgbMode != HookPreferences.SB_RGB_OFF && leftContent != HookPreferences.SB_CONTENT_NONE) ||
+                (rightRgbMode != HookPreferences.SB_RGB_OFF && rightContent != HookPreferences.SB_CONTENT_NONE) ||
+                (lockLeftRgbMode != HookPreferences.SB_RGB_OFF && lockLeftContent != HookPreferences.SB_CONTENT_NONE)
+            )
+
+    private fun rgbTickIntervalMs(): Long = if (rgbSpeed >= 7) 50L else 80L
+
+    private fun scheduleRgbTick() {
+        mainHandler.removeCallbacks(rgbTickRunnable)
+        if (batteryReceiverRegistered && isScreenInteractive && needsRgbTicker()) {
+            mainHandler.postDelayed(rgbTickRunnable, rgbTickIntervalMs())
+        }
+    }
+
     private fun syncBatteryReceiverState() {
         val ctx = appContext ?: return
         val needBattery = needsBatteryData()
-        if (needBattery && !batteryReceiverRegistered) {
+        val needRgb = needsRgbTicker()
+        val needReceiver = needBattery || needRgb
+        if (needReceiver && !batteryReceiverRegistered) {
             runCatching {
                 val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
                 isScreenInteractive = pm?.isInteractive ?: true
@@ -1006,22 +1385,37 @@ class CustomStatusBarHook(
                 }
                 val sticky = ctx.registerReceiver(batteryReceiver, filter)
                 batteryReceiverRegistered = true
-                if (sticky != null) {
-                    updateBatterySnapshot(ctx, sticky)
-                } else {
-                    queryBatterySnapshotOnce()
+                if (needBattery) {
+                    if (sticky != null) {
+                        updateBatterySnapshot(ctx, sticky)
+                    } else {
+                        queryBatterySnapshotOnce()
+                    }
+                    scheduleBatteryPoll()
                 }
-                scheduleBatteryPoll()
+                if (needRgb) {
+                    scheduleRgbTick()
+                }
             }
-        } else if (!needBattery && batteryReceiverRegistered) {
+        } else if (!needReceiver && batteryReceiverRegistered) {
             mainHandler.removeCallbacks(batteryPollRunnable)
+            mainHandler.removeCallbacks(rgbTickRunnable)
             runCatching {
                 ctx.unregisterReceiver(batteryReceiver)
                 batteryReceiverRegistered = false
             }
-        } else if (needBattery) {
-            recomputeBatteryText(ctx)
-            scheduleBatteryPoll()
+        } else if (needReceiver) {
+            if (needBattery) {
+                recomputeBatteryText(ctx)
+                scheduleBatteryPoll()
+            } else {
+                mainHandler.removeCallbacks(batteryPollRunnable)
+            }
+            if (needRgb) {
+                scheduleRgbTick()
+            } else {
+                mainHandler.removeCallbacks(rgbTickRunnable)
+            }
         }
     }
 
@@ -1100,14 +1494,31 @@ class CustomStatusBarHook(
             val ctrl = windowControllerRef?.get()
             val refresh = refreshHeightMethod
             if (ctrl != null && refresh != null) {
+                // Force dirty so refreshStatusBarHeight() ALWAYS runs apply() even if only landscape height changed
+                runCatching { wcBarHeightField?.setInt(ctrl, -1) }
                 refresh.invoke(ctrl)
+                // Also force WindowManager.updateViewLayout when paramsForRotation[] changed in place
+                runCatching {
+                    val isAttached = wcIsAttachedField?.getBoolean(ctrl) ?: true
+                    val lp = wcLpField?.get(ctrl) as? WindowManager.LayoutParams
+                    val lpChanged = wcLpChangedField?.get(ctrl) as? WindowManager.LayoutParams
+                    val wm = wcWindowManagerField?.get(ctrl) as? WindowManager
+                    val winView = wcStatusBarWindowViewField?.get(ctrl) as? View
+                    if (isAttached && lp != null && wm != null && winView != null) {
+                        if (lpChanged != null) {
+                            lp.copyFrom(lpChanged)
+                        }
+                        wm.updateViewLayout(winView, lp)
+                    }
+                }
             }
         }
         runCatching {
             val psbv = phoneStatusBarRef?.get()
-            val updateH = psbvUpdateHeightMethod
-            if (psbv != null && updateH != null) {
-                updateH.invoke(psbv)
+            if (psbv != null) {
+                psbvUpdateHeightMethod?.invoke(psbv)
+                runCatching { psbvUpdateWindowHeightMethod?.invoke(psbv) }
+                psbv.requestLayout()
             }
         }
     }
@@ -1116,6 +1527,7 @@ class CustomStatusBarHook(
         val clock = topClockRef?.get()
         if (clock != null) {
             runCatching {
+                applyClockScale(clock)
                 if (enabled && showSeconds) {
                     clockShowSecondsField?.setBoolean(clock, true)
                     secondsForcedByUs = true
@@ -1159,5 +1571,7 @@ class CustomStatusBarHook(
         private const val TAG_LEFT_SUB_VIEW = "originhooks_sb_left_sub"
         private const val TAG_RIGHT_SUB_VIEW = "originhooks_sb_right_sub"
         private const val TAG_LOCK_LEFT_VIEW = "originhooks_sb_lock_left"
+        private const val TAG_KEY_PIVOT_LISTENER = 0x5A1B2C3D
+        private const val RGB_TICK_INTERVAL_MS = 80L
     }
 }

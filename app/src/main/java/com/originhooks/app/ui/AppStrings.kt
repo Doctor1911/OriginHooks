@@ -675,13 +675,18 @@ interface AppStrings {
     val featCustomSbLsposedHint: String
     val sbEditorTitle: String
     val sbPreviewSection: String
+    val sbStateLabel: String
     val sbLayoutSection: String
     val sbExtraHeightTitle: String
     val sbExtraHeightDesc: String
     val sbShowSecondsTitle: String
     val sbShowSecondsDesc: String
+    val sbClockSizeTitle: String
+    val sbRightIconSizeTitle: String
     val sbLandscapeAdaptTitle: String
     val sbLandscapeAdaptDesc: String
+    val sbLandscapeHeightTitle: String
+    val sbLandscapeHeightDesc: String
     val sbBatteryUnitTitle: String
     val sbBatteryUnitDesc: String
     val sbBatteryUnitW: String
@@ -689,6 +694,7 @@ interface AppStrings {
     val sbBatteryRefreshTitle: String
     val sbBatteryRefreshDesc: String
     val sbSubSizeTitle: String
+    val sbFontWeightTitle: String
     val sbTabLeft: String
     val sbTabRight: String
     val sbTabLockLeft: String
@@ -696,6 +702,14 @@ interface AppStrings {
     val sbColorTitle: String
     val sbColorAuto: String
     val sbColorHexHint: String
+    val sbColorPickerBtn: String
+    val sbColorPickerTitle: String
+    val sbColorOpacityLabel: String
+    val sbRgbAuto: String
+    val sbRgbCustom: String
+    val sbRgbCustomHint: String
+    val sbRgbAddColorBtn: String
+    val sbRgbSpeedTitle: String
     val sbOffsetYTitle: String
     val sbOffsetXTitle: String
     val sbOffsetSection: String
@@ -1376,13 +1390,18 @@ object VietnameseStrings : AppStrings {
     override val featCustomSbLsposedHint = "Yêu cầu LSPosed • Phạm vi: Giao diện hệ thống (com.android.systemui)"
     override val sbEditorTitle = "Tùy biến thanh trạng thái"
     override val sbPreviewSection = "Xem trước trực tiếp"
+    override val sbStateLabel = "Trạng thái tính năng"
     override val sbLayoutSection = "Chiều cao & đồng hồ"
     override val sbExtraHeightTitle = "Mở rộng chiều cao thanh trạng thái"
     override val sbExtraHeightDesc = "Tăng thêm chiều cao khi cầm dọc (0 → +12 dp) để 2 dòng chữ thoáng và dễ đọc hơn, tự đẩy nội dung ứng dụng xuống không bị che."
     override val sbShowSecondsTitle = "Hiện giây trên đồng hồ"
     override val sbShowSecondsDesc = "Hiển thị đầy đủ giờ:phút:giây (vd: 08:02:56) và tự dừng đếm khi tắt màn hình để tiết kiệm pin."
+    override val sbClockSizeTitle = "Cỡ chữ đồng hồ"
+    override val sbRightIconSizeTitle = "Cỡ biểu tượng bên phải (Wi-Fi, Pin...)"
     override val sbLandscapeAdaptTitle = "Thích ứng khi xoay ngang màn hình"
     override val sbLandscapeAdaptDesc = "Tự động cân chỉnh chiều cao, cỡ chữ và chiều rộng dòng phụ khi xoay ngang để vẫn hiển thị gọn đẹp không bị cắt chữ."
+    override val sbLandscapeHeightTitle = "Mở rộng chiều cao khi xoay ngang"
+    override val sbLandscapeHeightDesc = "Chỉnh riêng độ cao tăng thêm cho thanh trạng thái ở chế độ ngang (0 → +14 dp, mặc định +6 dp)."
     override val sbBatteryUnitTitle = "Đơn vị công suất / dòng điện pin"
     override val sbBatteryUnitDesc = "Hiển thị cả khi đang sạc (⚡) và khi đang dùng pin (dấu -), tùy chọn giữa W hoặc mA (mAh)."
     override val sbBatteryUnitW = "Watt (W)"
@@ -1390,6 +1409,7 @@ object VietnameseStrings : AppStrings {
     override val sbBatteryRefreshTitle = "Chu kỳ cập nhật nhiệt độ & công suất"
     override val sbBatteryRefreshDesc = "Tự động cập nhật thông số pin theo số giây bạn chọn (tự dừng khi tắt màn hình để không tốn pin)."
     override val sbSubSizeTitle = "Cỡ chữ dòng phụ"
+    override val sbFontWeightTitle = "Độ đậm / mỏng chữ"
     override val sbTabLeft = "Trái"
     override val sbTabRight = "Phải"
     override val sbTabLockLeft = "Khóa (Trái)"
@@ -1397,6 +1417,14 @@ object VietnameseStrings : AppStrings {
     override val sbColorTitle = "Màu chữ dòng phụ"
     override val sbColorAuto = "Tự động"
     override val sbColorHexHint = "#FF6B6B"
+    override val sbColorPickerBtn = "Bảng chọn màu"
+    override val sbColorPickerTitle = "Chọn màu sắc"
+    override val sbColorOpacityLabel = "Độ mờ đục"
+    override val sbRgbAuto = "RGB cầu vồng"
+    override val sbRgbCustom = "RGB tùy chỉnh"
+    override val sbRgbCustomHint = "Chữ sẽ đổi màu mượt lần lượt qua các màu bên dưới (chạm vào chấm màu để xóa, tối thiểu 2 màu, tối đa 6 màu)."
+    override val sbRgbAddColorBtn = "+ Thêm màu"
+    override val sbRgbSpeedTitle = "Tốc độ chuyển màu RGB"
     override val sbOffsetYTitle = "Khoảng cách Trên / Dưới"
     override val sbOffsetXTitle = "Dịch Trái / Phải"
     override val sbOffsetSection = "Khoảng cách dòng phụ (Trên / Dưới / Trái / Phải)"
@@ -2076,13 +2104,18 @@ object EnglishStrings : AppStrings {
     override val featCustomSbLsposedHint = "Requires LSPosed • Scope: System UI (com.android.systemui)"
     override val sbEditorTitle = "Custom Status Bar"
     override val sbPreviewSection = "Live Preview"
+    override val sbStateLabel = "Feature status"
     override val sbLayoutSection = "Height & Clock"
     override val sbExtraHeightTitle = "Expand status bar height"
     override val sbExtraHeightDesc = "Adds extra vertical room in portrait (0 → +12 dp) for crisp 2-line text and automatically pushes app content down."
     override val sbShowSecondsTitle = "Show clock seconds"
     override val sbShowSecondsDesc = "Display HH:mm:ss on the top clock (automatically pauses when screen is off to save battery)."
+    override val sbClockSizeTitle = "Clock text size"
+    override val sbRightIconSizeTitle = "Right icons size (Wi-Fi, Battery...)"
     override val sbLandscapeAdaptTitle = "Adapt in landscape orientation"
     override val sbLandscapeAdaptDesc = "Automatically adapts status bar height, text scale, and width when rotated sideways so both lines stay crisp."
+    override val sbLandscapeHeightTitle = "Expand status bar height in landscape"
+    override val sbLandscapeHeightDesc = "Set separate extra status bar height when rotated sideways (0 → +14 dp, default +6 dp)."
     override val sbBatteryUnitTitle = "Battery power / current unit"
     override val sbBatteryUnitDesc = "Shows live charging (⚡) and discharging (-) values, selectable between Watts (W) and mA (mAh)."
     override val sbBatteryUnitW = "Watts (W)"
@@ -2090,6 +2123,7 @@ object EnglishStrings : AppStrings {
     override val sbBatteryRefreshTitle = "Battery temp & power refresh interval"
     override val sbBatteryRefreshDesc = "Refresh live battery stats every N seconds while the screen is on (auto-pauses when screen turns off)."
     override val sbSubSizeTitle = "Second-line text size"
+    override val sbFontWeightTitle = "Text thickness (weight)"
     override val sbTabLeft = "Left"
     override val sbTabRight = "Right"
     override val sbTabLockLeft = "Lock (Left)"
@@ -2097,6 +2131,14 @@ object EnglishStrings : AppStrings {
     override val sbColorTitle = "Second-line text color"
     override val sbColorAuto = "Auto"
     override val sbColorHexHint = "#FF6B6B"
+    override val sbColorPickerBtn = "Color palette"
+    override val sbColorPickerTitle = "Pick a color"
+    override val sbColorOpacityLabel = "Opacity"
+    override val sbRgbAuto = "RGB Rainbow"
+    override val sbRgbCustom = "Custom RGB"
+    override val sbRgbCustomHint = "Smoothly cycles through your custom colors below (tap any dot to remove, 2–6 colors)."
+    override val sbRgbAddColorBtn = "+ Add color"
+    override val sbRgbSpeedTitle = "RGB transition speed"
     override val sbOffsetYTitle = "Up / Down spacing"
     override val sbOffsetXTitle = "Left / Right shift"
     override val sbOffsetSection = "Second-Line Position (Up / Down / Left / Right)"

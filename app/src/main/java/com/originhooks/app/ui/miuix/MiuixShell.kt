@@ -491,6 +491,7 @@ fun MiuixShell(
                 CustomStatusBarSettingsScreen(
                     isFeatureEnabled = isEnabled,
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onForceStop = actions.onForceStopPackages,
                     onBack = actions.onCloseFeatureSettings,
                 )
                 return@MiuixTheme

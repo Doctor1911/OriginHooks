@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,11 +27,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +88,7 @@ private val COLOR_PRESETS = listOf(
 fun CustomStatusBarSettingsScreen(
     isFeatureEnabled: Boolean,
     isSystemUiScopeGranted: Boolean,
+    onForceStop: (List<String>) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -97,8 +103,55 @@ fun CustomStatusBarSettingsScreen(
     var showSeconds by remember {
         mutableStateOf(HookPreferences.isSbShowSeconds(context, service))
     }
+    var clockScalePct by remember {
+        mutableIntStateOf(HookPreferences.getSbClockScalePct(context, service))
+    }
+    var rightIconScalePct by remember {
+        mutableIntStateOf(HookPreferences.getSbRightIconScalePct(context, service))
+    }
     var landscapeAdapt by remember {
         mutableStateOf(HookPreferences.isSbLandscapeAdapt(context, service))
+    }
+    var landscapeExtraHeightDp by remember {
+        mutableIntStateOf(HookPreferences.getSbLandscapeExtraHeightDp(context, service))
+    }
+    var showColorPickerDialog by remember { mutableStateOf(false) }
+    var colorPickerForRgbAdd by remember { mutableStateOf(false) }
+
+    // Per-side RGB states
+    var leftRgbMode by remember {
+        mutableStateOf(HookPreferences.getSbLeftRgbMode(context, service))
+    }
+    var rightRgbMode by remember {
+        mutableStateOf(HookPreferences.getSbRightRgbMode(context, service))
+    }
+    var lockLeftRgbMode by remember {
+        mutableStateOf(HookPreferences.getSbLockLeftRgbMode(context, service))
+    }
+    var leftRgbColors by remember {
+        mutableStateOf(HookPreferences.getSbLeftRgbColors(context, service))
+    }
+    var rightRgbColors by remember {
+        mutableStateOf(HookPreferences.getSbRightRgbColors(context, service))
+    }
+    var lockLeftRgbColors by remember {
+        mutableStateOf(HookPreferences.getSbLockLeftRgbColors(context, service))
+    }
+    var rgbSpeed by remember {
+        mutableIntStateOf(HookPreferences.getSbRgbSpeed(context, service))
+    }
+    var rgbTickSec by remember { mutableFloatStateOf(0f) }
+    val anyRgbActive = leftRgbMode != HookPreferences.SB_RGB_OFF ||
+        rightRgbMode != HookPreferences.SB_RGB_OFF ||
+        lockLeftRgbMode != HookPreferences.SB_RGB_OFF
+
+    LaunchedEffect(anyRgbActive) {
+        if (!anyRgbActive) return@LaunchedEffect
+        val start = System.currentTimeMillis()
+        while (true) {
+            rgbTickSec = ((System.currentTimeMillis() - start) % 3_600_000L) / 1000f
+            delay(80L)
+        }
     }
     var batteryUnit by remember {
         mutableStateOf(HookPreferences.getSbBatteryUnit(context, service))
@@ -129,6 +182,9 @@ fun CustomStatusBarSettingsScreen(
     var leftTextSp by remember {
         mutableIntStateOf(HookPreferences.getSbLeftTextSp(context, service))
     }
+    var leftFontWeight by remember {
+        mutableIntStateOf(HookPreferences.getSbLeftFontWeight(context, service))
+    }
     var leftOffsetYDp by remember {
         mutableIntStateOf(HookPreferences.getSbLeftOffsetYDp(context, service))
     }
@@ -155,6 +211,9 @@ fun CustomStatusBarSettingsScreen(
     var rightTextSp by remember {
         mutableIntStateOf(HookPreferences.getSbRightTextSp(context, service))
     }
+    var rightFontWeight by remember {
+        mutableIntStateOf(HookPreferences.getSbRightFontWeight(context, service))
+    }
     var rightOffsetYDp by remember {
         mutableIntStateOf(HookPreferences.getSbRightOffsetYDp(context, service))
     }
@@ -180,6 +239,9 @@ fun CustomStatusBarSettingsScreen(
     }
     var lockLeftTextSp by remember {
         mutableIntStateOf(HookPreferences.getSbLockLeftTextSp(context, service))
+    }
+    var lockLeftFontWeight by remember {
+        mutableIntStateOf(HookPreferences.getSbLockLeftFontWeight(context, service))
     }
     var lockLeftOffsetYDp by remember {
         mutableIntStateOf(HookPreferences.getSbLockLeftOffsetYDp(context, service))
@@ -229,6 +291,24 @@ fun CustomStatusBarSettingsScreen(
                 scrollBehavior = scrollBehavior,
             )
         },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MiuixTheme.colorScheme.surface)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                TextButton(
+                    text = strings.actionForceStopSystemUi,
+                    onClick = {
+                        onForceStop(listOf(FeatureRegistry.PKG_SYSTEMUI))
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
@@ -259,10 +339,34 @@ fun CustomStatusBarSettingsScreen(
                     val leftPreview = previewSlotText(leftContent, leftCustomInput)
                     val rightPreview = previewSlotText(rightContent, rightCustomInput)
                     val lockLeftPreview = previewSlotText(lockLeftContent, lockLeftCustomInput)
-                    val leftPreviewColor = parseComposeColorOrNull(leftColorHex) ?: Color(0xE6FFFFFF)
-                    val rightPreviewColor = parseComposeColorOrNull(rightColorHex) ?: Color(0xE6FFFFFF)
-                    val lockLeftPreviewColor = parseComposeColorOrNull(lockLeftColorHex) ?: Color.White
+                    val previewScaledSec = rgbTickSec * (rgbSpeed * 0.2f)
+                    val leftPreviewColor = resolvePreviewColor(
+                        rgbMode = leftRgbMode,
+                        rgbHexList = leftRgbColors,
+                        staticHex = leftColorHex,
+                        fallback = Color(0xE6FFFFFF),
+                        elapsedSec = previewScaledSec,
+                        phaseOffsetDeg = 0f,
+                    )
+                    val rightPreviewColor = resolvePreviewColor(
+                        rgbMode = rightRgbMode,
+                        rgbHexList = rightRgbColors,
+                        staticHex = rightColorHex,
+                        fallback = Color(0xE6FFFFFF),
+                        elapsedSec = previewScaledSec,
+                        phaseOffsetDeg = 120f,
+                    )
+                    val lockLeftPreviewColor = resolvePreviewColor(
+                        rgbMode = lockLeftRgbMode,
+                        rgbHexList = lockLeftRgbColors,
+                        staticHex = lockLeftColorHex,
+                        fallback = Color.White,
+                        elapsedSec = previewScaledSec,
+                        phaseOffsetDeg = 240f,
+                    )
                     val barHeight = (40 + extraHeightDp).dp
+                    val topShiftDp = if (extraHeightDp >= 4) 6 else 5
+                    val bottomMarginDp = if (extraHeightDp >= 4) 1 else 0
                     val isLockPreview = activeSide == 2
 
                     Box(
@@ -279,6 +383,7 @@ fun CustomStatusBarSettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
+                                    .fillMaxHeight()
                                     .fillMaxWidth(0.43f),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
@@ -287,7 +392,7 @@ fun CustomStatusBarSettingsScreen(
                                         text = lockLeftPreview,
                                         color = lockLeftPreviewColor,
                                         fontSize = lockLeftTextSp.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight(lockLeftFontWeight),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.offset(
@@ -298,32 +403,38 @@ fun CustomStatusBarSettingsScreen(
                                 }
                             }
                         } else {
-                            // Left side preview
-                            Column(
+                            // Left side preview (1:1 FrameLayout geometry matching PhoneStatusBarView)
+                            Box(
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
+                                    .fillMaxHeight()
                                     .fillMaxWidth(0.43f),
-                                verticalArrangement = Arrangement.Center,
                             ) {
                                 Text(
                                     text = timeText,
                                     color = Color.White,
-                                    fontSize = 12.sp,
+                                    fontSize = (12f * (clockScalePct / 100f)).coerceIn(9f, 18f).sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .offset(y = if (leftPreview.isNotEmpty()) (-topShiftDp).dp else 0.dp),
                                 )
                                 if (leftPreview.isNotEmpty()) {
                                     Text(
                                         text = leftPreview,
                                         color = leftPreviewColor,
                                         fontSize = leftTextSp.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight(leftFontWeight),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.offset(
-                                            x = leftOffsetXDp.dp,
-                                            y = leftOffsetYDp.dp,
-                                        ),
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(bottom = bottomMarginDp.dp)
+                                            .offset(
+                                                x = leftOffsetXDp.dp,
+                                                y = leftOffsetYDp.dp,
+                                            ),
                                     )
                                 }
                             }
@@ -338,33 +449,38 @@ fun CustomStatusBarSettingsScreen(
                                 .background(Color(0xFF232830)),
                         )
 
-                        // Right side preview
-                        Column(
+                        // Right side preview (1:1 FrameLayout geometry matching PhoneStatusBarView)
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
                                 .fillMaxWidth(0.43f),
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.Center,
                         ) {
                             Text(
                                 text = "5G  97%",
                                 color = Color.White,
-                                fontSize = 11.sp,
+                                fontSize = (11f * (rightIconScalePct / 100f)).coerceIn(8.5f, 16f).sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .offset(y = if (!isLockPreview && rightPreview.isNotEmpty()) (-topShiftDp).dp else 0.dp),
                             )
                             if (!isLockPreview && rightPreview.isNotEmpty()) {
                                 Text(
                                     text = rightPreview,
                                     color = rightPreviewColor,
                                     fontSize = rightTextSp.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight(rightFontWeight),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.offset(
-                                        x = rightOffsetXDp.dp,
-                                        y = rightOffsetYDp.dp,
-                                    ),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(bottom = bottomMarginDp.dp)
+                                        .offset(
+                                            x = rightOffsetXDp.dp,
+                                            y = rightOffsetYDp.dp,
+                                        ),
                                 )
                             }
                         }
@@ -377,7 +493,7 @@ fun CustomStatusBarSettingsScreen(
                 SmallTitle(text = strings.bgNetStatusSection)
                 Card(modifier = Modifier.fillMaxWidth()) {
                     StatusBarSimpleRow(
-                        label = strings.privacyStateLabel,
+                        label = strings.sbStateLabel,
                         value = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
                         color = if (isFeatureEnabled) Color(0xFF2E9E5B) else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -447,6 +563,82 @@ fun CustomStatusBarSettingsScreen(
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = strings.sbClockSizeTitle,
+                                style = MiuixTheme.textStyles.body1,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (clockScalePct == 100) strings.uiScaleReset else "$clockScalePct%",
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Slider(
+                            value = clockScalePct.toFloat(),
+                            onValueChange = { raw ->
+                                val stepped = ((raw / 5f).roundToInt() * 5).coerceIn(75, 140)
+                                if (stepped != clockScalePct) {
+                                    clockScalePct = stepped
+                                    HookPreferences.setSbClockScalePct(context, service, stepped)
+                                }
+                            },
+                            valueRange = 75f..140f,
+                            steps = 12,
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = strings.sbRightIconSizeTitle,
+                                style = MiuixTheme.textStyles.body1,
+                                color = MiuixTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (rightIconScalePct == 100) strings.uiScaleReset else "$rightIconScalePct%",
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Slider(
+                            value = rightIconScalePct.toFloat(),
+                            onValueChange = { raw ->
+                                val stepped = ((raw / 5f).roundToInt() * 5).coerceIn(75, 130)
+                                if (stepped != rightIconScalePct) {
+                                    rightIconScalePct = stepped
+                                    HookPreferences.setSbRightIconScalePct(context, service, stepped)
+                                }
+                            },
+                            valueRange = 75f..130f,
+                            steps = 10,
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SwitchPreference(
                         title = strings.sbLandscapeAdaptTitle,
                         summary = strings.sbLandscapeAdaptDesc,
@@ -456,6 +648,57 @@ fun CustomStatusBarSettingsScreen(
                             HookPreferences.setSbLandscapeAdapt(context, service, checked)
                         },
                     )
+                    if (landscapeAdapt) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.sbLandscapeHeightTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (landscapeExtraHeightDp == 0) {
+                                        strings.uiScaleReset
+                                    } else {
+                                        "+${landscapeExtraHeightDp} dp"
+                                    },
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = strings.sbLandscapeHeightDesc,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Slider(
+                                value = landscapeExtraHeightDp.toFloat(),
+                                onValueChange = { raw ->
+                                    val next = raw.roundToInt().coerceIn(0, 14)
+                                    if (next != landscapeExtraHeightDp) {
+                                        landscapeExtraHeightDp = next
+                                        HookPreferences.setSbLandscapeExtraHeightDp(context, service, next)
+                                    }
+                                },
+                                valueRange = 0f..14f,
+                                steps = 13,
+                            )
+                        }
+                    }
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     Column(
                         modifier = Modifier
@@ -610,6 +853,16 @@ fun CustomStatusBarSettingsScreen(
                 1 -> rightColorHex
                 else -> lockLeftColorHex
             }
+            val sideRgbMode = when (activeSide) {
+                0 -> leftRgbMode
+                1 -> rightRgbMode
+                else -> lockLeftRgbMode
+            }
+            val sideRgbColors = when (activeSide) {
+                0 -> leftRgbColors
+                1 -> rightRgbColors
+                else -> lockLeftRgbColors
+            }
             val sideHexInput = when (activeSide) {
                 0 -> leftHexInput
                 1 -> rightHexInput
@@ -620,8 +873,13 @@ fun CustomStatusBarSettingsScreen(
                 1 -> rightTextSp
                 else -> lockLeftTextSp
             }
+            val sideFontWeight = when (activeSide) {
+                0 -> leftFontWeight
+                1 -> rightFontWeight
+                else -> lockLeftFontWeight
+            }
             val sideMinSp = if (activeSide == 2) 9 else 7
-            val sideMaxSp = if (activeSide == 2) 16 else 12
+            val sideMaxSp = if (activeSide == 2) 20 else 18
             val sideOffsetY = when (activeSide) {
                 0 -> leftOffsetYDp
                 1 -> rightOffsetYDp
@@ -785,20 +1043,34 @@ fun CustomStatusBarSettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = strings.sbColorTitle,
-                                style = MiuixTheme.textStyles.body1,
-                                color = MiuixTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = sideColorHex.ifEmpty { strings.sbColorAuto },
-                                style = MiuixTheme.textStyles.body2,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MiuixTheme.colorScheme.primary,
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.sbColorTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = when (sideRgbMode) {
+                                        HookPreferences.SB_RGB_AUTO -> strings.sbRgbAuto
+                                        HookPreferences.SB_RGB_CUSTOM -> strings.sbRgbCustom
+                                        else -> sideColorHex.ifEmpty { strings.sbColorAuto }
+                                    },
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                            TextButton(
+                                text = strings.sbColorPickerBtn,
+                                onClick = {
+                                    colorPickerForRgbAdd = false
+                                    showColorPickerDialog = true
+                                },
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
                             )
                         }
                         Spacer(Modifier.height(10.dp))
-                        // Auto pill + quick color dots
+                        // Mode pills: Auto, RGB Rainbow, Custom RGB
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -806,7 +1078,10 @@ fun CustomStatusBarSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            val isAuto = sideColorHex.isEmpty()
+                            val isAuto = sideRgbMode == HookPreferences.SB_RGB_OFF && sideColorHex.isEmpty()
+                            val isRgbAuto = sideRgbMode == HookPreferences.SB_RGB_AUTO
+                            val isRgbCustom = sideRgbMode == HookPreferences.SB_RGB_CUSTOM
+
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(16.dp))
@@ -817,18 +1092,24 @@ fun CustomStatusBarSettingsScreen(
                                     .clickable {
                                         when (activeSide) {
                                             0 -> {
+                                                leftRgbMode = HookPreferences.SB_RGB_OFF
                                                 leftColorHex = ""
                                                 leftHexInput = ""
+                                                HookPreferences.setSbLeftRgbMode(context, service, HookPreferences.SB_RGB_OFF)
                                                 HookPreferences.setSbLeftColorHex(context, service, "")
                                             }
                                             1 -> {
+                                                rightRgbMode = HookPreferences.SB_RGB_OFF
                                                 rightColorHex = ""
                                                 rightHexInput = ""
+                                                HookPreferences.setSbRightRgbMode(context, service, HookPreferences.SB_RGB_OFF)
                                                 HookPreferences.setSbRightColorHex(context, service, "")
                                             }
                                             else -> {
+                                                lockLeftRgbMode = HookPreferences.SB_RGB_OFF
                                                 lockLeftColorHex = ""
                                                 lockLeftHexInput = ""
+                                                HookPreferences.setSbLockLeftRgbMode(context, service, HookPreferences.SB_RGB_OFF)
                                                 HookPreferences.setSbLockLeftColorHex(context, service, "")
                                             }
                                         }
@@ -843,9 +1124,181 @@ fun CustomStatusBarSettingsScreen(
                                 )
                             }
 
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (isRgbAuto) MiuixTheme.colorScheme.primary
+                                        else MiuixTheme.colorScheme.surfaceContainerHigh,
+                                    )
+                                    .clickable {
+                                        when (activeSide) {
+                                            0 -> {
+                                                leftRgbMode = HookPreferences.SB_RGB_AUTO
+                                                HookPreferences.setSbLeftRgbMode(context, service, HookPreferences.SB_RGB_AUTO)
+                                            }
+                                            1 -> {
+                                                rightRgbMode = HookPreferences.SB_RGB_AUTO
+                                                HookPreferences.setSbRightRgbMode(context, service, HookPreferences.SB_RGB_AUTO)
+                                            }
+                                            else -> {
+                                                lockLeftRgbMode = HookPreferences.SB_RGB_AUTO
+                                                HookPreferences.setSbLockLeftRgbMode(context, service, HookPreferences.SB_RGB_AUTO)
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = strings.sbRgbAuto,
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isRgbAuto) Color.White else MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (isRgbCustom) MiuixTheme.colorScheme.primary
+                                        else MiuixTheme.colorScheme.surfaceContainerHigh,
+                                    )
+                                    .clickable {
+                                        when (activeSide) {
+                                            0 -> {
+                                                leftRgbMode = HookPreferences.SB_RGB_CUSTOM
+                                                HookPreferences.setSbLeftRgbMode(context, service, HookPreferences.SB_RGB_CUSTOM)
+                                            }
+                                            1 -> {
+                                                rightRgbMode = HookPreferences.SB_RGB_CUSTOM
+                                                HookPreferences.setSbRightRgbMode(context, service, HookPreferences.SB_RGB_CUSTOM)
+                                            }
+                                            else -> {
+                                                lockLeftRgbMode = HookPreferences.SB_RGB_CUSTOM
+                                                HookPreferences.setSbLockLeftRgbMode(context, service, HookPreferences.SB_RGB_CUSTOM)
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = strings.sbRgbCustom,
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isRgbCustom) Color.White else MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+
+                        if (sideRgbMode == HookPreferences.SB_RGB_CUSTOM) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = strings.sbRgbCustomHint,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                sideRgbColors.forEachIndexed { idx, hex ->
+                                    val c = parseComposeColorOrNull(hex) ?: Color.White
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .border(
+                                                width = 1.5.dp,
+                                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.55f),
+                                                shape = CircleShape,
+                                            )
+                                            .padding(3.dp)
+                                            .clip(CircleShape)
+                                            .background(c)
+                                            .clickable(enabled = sideRgbColors.size > 2) {
+                                                val updated = sideRgbColors.toMutableList().apply { removeAt(idx) }
+                                                when (activeSide) {
+                                                    0 -> {
+                                                        leftRgbColors = updated
+                                                        HookPreferences.setSbLeftRgbColors(context, service, updated)
+                                                    }
+                                                    1 -> {
+                                                        rightRgbColors = updated
+                                                        HookPreferences.setSbRightRgbColors(context, service, updated)
+                                                    }
+                                                    else -> {
+                                                        lockLeftRgbColors = updated
+                                                        HookPreferences.setSbLockLeftRgbColors(context, service, updated)
+                                                    }
+                                                }
+                                            },
+                                    )
+                                }
+                                if (sideRgbColors.size < 6) {
+                                    TextButton(
+                                        text = strings.sbRgbAddColorBtn,
+                                        onClick = {
+                                            colorPickerForRgbAdd = true
+                                            showColorPickerDialog = true
+                                        },
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    )
+                                }
+                            }
+                        }
+
+                        if (sideRgbMode != HookPreferences.SB_RGB_OFF) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.sbRgbSpeedTitle,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${rgbSpeed}/10",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Slider(
+                                value = rgbSpeed.toFloat(),
+                                onValueChange = { raw ->
+                                    val next = raw.roundToInt().coerceIn(1, 10)
+                                    if (next != rgbSpeed) {
+                                        rgbSpeed = next
+                                        HookPreferences.setSbRgbSpeed(context, service, next)
+                                    }
+                                },
+                                valueRange = 1f..10f,
+                                steps = 8,
+                            )
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        // Quick static color dots
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             COLOR_PRESETS.forEach { preset ->
                                 val presetColor = parseComposeColorOrNull(preset) ?: Color.White
-                                val selected = sideColorHex.equals(preset, ignoreCase = true)
+                                val selected = sideRgbMode == HookPreferences.SB_RGB_OFF &&
+                                    sideColorHex.equals(preset, ignoreCase = true)
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)
@@ -862,18 +1315,24 @@ fun CustomStatusBarSettingsScreen(
                                         .clickable {
                                             when (activeSide) {
                                                 0 -> {
+                                                    leftRgbMode = HookPreferences.SB_RGB_OFF
                                                     leftColorHex = preset
                                                     leftHexInput = preset
+                                                    HookPreferences.setSbLeftRgbMode(context, service, HookPreferences.SB_RGB_OFF)
                                                     HookPreferences.setSbLeftColorHex(context, service, preset)
                                                 }
                                                 1 -> {
+                                                    rightRgbMode = HookPreferences.SB_RGB_OFF
                                                     rightColorHex = preset
                                                     rightHexInput = preset
+                                                    HookPreferences.setSbRightRgbMode(context, service, HookPreferences.SB_RGB_OFF)
                                                     HookPreferences.setSbRightColorHex(context, service, preset)
                                                 }
                                                 else -> {
+                                                    lockLeftRgbMode = HookPreferences.SB_RGB_OFF
                                                     lockLeftColorHex = preset
                                                     lockLeftHexInput = preset
+                                                    HookPreferences.setSbLockLeftRgbMode(context, service, HookPreferences.SB_RGB_OFF)
                                                     HookPreferences.setSbLockLeftColorHex(context, service, preset)
                                                 }
                                             }
@@ -899,7 +1358,11 @@ fun CustomStatusBarSettingsScreen(
                                         width = 1.dp,
                                         color = MiuixTheme.colorScheme.outline.copy(alpha = 0.4f),
                                         shape = CircleShape,
-                                    ),
+                                    )
+                                    .clickable {
+                                        colorPickerForRgbAdd = false
+                                        showColorPickerDialog = true
+                                    },
                             )
                             Box(
                                 modifier = Modifier
@@ -941,22 +1404,28 @@ fun CustomStatusBarSettingsScreen(
                             }
                             TextButton(
                                 text = strings.sbSaveBtn,
-                                enabled = parsedHex.isNotEmpty() && parsedHex != sideColorHex,
+                                enabled = parsedHex.isNotEmpty() && (parsedHex != sideColorHex || sideRgbMode != HookPreferences.SB_RGB_OFF),
                                 onClick = {
                                     when (activeSide) {
                                         0 -> {
+                                            leftRgbMode = HookPreferences.SB_RGB_OFF
                                             leftColorHex = parsedHex
                                             leftHexInput = parsedHex
+                                            HookPreferences.setSbLeftRgbMode(context, service, HookPreferences.SB_RGB_OFF)
                                             HookPreferences.setSbLeftColorHex(context, service, parsedHex)
                                         }
                                         1 -> {
+                                            rightRgbMode = HookPreferences.SB_RGB_OFF
                                             rightColorHex = parsedHex
                                             rightHexInput = parsedHex
+                                            HookPreferences.setSbRightRgbMode(context, service, HookPreferences.SB_RGB_OFF)
                                             HookPreferences.setSbRightColorHex(context, service, parsedHex)
                                         }
                                         else -> {
+                                            lockLeftRgbMode = HookPreferences.SB_RGB_OFF
                                             lockLeftColorHex = parsedHex
                                             lockLeftHexInput = parsedHex
+                                            HookPreferences.setSbLockLeftRgbMode(context, service, HookPreferences.SB_RGB_OFF)
                                             HookPreferences.setSbLockLeftColorHex(context, service, parsedHex)
                                         }
                                     }
@@ -1013,6 +1482,55 @@ fun CustomStatusBarSettingsScreen(
                             },
                             valueRange = sideMinSp.toFloat()..sideMaxSp.toFloat(),
                             steps = (sideMaxSp - sideMinSp - 1).coerceAtLeast(0),
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = strings.sbFontWeightTitle,
+                                style = MiuixTheme.textStyles.body1,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "$sideFontWeight",
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight(sideFontWeight),
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Slider(
+                            value = sideFontWeight.toFloat(),
+                            onValueChange = { raw ->
+                                val next = ((raw / 100f).roundToInt() * 100).coerceIn(200, 900)
+                                if (next != sideFontWeight) {
+                                    when (activeSide) {
+                                        0 -> {
+                                            leftFontWeight = next
+                                            HookPreferences.setSbLeftFontWeight(context, service, next)
+                                        }
+                                        1 -> {
+                                            rightFontWeight = next
+                                            HookPreferences.setSbRightFontWeight(context, service, next)
+                                        }
+                                        else -> {
+                                            lockLeftFontWeight = next
+                                            HookPreferences.setSbLockLeftFontWeight(context, service, next)
+                                        }
+                                    }
+                                }
+                            },
+                            valueRange = 200f..900f,
+                            steps = 6,
                         )
                     }
                 }
@@ -1131,6 +1649,142 @@ fun CustomStatusBarSettingsScreen(
                 }
             }
         }
+    }
+
+    if (showColorPickerDialog) {
+        val initialSideHex = if (colorPickerForRgbAdd) {
+            "#38BDF8"
+        } else {
+            when (activeSide) {
+                0 -> leftColorHex
+                1 -> rightColorHex
+                else -> lockLeftColorHex
+            }
+        }
+        HsvColorPickerDialog(
+            title = strings.sbColorPickerTitle,
+            initialHex = initialSideHex,
+            opacityLabel = strings.sbColorOpacityLabel,
+            autoLabel = strings.sbColorAuto,
+            cancelLabel = strings.cancel,
+            confirmLabel = "OK",
+            onSelectAuto = {
+                when (activeSide) {
+                    0 -> {
+                        leftRgbMode = HookPreferences.SB_RGB_OFF
+                        leftColorHex = ""
+                        leftHexInput = ""
+                        HookPreferences.setSbLeftRgbMode(context, service, HookPreferences.SB_RGB_OFF)
+                        HookPreferences.setSbLeftColorHex(context, service, "")
+                    }
+                    1 -> {
+                        rightRgbMode = HookPreferences.SB_RGB_OFF
+                        rightColorHex = ""
+                        rightHexInput = ""
+                        HookPreferences.setSbRightRgbMode(context, service, HookPreferences.SB_RGB_OFF)
+                        HookPreferences.setSbRightColorHex(context, service, "")
+                    }
+                    else -> {
+                        lockLeftRgbMode = HookPreferences.SB_RGB_OFF
+                        lockLeftColorHex = ""
+                        lockLeftHexInput = ""
+                        HookPreferences.setSbLockLeftRgbMode(context, service, HookPreferences.SB_RGB_OFF)
+                        HookPreferences.setSbLockLeftColorHex(context, service, "")
+                    }
+                }
+                showColorPickerDialog = false
+            },
+            onDismiss = { showColorPickerDialog = false },
+            onConfirm = { pickedHex ->
+                if (colorPickerForRgbAdd) {
+                    when (activeSide) {
+                        0 -> {
+                            val updated = (leftRgbColors + pickedHex).take(6)
+                            leftRgbColors = updated
+                            leftRgbMode = HookPreferences.SB_RGB_CUSTOM
+                            HookPreferences.setSbLeftRgbColors(context, service, updated)
+                            HookPreferences.setSbLeftRgbMode(context, service, HookPreferences.SB_RGB_CUSTOM)
+                        }
+                        1 -> {
+                            val updated = (rightRgbColors + pickedHex).take(6)
+                            rightRgbColors = updated
+                            rightRgbMode = HookPreferences.SB_RGB_CUSTOM
+                            HookPreferences.setSbRightRgbColors(context, service, updated)
+                            HookPreferences.setSbRightRgbMode(context, service, HookPreferences.SB_RGB_CUSTOM)
+                        }
+                        else -> {
+                            val updated = (lockLeftRgbColors + pickedHex).take(6)
+                            lockLeftRgbColors = updated
+                            lockLeftRgbMode = HookPreferences.SB_RGB_CUSTOM
+                            HookPreferences.setSbLockLeftRgbColors(context, service, updated)
+                            HookPreferences.setSbLockLeftRgbMode(context, service, HookPreferences.SB_RGB_CUSTOM)
+                        }
+                    }
+                } else {
+                    when (activeSide) {
+                        0 -> {
+                            leftRgbMode = HookPreferences.SB_RGB_OFF
+                            leftColorHex = pickedHex
+                            leftHexInput = pickedHex
+                            HookPreferences.setSbLeftRgbMode(context, service, HookPreferences.SB_RGB_OFF)
+                            HookPreferences.setSbLeftColorHex(context, service, pickedHex)
+                        }
+                        1 -> {
+                            rightRgbMode = HookPreferences.SB_RGB_OFF
+                            rightColorHex = pickedHex
+                            rightHexInput = pickedHex
+                            HookPreferences.setSbRightRgbMode(context, service, HookPreferences.SB_RGB_OFF)
+                            HookPreferences.setSbRightColorHex(context, service, pickedHex)
+                        }
+                        else -> {
+                            lockLeftRgbMode = HookPreferences.SB_RGB_OFF
+                            lockLeftColorHex = pickedHex
+                            lockLeftHexInput = pickedHex
+                            HookPreferences.setSbLockLeftRgbMode(context, service, HookPreferences.SB_RGB_OFF)
+                            HookPreferences.setSbLockLeftColorHex(context, service, pickedHex)
+                        }
+                    }
+                }
+                showColorPickerDialog = false
+            },
+        )
+    }
+}
+
+private fun resolvePreviewColor(
+    rgbMode: String,
+    rgbHexList: List<String>,
+    staticHex: String,
+    fallback: Color,
+    elapsedSec: Float,
+    phaseOffsetDeg: Float,
+): Color {
+    return when (rgbMode) {
+        HookPreferences.SB_RGB_AUTO -> {
+            val hue = ((elapsedSec * 72f) + phaseOffsetDeg) % 360f
+            Color(AndroidColor.HSVToColor(floatArrayOf(if (hue < 0f) hue + 360f else hue, 0.85f, 1.0f)))
+        }
+        HookPreferences.SB_RGB_CUSTOM -> {
+            val colors = rgbHexList.mapNotNull { parseComposeColorOrNull(it) }
+            if (colors.size < 2) {
+                parseComposeColorOrNull(staticHex) ?: fallback
+            } else {
+                val segDuration = 1.6f
+                val total = (elapsedSec / segDuration) + (phaseOffsetDeg / 360f)
+                val idx0 = total.toInt() % colors.size
+                val idx1 = (idx0 + 1) % colors.size
+                val frac = (total - total.toInt()).coerceIn(0f, 1f)
+                val c0 = colors[idx0]
+                val c1 = colors[idx1]
+                Color(
+                    red = c0.red + (c1.red - c0.red) * frac,
+                    green = c0.green + (c1.green - c0.green) * frac,
+                    blue = c0.blue + (c1.blue - c0.blue) * frac,
+                    alpha = c0.alpha + (c1.alpha - c0.alpha) * frac,
+                )
+            }
+        }
+        else -> parseComposeColorOrNull(staticHex) ?: fallback
     }
 }
 

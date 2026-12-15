@@ -1,4 +1,4 @@
-# OriginHooks v3.3.0
+# OriginHooks v3.3.1
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -33,7 +33,7 @@
 | 10 | **Keep Show Touches** | Prevent S-capture screen recording from turning off touch indicators, with optional auto-enable on boot. | OS 5 & 6 |
 | 11 | **Custom Touch Pointer (TouchDot)** | Replace the default white touch circle with your own image or animated GIF (with automatic background removal). | OS 5 & 6 |
 | 12 | **Keep Notifications on Lockscreen** *(New)* | Keep unread notifications on the lock screen even after unlocking until you open or dismiss them, optionally folded into Vivo's native "N notifications" pill (tap to expand). | OS 5 & 6 |
-| 13 | **Custom Status Bar (2-Line & Expand)** *(New)* | Expand status bar height (`0 → +12dp`) and show solar date, Vietnamese lunar date, custom names, clock seconds, or live battery temp/power (`W`/`mA`, charging & discharging with custom refresh interval); customize left, right, and lockscreen top-left independently (content, name, color, font size, 4-way spacing) with landscape adaptation. | OS 5 & 6 |
+| 13 | **Custom Status Bar (2-Line & Expand)** *(New)* | Expand status bar height separately for portrait (`0 → +12dp`) & landscape (`0 → +14dp`), resize clock (`75–140%`) & right icons (`75–130%`), show solar/Vietnamese lunar dates, custom names, clock seconds, or live charging/discharging battery power (`W`/`mA`, `1–30s` refresh); customize **Left \| Right \| Lock (Left)** independently with HSV color palette, animated **RGB rainbow / custom RGB** + speed, font weight (`200–900`), and 4-way spacing. | OS 5 & 6 |
 
 ### Gestures, Multitasking & AI
 | # | Feature | What it does | Support |
