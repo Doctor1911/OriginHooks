@@ -27,8 +27,10 @@ import com.originhooks.app.xposed.handlers.HideDevModeHoodSystemUiHook
 import com.originhooks.app.xposed.handlers.HideDevModeNotifSystemHook
 import com.originhooks.app.xposed.handlers.IslandAllAppsHook
 import com.originhooks.app.xposed.handlers.IslandSpringAnimHook
+import com.originhooks.app.xposed.handlers.KeepLockscreenNotifHook
 import com.originhooks.app.xposed.handlers.MusicIslandHook
 import com.originhooks.app.xposed.handlers.SysNotifUnlockUiHook
+import com.originhooks.app.xposed.handlers.MultiAudioFocusHook
 import com.originhooks.app.xposed.handlers.MultiFreeformHook
 import com.originhooks.app.xposed.handlers.PerAppHeadsUpBlockHook
 import com.originhooks.app.xposed.handlers.RecentsStealthKeepAliveHook
@@ -96,6 +98,8 @@ class OriginHooksModule : XposedModule() {
     private var universalBadgeHook: UniversalBadgeHook? = null
     private var chatBubblesSystemHook: ChatBubblesSystemHook? = null
     private var chatBubblesSystemUiHook: ChatBubblesSystemUiHook? = null
+    private var multiAudioFocusHook: MultiAudioFocusHook? = null
+    private var keepLockscreenNotifHook: KeepLockscreenNotifHook? = null
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         touchDotHook?.onRemotePrefsChanged(key)
@@ -124,6 +128,8 @@ class OriginHooksModule : XposedModule() {
         universalBadgeHook?.onRemotePrefsChanged(key)
         chatBubblesSystemHook?.onRemotePrefsChanged(key)
         chatBubblesSystemUiHook?.onRemotePrefsChanged(key)
+        multiAudioFocusHook?.onRemotePrefsChanged(key)
+        keepLockscreenNotifHook?.onRemotePrefsChanged(key)
     }
 
     private fun ensureRemotePrefs(): SharedPreferences? {
@@ -342,6 +348,10 @@ class OriginHooksModule : XposedModule() {
         chatBubblesSystemHook = bubblesHook
         bubblesHook.install(classLoader)
 
+        val audioHook = MultiAudioFocusHook(this) { ensureRemotePrefs() }
+        multiAudioFocusHook = audioHook
+        audioHook.install(classLoader)
+
         WorkbenchGates.installSystemServer(this, classLoader) { ensureRemotePrefs() }
     }
 
@@ -414,6 +424,10 @@ class OriginHooksModule : XposedModule() {
                 val bubblesUiHook = ChatBubblesSystemUiHook(this) { ensureRemotePrefs() }
                 chatBubblesSystemUiHook = bubblesUiHook
                 bubblesUiHook.install(cl)
+
+                val lockNotifHook = KeepLockscreenNotifHook(this) { ensureRemotePrefs() }
+                keepLockscreenNotifHook = lockNotifHook
+                lockNotifHook.install(cl)
 
                 WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
                 WorkbenchGates.installUi(this, cl) { ensureRemotePrefs() }

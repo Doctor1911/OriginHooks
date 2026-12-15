@@ -459,6 +459,30 @@ fun MiuixShell(
                 )
                 return@MiuixTheme
             }
+
+            FeatureRegistry.FEATURE_MULTI_AUDIO_FOCUS -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_MULTI_AUDIO_FOCUS }
+                    ?.isEnabled == true
+                MultiAudioFocusSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
+
+            FeatureRegistry.FEATURE_KEEP_LOCKSCREEN_NOTIF -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_KEEP_LOCKSCREEN_NOTIF }
+                    ?.isEnabled == true
+                KeepLockscreenNotifSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
         }
 
         val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())

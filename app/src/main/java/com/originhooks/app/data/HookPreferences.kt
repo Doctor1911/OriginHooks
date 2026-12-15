@@ -79,6 +79,11 @@ object HookPreferences {
     const val KEY_BUBBLE_APP_LIST = "bubble_app_list"
     const val KEY_BUBBLE_NO_AUTO_POPUP = "bubble_no_auto_popup"
     const val KEY_BUBBLE_KEEP_HUN_ICON = "bubble_keep_hun_icon"
+    const val KEY_MULTI_AUDIO_ALL_APPS = "multi_audio_all_apps"
+    const val KEY_MULTI_AUDIO_APP_LIST = "multi_audio_app_list"
+    const val KEY_MULTI_AUDIO_PAUSE_CALL_ALARM = "multi_audio_pause_call_alarm"
+    const val KEY_MULTI_AUDIO_NO_DUCK = "multi_audio_no_duck"
+    const val KEY_LOCK_NOTIF_FOLD_BUBBLE = "lock_notif_fold_bubble"
     const val BUBBLE_MODE_OFF = "off"
     const val BUBBLE_MODE_ON = "on"
     const val BUBBLE_MODE_PER_APP = "per_app"
@@ -547,6 +552,39 @@ object HookPreferences {
 
     fun setBubbleKeepHunIcon(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_BUBBLE_KEEP_HUN_ICON, enabled)
+
+    fun isMultiAudioAllApps(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_MULTI_AUDIO_ALL_APPS, true)
+
+    fun setMultiAudioAllApps(context: Context, service: XposedService?, allApps: Boolean) =
+        writeBoolPref(context, service, KEY_MULTI_AUDIO_ALL_APPS, allApps)
+
+    fun getMultiAudioAppList(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_MULTI_AUDIO_APP_LIST, ""))
+
+    fun setMultiAudioAppList(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_MULTI_AUDIO_APP_LIST, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_MULTI_AUDIO_APP_LIST, encoded)?.apply()
+    }
+
+    fun isMultiAudioPauseCallAlarm(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_MULTI_AUDIO_PAUSE_CALL_ALARM, true)
+
+    fun setMultiAudioPauseCallAlarm(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_MULTI_AUDIO_PAUSE_CALL_ALARM, enabled)
+
+    fun isMultiAudioNoDuck(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_MULTI_AUDIO_NO_DUCK, true)
+
+    fun setMultiAudioNoDuck(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_MULTI_AUDIO_NO_DUCK, enabled)
+
+    fun isLockNotifFoldBubble(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LOCK_NOTIF_FOLD_BUBBLE, true)
+
+    fun setLockNotifFoldBubble(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LOCK_NOTIF_FOLD_BUBBLE, enabled)
 
     fun isHeadsUpAllowCalls(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_HEADSUP_ALLOW_CALLS, true)

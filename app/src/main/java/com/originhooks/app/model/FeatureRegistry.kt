@@ -34,6 +34,8 @@ object FeatureRegistry {
     const val FEATURE_ISLAND_ALL_APPS = "island_all_apps"
     const val FEATURE_UNIVERSAL_BADGE = "universal_badge"
     const val FEATURE_CHAT_BUBBLES = "chat_bubbles"
+    const val FEATURE_MULTI_AUDIO_FOCUS = "multi_audio_focus"
+    const val FEATURE_KEEP_LOCKSCREEN_NOTIF = "keep_lockscreen_notif"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -374,6 +376,32 @@ object FeatureRegistry {
             titleProvider = { it.featChatBubblesTitle },
             descriptionProvider = { it.featChatBubblesDesc },
             lsposedInstructionProvider = { it.featChatBubblesLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_MULTI_AUDIO_FOCUS,
+            category = FeatureCategory.SYSTEM_NETWORK,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            badge = FeatureBadge.NEW,
+            titleProvider = { it.featMultiAudioTitle },
+            descriptionProvider = { it.featMultiAudioDesc },
+            lsposedInstructionProvider = { it.featMultiAudioLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_KEEP_LOCKSCREEN_NOTIF,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            badge = FeatureBadge.NEW,
+            titleProvider = { it.featKeepLockNotifTitle },
+            descriptionProvider = { it.featKeepLockNotifDesc },
+            lsposedInstructionProvider = { it.featKeepLockNotifLsposedHint },
         ),
     )
 

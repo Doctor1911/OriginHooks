@@ -1,4 +1,4 @@
-# OriginHooks v3.1.2
+# OriginHooks v3.2.0
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -6,7 +6,7 @@
 >
 > This app modifies OriginOS system behavior via LSPosed. **Some features may vary across devices or ROM versions. Please use at your own risk.**
 
-**OriginHooks** is an all-in-one customization hub for **Vivo / iQOO phones running OriginOS 5 (Android 15) and OriginOS 6 (Android 16)**. It brings 26 practical tweaks together in a clean interface with **Vietnamese, English, Russian, and Simplified Chinese** support.
+**OriginHooks** is an all-in-one customization hub for **Vivo / iQOO phones running OriginOS 5 (Android 15) and OriginOS 6 (Android 16)**. It brings 28 practical tweaks together in a clean interface with **Vietnamese, English, Russian, and Simplified Chinese** support.
 
 ## Previews
 
@@ -16,7 +16,7 @@
   <img src="screenshots/settings.jpg" width="31%" alt="Settings" />
 </p>
 
-## 26 Core Features
+## 28 Core Features
 
 ### UI, Atomic Island & Notifications
 | # | Feature | What it does | Support |
@@ -32,29 +32,31 @@
 | 9 | **Allow Screenshots & Recording** | Take screenshots and screen recordings inside apps that normally block them or show a black screen. | OS 5 & 6 |
 | 10 | **Keep Show Touches** | Prevent S-capture screen recording from turning off touch indicators, with optional auto-enable on boot. | OS 5 & 6 |
 | 11 | **Custom Touch Pointer (TouchDot)** | Replace the default white touch circle with your own image or animated GIF (with automatic background removal). | OS 5 & 6 |
+| 12 | **Keep Notifications on Lockscreen** *(New)* | Keep unread notifications on the lock screen even after unlocking until you open or dismiss them, optionally folded into Vivo's native "N notifications" pill (tap to expand). | OS 5 & 6 |
 
 ### Gestures, Multitasking & AI
 | # | Feature | What it does | Support |
 | :-: | :--- | :--- | :-: |
-| 12 | **Circle to Search & Live Translate** *(Fix)* | Circle anything on screen to search or live-translate via nav-bar hold, corner swipe, or power button; fixes text reverting loop during full-screen translation. | OS 5 & 6 |
-| 13 | **Small Window for All Apps & Games** *(New)* | Open any app or game in a floating mini-window, even if Vivo doesn't natively allow it. | OS 5 & 6 |
-| 14 | **Multiple Floating Windows** | Run 2 to 10 floating windows at the same time instead of being limited to 1–2. | OS 5 & 6 |
-| 15 | **Hide from Recents & Protect from Kill All** *(New)* | Keep selected apps running silently in the background while hidden from Recents and protected from the "Clear All" button. | OS 5 & 6 |
-| 16 | **Customize AI Button** | Remap the AI button to open Notification History, quick system settings, or any app you choose. | OS 5 & 6 |
-| 17 | **Origin Workbench** | Unlock the foldable-style multi-window workspace on regular bar phones. | OS 6 |
+| 13 | **Circle to Search & Live Translate** *(Fix)* | Circle anything on screen to search or live-translate via nav-bar hold, corner swipe, or power button; fixes text reverting loop during full-screen translation. | OS 5 & 6 |
+| 14 | **Small Window for All Apps & Games** *(New)* | Open any app or game in a floating mini-window, even if Vivo doesn't natively allow it. | OS 5 & 6 |
+| 15 | **Multiple Floating Windows** | Run 2 to 10 floating windows at the same time instead of being limited to 1–2. | OS 5 & 6 |
+| 16 | **Hide from Recents & Protect from Kill All** *(New)* | Keep selected apps running silently in the background while hidden from Recents and protected from the "Clear All" button. | OS 5 & 6 |
+| 17 | **Customize AI Button** | Remap the AI button to open Notification History, quick system settings, or any app you choose. | OS 5 & 6 |
+| 18 | **Origin Workbench** | Unlock the foldable-style multi-window workspace on regular bar phones. | OS 6 |
 
 ### Push Notifications, Security & CN ROM Fixes
 | # | Feature | What it does | Support |
 | :-: | :--- | :--- | :-: |
-| 18 | **FCMFix — Reliable Push Alerts** *(Fix)* | Receive messages and calls on time from Messenger, Telegram, Zalo... without keeping apps draining battery in the background, while keeping 3/3 Google Play Integrity intact. | OS 5 & 6 |
-| 19 | **Lockscreen Password Timeout** *(New)* | Customize the 3-day mandatory password prompt or allow fingerprint unlock after a soft reboot (protected by a 10-second warning prompt). | OS 5 & 6 |
-| 20 | **Vivo Telemetry & Privacy Control** *(Fix)* | Disable unwanted Vivo background telemetry services and prevent `vivo.abe` from turning itself back on. | OS 5 & 6 |
-| 21 | **Keep Background Network Alive** | Prevent OriginOS from cutting off background downloads or sync when the screen turns off. | OS 5 & 6 |
-| 22 | **Unlock CN GMS** | Enable full Google Play Services support on Chinese OriginOS ROMs without a separate ZIP module. | OS 5 & 6 |
-| 23 | **Block Vivo OTA Updates** | Stop automatic system update checks, downloads, and update nags. | OS 5 & 6 |
-| 24 | **Unlock 3rd-Party Launchers** | Use Nova, Lawnchair, Niagara, or other custom launchers as default on CN ROMs. | OS 5 & 6 |
-| 25 | **Block V-Appstore Redirects** | Open store links directly in Google Play and skip annoying CN ROM popups. | OS 5 & 6 |
-| 26 | **Block Silent Auto-Reboot** | Prevent overnight or idle auto-reboots so you don't lose TempRoot sessions. | OS 5 & 6 |
+| 19 | **FCMFix — Reliable Push Alerts** *(Fix)* | Receive messages and calls on time from Messenger, Telegram, Zalo... without keeping apps draining battery in the background, while keeping 3/3 Google Play Integrity intact. | OS 5 & 6 |
+| 20 | **Lockscreen Password Timeout** *(New)* | Customize the 3-day mandatory password prompt or allow fingerprint unlock after a soft reboot (protected by a 10-second warning prompt). | OS 5 & 6 |
+| 21 | **Vivo Telemetry & Privacy Control** *(Fix)* | Disable unwanted Vivo background telemetry services and prevent `vivo.abe` from turning itself back on. | OS 5 & 6 |
+| 22 | **Keep Background Network Alive** | Prevent OriginOS from cutting off background downloads or sync when the screen turns off. | OS 5 & 6 |
+| 23 | **Unlock CN GMS** | Enable full Google Play Services support on Chinese OriginOS ROMs without a separate ZIP module. | OS 5 & 6 |
+| 24 | **Block Vivo OTA Updates** | Stop automatic system update checks, downloads, and update nags. | OS 5 & 6 |
+| 25 | **Unlock 3rd-Party Launchers** | Use Nova, Lawnchair, Niagara, or other custom launchers as default on CN ROMs. | OS 5 & 6 |
+| 26 | **Block V-Appstore Redirects** | Open store links directly in Google Play and skip annoying CN ROM popups. | OS 5 & 6 |
+| 27 | **Block Silent Auto-Reboot** | Prevent overnight or idle auto-reboots so you don't lose TempRoot sessions. | OS 5 & 6 |
+| 28 | **Multi-App Audio Playback** *(New)* | Play audio from multiple apps at the same time without interrupting each other (e.g., keep background music playing while scrolling Facebook/TikTok videos or gaming), while still pausing for phone calls & alarms. | OS 5 & 6 |
 
 ## App Extras
 

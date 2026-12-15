@@ -1310,6 +1310,258 @@ private fun SimpleStatusRow(label: String, value: String, color: Color) {
     }
 }
 
+@Composable
+fun MultiAudioFocusSettingsScreen(
+    isFeatureEnabled: Boolean,
+    isSystemScopeGranted: Boolean,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val service = OriginHooksApplication.currentService
+    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+
+    var showRebootDialog by remember { mutableStateOf(false) }
+    var showAppPicker by remember { mutableStateOf(false) }
+    var allApps by remember {
+        mutableStateOf(HookPreferences.isMultiAudioAllApps(context, service))
+    }
+    var appList by remember {
+        mutableStateOf(HookPreferences.getMultiAudioAppList(context, service))
+    }
+    var pauseOnCallOrAlarm by remember {
+        mutableStateOf(HookPreferences.isMultiAudioPauseCallAlarm(context, service))
+    }
+    var noDuck by remember {
+        mutableStateOf(HookPreferences.isMultiAudioNoDuck(context, service))
+    }
+
+    if (showAppPicker) {
+        MultiAppPickerSubScreen(
+            title = strings.multiAudioAppsTitle,
+            searchHint = strings.fcmSearchHint,
+            selectedPackages = appList,
+            loadApps = { ctx -> scanAllUserAndSelectedApps(ctx, appList) },
+            onTogglePackage = { pkg, checked ->
+                val updated = if (checked) appList + pkg else appList - pkg
+                appList = updated
+                HookPreferences.setMultiAudioAppList(context, service, updated)
+            },
+            onBack = { showAppPicker = false },
+        )
+        return
+    }
+
+    BackHandler(onBack = onBack)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = strings.multiAudioEditorTitle,
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = AppIcons.Back,
+                            contentDescription = strings.back,
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+        bottomBar = {
+            NeedRebootBottomBar(onClick = { showRebootDialog = true })
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 12.dp,
+                bottom = innerPadding.calculateBottomPadding() + 20.dp,
+                start = 12.dp,
+                end = 12.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                SmallTitle(text = strings.bgNetStatusSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SimpleStatusRow(
+                        label = strings.privacyStateLabel,
+                        value = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
+                        color = if (isFeatureEnabled) Color(0xFF2E9E5B) else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SimpleStatusRow(
+                        label = strings.bgNetScopeLabel,
+                        value = if (isSystemScopeGranted) strings.bgNetScopeReady else strings.bgNetScopeMissing,
+                        color = if (isSystemScopeGranted) Color(0xFF2E9E5B) else Color(0xFFD97706),
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.multiAudioConfigSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = strings.multiAudioAllAppsTitle,
+                        summary = strings.multiAudioAllAppsDesc,
+                        checked = allApps,
+                        onCheckedChange = { checked ->
+                            allApps = checked
+                            HookPreferences.setMultiAudioAllApps(context, service, checked)
+                        },
+                    )
+                    if (!allApps) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        AppPickerEntryRow(
+                            title = strings.multiAudioAppsTitle,
+                            summary = strings.appPickerTapToManage,
+                            valueText = "${appList.size} ${strings.fcmSelectedSuffix}",
+                            onClick = { showAppPicker = true },
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.multiAudioPauseCallTitle,
+                        summary = strings.multiAudioPauseCallDesc,
+                        checked = pauseOnCallOrAlarm,
+                        onCheckedChange = { checked ->
+                            pauseOnCallOrAlarm = checked
+                            HookPreferences.setMultiAudioPauseCallAlarm(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.multiAudioNoDuckTitle,
+                        summary = strings.multiAudioNoDuckDesc,
+                        checked = noDuck,
+                        onCheckedChange = { checked ->
+                            noDuck = checked
+                            HookPreferences.setMultiAudioNoDuck(context, service, checked)
+                        },
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.otaNoteSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    BasicComponent {
+                        Text(
+                            text = strings.multiAudioDetailNote,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+            }
+        }
+
+        SoftRebootJokeDialog(
+            show = showRebootDialog,
+            onDismiss = { showRebootDialog = false },
+        )
+    }
+}
+
+@Composable
+fun KeepLockscreenNotifSettingsScreen(
+    isFeatureEnabled: Boolean,
+    isSystemUiScopeGranted: Boolean,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val service = OriginHooksApplication.currentService
+    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+
+    var foldIntoBubble by remember {
+        mutableStateOf(HookPreferences.isLockNotifFoldBubble(context, service))
+    }
+
+    BackHandler(onBack = onBack)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = strings.keepLockNotifEditorTitle,
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = AppIcons.Back,
+                            contentDescription = strings.back,
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 12.dp,
+                bottom = innerPadding.calculateBottomPadding() + 20.dp,
+                start = 12.dp,
+                end = 12.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                SmallTitle(text = strings.bgNetStatusSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SimpleStatusRow(
+                        label = strings.privacyStateLabel,
+                        value = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
+                        color = if (isFeatureEnabled) Color(0xFF2E9E5B) else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SimpleStatusRow(
+                        label = FeatureRegistry.PKG_SYSTEMUI,
+                        value = if (isSystemUiScopeGranted) strings.bgNetScopeReady else strings.bgNetScopeMissing,
+                        color = if (isSystemUiScopeGranted) Color(0xFF2E9E5B) else Color(0xFFD97706),
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.keepLockNotifConfigSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = strings.keepLockNotifFoldBubbleTitle,
+                        summary = strings.keepLockNotifFoldBubbleDesc,
+                        checked = foldIntoBubble,
+                        onCheckedChange = { checked ->
+                            foldIntoBubble = checked
+                            HookPreferences.setLockNotifFoldBubble(context, service, checked)
+                        },
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.otaNoteSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    BasicComponent {
+                        Text(
+                            text = strings.keepLockNotifDetailNote,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 private fun scanAllUserAndSelectedApps(
     context: Context,
     selectedPackages: Set<String>,
