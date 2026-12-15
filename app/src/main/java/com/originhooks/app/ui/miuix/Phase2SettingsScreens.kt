@@ -3,6 +3,7 @@ package com.originhooks.app.ui.miuix
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1559,6 +1560,264 @@ fun KeepLockscreenNotifSettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun FlashNotificationSettingsScreen(
+    isFeatureEnabled: Boolean,
+    isSystemScopeGranted: Boolean,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val service = OriginHooksApplication.currentService
+    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+
+    var showRebootDialog by remember { mutableStateOf(false) }
+    var showAppPicker by remember { mutableStateOf(false) }
+    var allApps by remember {
+        mutableStateOf(HookPreferences.isFlashNotifAllApps(context, service))
+    }
+    var appList by remember {
+        mutableStateOf(HookPreferences.getFlashNotifAppList(context, service))
+    }
+    var screenOffOnly by remember {
+        mutableStateOf(HookPreferences.isFlashNotifScreenOffOnly(context, service))
+    }
+    var respectDnd by remember {
+        mutableStateOf(HookPreferences.isFlashNotifRespectDnd(context, service))
+    }
+    var blinkCount by remember {
+        mutableIntStateOf(HookPreferences.getFlashNotifBlinkCount(context, service))
+    }
+    var blinkMs by remember {
+        mutableIntStateOf(HookPreferences.getFlashNotifBlinkMs(context, service))
+    }
+
+    if (showAppPicker) {
+        MultiAppPickerSubScreen(
+            title = strings.flashNotifAppsTitle,
+            searchHint = strings.fcmSearchHint,
+            selectedPackages = appList,
+            loadApps = { ctx -> scanAllUserAndSelectedApps(ctx, appList) },
+            onTogglePackage = { pkg, checked ->
+                val updated = if (checked) appList + pkg else appList - pkg
+                appList = updated
+                HookPreferences.setFlashNotifAppList(context, service, updated)
+            },
+            onBack = { showAppPicker = false },
+        )
+        return
+    }
+
+    BackHandler(onBack = onBack)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = strings.flashNotifEditorTitle,
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = AppIcons.Back,
+                            contentDescription = strings.back,
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+        bottomBar = {
+            NeedRebootBottomBar(onClick = { showRebootDialog = true })
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 12.dp,
+                bottom = innerPadding.calculateBottomPadding() + 20.dp,
+                start = 12.dp,
+                end = 12.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                SmallTitle(text = strings.bgNetStatusSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SimpleStatusRow(
+                        label = strings.privacyStateLabel,
+                        value = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
+                        color = if (isFeatureEnabled) Color(0xFF2E9E5B) else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SimpleStatusRow(
+                        label = strings.bgNetScopeLabel,
+                        value = if (isSystemScopeGranted) strings.bgNetScopeReady else strings.bgNetScopeMissing,
+                        color = if (isSystemScopeGranted) Color(0xFF2E9E5B) else Color(0xFFD97706),
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.flashNotifConfigSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = strings.flashNotifAllAppsTitle,
+                        summary = strings.flashNotifAllAppsDesc,
+                        checked = allApps,
+                        onCheckedChange = { checked ->
+                            allApps = checked
+                            HookPreferences.setFlashNotifAllApps(context, service, checked)
+                        },
+                    )
+                    if (!allApps) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        AppPickerEntryRow(
+                            title = strings.flashNotifAppsTitle,
+                            summary = strings.appPickerTapToManage,
+                            valueText = "${appList.size} ${strings.fcmSelectedSuffix}",
+                            onClick = { showAppPicker = true },
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.flashNotifScreenOffTitle,
+                        summary = strings.flashNotifScreenOffDesc,
+                        checked = screenOffOnly,
+                        onCheckedChange = { checked ->
+                            screenOffOnly = checked
+                            HookPreferences.setFlashNotifScreenOffOnly(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.flashNotifDndTitle,
+                        summary = strings.flashNotifDndDesc,
+                        checked = respectDnd,
+                        onCheckedChange = { checked ->
+                            respectDnd = checked
+                            HookPreferences.setFlashNotifRespectDnd(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = strings.flashNotifCountTitle,
+                                style = MiuixTheme.textStyles.body1,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "$blinkCount ${strings.flashNotifCountUnit}",
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Slider(
+                            value = blinkCount.toFloat(),
+                            onValueChange = { raw ->
+                                val next = raw.roundToInt().coerceIn(1, 6)
+                                if (next != blinkCount) {
+                                    blinkCount = next
+                                    HookPreferences.setFlashNotifBlinkCount(context, service, next)
+                                }
+                            },
+                            valueRange = 1f..6f,
+                            steps = 4,
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = strings.flashNotifSpeedTitle,
+                                style = MiuixTheme.textStyles.body1,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "${blinkMs} ms",
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Slider(
+                            value = blinkMs.toFloat(),
+                            onValueChange = { raw ->
+                                val next = ((raw / 50f).roundToInt() * 50).coerceIn(100, 500)
+                                if (next != blinkMs) {
+                                    blinkMs = next
+                                    HookPreferences.setFlashNotifBlinkMs(context, service, next)
+                                }
+                            },
+                            valueRange = 100f..500f,
+                            steps = 7,
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        TextButton(
+                            text = strings.flashNotifTestBtn,
+                            onClick = {
+                                val ok = HookPreferences.requestTestFlashNotification(service)
+                                Toast.makeText(
+                                    context,
+                                    if (ok) strings.flashNotifTestSent else strings.flashNotifTestNoScope,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.otaNoteSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    BasicComponent {
+                        Text(
+                            text = strings.flashNotifDetailNote,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+            }
+        }
+
+        SoftRebootJokeDialog(
+            show = showRebootDialog,
+            onDismiss = { showRebootDialog = false },
+        )
     }
 }
 

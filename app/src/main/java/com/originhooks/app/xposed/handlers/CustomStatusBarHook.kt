@@ -9,12 +9,20 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import android.text.Spannable
+import android.text.SpannableStringBuilder
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
@@ -35,6 +43,9 @@ import java.lang.reflect.Method
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -88,6 +99,8 @@ class CustomStatusBarHook(
     @Volatile private var rightRgbColors: IntArray = intArrayOf(0xFFFF4D6D.toInt(), 0xFF38BDF8.toInt(), 0xFF34D399.toInt())
     @Volatile private var lockLeftRgbColors: IntArray = intArrayOf(0xFFFF4D6D.toInt(), 0xFF38BDF8.toInt(), 0xFF34D399.toInt())
     @Volatile private var rgbSpeed: Int = 5
+    @Volatile private var rgbClock: Boolean = false
+    @Volatile private var decimalBattery: Boolean = false
     @Volatile private var rgbStartMs: Long = System.currentTimeMillis()
     @Volatile private var leftOffsetYDp: Int = 0
     @Volatile private var leftOffsetXDp: Int = 0
@@ -102,14 +115,47 @@ class CustomStatusBarHook(
 
     @Volatile private var clockIconManagerField: Field? = null
     @Volatile private var clockShowSecondsField: Field? = null
+    @Volatile private var clockCachedWidthField: Field? = null
     @Volatile private var clockUpdateSecondsMethod: Method? = null
     @Volatile private var clockUpdateDirectlyMethod: Method? = null
     @Volatile private var clockUpdateMethod: Method? = null
     @Volatile private var secondsForcedByUs: Boolean = false
     @Volatile private var defaultClockTextSizePx: Float = 0f
     @Volatile private var lastClockTintColor: Int = Color.WHITE
+    private val inClockScaleApply = ThreadLocal<Boolean>()
+
+    private data class WaveShaderCache(
+        val shader: LinearGradient,
+        val matrix: Matrix,
+        val waveWidth: Float,
+        val colorsHash: Int,
+    )
+    private val waveShaderCaches = HashMap<String, WaveShaderCache>(4)
+
+    // Live decimal battery (.xx%) tracking across status bar & keyguard BatteryMeterView instances
+    private val batteryMeterRefs = ArrayList<WeakReference<View>>()
+    @Volatile private var batteryPercentViewField: Field? = null
+    @Volatile private var batteryLevelField: Field? = null
+    @Volatile private var batterySetPercentMethod: Method? = null
+    @Volatile private var inDecimalBatteryApply: Boolean = false
+    @Volatile private var lastBatteryLevel: Int = -1
+    @Volatile private var decimalFraction: Double = 0.50
+    @Volatile private var lastDecimalTickMs: Long = 0L
+    @Volatile private var lastChargeCounterUah: Int = -1
+    @Volatile private var levelAnchorCounterUah: Int = -1
+    @Volatile private var measuredUahPerPercent: Double = 0.0
+    @Volatile private var lastNativeSocDecimal: Int = 0
+    @Volatile private var lastNativeSocMs: Long = 0L
+    @Volatile private var batteryDesignCapacityMah: Double = 0.0
+    @Volatile private var effectiveCapacityUah: Double = 0.0
+    @Volatile private var cachedSysfsChargeFullMah: Double = 0.0
+    @Volatile private var cachedSysfsChargeFullMs: Long = 0L
+    @Volatile private var rightPlainText: String = ""
 
     @Volatile private var topClockRef: WeakReference<TextView>? = null
+    @Volatile private var leftSubViewRef: WeakReference<TextView>? = null
+    @Volatile private var rightSubViewRef: WeakReference<TextView>? = null
+    @Volatile private var lockLeftSubViewRef: WeakReference<TextView>? = null
     @Volatile private var phoneStatusBarRef: WeakReference<ViewGroup>? = null
     @Volatile private var keyguardStatusBarRef: WeakReference<ViewGroup>? = null
     @Volatile private var keyguardCarrierField: Field? = null
@@ -162,6 +208,15 @@ class CustomStatusBarHook(
         }
     }
 
+    private val decimalBatteryRunnable: Runnable = object : Runnable {
+        override fun run() {
+            if (!batteryReceiverRegistered || !isScreenInteractive || !needsDecimalBattery()) return
+            stepDecimalBatteryFraction(appContext)
+            applyDecimalBatteryToAllViews()
+            mainHandler.postDelayed(this, decimalBatteryIntervalMs())
+        }
+    }
+
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val action = intent?.action ?: return
@@ -170,6 +225,7 @@ class CustomStatusBarHook(
                     isScreenInteractive = false
                     mainHandler.removeCallbacks(batteryPollRunnable)
                     mainHandler.removeCallbacks(rgbTickRunnable)
+                    mainHandler.removeCallbacks(decimalBatteryRunnable)
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     isScreenInteractive = true
@@ -183,11 +239,22 @@ class CustomStatusBarHook(
                         applyRgbColorsNow()
                         scheduleRgbTick()
                     }
+                    if (needsDecimalBattery()) {
+                        lastDecimalTickMs = SystemClock.elapsedRealtime()
+                        applyDecimalBatteryToAllViews()
+                        scheduleDecimalBatteryTick()
+                    }
                 }
                 Intent.ACTION_BATTERY_CHANGED -> {
-                    if (needsBatteryData()) {
-                        updateBatterySnapshot(context ?: appContext, intent)
-                        mainHandler.post { refreshAllUiLive() }
+                    val ctx = context ?: appContext
+                    if (needsBatteryData() || needsDecimalBattery()) {
+                        updateBatterySnapshot(ctx, intent)
+                        if (needsBatteryData()) {
+                            mainHandler.post { refreshAllUiLive() }
+                        }
+                        if (needsDecimalBattery()) {
+                            mainHandler.post { applyDecimalBatteryToAllViews() }
+                        }
                     }
                 }
             }
@@ -202,6 +269,7 @@ class CustomStatusBarHook(
         hookPhoneStatusBarView(classLoader)
         hookKeyguardStatusBarView(classLoader)
         hookClock(classLoader)
+        hookBatteryMeterView(classLoader)
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -235,6 +303,8 @@ class CustomStatusBarHook(
             key == HookPreferences.KEY_SB_RIGHT_RGB_COLORS ||
             key == HookPreferences.KEY_SB_LOCK_LEFT_RGB_COLORS ||
             key == HookPreferences.KEY_SB_RGB_SPEED ||
+            key == HookPreferences.KEY_SB_RGB_CLOCK ||
+            key == HookPreferences.KEY_SB_DECIMAL_BATTERY ||
             key == HookPreferences.KEY_SB_LEFT_OFFSET_Y_DP ||
             key == HookPreferences.KEY_SB_LEFT_OFFSET_X_DP ||
             key == HookPreferences.KEY_SB_RIGHT_OFFSET_Y_DP ||
@@ -370,6 +440,12 @@ class CustomStatusBarHook(
         rgbSpeed = runCatching {
             prefs.getInt(HookPreferences.KEY_SB_RGB_SPEED, 5)
         }.getOrDefault(5).coerceIn(1, 10)
+        rgbClock = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_SB_RGB_CLOCK, false)
+        }.getOrDefault(false)
+        decimalBattery = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_SB_DECIMAL_BATTERY, false)
+        }.getOrDefault(false)
         leftOffsetYDp = runCatching {
             prefs.getInt(HookPreferences.KEY_SB_LEFT_OFFSET_Y_DP, 0)
         }.getOrDefault(0).coerceIn(-10, 12)
@@ -707,6 +783,7 @@ class CustomStatusBarHook(
             val cls = Class.forName("com.android.systemui.statusbar.policy.Clock", false, cl)
             clockIconManagerField = findField(cls, "mIconManagerID")
             clockShowSecondsField = findField(cls, "mShowSeconds")
+            clockCachedWidthField = findField(cls, "mCachedWidth")
             clockUpdateSecondsMethod = cls.declaredMethods.firstOrNull {
                 it.name == "updateShowSeconds" && it.parameterCount == 0
             }?.apply { isAccessible = true }
@@ -718,6 +795,73 @@ class CustomStatusBarHook(
             }?.apply { isAccessible = true }
 
             var hooked = 0
+            // 0. Hook FontSizeUtils.updateFontSize(TextView, int) & TextView.setTextSize(int, float)
+            // so charging/Atomic Island/native resizes NEVER cause top clock to jump big/small
+            runCatching {
+                val fsuCls = Class.forName("com.android.systemui.FontSizeUtils", false, cl)
+                for (m in fsuCls.declaredMethods) {
+                    if (m.name == "updateFontSize" &&
+                        m.parameterCount == 2 &&
+                        TextView::class.java.isAssignableFrom(m.parameterTypes[0])
+                    ) {
+                        m.isAccessible = true
+                        module.hook(m)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val res = chain.proceed()
+                                val tv = chain.getArg(0) as? TextView
+                                val tracked = topClockRef?.get()
+                                if (tv != null && (tv === tracked || (tv.javaClass.name == "com.android.systemui.statusbar.policy.Clock" && isTopStatusBarClock(tv)))) {
+                                    topClockRef = WeakReference(tv)
+                                    val dimenArg = chain.getArg(1) as? Int
+                                    val isDefaultClockDimen = dimenArg != null && runCatching {
+                                        tv.resources.getResourceEntryName(dimenArg) == "status_bar_clock_size"
+                                    }.getOrDefault(false)
+                                    if (isDefaultClockDimen && dimenArg != null) {
+                                        val resPx = runCatching {
+                                            tv.resources.getDimensionPixelSize(dimenArg).toFloat()
+                                        }.getOrDefault(0f)
+                                        if (resPx > 1f) {
+                                            defaultClockTextSizePx = resPx
+                                        }
+                                    } else if (defaultClockTextSizePx <= 0f) {
+                                        val nativePx = tv.textSize
+                                        if (nativePx > 1f) {
+                                            defaultClockTextSizePx = nativePx
+                                        }
+                                    }
+                                    applyClockScale(tv)
+                                }
+                                res
+                            }
+                        hooked++
+                    }
+                }
+            }
+            runCatching {
+                val setTextSizeM = TextView::class.java.getDeclaredMethod(
+                    "setTextSize",
+                    Int::class.javaPrimitiveType,
+                    Float::class.javaPrimitiveType,
+                ).apply { isAccessible = true }
+                module.hook(setTextSizeM)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val tv = chain.thisObject as? TextView
+                        val tracked = topClockRef?.get()
+                        if (tv != null &&
+                            tv === tracked &&
+                            inClockScaleApply.get() != true &&
+                            enabled &&
+                            defaultClockTextSizePx > 0f
+                        ) {
+                            val targetPx = defaultClockTextSizePx * (clockScalePct / 100f)
+                            return@intercept chain.proceed(arrayOf<Any>(TypedValue.COMPLEX_UNIT_PX, targetPx))
+                        }
+                        chain.proceed()
+                    }
+                hooked++
+            }
             // 1. Hook getSmallTime() — identical name & signature on OS 5 & OS 6
             val getSmallTimeM = cls.declaredMethods.firstOrNull {
                 it.name == "getSmallTime" && it.parameterCount == 0
@@ -779,7 +923,14 @@ class CustomStatusBarHook(
                 hooked++
             }
 
-            // 2. Hook onDarkChanged to sync exact light/dark tint onto right-side custom label
+            // 2. Hook onDarkChanged, onTuningChanged, reloadDimens, onDensityOrFontScaleChanged, updateClock(Inner)
+            val clockSizeGuardNames = setOf(
+                "reloadDimens",
+                "onDensityOrFontScaleChanged",
+                "updateClock",
+                "updateClockInner",
+                "updateClockDirectly",
+            )
             for (method in cls.declaredMethods) {
                 if (method.name == "onDarkChanged" && method.parameterCount == 3) {
                     method.isAccessible = true
@@ -795,6 +946,22 @@ class CustomStatusBarHook(
                                     lastClockTintColor = tint
                                     applySubTextColors(tint)
                                 }
+                                applyClockRgbWave(clock)
+                            }
+                            res
+                        }
+                    hooked++
+                } else if (method.name in clockSizeGuardNames && method.parameterCount == 0) {
+                    method.isAccessible = true
+                    module.hook(method)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val res = chain.proceed()
+                            val clock = chain.thisObject as? TextView
+                            if (clock != null && isTopStatusBarClock(clock)) {
+                                topClockRef = WeakReference(clock)
+                                applyClockScale(clock)
+                                applyClockRgbWave(clock)
                             }
                             res
                         }
@@ -852,12 +1019,37 @@ class CustomStatusBarHook(
     }
 
     private fun applyClockScale(clock: TextView) {
+        if (inClockScaleApply.get() == true) return
         val basePx = defaultClockTextSizePx
         if (basePx <= 0f) return
         val factor = if (enabled) clockScalePct / 100f else 1.0f
         val targetPx = basePx * factor
-        if (abs(clock.textSize - targetPx) > 0.5f) {
-            clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, targetPx)
+        inClockScaleApply.set(true)
+        try {
+            val sizeChanged = abs(clock.textSize - targetPx) > 0.5f
+            if (sizeChanged) {
+                clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, targetPx)
+            }
+            val fm = clock.paint.fontMetricsInt
+            val desiredLineHeight = (fm.descent - fm.ascent).coerceAtLeast(1)
+            val desiredLpHeight = ceil(desiredLineHeight.toDouble()).toInt()
+            var layoutChanged = sizeChanged
+            if (clock.lineHeight != desiredLineHeight) {
+                runCatching { clock.lineHeight = desiredLineHeight }
+                layoutChanged = true
+            }
+            val lp = clock.layoutParams
+            if (lp != null && lp.height > 0 && abs(lp.height - desiredLpHeight) > 1) {
+                lp.height = desiredLpHeight
+                clock.layoutParams = lp
+                layoutChanged = true
+            }
+            if (layoutChanged) {
+                runCatching { clockCachedWidthField?.setInt(clock, -1) }
+                clock.requestLayout()
+            }
+        } finally {
+            inClockScaleApply.set(false)
         }
     }
 
@@ -907,6 +1099,7 @@ class CustomStatusBarHook(
             if (startContent != null && startContent.translationY != 0f) {
                 startContent.translationY = 0f
             }
+            topClockRef?.get()?.let { applyClockRgbWave(it) }
             return
         }
 
@@ -915,7 +1108,7 @@ class CustomStatusBarHook(
 
         val liveTint = topClockRef?.get()?.currentTextColor ?: lastClockTintColor
         lastClockTintColor = liveTint
-        val resolvedLeftColor = resolveSideColor(leftRgbMode, leftRgbColors, leftColorInt, withSubAlpha(liveTint), 0f)
+        val leftFallback = withSubAlpha(liveTint)
 
         val ctx = psbv.context
         val clockStartPad = topClockRef?.get()?.paddingStart ?: 0
@@ -934,7 +1127,7 @@ class CustomStatusBarHook(
                 gravity = Gravity.START
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 maxWidth = effectiveMaxWidth
-                setTextColor(resolvedLeftColor)
+                setTextColor(leftColorInt ?: leftFallback)
             }
             val lp = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -957,12 +1150,24 @@ class CustomStatusBarHook(
         subView.maxWidth = effectiveMaxWidth
         subView.typeface = createWeightTypeface(leftFontWeight)
         subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, effectiveSp.toFloat())
-        subView.setTextColor(resolvedLeftColor)
-        subView.translationX = dpToPx(ctx, leftOffsetXDp).toFloat()
+        val leftOffsetXPx = dpToPx(ctx, leftOffsetXDp).toFloat()
+        subView.translationX = leftOffsetXPx
         subView.translationY = dpToPx(ctx, effectiveOffsetY).toFloat()
         if (!TextUtils.equals(subView.text, leftText)) {
             subView.text = leftText
         }
+        leftSubViewRef = WeakReference(subView)
+        applyWaveOrSolidColor(
+            tv = subView,
+            rgbMode = leftRgbMode,
+            rgbColors = leftRgbColors,
+            staticColor = leftColorInt,
+            fallbackAuto = leftFallback,
+            cacheKey = "left",
+            sharedWaveWidth = computeLeftWaveWidth(ctx),
+            xPhaseOffsetPx = -leftOffsetXPx,
+        )
+        topClockRef?.get()?.let { applyClockRgbWave(it) }
         if (subView.visibility != View.VISIBLE) {
             subView.visibility = View.VISIBLE
         }
@@ -998,7 +1203,7 @@ class CustomStatusBarHook(
 
         val liveTint = topClockRef?.get()?.currentTextColor ?: lastClockTintColor
         lastClockTintColor = liveTint
-        val resolvedRightColor = resolveSideColor(rightRgbMode, rightRgbColors, rightColorInt, withSubAlpha(liveTint), 120f)
+        val rightFallback = withSubAlpha(liveTint)
 
         val ctx = psbv.context
         val desiredBottomMargin = dpToPx(ctx, if (isLandscape) 0 else if (extraHeightDp >= 4) 1 else 0)
@@ -1016,7 +1221,7 @@ class CustomStatusBarHook(
                 gravity = Gravity.END
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 maxWidth = effectiveMaxWidth
-                setTextColor(resolvedRightColor)
+                setTextColor(rightColorInt ?: rightFallback)
             }
             val lp = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1037,12 +1242,18 @@ class CustomStatusBarHook(
         subView.maxWidth = effectiveMaxWidth
         subView.typeface = createWeightTypeface(rightFontWeight)
         subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, effectiveSp.toFloat())
-        subView.setTextColor(resolvedRightColor)
         subView.translationX = dpToPx(ctx, rightOffsetXDp).toFloat()
         subView.translationY = dpToPx(ctx, effectiveOffsetY).toFloat()
-        if (!TextUtils.equals(subView.text, rightText)) {
+        rightPlainText = rightText
+        if (subView.text?.toString() != rightText) {
             subView.text = rightText
         }
+        rightSubViewRef = WeakReference(subView)
+        applyRightWaveOrSolidColor(
+            tv = subView,
+            plainText = rightText,
+            fallbackAuto = rightFallback,
+        )
         if (subView.visibility != View.VISIBLE) {
             subView.visibility = View.VISIBLE
         }
@@ -1072,70 +1283,243 @@ class CustomStatusBarHook(
 
     private fun applySubTextColors(tint: Int) {
         val psbv = phoneStatusBarRef?.get() ?: return
+        val ctx = psbv.context
         val subTint = withSubAlpha(tint)
-        findStartSideContainer(psbv)?.findViewWithTag<TextView>(TAG_LEFT_SUB_VIEW)
-            ?.setTextColor(resolveSideColor(leftRgbMode, leftRgbColors, leftColorInt, subTint, 0f))
-        findEndSideContainer(psbv)?.findViewWithTag<TextView>(TAG_RIGHT_SUB_VIEW)
-            ?.setTextColor(resolveSideColor(rightRgbMode, rightRgbColors, rightColorInt, subTint, 120f))
+        findStartSideContainer(psbv)?.findViewWithTag<TextView>(TAG_LEFT_SUB_VIEW)?.let { tv ->
+            applyWaveOrSolidColor(
+                tv = tv,
+                rgbMode = leftRgbMode,
+                rgbColors = leftRgbColors,
+                staticColor = leftColorInt,
+                fallbackAuto = subTint,
+                cacheKey = "left",
+                sharedWaveWidth = computeLeftWaveWidth(ctx),
+                xPhaseOffsetPx = -dpToPx(ctx, leftOffsetXDp).toFloat(),
+            )
+        }
+        findEndSideContainer(psbv)?.findViewWithTag<TextView>(TAG_RIGHT_SUB_VIEW)?.let { tv ->
+            applyRightWaveOrSolidColor(
+                tv = tv,
+                plainText = rightPlainText.ifEmpty { tv.text?.toString().orEmpty() },
+                fallbackAuto = subTint,
+            )
+        }
+    }
+
+    private fun applyClockRgbWave(clock: TextView) {
+        val active = enabled && rgbClock
+        if (!active) {
+            if (clock.paint.shader != null) {
+                clock.paint.shader = null
+                clock.invalidate()
+            }
+            return
+        }
+        val effectiveClockRgbMode = if (leftRgbMode != HookPreferences.SB_RGB_OFF) {
+            leftRgbMode
+        } else {
+            HookPreferences.SB_RGB_AUTO
+        }
+        applyWaveOrSolidColor(
+            tv = clock,
+            rgbMode = effectiveClockRgbMode,
+            rgbColors = leftRgbColors,
+            staticColor = null,
+            fallbackAuto = lastClockTintColor,
+            cacheKey = "clock",
+            sharedWaveWidth = computeLeftWaveWidth(clock.context),
+            xPhaseOffsetPx = 0f,
+        )
+    }
+
+    private fun computeLeftWaveWidth(ctx: Context): Float {
+        val clockW = topClockRef?.get()?.width?.toFloat() ?: 0f
+        return max(clockW * 2.0f, dpToPx(ctx, 145).toFloat())
     }
 
     private fun applyRgbColorsNow() {
+        val clock = topClockRef?.get()
+        if (clock != null && clock.isAttachedToWindow) {
+            applyClockRgbWave(clock)
+        }
         val psbv = phoneStatusBarRef?.get()
-        if (psbv != null) {
-            val subTint = withSubAlpha(lastClockTintColor)
-            if (leftRgbMode != HookPreferences.SB_RGB_OFF) {
-                findStartSideContainer(psbv)?.findViewWithTag<TextView>(TAG_LEFT_SUB_VIEW)
-                    ?.setTextColor(resolveSideColor(leftRgbMode, leftRgbColors, leftColorInt, subTint, 0f))
+        val subTint = withSubAlpha(lastClockTintColor)
+        if (leftRgbMode != HookPreferences.SB_RGB_OFF) {
+            val leftTv = leftSubViewRef?.get()?.takeIf { it.isAttachedToWindow }
+                ?: psbv?.let { findStartSideContainer(it)?.findViewWithTag<TextView>(TAG_LEFT_SUB_VIEW) }
+            if (leftTv != null && leftTv.visibility == View.VISIBLE) {
+                val ctx = leftTv.context
+                applyWaveOrSolidColor(
+                    tv = leftTv,
+                    rgbMode = leftRgbMode,
+                    rgbColors = leftRgbColors,
+                    staticColor = leftColorInt,
+                    fallbackAuto = subTint,
+                    cacheKey = "left",
+                    sharedWaveWidth = computeLeftWaveWidth(ctx),
+                    xPhaseOffsetPx = -dpToPx(ctx, leftOffsetXDp).toFloat(),
+                )
             }
-            if (rightRgbMode != HookPreferences.SB_RGB_OFF) {
-                findEndSideContainer(psbv)?.findViewWithTag<TextView>(TAG_RIGHT_SUB_VIEW)
-                    ?.setTextColor(resolveSideColor(rightRgbMode, rightRgbColors, rightColorInt, subTint, 120f))
+        }
+        if (rightRgbMode != HookPreferences.SB_RGB_OFF) {
+            val rightTv = rightSubViewRef?.get()?.takeIf { it.isAttachedToWindow }
+                ?: psbv?.let { findEndSideContainer(it)?.findViewWithTag<TextView>(TAG_RIGHT_SUB_VIEW) }
+            if (rightTv != null && rightTv.visibility == View.VISIBLE) {
+                applyRightWaveOrSolidColor(
+                    tv = rightTv,
+                    plainText = rightPlainText.ifEmpty { rightTv.text?.toString().orEmpty() },
+                    fallbackAuto = subTint,
+                )
             }
         }
         val ksbv = keyguardStatusBarRef?.get()
-        if (ksbv != null && lockLeftRgbMode != HookPreferences.SB_RGB_OFF) {
-            ksbv.findViewWithTag<TextView>(TAG_LOCK_LEFT_VIEW)
-                ?.setTextColor(resolveSideColor(lockLeftRgbMode, lockLeftRgbColors, lockLeftColorInt, lastClockTintColor, 240f))
+        if (lockLeftRgbMode != HookPreferences.SB_RGB_OFF) {
+            val lockTv = lockLeftSubViewRef?.get()?.takeIf { it.isAttachedToWindow }
+                ?: ksbv?.findViewWithTag<TextView>(TAG_LOCK_LEFT_VIEW)
+            if (lockTv != null && lockTv.visibility == View.VISIBLE) {
+                val ctx = lockTv.context
+                applyWaveOrSolidColor(
+                    tv = lockTv,
+                    rgbMode = lockLeftRgbMode,
+                    rgbColors = lockLeftRgbColors,
+                    staticColor = lockLeftColorInt,
+                    fallbackAuto = lastClockTintColor,
+                    cacheKey = "lock",
+                    sharedWaveWidth = max(lockTv.width.toFloat() * 1.9f, dpToPx(ctx, 150).toFloat()),
+                    xPhaseOffsetPx = 0f,
+                )
+            }
         }
     }
 
-    private fun resolveSideColor(
+    private fun applyWaveOrSolidColor(
+        tv: TextView,
         rgbMode: String,
         rgbColors: IntArray,
         staticColor: Int?,
         fallbackAuto: Int,
-        phaseOffsetDeg: Float,
-    ): Int {
-        val speedFactor = rgbSpeed * 0.2f
-        val elapsedSec = (((System.currentTimeMillis() - rgbStartMs) % 3_600_000L) / 1000f) * speedFactor
-        return when (rgbMode) {
-            HookPreferences.SB_RGB_AUTO -> {
-                val hue = ((elapsedSec * 72f) + phaseOffsetDeg) % 360f
-                Color.HSVToColor(floatArrayOf(if (hue < 0f) hue + 360f else hue, 0.85f, 1.0f))
+        cacheKey: String,
+        sharedWaveWidth: Float,
+        xPhaseOffsetPx: Float,
+    ) {
+        val isWaveActive = enabled && (
+            rgbMode == HookPreferences.SB_RGB_AUTO ||
+                (rgbMode == HookPreferences.SB_RGB_CUSTOM && rgbColors.size >= 2)
+            )
+        if (!isWaveActive) {
+            if (tv.paint.shader != null) {
+                tv.paint.shader = null
             }
-            HookPreferences.SB_RGB_CUSTOM -> {
-                if (rgbColors.size < 2) {
-                    staticColor ?: fallbackAuto
-                } else {
-                    val segDuration = 1.6f
-                    val total = (elapsedSec / segDuration) + (phaseOffsetDeg / 360f)
-                    val idx0 = total.toInt() % rgbColors.size
-                    val idx1 = (idx0 + 1) % rgbColors.size
-                    val frac = total - total.toInt()
-                    lerpArgb(rgbColors[idx0], rgbColors[idx1], frac)
-                }
+            val solid = staticColor ?: fallbackAuto
+            if (tv.currentTextColor != solid) {
+                tv.setTextColor(solid)
             }
-            else -> staticColor ?: fallbackAuto
+            tv.invalidate()
+            return
         }
+
+        val waveColors = if (rgbMode == HookPreferences.SB_RGB_AUTO) {
+            RAINBOW_WAVE_COLORS
+        } else {
+            IntArray(rgbColors.size + 1) { idx ->
+                if (idx == rgbColors.size) rgbColors[0] else rgbColors[idx]
+            }
+        }
+        val waveWidth = max(sharedWaveWidth, 120f)
+        val colorsHash = waveColors.contentHashCode()
+        var entry = waveShaderCaches[cacheKey]
+        if (entry == null || abs(entry.waveWidth - waveWidth) > 2f || entry.colorsHash != colorsHash) {
+            val shader = LinearGradient(
+                0f,
+                0f,
+                waveWidth,
+                0f,
+                waveColors,
+                null,
+                Shader.TileMode.REPEAT,
+            )
+            entry = WaveShaderCache(shader, Matrix(), waveWidth, colorsHash)
+            waveShaderCaches[cacheKey] = entry
+        }
+
+        val cycleSec = (6.5f - rgbSpeed * 0.5f).coerceIn(1.2f, 6.5f)
+        val elapsedSec = ((System.currentTimeMillis() - rgbStartMs) % 3_600_000L) / 1000f
+        val shiftPx = ((elapsedSec / cycleSec) % 1f) * waveWidth + xPhaseOffsetPx
+        entry.matrix.setTranslate(shiftPx, 0f)
+        entry.shader.setLocalMatrix(entry.matrix)
+        if (cacheKey != "clock" && tv.currentTextColor != Color.WHITE) {
+            tv.setTextColor(Color.WHITE)
+        }
+        tv.paint.shader = entry.shader
+        tv.invalidate()
     }
 
-    private fun lerpArgb(c0: Int, c1: Int, t: Float): Int {
-        val f = t.coerceIn(0f, 1f)
-        val a = (Color.alpha(c0) + (Color.alpha(c1) - Color.alpha(c0)) * f).roundToInt().coerceIn(0, 255)
-        val r = (Color.red(c0) + (Color.red(c1) - Color.red(c0)) * f).roundToInt().coerceIn(0, 255)
-        val g = (Color.green(c0) + (Color.green(c1) - Color.green(c0)) * f).roundToInt().coerceIn(0, 255)
-        val b = (Color.blue(c0) + (Color.blue(c1) - Color.blue(c0)) * f).roundToInt().coerceIn(0, 255)
-        return Color.argb(a, r, g, b)
+    /**
+     * Per-character ForegroundColorSpan wave for right-side sub-line.
+     * Immune to OriginOS 6 status_bar_end_side_container LinearGradient shader clamping quirks.
+     */
+    private fun applyRightWaveOrSolidColor(
+        tv: TextView,
+        plainText: String,
+        fallbackAuto: Int,
+    ) {
+        if (tv.paint.shader != null) {
+            tv.paint.shader = null
+        }
+        val isWaveActive = enabled && (
+            rightRgbMode == HookPreferences.SB_RGB_AUTO ||
+                (rightRgbMode == HookPreferences.SB_RGB_CUSTOM && rightRgbColors.size >= 2)
+            )
+        if (!isWaveActive || plainText.isEmpty()) {
+            if (tv.text is Spannable && plainText.isNotEmpty()) {
+                tv.text = plainText
+            }
+            val solid = rightColorInt ?: fallbackAuto
+            if (tv.currentTextColor != solid) {
+                tv.setTextColor(solid)
+            }
+            tv.invalidate()
+            return
+        }
+
+        val waveColors = if (rightRgbMode == HookPreferences.SB_RGB_AUTO) {
+            RAINBOW_WAVE_COLORS
+        } else {
+            IntArray(rightRgbColors.size + 1) { idx ->
+                if (idx == rightRgbColors.size) rightRgbColors[0] else rightRgbColors[idx]
+            }
+        }
+        val cycleSec = (6.5f - rgbSpeed * 0.5f).coerceIn(1.2f, 6.5f)
+        val elapsedSec = ((System.currentTimeMillis() - rgbStartMs) % 3_600_000L) / 1000f
+        val timePhase = (elapsedSec / cycleSec) % 1f
+        val spanChars = max(plainText.length.toFloat(), 10f)
+        val ssb = SpannableStringBuilder(plainText)
+        for (i in 0 until plainText.length) {
+            // Wave sweeps Left -> Right smoothly as timePhase increases
+            val u = (i.toFloat() / spanChars) * 0.55f - timePhase + 0.30f
+            val norm = ((u % 1f) + 1f) % 1f
+            ssb.setSpan(
+                ForegroundColorSpan(sampleWaveColor(waveColors, norm)),
+                i,
+                i + 1,
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+        tv.setText(ssb, TextView.BufferType.SPANNABLE)
+    }
+
+    private fun sampleWaveColor(colors: IntArray, normPos: Float): Int {
+        if (colors.size <= 1) return colors.firstOrNull() ?: Color.WHITE
+        val segments = colors.size - 1
+        val scaled = normPos.coerceIn(0f, 1f) * segments
+        val idx = scaled.toInt().coerceIn(0, segments - 1)
+        val frac = scaled - idx
+        val c0 = colors[idx]
+        val c1 = colors[idx + 1]
+        val r = (Color.red(c0) + (Color.red(c1) - Color.red(c0)) * frac).roundToInt().coerceIn(0, 255)
+        val g = (Color.green(c0) + (Color.green(c1) - Color.green(c0)) * frac).roundToInt().coerceIn(0, 255)
+        val b = (Color.blue(c0) + (Color.blue(c1) - Color.blue(c0)) * frac).roundToInt().coerceIn(0, 255)
+        return Color.argb(255, r, g, b)
     }
 
     private fun parseRgbIntArray(raw: String): IntArray {
@@ -1254,13 +1638,7 @@ class CustomStatusBarHook(
         }
 
         val carrierTint = carrierView?.currentTextColor?.takeIf { Color.alpha(it) > 0 }
-        val resolvedColor = resolveSideColor(
-            lockLeftRgbMode,
-            lockLeftRgbColors,
-            lockLeftColorInt,
-            carrierTint ?: lastClockTintColor,
-            240f,
-        )
+        val lockFallback = carrierTint ?: lastClockTintColor
         val insideStartContainer = targetHost !== ksbv && targetHost is FrameLayout
         val startMargin = if (insideStartContainer) {
             (carrierView?.layoutParams as? ViewGroup.MarginLayoutParams)
@@ -1286,7 +1664,7 @@ class CustomStatusBarHook(
                 typeface = createWeightTypeface(lockLeftFontWeight)
                 maxWidth = dpToPx(ctx, 180)
                 setPaddingRelative(0, topPad, 0, 0)
-                setTextColor(resolvedColor)
+                setTextColor(lockLeftColorInt ?: lockFallback)
             }
             val lp = if (targetHost is RelativeLayout) {
                 RelativeLayout.LayoutParams(
@@ -1319,12 +1697,22 @@ class CustomStatusBarHook(
 
         lockView.typeface = createWeightTypeface(lockLeftFontWeight)
         lockView.setTextSize(TypedValue.COMPLEX_UNIT_SP, lockLeftTextSp.toFloat())
-        lockView.setTextColor(resolvedColor)
         lockView.translationX = dpToPx(ctx, lockLeftOffsetXDp).toFloat()
         lockView.translationY = dpToPx(ctx, lockLeftOffsetYDp).toFloat()
         if (!TextUtils.equals(lockView.text, lockText)) {
             lockView.text = lockText
         }
+        lockLeftSubViewRef = WeakReference(lockView)
+        applyWaveOrSolidColor(
+            tv = lockView,
+            rgbMode = lockLeftRgbMode,
+            rgbColors = lockLeftRgbColors,
+            staticColor = lockLeftColorInt,
+            fallbackAuto = lockFallback,
+            cacheKey = "lock",
+            sharedWaveWidth = max(lockView.width.toFloat() * 1.9f, dpToPx(ctx, 150).toFloat()),
+            xPhaseOffsetPx = 0f,
+        )
         if (lockView.visibility != View.VISIBLE) {
             lockView.visibility = View.VISIBLE
         }
@@ -1355,12 +1743,25 @@ class CustomStatusBarHook(
 
     private fun needsRgbTicker(): Boolean =
         enabled && (
-            (leftRgbMode != HookPreferences.SB_RGB_OFF && leftContent != HookPreferences.SB_CONTENT_NONE) ||
+            rgbClock ||
+                (leftRgbMode != HookPreferences.SB_RGB_OFF && leftContent != HookPreferences.SB_CONTENT_NONE) ||
                 (rightRgbMode != HookPreferences.SB_RGB_OFF && rightContent != HookPreferences.SB_CONTENT_NONE) ||
                 (lockLeftRgbMode != HookPreferences.SB_RGB_OFF && lockLeftContent != HookPreferences.SB_CONTENT_NONE)
             )
 
-    private fun rgbTickIntervalMs(): Long = if (rgbSpeed >= 7) 50L else 80L
+    private fun rgbTickIntervalMs(): Long = if (rgbSpeed >= 6) 45L else 65L
+
+    private fun needsDecimalBattery(): Boolean = enabled && decimalBattery
+
+    private fun decimalBatteryIntervalMs(): Long =
+        if (lastBatteryStatus == BatteryManager.BATTERY_STATUS_CHARGING) 400L else 1000L
+
+    private fun scheduleDecimalBatteryTick() {
+        mainHandler.removeCallbacks(decimalBatteryRunnable)
+        if (batteryReceiverRegistered && isScreenInteractive && needsDecimalBattery()) {
+            mainHandler.postDelayed(decimalBatteryRunnable, decimalBatteryIntervalMs())
+        }
+    }
 
     private fun scheduleRgbTick() {
         mainHandler.removeCallbacks(rgbTickRunnable)
@@ -1373,7 +1774,8 @@ class CustomStatusBarHook(
         val ctx = appContext ?: return
         val needBattery = needsBatteryData()
         val needRgb = needsRgbTicker()
-        val needReceiver = needBattery || needRgb
+        val needDecimal = needsDecimalBattery()
+        val needReceiver = needBattery || needRgb || needDecimal
         if (needReceiver && !batteryReceiverRegistered) {
             runCatching {
                 val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -1385,21 +1787,29 @@ class CustomStatusBarHook(
                 }
                 val sticky = ctx.registerReceiver(batteryReceiver, filter)
                 batteryReceiverRegistered = true
-                if (needBattery) {
+                if (needBattery || needDecimal) {
                     if (sticky != null) {
                         updateBatterySnapshot(ctx, sticky)
                     } else {
                         queryBatterySnapshotOnce()
                     }
+                }
+                if (needBattery) {
                     scheduleBatteryPoll()
                 }
                 if (needRgb) {
                     scheduleRgbTick()
                 }
+                if (needDecimal) {
+                    lastDecimalTickMs = SystemClock.elapsedRealtime()
+                    applyDecimalBatteryToAllViews()
+                    scheduleDecimalBatteryTick()
+                }
             }
         } else if (!needReceiver && batteryReceiverRegistered) {
             mainHandler.removeCallbacks(batteryPollRunnable)
             mainHandler.removeCallbacks(rgbTickRunnable)
+            mainHandler.removeCallbacks(decimalBatteryRunnable)
             runCatching {
                 ctx.unregisterReceiver(batteryReceiver)
                 batteryReceiverRegistered = false
@@ -1416,6 +1826,17 @@ class CustomStatusBarHook(
             } else {
                 mainHandler.removeCallbacks(rgbTickRunnable)
             }
+            if (needDecimal) {
+                if (lastDecimalTickMs == 0L || lastBatteryLevel < 0) {
+                    lastDecimalTickMs = SystemClock.elapsedRealtime()
+                    queryBatterySnapshotOnce()
+                }
+                applyDecimalBatteryToAllViews()
+                scheduleDecimalBatteryTick()
+            } else {
+                mainHandler.removeCallbacks(decimalBatteryRunnable)
+                restoreNativeBatteryPercentAllViews()
+            }
         }
     }
 
@@ -1431,10 +1852,374 @@ class CustomStatusBarHook(
         val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val voltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
+        val rawLevel = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val rawScale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        val nativeSocDecimal = intent.getIntExtra("soc_decimal", 0)
+        val prevStatus = lastBatteryStatus
         if (tempTenths > 0) lastTempTenths = tempTenths
         if (voltageMv > 0) lastVoltageMv = voltageMv
         if (status != -1) lastBatteryStatus = status
+        if (rawLevel >= 0) {
+            val pct = ((rawLevel * 100f) / rawScale).roundToInt().coerceIn(0, 100)
+            // Vivo sends soc_decimal = level * 100 (e.g. 7500 -> .00) on PD PPS / discharging.
+            // Only snap to native soc_decimal when it carries genuine non-zero sub-percent digits
+            // AND the value actually changed so periodic sticky polls never reset live integration!
+            val isRealNativeDecimal = nativeSocDecimal > 0 &&
+                abs((pct * 100) - nativeSocDecimal) < 300 &&
+                (nativeSocDecimal % 100 != 0)
+            if (isRealNativeDecimal) {
+                if (nativeSocDecimal != lastNativeSocDecimal) {
+                    lastNativeSocDecimal = nativeSocDecimal
+                    lastNativeSocMs = SystemClock.elapsedRealtime()
+                    lastBatteryLevel = (nativeSocDecimal / 100).coerceIn(0, 100)
+                    decimalFraction = ((nativeSocDecimal % 100) / 100.0).coerceIn(0.0, 0.99)
+                    lastDecimalTickMs = lastNativeSocMs
+                }
+            } else {
+                lastNativeSocDecimal = 0
+                onBatteryIntegerLevelObserved(ctx, pct)
+            }
+            // If just switched from charging to discharging right at .00 boundary, give natural headroom
+            if (prevStatus == BatteryManager.BATTERY_STATUS_CHARGING &&
+                lastBatteryStatus != BatteryManager.BATTERY_STATUS_CHARGING &&
+                decimalFraction < 0.02 &&
+                pct in 1..99
+            ) {
+                decimalFraction = 0.50
+            }
+        }
         recomputeBatteryText(ctx)
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookBatteryMeterView(cl: ClassLoader) {
+        val candidates = listOf(
+            "com.android.systemui.battery.BatteryMeterView",
+            "com.vivo.systemui.battery.VivoBatteryMeterView",
+        )
+        val targetMethods = setOf(
+            "setPercentTextAtCurrentLevel",
+            "updatePercentText",
+            "updatePercentTextLegacy",
+            "onBatteryLevelChanged",
+            "onAttachedToWindow",
+        )
+        for (clsName in candidates) {
+            runCatching {
+                val cls = Class.forName(clsName, false, cl)
+                if (batteryPercentViewField == null) {
+                    batteryPercentViewField = findField(cls, "mBatteryPercentView")
+                }
+                if (batteryLevelField == null) {
+                    batteryLevelField = findField(cls, "mLevel")
+                }
+                if (batterySetPercentMethod == null) {
+                    batterySetPercentMethod = cls.declaredMethods.firstOrNull {
+                        it.name == "setPercentTextAtCurrentLevel" && it.parameterCount == 0
+                    }?.apply { isAccessible = true }
+                }
+                var hooked = 0
+                for (method in cls.declaredMethods) {
+                    if (method.name in targetMethods) {
+                        method.isAccessible = true
+                        module.hook(method)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val res = chain.proceed()
+                                val bmv = chain.thisObject as? View
+                                if (bmv != null) {
+                                    trackBatteryMeterView(bmv)
+                                    if (appContext == null) {
+                                        appContext = bmv.context.applicationContext ?: bmv.context
+                                        mainHandler.post { syncBatteryReceiverState() }
+                                    }
+                                    if (!inDecimalBatteryApply && needsDecimalBattery()) {
+                                        applyDecimalBatteryToView(bmv)
+                                    }
+                                }
+                                res
+                            }
+                        hooked++
+                    }
+                }
+                module.log(Log.INFO, TAG, "Hooked $clsName ($hooked methods) for decimal battery")
+            }.onFailure { err ->
+                module.log(Log.WARN, TAG, "$clsName decimal battery hook skipped: ${err.message}")
+            }
+        }
+    }
+
+    private fun trackBatteryMeterView(bmv: View) {
+        synchronized(batteryMeterRefs) {
+            val iter = batteryMeterRefs.iterator()
+            var exists = false
+            while (iter.hasNext()) {
+                val ref = iter.next().get()
+                if (ref == null) {
+                    iter.remove()
+                } else if (ref === bmv) {
+                    exists = true
+                }
+            }
+            if (!exists) {
+                batteryMeterRefs.add(WeakReference(bmv))
+            }
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun ensureBatteryDesignCapacity(ctx: Context?): Double {
+        if (batteryDesignCapacityMah > 500.0) return batteryDesignCapacityMah
+        if (ctx != null) {
+            val cap = runCatching {
+                val ppCls = Class.forName("com.android.internal.os.PowerProfile")
+                val ctor = ppCls.getConstructor(Context::class.java)
+                val pp = ctor.newInstance(ctx)
+                val m = ppCls.getMethod("getBatteryCapacity")
+                (m.invoke(pp) as? Double) ?: 0.0
+            }.getOrDefault(0.0)
+            if (cap in 1500.0..20000.0) {
+                batteryDesignCapacityMah = cap
+                return cap
+            }
+        }
+        batteryDesignCapacityMah = 5500.0
+        return batteryDesignCapacityMah
+    }
+
+    private fun onBatteryIntegerLevelObserved(ctx: Context?, newLevel: Int) {
+        if (newLevel !in 0..100) return
+        val prev = lastBatteryLevel
+        val nowMs = SystemClock.elapsedRealtime()
+        val isCharging = lastBatteryStatus == BatteryManager.BATTERY_STATUS_CHARGING
+        if (prev == -1) {
+            if (newLevel == 0) return
+            lastBatteryLevel = newLevel
+            lastDecimalTickMs = nowMs
+            val designMah = ensureBatteryDesignCapacity(ctx)
+            val bm = ctx?.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            val counter = runCatching {
+                bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) ?: -1
+            }.getOrDefault(-1)
+            if (counter > 10_000 && newLevel in 1..99) {
+                lastChargeCounterUah = counter
+                levelAnchorCounterUah = counter
+                val impliedUah = counter / (newLevel / 100.0)
+                if (newLevel in 10..95 && impliedUah in 1_000_000.0..15_000_000.0) {
+                    effectiveCapacityUah = impliedUah
+                } else {
+                    val designUah = designMah * 1000.0
+                    val ratio = impliedUah / designUah
+                    effectiveCapacityUah = when {
+                        ratio in 0.35..0.65 -> designUah * 0.5
+                        ratio in 0.75..1.30 -> designUah
+                        else -> impliedUah
+                    }
+                }
+            }
+            // Start with unbiased direction headroom so <100% battery health never clamps to .00%
+            decimalFraction = when {
+                newLevel >= 100 -> 0.0
+                isCharging -> 0.20
+                else -> 0.85
+            }
+        } else if (newLevel != prev) {
+            // Guard against bogus 0% glitch while running
+            if (newLevel == 0 && prev > 2) return
+            decimalFraction = when {
+                newLevel >= 100 -> 0.0
+                newLevel > prev -> 0.01
+                else -> 0.99
+            }
+            lastBatteryLevel = newLevel
+            lastDecimalTickMs = nowMs
+            val bm = ctx?.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            val counter = runCatching {
+                bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) ?: -1
+            }.getOrDefault(-1)
+            if (counter > 10_000) {
+                if (levelAnchorCounterUah > 10_000) {
+                    val lvlDiff = abs(newLevel - prev).coerceAtLeast(1)
+                    val stepUah = abs(counter - levelAnchorCounterUah).toDouble() / lvlDiff
+                    if (stepUah in 8_000.0..120_000.0) {
+                        measuredUahPerPercent = if (measuredUahPerPercent <= 0.0) {
+                            stepUah
+                        } else {
+                            measuredUahPerPercent * 0.6 + stepUah * 0.4
+                        }
+                    }
+                }
+                levelAnchorCounterUah = counter
+                lastChargeCounterUah = counter
+                if (newLevel in 1..99 && effectiveCapacityUah <= 0.0) {
+                    val designUah = ensureBatteryDesignCapacity(ctx) * 1000.0
+                    val implied = counter / (newLevel / 100.0)
+                    effectiveCapacityUah = if (implied / designUah in 0.35..0.65) designUah * 0.5 else designUah
+                }
+            }
+        }
+    }
+
+    private fun resolvePackCapacityMah(ctx: Context?): Double {
+        val nowMs = SystemClock.elapsedRealtime()
+        if (nowMs - cachedSysfsChargeFullMs > 30_000L) {
+            cachedSysfsChargeFullMs = nowMs
+            val sysfsUah = runCatching {
+                java.io.File("/sys/class/power_supply/battery/charge_full")
+                    .readText()
+                    .trim()
+                    .toLongOrNull() ?: 0L
+            }.getOrDefault(0L)
+            if (sysfsUah in 1_000_000L..15_000_000L) {
+                cachedSysfsChargeFullMah = sysfsUah / 1000.0
+            }
+        }
+        return when {
+            cachedSysfsChargeFullMah in 1000.0..15000.0 -> cachedSysfsChargeFullMah
+            measuredUahPerPercent in 8_000.0..120_000.0 -> measuredUahPerPercent / 10.0
+            effectiveCapacityUah in 1_000_000.0..15_000_000.0 -> effectiveCapacityUah / 1000.0
+            else -> ensureBatteryDesignCapacity(ctx)
+        }
+    }
+
+    private fun stepDecimalBatteryFraction(ctx: Context?) {
+        if (ctx == null) return
+        val lvl = lastBatteryLevel
+        if (lvl !in 0..99) return
+        val nowMs = SystemClock.elapsedRealtime()
+        val prevMs = lastDecimalTickMs
+        lastDecimalTickMs = nowMs
+        if (prevMs <= 0L) return
+        val dtSec = ((nowMs - prevMs) / 1000.0).coerceIn(0.05, 10.0)
+
+        val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return
+        val isCharging = lastBatteryStatus == BatteryManager.BATTERY_STATUS_CHARGING
+        val isFull = lastBatteryStatus == BatteryManager.BATTERY_STATUS_FULL
+        if (isFull && !isCharging) return
+
+        val packCapMah = resolvePackCapacityMah(ctx)
+        val highSocChargeScale = when {
+            lvl >= 95 -> 1.85
+            lvl >= 85 -> 1.45
+            else -> 1.0
+        }
+        val effectiveStepCapMah = if (isCharging) packCapMah * highSocChargeScale else packCapMah * 1.30
+        val counter = runCatching {
+            bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+        }.getOrDefault(-1)
+
+        var deltaPct = 0.0
+        if (counter > 10_000 && lastChargeCounterUah > 10_000 && counter != lastChargeCounterUah) {
+            val uahPerPct = when {
+                measuredUahPerPercent in 8_000.0..120_000.0 -> measuredUahPerPercent * (if (isCharging) highSocChargeScale else 1.25)
+                else -> effectiveStepCapMah * 10.0
+            }
+            val rawDelta = (counter - lastChargeCounterUah) / uahPerPct
+            lastChargeCounterUah = counter
+            if ((isCharging && rawDelta > 0.0) || (!isCharging && rawDelta < 0.0)) {
+                deltaPct = rawDelta.coerceIn(-0.25, 0.30)
+            }
+        }
+
+        if (deltaPct == 0.0) {
+            val rawCurr = runCatching {
+                bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            }.getOrDefault(0)
+            val currAbs = abs(rawCurr)
+            if (currAbs > 0) {
+                val ma = if (currAbs >= 20_000) currAbs / 1_000.0 else currAbs.toDouble()
+                // Pack-matched capacity with CV-zone (85-99%) charging & discharge hysteresis buffer
+                // so .xx% never outruns Vivo's ui_soc hold at high battery levels
+                val step = (ma * dtSec) / (effectiveStepCapMah * 36.0)
+                deltaPct = if (isCharging) step else -step
+            }
+        }
+
+        if (deltaPct != 0.0) {
+            // Smooth asymptotic boundary taper so .xx% decelerates gracefully near .01% / .99%
+            val taper = if (deltaPct < 0.0 && decimalFraction < 0.25) {
+                (decimalFraction / 0.25).coerceIn(0.06, 1.0)
+            } else if (deltaPct > 0.0 && decimalFraction > 0.72) {
+                ((0.99 - decimalFraction) / 0.27).coerceIn(0.06, 1.0)
+            } else {
+                1.0
+            }
+            decimalFraction = (decimalFraction + deltaPct * taper).coerceIn(0.01, 0.99)
+        }
+    }
+
+    private fun applyDecimalBatteryToAllViews() {
+        val snapshot = synchronized(batteryMeterRefs) {
+            batteryMeterRefs.mapNotNull { it.get() }
+        }
+        for (bmv in snapshot) {
+            if (bmv.isAttachedToWindow) {
+                applyDecimalBatteryToView(bmv)
+            }
+        }
+    }
+
+    private fun applyDecimalBatteryToView(bmv: View) {
+        if (!needsDecimalBattery()) return
+        val percentView = runCatching { batteryPercentViewField?.get(bmv) as? TextView }.getOrNull() ?: return
+        if (percentView.visibility != View.VISIBLE) return
+
+        if (lastBatteryLevel !in 1..100) {
+            queryBatterySnapshotOnce()
+        }
+        val viewLevel = runCatching { batteryLevelField?.getInt(bmv) }.getOrNull()
+        val level = when {
+            lastBatteryLevel in 1..100 -> lastBatteryLevel
+            viewLevel != null && viewLevel in 1..100 -> viewLevel
+            else -> return
+        }
+
+        val text: CharSequence = if (level >= 100) {
+            "100%"
+        } else {
+            val fracInt = floor(decimalFraction * 100.0).toInt().coerceIn(0, 99)
+            val intStr = level.toString()
+            val decStr = String.format(Locale.US, ".%02d%%", fracInt)
+            SpannableStringBuilder(intStr).apply {
+                append(decStr)
+                setSpan(
+                    RelativeSizeSpan(0.76f),
+                    intStr.length,
+                    length,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
+        }
+
+        inDecimalBatteryApply = true
+        try {
+            if (percentView.fontFeatureSettings != "tnum") {
+                percentView.fontFeatureSettings = "tnum"
+            }
+            if (!TextUtils.equals(percentView.text, text)) {
+                percentView.text = text
+            }
+        } finally {
+            inDecimalBatteryApply = false
+        }
+    }
+
+    private fun restoreNativeBatteryPercentAllViews() {
+        val snapshot = synchronized(batteryMeterRefs) {
+            batteryMeterRefs.mapNotNull { it.get() }
+        }
+        inDecimalBatteryApply = true
+        try {
+            for (bmv in snapshot) {
+                val percentView = runCatching { batteryPercentViewField?.get(bmv) as? TextView }.getOrNull()
+                if (percentView != null && percentView.fontFeatureSettings == "tnum") {
+                    percentView.fontFeatureSettings = null
+                }
+                runCatching { batterySetPercentMethod?.invoke(bmv) }
+            }
+        } finally {
+            inDecimalBatteryApply = false
+        }
     }
 
     private fun recomputeBatteryText(ctx: Context?) {
@@ -1543,6 +2328,7 @@ class CustomStatusBarHook(
                 } else {
                     clockUpdateMethod?.invoke(clock)
                 }
+                applyClockRgbWave(clock)
             }
         }
         phoneStatusBarRef?.get()?.let { psbv ->
@@ -1550,6 +2336,11 @@ class CustomStatusBarHook(
         }
         keyguardStatusBarRef?.get()?.let { ksbv ->
             updateLockscreenLeftOverlay(ksbv)
+        }
+        if (needsDecimalBattery()) {
+            applyDecimalBatteryToAllViews()
+        } else {
+            restoreNativeBatteryPercentAllViews()
         }
     }
 
@@ -1572,6 +2363,15 @@ class CustomStatusBarHook(
         private const val TAG_RIGHT_SUB_VIEW = "originhooks_sb_right_sub"
         private const val TAG_LOCK_LEFT_VIEW = "originhooks_sb_lock_left"
         private const val TAG_KEY_PIVOT_LISTENER = 0x5A1B2C3D
-        private const val RGB_TICK_INTERVAL_MS = 80L
+        private val RAINBOW_WAVE_COLORS = intArrayOf(
+            0xFFFF3366.toInt(),
+            0xFFFF9922.toInt(),
+            0xFFFFEE33.toInt(),
+            0xFF33EE66.toInt(),
+            0xFF22DDFF.toInt(),
+            0xFF5577FF.toInt(),
+            0xFFCC44FF.toInt(),
+            0xFFFF3366.toInt(),
+        )
     }
 }

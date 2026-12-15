@@ -1,4 +1,4 @@
-# OriginHooks v3.3.1
+# OriginHooks v3.3.2
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -33,7 +33,8 @@
 | 10 | **Keep Show Touches** | Prevent S-capture screen recording from turning off touch indicators, with optional auto-enable on boot. | OS 5 & 6 |
 | 11 | **Custom Touch Pointer (TouchDot)** | Replace the default white touch circle with your own image or animated GIF (with automatic background removal). | OS 5 & 6 |
 | 12 | **Keep Notifications on Lockscreen** *(New)* | Keep unread notifications on the lock screen even after unlocking until you open or dismiss them, optionally folded into Vivo's native "N notifications" pill (tap to expand). | OS 5 & 6 |
-| 13 | **Custom Status Bar (2-Line & Expand)** *(New)* | Expand status bar height separately for portrait (`0 → +12dp`) & landscape (`0 → +14dp`), resize clock (`75–140%`) & right icons (`75–130%`), show solar/Vietnamese lunar dates, custom names, clock seconds, or live charging/discharging battery power (`W`/`mA`, `1–30s` refresh); customize **Left \| Right \| Lock (Left)** independently with HSV color palette, animated **RGB rainbow / custom RGB** + speed, font weight (`200–900`), and 4-way spacing. | OS 5 & 6 |
+| 13 | **Custom Status Bar (2-Line & Expand)** *(Fix)* | Expand status bar height separately for portrait (`0 → +12dp`) & landscape (`0 → +14dp`), resize clock (`75–140%`, fixed charging size jump) & right icons (`75–130%`), show **live decimal battery percent (`.xx%`)**, solar/Vietnamese lunar dates, custom names, clock seconds, or charging/discharging battery power (`W`/`mA`, `1–30s` refresh); customize **Left \| Right \| Lock (Left)** independently with HSV palette, **horizontal moving RGB gradient wave** (rainbow & custom + speed + standalone Clock RGB switch), font weight (`200–900`), and 4-way spacing. | OS 5 & 6 |
+| 14 | **Camera Flash Notification** *(New)* | Blink the rear camera flash for incoming notifications from all 3rd-party apps (Telegram, Messenger, WhatsApp, Zalo...) or selected apps, with blink count (`1–6`), speed (`100–500ms`), screen-off-only toggle, DND respect, and active camera/flashlight safety. | OS 5 & 6 |
 
 ### Gestures, Multitasking & AI
 | # | Feature | What it does | Support |

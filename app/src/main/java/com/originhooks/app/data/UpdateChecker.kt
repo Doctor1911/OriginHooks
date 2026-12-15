@@ -26,10 +26,26 @@ object UpdateChecker {
     const val REPO_URL = "https://github.com/Doctor1911/OriginHooks"
     private const val RELEASES_API_URL =
         "https://api.github.com/repos/Doctor1911/OriginHooks/releases?per_page=5"
+    private const val LATEST_WEB_URL =
+        "https://github.com/Doctor1911/OriginHooks/releases/latest"
 
     suspend fun checkForUpdates(): UpdateCheckResult = withContext(Dispatchers.IO) {
+        val apiResult = fetchFromGitHubApi()
+        if (apiResult !is UpdateCheckResult.Failed) {
+            return@withContext apiResult
+        }
+        // Fallback to GitHub web redirect (immune to 60 req/hr API IP rate-limit HTTP 403/429)
+        val webResult = fetchFromLatestRedirect()
+        if (webResult !is UpdateCheckResult.Failed) {
+            webResult
+        } else {
+            apiResult
+        }
+    }
+
+    private fun fetchFromGitHubApi(): UpdateCheckResult {
         var conn: HttpURLConnection? = null
-        try {
+        return try {
             conn = (URL(RELEASES_API_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8_000
@@ -39,12 +55,12 @@ object UpdateChecker {
             }
             val code = conn.responseCode
             if (code !in 200..299) {
-                return@withContext UpdateCheckResult.Failed("HTTP $code")
+                return UpdateCheckResult.Failed("HTTP $code")
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val arr = JSONArray(body)
             if (arr.length() == 0) {
-                return@withContext UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
+                return UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
             }
 
             // Pick the first non-draft release (includes Pre-release / Beta builds)
@@ -83,12 +99,59 @@ object UpdateChecker {
             }
 
             if (latest == null) {
-                return@withContext UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
-            }
-            if (isNewerVersion(latest.tagName, BuildConfig.VERSION_NAME)) {
+                UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
+            } else if (isNewerVersion(latest.tagName, BuildConfig.VERSION_NAME)) {
                 UpdateCheckResult.UpdateAvailable(latest)
             } else {
                 UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
+            }
+        } catch (err: Throwable) {
+            UpdateCheckResult.Failed(err.message ?: err.javaClass.simpleName)
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+    }
+
+    private fun fetchFromLatestRedirect(): UpdateCheckResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(LATEST_WEB_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "HEAD"
+                instanceFollowRedirects = false
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                setRequestProperty("User-Agent", "OriginHooks/${BuildConfig.VERSION_NAME}")
+            }
+            val code = conn.responseCode
+            val location = conn.getHeaderField("Location").orEmpty().trim()
+            val tagMarker = "/releases/tag/"
+            val idx = location.indexOf(tagMarker)
+            if (code in 300..399 && idx >= 0) {
+                val tag = location.substring(idx + tagMarker.length)
+                    .substringBefore('?')
+                    .substringBefore('#')
+                    .trim()
+                if (tag.isEmpty()) return UpdateCheckResult.Failed("Empty release tag")
+                val htmlUrl = if (location.startsWith("http")) location else "$REPO_URL/releases/tag/$tag"
+                val apkUrl = "$REPO_URL/releases/download/$tag/OriginHooks-$tag.apk"
+                val pre = tag.contains("beta", ignoreCase = true) ||
+                    tag.contains("alpha", ignoreCase = true) ||
+                    tag.contains("rc", ignoreCase = true)
+                val info = ReleaseInfo(
+                    tagName = tag,
+                    title = "OriginHooks $tag",
+                    isPrerelease = pre,
+                    htmlUrl = htmlUrl,
+                    apkDownloadUrl = apkUrl,
+                    notes = "",
+                )
+                if (isNewerVersion(info.tagName, BuildConfig.VERSION_NAME)) {
+                    UpdateCheckResult.UpdateAvailable(info)
+                } else {
+                    UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
+                }
+            } else {
+                UpdateCheckResult.Failed("HTTP $code")
             }
         } catch (err: Throwable) {
             UpdateCheckResult.Failed(err.message ?: err.javaClass.simpleName)

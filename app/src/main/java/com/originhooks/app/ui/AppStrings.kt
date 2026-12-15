@@ -683,6 +683,8 @@ interface AppStrings {
     val sbShowSecondsDesc: String
     val sbClockSizeTitle: String
     val sbRightIconSizeTitle: String
+    val sbDecimalBatteryTitle: String
+    val sbDecimalBatteryDesc: String
     val sbLandscapeAdaptTitle: String
     val sbLandscapeAdaptDesc: String
     val sbLandscapeHeightTitle: String
@@ -710,6 +712,8 @@ interface AppStrings {
     val sbRgbCustomHint: String
     val sbRgbAddColorBtn: String
     val sbRgbSpeedTitle: String
+    val sbRgbClockTitle: String
+    val sbRgbClockDesc: String
     val sbOffsetYTitle: String
     val sbOffsetXTitle: String
     val sbOffsetSection: String
@@ -732,6 +736,27 @@ interface AppStrings {
     val sbOptCustom: String
     val sbOptBattery: String
     val sbDetailNote: String
+
+    // Feature #30 Camera Flash Notification (All / Selected Apps)
+    val featFlashNotifTitle: String
+    val featFlashNotifDesc: String
+    val featFlashNotifLsposedHint: String
+    val flashNotifEditorTitle: String
+    val flashNotifConfigSection: String
+    val flashNotifAllAppsTitle: String
+    val flashNotifAllAppsDesc: String
+    val flashNotifAppsTitle: String
+    val flashNotifScreenOffTitle: String
+    val flashNotifScreenOffDesc: String
+    val flashNotifDndTitle: String
+    val flashNotifDndDesc: String
+    val flashNotifCountTitle: String
+    val flashNotifCountUnit: String
+    val flashNotifSpeedTitle: String
+    val flashNotifTestBtn: String
+    val flashNotifTestSent: String
+    val flashNotifTestNoScope: String
+    val flashNotifDetailNote: String
 
     // Settings: Backup & Restore
     val backupRestoreSection: String
@@ -1398,6 +1423,8 @@ object VietnameseStrings : AppStrings {
     override val sbShowSecondsDesc = "Hiển thị đầy đủ giờ:phút:giây (vd: 08:02:56) và tự dừng đếm khi tắt màn hình để tiết kiệm pin."
     override val sbClockSizeTitle = "Cỡ chữ đồng hồ"
     override val sbRightIconSizeTitle = "Cỡ biểu tượng bên phải (Wi-Fi, Pin...)"
+    override val sbDecimalBatteryTitle = "Hiện % pin chi tiết (.xx%)"
+    override val sbDecimalBatteryDesc = "Hiển thị thêm 2 số thập phân ngay cạnh biểu tượng pin (vd: 35.81%) cập nhật liên tục theo dòng sạc/xả thực tế."
     override val sbLandscapeAdaptTitle = "Thích ứng khi xoay ngang màn hình"
     override val sbLandscapeAdaptDesc = "Tự động cân chỉnh chiều cao, cỡ chữ và chiều rộng dòng phụ khi xoay ngang để vẫn hiển thị gọn đẹp không bị cắt chữ."
     override val sbLandscapeHeightTitle = "Mở rộng chiều cao khi xoay ngang"
@@ -1424,7 +1451,9 @@ object VietnameseStrings : AppStrings {
     override val sbRgbCustom = "RGB tùy chỉnh"
     override val sbRgbCustomHint = "Chữ sẽ đổi màu mượt lần lượt qua các màu bên dưới (chạm vào chấm màu để xóa, tối thiểu 2 màu, tối đa 6 màu)."
     override val sbRgbAddColorBtn = "+ Thêm màu"
-    override val sbRgbSpeedTitle = "Tốc độ chuyển màu RGB"
+    override val sbRgbSpeedTitle = "Tốc độ sóng màu RGB"
+    override val sbRgbClockTitle = "Áp dụng sóng RGB cho cả đồng hồ"
+    override val sbRgbClockDesc = "Đồng bộ hiệu ứng cầu vồng chạy ngang cho cả đồng hồ và dòng phụ bên trái."
     override val sbOffsetYTitle = "Khoảng cách Trên / Dưới"
     override val sbOffsetXTitle = "Dịch Trái / Phải"
     override val sbOffsetSection = "Khoảng cách dòng phụ (Trên / Dưới / Trái / Phải)"
@@ -1447,6 +1476,26 @@ object VietnameseStrings : AppStrings {
     override val sbOptCustom = "Tên / Chữ tùy chỉnh"
     override val sbOptBattery = "Nhiệt độ pin & công suất sạc"
     override val sbDetailNote = "Hỗ trợ cả OriginOS 5 & 6. Tự động đổi màu Sáng/Tối theo nền ứng dụng và ẩn gọn khi xem video hoặc chơi game toàn màn hình. Mọi thay đổi (kể cả thanh kéo chiều cao) áp dụng ngay lập tức sau lần khởi động lại mềm đầu tiên."
+
+    override val featFlashNotifTitle = "Nháy đèn Flash khi có thông báo"
+    override val featFlashNotifDesc = "Mở rộng nháy đèn flash camera sau cho mọi ứng dụng bên thứ 3 (Zalo, Telegram, Messenger...) hoặc chọn riêng từng ứng dụng, chỉnh số lần nháy, tốc độ và chỉ nháy khi tắt màn hình (OS 5 & 6)."
+    override val featFlashNotifLsposedHint = "Cần LSPosed • Phạm vi: System Framework (system)"
+    override val flashNotifEditorTitle = "Nháy đèn Flash thông báo"
+    override val flashNotifConfigSection = "Cấu hình nháy đèn"
+    override val flashNotifAllAppsTitle = "Nháy cho tất cả ứng dụng"
+    override val flashNotifAllAppsDesc = "Tự động nháy đèn khi có thông báo mới từ mọi app người dùng (tắt đi để chọn riêng từng app như Zalo, Messenger, Telegram)."
+    override val flashNotifAppsTitle = "Chọn ứng dụng được nháy đèn"
+    override val flashNotifScreenOffTitle = "Chỉ nháy khi tắt màn hình"
+    override val flashNotifScreenOffDesc = "Tắt để nháy đèn flash ngay cả khi đang mở màn hình."
+    override val flashNotifDndTitle = "Tôn trọng chế độ Không làm phiền"
+    override val flashNotifDndDesc = "Tự động không nháy đèn khi máy đang bật Không làm phiền (DND)."
+    override val flashNotifCountTitle = "Số lần nháy mỗi thông báo"
+    override val flashNotifCountUnit = "lần"
+    override val flashNotifSpeedTitle = "Độ dài mỗi nhịp nháy"
+    override val flashNotifTestBtn = "Thử nháy đèn flash ngay"
+    override val flashNotifTestSent = "Đã gửi lệnh nháy thử đèn flash!"
+    override val flashNotifTestNoScope = "Chưa cấp phạm vi System Framework (system) hoặc chưa khởi động lại mềm sau khi cài."
+    override val flashNotifDetailNote = "Hỗ trợ cả OriginOS 5 & 6. Tự động bỏ qua thông báo chạy nền / im lặng, không làm gián đoạn khi đang mở camera hoặc bật đèn pin thủ công. Chỉ cần khởi động lại mềm 1 lần đầu để nạp hook."
 
     override val backupRestoreSection = "Sao lưu & Khôi phục"
     override val backupExportTitle = "Sao lưu cấu hình"
@@ -2112,6 +2161,8 @@ object EnglishStrings : AppStrings {
     override val sbShowSecondsDesc = "Display HH:mm:ss on the top clock (automatically pauses when screen is off to save battery)."
     override val sbClockSizeTitle = "Clock text size"
     override val sbRightIconSizeTitle = "Right icons size (Wi-Fi, Battery...)"
+    override val sbDecimalBatteryTitle = "Live decimal battery (.xx%)"
+    override val sbDecimalBatteryDesc = "Shows 2 live decimal digits on the status bar battery percent (e.g. 35.81%) tracked from real charging/discharging current."
     override val sbLandscapeAdaptTitle = "Adapt in landscape orientation"
     override val sbLandscapeAdaptDesc = "Automatically adapts status bar height, text scale, and width when rotated sideways so both lines stay crisp."
     override val sbLandscapeHeightTitle = "Expand status bar height in landscape"
@@ -2138,7 +2189,9 @@ object EnglishStrings : AppStrings {
     override val sbRgbCustom = "Custom RGB"
     override val sbRgbCustomHint = "Smoothly cycles through your custom colors below (tap any dot to remove, 2–6 colors)."
     override val sbRgbAddColorBtn = "+ Add color"
-    override val sbRgbSpeedTitle = "RGB transition speed"
+    override val sbRgbSpeedTitle = "RGB wave speed"
+    override val sbRgbClockTitle = "Apply RGB wave to top clock"
+    override val sbRgbClockDesc = "Syncs the horizontal moving RGB gradient across both the clock and the left second line."
     override val sbOffsetYTitle = "Up / Down spacing"
     override val sbOffsetXTitle = "Left / Right shift"
     override val sbOffsetSection = "Second-Line Position (Up / Down / Left / Right)"
@@ -2161,6 +2214,26 @@ object EnglishStrings : AppStrings {
     override val sbOptCustom = "Custom text / name"
     override val sbOptBattery = "Battery temperature & wattage"
     override val sbDetailNote = "Works on both OriginOS 5 & 6. Automatically adapts light/dark text colors and hides cleanly in fullscreen videos or games. All options including height apply live after 1 soft reboot."
+
+    override val featFlashNotifTitle = "Camera Flash Notification"
+    override val featFlashNotifDesc = "Blink the rear camera flash for incoming notifications from all 3rd-party apps (Telegram, Messenger, WhatsApp, Zalo...) or selected apps, with blink count, speed, and screen-off control (OS 5 & 6)."
+    override val featFlashNotifLsposedHint = "Requires LSPosed • Scope: System Framework (system)"
+    override val flashNotifEditorTitle = "Flash Notification"
+    override val flashNotifConfigSection = "Flash Behavior"
+    override val flashNotifAllAppsTitle = "Flash for all apps"
+    override val flashNotifAllAppsDesc = "Automatically blink for new alerting notifications from all user apps (turn off to pick specific apps)."
+    override val flashNotifAppsTitle = "Select apps to flash"
+    override val flashNotifScreenOffTitle = "Only when screen is off"
+    override val flashNotifScreenOffDesc = "Turn off to flash even while the screen is on."
+    override val flashNotifDndTitle = "Respect Do Not Disturb"
+    override val flashNotifDndDesc = "Automatically skip flashing whenever Do Not Disturb (DND) is active."
+    override val flashNotifCountTitle = "Blink count per notification"
+    override val flashNotifCountUnit = "blinks"
+    override val flashNotifSpeedTitle = "Blink pulse duration"
+    override val flashNotifTestBtn = "Test Flash Now"
+    override val flashNotifTestSent = "Test flash triggered!"
+    override val flashNotifTestNoScope = "System Framework (system) scope is missing or needs 1 soft reboot after installing."
+    override val flashNotifDetailNote = "Supports both OriginOS 5 & 6. Ignores silent/ongoing alerts and automatically skips if the camera is open or your flashlight is already turned on. Needs 1 soft reboot once to load the hook."
 
     override val backupRestoreSection = "Backup & Restore"
     override val backupExportTitle = "Backup configuration"

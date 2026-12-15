@@ -496,6 +496,18 @@ fun MiuixShell(
                 )
                 return@MiuixTheme
             }
+
+            FeatureRegistry.FEATURE_FLASH_NOTIF -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_FLASH_NOTIF }
+                    ?.isEnabled == true
+                FlashNotificationSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
         }
 
         val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())

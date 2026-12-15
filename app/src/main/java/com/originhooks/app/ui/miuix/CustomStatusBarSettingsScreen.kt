@@ -38,13 +38,21 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.originhooks.app.OriginHooksApplication
@@ -140,8 +148,15 @@ fun CustomStatusBarSettingsScreen(
     var rgbSpeed by remember {
         mutableIntStateOf(HookPreferences.getSbRgbSpeed(context, service))
     }
+    var rgbClock by remember {
+        mutableStateOf(HookPreferences.isSbRgbClock(context, service))
+    }
+    var decimalBattery by remember {
+        mutableStateOf(HookPreferences.isSbDecimalBattery(context, service))
+    }
     var rgbTickSec by remember { mutableFloatStateOf(0f) }
-    val anyRgbActive = leftRgbMode != HookPreferences.SB_RGB_OFF ||
+    val anyRgbActive = rgbClock ||
+        leftRgbMode != HookPreferences.SB_RGB_OFF ||
         rightRgbMode != HookPreferences.SB_RGB_OFF ||
         lockLeftRgbMode != HookPreferences.SB_RGB_OFF
 
@@ -150,7 +165,7 @@ fun CustomStatusBarSettingsScreen(
         val start = System.currentTimeMillis()
         while (true) {
             rgbTickSec = ((System.currentTimeMillis() - start) % 3_600_000L) / 1000f
-            delay(80L)
+            delay(50L)
         }
     }
     var batteryUnit by remember {
@@ -339,31 +354,35 @@ fun CustomStatusBarSettingsScreen(
                     val leftPreview = previewSlotText(leftContent, leftCustomInput)
                     val rightPreview = previewSlotText(rightContent, rightCustomInput)
                     val lockLeftPreview = previewSlotText(lockLeftContent, lockLeftCustomInput)
-                    val previewScaledSec = rgbTickSec * (rgbSpeed * 0.2f)
-                    val leftPreviewColor = resolvePreviewColor(
+                    val densityPx = LocalDensity.current.density
+                    val leftWaveWidthPx = 165f * densityPx
+                    val leftWaveBrush = buildPreviewWaveBrush(
                         rgbMode = leftRgbMode,
                         rgbHexList = leftRgbColors,
-                        staticHex = leftColorHex,
-                        fallback = Color(0xE6FFFFFF),
-                        elapsedSec = previewScaledSec,
-                        phaseOffsetDeg = 0f,
+                        elapsedSec = rgbTickSec,
+                        rgbSpeed = rgbSpeed,
+                        waveWidthPx = leftWaveWidthPx,
+                        phaseOffsetPx = 0f,
                     )
-                    val rightPreviewColor = resolvePreviewColor(
+                    val rightWaveBrush = buildPreviewWaveBrush(
                         rgbMode = rightRgbMode,
                         rgbHexList = rightRgbColors,
-                        staticHex = rightColorHex,
-                        fallback = Color(0xE6FFFFFF),
-                        elapsedSec = previewScaledSec,
-                        phaseOffsetDeg = 120f,
+                        elapsedSec = rgbTickSec,
+                        rgbSpeed = rgbSpeed,
+                        waveWidthPx = 165f * densityPx,
+                        phaseOffsetPx = 55f * densityPx,
                     )
-                    val lockLeftPreviewColor = resolvePreviewColor(
+                    val lockLeftWaveBrush = buildPreviewWaveBrush(
                         rgbMode = lockLeftRgbMode,
                         rgbHexList = lockLeftRgbColors,
-                        staticHex = lockLeftColorHex,
-                        fallback = Color.White,
-                        elapsedSec = previewScaledSec,
-                        phaseOffsetDeg = 240f,
+                        elapsedSec = rgbTickSec,
+                        rgbSpeed = rgbSpeed,
+                        waveWidthPx = 180f * densityPx,
+                        phaseOffsetPx = 0f,
                     )
+                    val leftStaticColor = parseComposeColorOrNull(leftColorHex) ?: Color(0xE6FFFFFF)
+                    val rightStaticColor = parseComposeColorOrNull(rightColorHex) ?: Color(0xE6FFFFFF)
+                    val lockLeftStaticColor = parseComposeColorOrNull(lockLeftColorHex) ?: Color.White
                     val barHeight = (40 + extraHeightDp).dp
                     val topShiftDp = if (extraHeightDp >= 4) 6 else 5
                     val bottomMarginDp = if (extraHeightDp >= 4) 1 else 0
@@ -390,9 +409,12 @@ fun CustomStatusBarSettingsScreen(
                                 if (lockLeftPreview.isNotEmpty()) {
                                     Text(
                                         text = lockLeftPreview,
-                                        color = lockLeftPreviewColor,
-                                        fontSize = lockLeftTextSp.sp,
-                                        fontWeight = FontWeight(lockLeftFontWeight),
+                                        color = if (lockLeftWaveBrush != null) Color.Unspecified else lockLeftStaticColor,
+                                        style = TextStyle(
+                                            brush = lockLeftWaveBrush,
+                                            fontSize = lockLeftTextSp.sp,
+                                            fontWeight = FontWeight(lockLeftFontWeight),
+                                        ),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.offset(
@@ -410,11 +432,27 @@ fun CustomStatusBarSettingsScreen(
                                     .fillMaxHeight()
                                     .fillMaxWidth(0.43f),
                             ) {
+                                val clockBrush = if (rgbClock) {
+                                    leftWaveBrush ?: buildPreviewWaveBrush(
+                                        rgbMode = HookPreferences.SB_RGB_AUTO,
+                                        rgbHexList = leftRgbColors,
+                                        elapsedSec = rgbTickSec,
+                                        rgbSpeed = rgbSpeed,
+                                        waveWidthPx = leftWaveWidthPx,
+                                        phaseOffsetPx = 0f,
+                                    )
+                                } else {
+                                    null
+                                }
+                                val clockFontSp = (12f * (clockScalePct / 100f)).coerceIn(9f, 18f).sp
                                 Text(
                                     text = timeText,
-                                    color = Color.White,
-                                    fontSize = (12f * (clockScalePct / 100f)).coerceIn(9f, 18f).sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (clockBrush != null) Color.Unspecified else Color.White,
+                                    style = TextStyle(
+                                        brush = clockBrush,
+                                        fontSize = clockFontSp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                     maxLines = 1,
                                     modifier = Modifier
                                         .align(Alignment.CenterStart)
@@ -423,9 +461,12 @@ fun CustomStatusBarSettingsScreen(
                                 if (leftPreview.isNotEmpty()) {
                                     Text(
                                         text = leftPreview,
-                                        color = leftPreviewColor,
-                                        fontSize = leftTextSp.sp,
-                                        fontWeight = FontWeight(leftFontWeight),
+                                        color = if (leftWaveBrush != null) Color.Unspecified else leftStaticColor,
+                                        style = TextStyle(
+                                            brush = leftWaveBrush,
+                                            fontSize = leftTextSp.sp,
+                                            fontWeight = FontWeight(leftFontWeight),
+                                        ),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier
@@ -456,10 +497,23 @@ fun CustomStatusBarSettingsScreen(
                                 .fillMaxHeight()
                                 .fillMaxWidth(0.43f),
                         ) {
+                            val rightTopSp = (11f * (rightIconScalePct / 100f)).coerceIn(8.5f, 16f)
+                            val rightBatteryAnnotated = remember(decimalBattery, rightTopSp) {
+                                buildAnnotatedString {
+                                    append("5G  97")
+                                    if (decimalBattery) {
+                                        withStyle(SpanStyle(fontSize = (rightTopSp * 0.76f).sp)) {
+                                            append(".45%")
+                                        }
+                                    } else {
+                                        append("%")
+                                    }
+                                }
+                            }
                             Text(
-                                text = "5G  97%",
+                                text = rightBatteryAnnotated,
                                 color = Color.White,
-                                fontSize = (11f * (rightIconScalePct / 100f)).coerceIn(8.5f, 16f).sp,
+                                fontSize = rightTopSp.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 modifier = Modifier
@@ -469,9 +523,12 @@ fun CustomStatusBarSettingsScreen(
                             if (!isLockPreview && rightPreview.isNotEmpty()) {
                                 Text(
                                     text = rightPreview,
-                                    color = rightPreviewColor,
-                                    fontSize = rightTextSp.sp,
-                                    fontWeight = FontWeight(rightFontWeight),
+                                    color = if (rightWaveBrush != null) Color.Unspecified else rightStaticColor,
+                                    style = TextStyle(
+                                        brush = rightWaveBrush,
+                                        fontSize = rightTextSp.sp,
+                                        fontWeight = FontWeight(rightFontWeight),
+                                    ),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
@@ -600,6 +657,16 @@ fun CustomStatusBarSettingsScreen(
                         )
                     }
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.sbRgbClockTitle,
+                        summary = strings.sbRgbClockDesc,
+                        checked = rgbClock,
+                        onCheckedChange = { checked ->
+                            rgbClock = checked
+                            HookPreferences.setSbRgbClock(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -638,6 +705,16 @@ fun CustomStatusBarSettingsScreen(
                             steps = 10,
                         )
                     }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.sbDecimalBatteryTitle,
+                        summary = strings.sbDecimalBatteryDesc,
+                        checked = decimalBattery,
+                        onCheckedChange = { checked ->
+                            decimalBattery = checked
+                            HookPreferences.setSbDecimalBattery(context, service, checked)
+                        },
+                    )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SwitchPreference(
                         title = strings.sbLandscapeAdaptTitle,
@@ -1751,41 +1828,42 @@ fun CustomStatusBarSettingsScreen(
     }
 }
 
-private fun resolvePreviewColor(
+private val PREVIEW_RAINBOW_COLORS = listOf(
+    Color(0xFFFF3366),
+    Color(0xFFFF9922),
+    Color(0xFFFFEE33),
+    Color(0xFF33EE66),
+    Color(0xFF22DDFF),
+    Color(0xFF5577FF),
+    Color(0xFFCC44FF),
+    Color(0xFFFF3366),
+)
+
+private fun buildPreviewWaveBrush(
     rgbMode: String,
     rgbHexList: List<String>,
-    staticHex: String,
-    fallback: Color,
     elapsedSec: Float,
-    phaseOffsetDeg: Float,
-): Color {
-    return when (rgbMode) {
-        HookPreferences.SB_RGB_AUTO -> {
-            val hue = ((elapsedSec * 72f) + phaseOffsetDeg) % 360f
-            Color(AndroidColor.HSVToColor(floatArrayOf(if (hue < 0f) hue + 360f else hue, 0.85f, 1.0f)))
-        }
+    rgbSpeed: Int,
+    waveWidthPx: Float,
+    phaseOffsetPx: Float,
+): Brush? {
+    val colors: List<Color> = when (rgbMode) {
+        HookPreferences.SB_RGB_AUTO -> PREVIEW_RAINBOW_COLORS
         HookPreferences.SB_RGB_CUSTOM -> {
-            val colors = rgbHexList.mapNotNull { parseComposeColorOrNull(it) }
-            if (colors.size < 2) {
-                parseComposeColorOrNull(staticHex) ?: fallback
-            } else {
-                val segDuration = 1.6f
-                val total = (elapsedSec / segDuration) + (phaseOffsetDeg / 360f)
-                val idx0 = total.toInt() % colors.size
-                val idx1 = (idx0 + 1) % colors.size
-                val frac = (total - total.toInt()).coerceIn(0f, 1f)
-                val c0 = colors[idx0]
-                val c1 = colors[idx1]
-                Color(
-                    red = c0.red + (c1.red - c0.red) * frac,
-                    green = c0.green + (c1.green - c0.green) * frac,
-                    blue = c0.blue + (c1.blue - c0.blue) * frac,
-                    alpha = c0.alpha + (c1.alpha - c0.alpha) * frac,
-                )
-            }
+            val parsed = rgbHexList.mapNotNull { parseComposeColorOrNull(it) }
+            if (parsed.size < 2) return null else parsed + parsed.first()
         }
-        else -> parseComposeColorOrNull(staticHex) ?: fallback
+        else -> return null
     }
+    val w = waveWidthPx.coerceAtLeast(120f)
+    val cycleSec = (6.5f - rgbSpeed * 0.5f).coerceIn(1.2f, 6.5f)
+    val shiftPx = ((elapsedSec / cycleSec) % 1f) * w + phaseOffsetPx
+    return Brush.linearGradient(
+        colors = colors,
+        start = Offset(shiftPx - w, 0f),
+        end = Offset(shiftPx, 0f),
+        tileMode = TileMode.Repeated,
+    )
 }
 
 private fun parseComposeColorOrNull(hex: String): Color? {

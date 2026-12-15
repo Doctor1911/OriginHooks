@@ -1,4 +1,4 @@
-# OriginHooks v3.3.1
+# OriginHooks v3.3.2
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -33,7 +33,8 @@
 | 10 | **Giữ hiển thị thao tác chạm** | Không bị tự tắt dấu chấm chạm khi dùng quay màn hình S-capture, hỗ trợ tự bật lại sau khi khởi động máy. | OS 5 & 6 |
 | 11 | **Tùy biến điểm chạm (TouchDot)** | Thay chấm tròn chạm mặc định bằng ảnh hoặc ảnh động GIF của riêng bạn (hỗ trợ tách nền tự động). | OS 5 & 6 |
 | 12 | **Giữ thông báo trên màn hình khoá** *(Mới)* | Không bị tự ẩn thông báo khỏi màn hình khoá sau khi mở máy cho tới khi bạn bấm xem hoặc vuốt xoá; hỗ trợ gom gọn vào bong bóng "N thông báo" gốc của Vivo (chạm để mở). | OS 5 & 6 |
-| 13 | **Tùy biến thanh trạng thái (2 dòng & mở rộng)** *(Mới)* | Mở rộng chiều cao riêng cho dọc (`0 → +12dp`) & ngang (`0 → +14dp`), chỉnh cỡ đồng hồ (`75–140%`) & icon phải (`75–130%`), hiển thị dương/âm lịch Việt Nam, tên riêng, giây đồng hồ hoặc nhiệt độ/công suất pin (`W`/`mA` cả khi không sạc, chu kỳ `1–30s`); tùy chỉnh độc lập **Trái \| Phải \| Khóa (Trái)** với bảng chọn màu HSV, chữ **RGB cầu vồng / RGB tùy chỉnh** kèm tốc độ, độ đậm chữ (`200–900`) & khoảng cách 4 hướng. | OS 5 & 6 |
+| 13 | **Tùy biến thanh trạng thái (2 dòng & mở rộng)** *(Fix)* | Mở rộng chiều cao riêng cho dọc (`0 → +12dp`) & ngang (`0 → +14dp`), chỉnh cỡ đồng hồ (`75–140%`, không nhảy cỡ khi sạc) & icon phải (`75–130%`), hiện **% pin chi tiết (`.xx%`)** theo dòng sạc/xả thực tế, dương/âm lịch Việt Nam, tên riêng, giây đồng hồ, nhiệt độ/công suất pin (`W`/`mA`, `1–30s`); tùy chỉnh độc lập **Trái \| Phải \| Khóa (Trái)** với bảng màu HSV, **sóng chữ RGB chạy ngang** (cầu vồng & tự chọn + tốc độ + công tắc RGB riêng cho đồng hồ), độ đậm (`200–900`) & khoảng cách 4 hướng. | OS 5 & 6 |
+| 14 | **Nháy đèn Flash khi có thông báo** *(Mới)* | Mở rộng nháy đèn flash camera sau cho mọi ứng dụng bên thứ 3 (Zalo, Telegram, Messenger...) hoặc chọn riêng từng app, chỉnh số lần nháy (`1–6`), tốc độ (`100–500ms`), chỉ nháy khi tắt màn hình, tôn trọng Không làm phiền & tự tránh khi đang dùng camera/đèn pin. | OS 5 & 6 |
 
 ### Cử chỉ, Đa nhiệm & Trợ lý AI
 | # | Tính năng | Mô tả dễ hiểu | Hỗ trợ |

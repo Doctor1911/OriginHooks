@@ -37,6 +37,7 @@ object FeatureRegistry {
     const val FEATURE_MULTI_AUDIO_FOCUS = "multi_audio_focus"
     const val FEATURE_KEEP_LOCKSCREEN_NOTIF = "keep_lockscreen_notif"
     const val FEATURE_CUSTOM_STATUS_BAR = "custom_status_bar"
+    const val FEATURE_FLASH_NOTIF = "flash_notification"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -375,7 +376,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.NEW,
             titleProvider = { it.featMultiAudioTitle },
             descriptionProvider = { it.featMultiAudioDesc },
             lsposedInstructionProvider = { it.featMultiAudioLsposedHint },
@@ -388,7 +388,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.NEW,
             titleProvider = { it.featKeepLockNotifTitle },
             descriptionProvider = { it.featKeepLockNotifDesc },
             lsposedInstructionProvider = { it.featKeepLockNotifLsposedHint },
@@ -401,10 +400,23 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.NEW,
+            badge = FeatureBadge.FIX,
             titleProvider = { it.featCustomSbTitle },
             descriptionProvider = { it.featCustomSbDesc },
             lsposedInstructionProvider = { it.featCustomSbLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_FLASH_NOTIF,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            badge = FeatureBadge.NEW,
+            titleProvider = { it.featFlashNotifTitle },
+            descriptionProvider = { it.featFlashNotifDesc },
+            lsposedInstructionProvider = { it.featFlashNotifLsposedHint },
         ),
     )
 

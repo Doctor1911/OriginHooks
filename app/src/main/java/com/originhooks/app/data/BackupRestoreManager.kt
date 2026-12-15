@@ -46,6 +46,7 @@ object BackupRestoreManager {
         HookPreferences.KEY_CTS_TRIGGER_REQUEST,
         HookPreferences.KEY_FCM_RECONNECT_REQUEST,
         HookPreferences.KEY_PRIVACY_ACTION_REQUEST,
+        HookPreferences.KEY_FLASH_NOTIF_TEST_REQUEST,
     )
 
     private val UI_KEYS_TO_BACKUP = setOf(

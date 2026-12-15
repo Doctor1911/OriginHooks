@@ -27,6 +27,7 @@ import com.originhooks.app.xposed.handlers.ForceStopBridgeHook
 import com.originhooks.app.xposed.handlers.HideDevModeHoodSystemUiHook
 import com.originhooks.app.xposed.handlers.HideDevModeNotifSystemHook
 import com.originhooks.app.xposed.handlers.IslandAllAppsHook
+import com.originhooks.app.xposed.handlers.FlashNotificationHook
 import com.originhooks.app.xposed.handlers.IslandSpringAnimHook
 import com.originhooks.app.xposed.handlers.KeepLockscreenNotifHook
 import com.originhooks.app.xposed.handlers.MusicIslandHook
@@ -102,6 +103,7 @@ class OriginHooksModule : XposedModule() {
     private var multiAudioFocusHook: MultiAudioFocusHook? = null
     private var keepLockscreenNotifHook: KeepLockscreenNotifHook? = null
     private var customStatusBarHook: CustomStatusBarHook? = null
+    private var flashNotifHook: FlashNotificationHook? = null
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         touchDotHook?.onRemotePrefsChanged(key)
@@ -133,6 +135,7 @@ class OriginHooksModule : XposedModule() {
         multiAudioFocusHook?.onRemotePrefsChanged(key)
         keepLockscreenNotifHook?.onRemotePrefsChanged(key)
         customStatusBarHook?.onRemotePrefsChanged(key)
+        flashNotifHook?.onRemotePrefsChanged(key)
     }
 
     private fun ensureRemotePrefs(): SharedPreferences? {
@@ -354,6 +357,10 @@ class OriginHooksModule : XposedModule() {
         val audioHook = MultiAudioFocusHook(this) { ensureRemotePrefs() }
         multiAudioFocusHook = audioHook
         audioHook.install(classLoader)
+
+        val flashHook = FlashNotificationHook(this) { ensureRemotePrefs() }
+        flashNotifHook = flashHook
+        flashHook.install(classLoader)
 
         WorkbenchGates.installSystemServer(this, classLoader) { ensureRemotePrefs() }
     }

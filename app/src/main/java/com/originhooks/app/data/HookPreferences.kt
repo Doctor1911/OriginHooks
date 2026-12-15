@@ -109,6 +109,15 @@ object HookPreferences {
     const val KEY_SB_RIGHT_RGB_COLORS = "sb_right_rgb_colors"
     const val KEY_SB_LOCK_LEFT_RGB_COLORS = "sb_lock_left_rgb_colors"
     const val KEY_SB_RGB_SPEED = "sb_rgb_speed"
+    const val KEY_SB_RGB_CLOCK = "sb_rgb_clock"
+    const val KEY_SB_DECIMAL_BATTERY = "sb_decimal_battery"
+    const val KEY_FLASH_NOTIF_ALL_APPS = "flash_notif_all_apps"
+    const val KEY_FLASH_NOTIF_APP_LIST = "flash_notif_app_list"
+    const val KEY_FLASH_NOTIF_SCREEN_OFF_ONLY = "flash_notif_screen_off_only"
+    const val KEY_FLASH_NOTIF_RESPECT_DND = "flash_notif_respect_dnd"
+    const val KEY_FLASH_NOTIF_BLINK_COUNT = "flash_notif_blink_count"
+    const val KEY_FLASH_NOTIF_BLINK_MS = "flash_notif_blink_ms"
+    const val KEY_FLASH_NOTIF_TEST_REQUEST = "flash_notif_test_request"
     const val SB_RGB_OFF = "off"
     const val SB_RGB_AUTO = "auto"
     const val SB_RGB_CUSTOM = "custom"
@@ -846,6 +855,70 @@ object HookPreferences {
 
     fun setSbRgbSpeed(context: Context, service: XposedService?, speed: Int) =
         writeIntPref(context, service, KEY_SB_RGB_SPEED, speed.coerceIn(1, 10))
+
+    fun isSbRgbClock(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SB_RGB_CLOCK, false)
+
+    fun setSbRgbClock(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SB_RGB_CLOCK, enabled)
+
+    fun isSbDecimalBattery(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SB_DECIMAL_BATTERY, false)
+
+    fun setSbDecimalBattery(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SB_DECIMAL_BATTERY, enabled)
+
+    fun isFlashNotifAllApps(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_FLASH_NOTIF_ALL_APPS, true)
+
+    fun setFlashNotifAllApps(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_FLASH_NOTIF_ALL_APPS, enabled)
+
+    fun getFlashNotifAppList(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_FLASH_NOTIF_APP_LIST, ""))
+
+    fun setFlashNotifAppList(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .sorted()
+            .joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_FLASH_NOTIF_APP_LIST, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_FLASH_NOTIF_APP_LIST, encoded)?.apply()
+    }
+
+    fun isFlashNotifScreenOffOnly(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_FLASH_NOTIF_SCREEN_OFF_ONLY, true)
+
+    fun setFlashNotifScreenOffOnly(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_FLASH_NOTIF_SCREEN_OFF_ONLY, enabled)
+
+    fun isFlashNotifRespectDnd(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_FLASH_NOTIF_RESPECT_DND, true)
+
+    fun setFlashNotifRespectDnd(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_FLASH_NOTIF_RESPECT_DND, enabled)
+
+    fun getFlashNotifBlinkCount(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_FLASH_NOTIF_BLINK_COUNT, 2).coerceIn(1, 6)
+
+    fun setFlashNotifBlinkCount(context: Context, service: XposedService?, count: Int) =
+        writeIntPref(context, service, KEY_FLASH_NOTIF_BLINK_COUNT, count.coerceIn(1, 6))
+
+    fun getFlashNotifBlinkMs(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_FLASH_NOTIF_BLINK_MS, 200).coerceIn(100, 500)
+
+    fun setFlashNotifBlinkMs(context: Context, service: XposedService?, ms: Int) =
+        writeIntPref(context, service, KEY_FLASH_NOTIF_BLINK_MS, ms.coerceIn(100, 500))
+
+    fun requestTestFlashNotification(service: XposedService?): Boolean {
+        val remote = getRemotePrefs(service)
+        if (!isSystemScopeGranted(service) || remote == null) return false
+        val token = "test|${System.currentTimeMillis()}"
+        return runCatching {
+            remote.edit().putString(KEY_FLASH_NOTIF_TEST_REQUEST, token).commit()
+        }.getOrDefault(false)
+    }
 
     fun getSbLeftTextSp(context: Context, service: XposedService?): Int {
         val remote = getRemotePrefs(service)
