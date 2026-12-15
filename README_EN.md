@@ -1,4 +1,4 @@
-# OriginHooks v3.3.2
+# OriginHooks v3.4.0
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -6,7 +6,7 @@
 >
 > This app modifies OriginOS system behavior via LSPosed. **Some features may vary across devices or ROM versions. Please use at your own risk.**
 
-**OriginHooks** is an all-in-one customization hub for **Vivo / iQOO phones running OriginOS 5 (Android 15) and OriginOS 6 (Android 16)**. It brings 29 practical tweaks together in a clean interface with **Vietnamese, English, Russian, and Simplified Chinese** support.
+**OriginHooks** is an all-in-one customization hub for **Vivo / iQOO phones running OriginOS 5 (Android 15) and OriginOS 6 (Android 16)**. It brings 31 practical tweaks together in a clean interface with **Vietnamese, English, Russian, and Simplified Chinese** support.
 
 ## Previews
 
@@ -16,7 +16,7 @@
   <img src="screenshots/settings.jpg" width="31%" alt="Settings" />
 </p>
 
-## 29 Core Features
+## 31 Core Features
 
 ### UI, Atomic Island & Notifications
 | # | Feature | What it does | Support |
@@ -32,33 +32,34 @@
 | 9 | **Allow Screenshots & Recording** | Take screenshots and screen recordings inside apps that normally block them or show a black screen. | OS 5 & 6 |
 | 10 | **Keep Show Touches** | Prevent S-capture screen recording from turning off touch indicators, with optional auto-enable on boot. | OS 5 & 6 |
 | 11 | **Custom Touch Pointer (TouchDot)** | Replace the default white touch circle with your own image or animated GIF (with automatic background removal). | OS 5 & 6 |
-| 12 | **Keep Notifications on Lockscreen** *(New)* | Keep unread notifications on the lock screen even after unlocking until you open or dismiss them, optionally folded into Vivo's native "N notifications" pill (tap to expand). | OS 5 & 6 |
-| 13 | **Custom Status Bar (2-Line & Expand)** *(Fix)* | Expand status bar height separately for portrait (`0 → +12dp`) & landscape (`0 → +14dp`), resize clock (`75–140%`, fixed charging size jump) & right icons (`75–130%`), show **live decimal battery percent (`.xx%`)**, solar/Vietnamese lunar dates, custom names, clock seconds, or charging/discharging battery power (`W`/`mA`, `1–30s` refresh); customize **Left \| Right \| Lock (Left)** independently with HSV palette, **horizontal moving RGB gradient wave** (rainbow & custom + speed + standalone Clock RGB switch), font weight (`200–900`), and 4-way spacing. | OS 5 & 6 |
-| 14 | **Camera Flash Notification** *(New)* | Blink the rear camera flash for incoming notifications from all 3rd-party apps (Telegram, Messenger, WhatsApp, Zalo...) or selected apps, with blink count (`1–6`), speed (`100–500ms`), screen-off-only toggle, DND respect, and active camera/flashlight safety. | OS 5 & 6 |
+| 12 | **Keep Notifications on Lockscreen** | Keep unread notifications on the lock screen even after unlocking until you open or dismiss them, optionally folded into Vivo's native "N notifications" pill (tap to expand). | OS 5 & 6 |
+| 13 | **Custom Status Bar (2-Line & Expand)** *(Fix)* | Expand status bar height separately for portrait (`0 → +12dp`) & landscape (`0 → +14dp`), resize clock (`75–140%`, fixed charging size jump) & right icons (`75–130%`), show **stable live decimal battery percent (`.xx%`)**, solar/Vietnamese lunar dates, custom names, clock seconds, or charging/discharging battery power (`W`/`mA`, `1–30s` refresh); customize **Left \| Right \| Lock (Left)** independently with HSV palette, **smooth 60 FPS horizontal RGB gradient wave on both OriginOS 5 & 6** (rainbow & custom + speed + standalone Clock RGB switch), font weight (`200–900`), and 4-way spacing. | OS 5 & 6 |
+| 14 | **Camera Flash Notification** *(Fix)* | Blink the rear camera flash for incoming notifications from all 3rd-party apps (Telegram, Messenger, WhatsApp, Zalo...) or selected apps — fixed Android 15/16 (`NotificationAttentionHelper`) pipeline with a **Send System Test Notification** button, blink count (`1–6`), speed (`100–500ms`), screen-off-only toggle, DND respect, and active camera/flashlight safety. | OS 5 & 6 |
+| 15 | **ROG Real-Time Info (Game HUD)** *(New)* | ROG Phone-style live gaming overlay (**Real FPS, CPU %/GHz, GPU %/MHz, CPU/battery temps, Battery % + W/mA, RAM**) with zero root; adds a native **ROG Info** tile inside GameCube's **Game Tools** drawer (tap to toggle, long-press to switch layout); 3 layouts (`Compact 1-Line`, `Detailed 2-Column`, `FPS Graph`), 5 themes (**ROG Red, Cyber Green, Ice Blue, Minimal, 60 FPS RGB**), drag-anywhere, touch-through lock, auto-hide on Home/Recents, and **persistent portrait/landscape position & ON/OFF state** across game sessions. | OS 5 & 6 |
 
 ### Gestures, Multitasking & AI
 | # | Feature | What it does | Support |
 | :-: | :--- | :--- | :-: |
-| 14 | **Circle to Search & Live Translate** | Circle anything on screen to search or live-translate via nav-bar hold, corner swipe, or power button; fixes text reverting loop during full-screen translation. | OS 5 & 6 |
-| 15 | **Small Window for All Apps & Games** | Open any app or game in a floating mini-window, even if Vivo doesn't natively allow it. | OS 5 & 6 |
-| 16 | **Multiple Floating Windows** | Run 2 to 10 floating windows at the same time instead of being limited to 1–2. | OS 5 & 6 |
-| 17 | **Hide from Recents & Protect from Kill All** | Keep selected apps running silently in the background while hidden from Recents and protected from the "Clear All" button. | OS 5 & 6 |
-| 18 | **Customize AI Button** | Remap the AI button to open Notification History, quick system settings, or any app you choose. | OS 5 & 6 |
-| 19 | **Origin Workbench** | Unlock the foldable-style multi-window workspace on regular bar phones. | OS 6 |
+| 16 | **Circle to Search & Live Translate** | Circle anything on screen to search or live-translate via nav-bar hold, corner swipe, or power button; fixes text reverting loop during full-screen translation. | OS 5 & 6 |
+| 17 | **Small Window for All Apps & Games** | Open any app or game in a floating mini-window, even if Vivo doesn't natively allow it. | OS 5 & 6 |
+| 18 | **Multiple Floating Windows** | Run 2 to 10 floating windows at the same time instead of being limited to 1–2. | OS 5 & 6 |
+| 19 | **Hide from Recents & Protect from Kill All** | Keep selected apps running silently in the background while hidden from Recents and protected from the "Clear All" button. | OS 5 & 6 |
+| 20 | **Customize AI Button** | Remap the AI button to open Notification History, quick system settings, or any app you choose. | OS 5 & 6 |
+| 21 | **Origin Workbench** | Unlock the foldable-style multi-window workspace on regular bar phones. | OS 6 |
 
 ### Push Notifications, Security & CN ROM Fixes
 | # | Feature | What it does | Support |
 | :-: | :--- | :--- | :-: |
-| 20 | **FCMFix — Reliable Push Alerts** | Receive messages and calls on time from Messenger, Telegram, Zalo... without keeping apps draining battery in the background, while keeping 3/3 Google Play Integrity intact. | OS 5 & 6 |
-| 21 | **Lockscreen Password Timeout** | Customize the 3-day mandatory password prompt or allow fingerprint unlock after a soft reboot (protected by a 10-second warning prompt). | OS 5 & 6 |
-| 22 | **Vivo Telemetry & Privacy Control** | Disable unwanted Vivo background telemetry services and prevent `vivo.abe` from turning itself back on. | OS 5 & 6 |
-| 23 | **Keep Background Network Alive** | Prevent OriginOS from cutting off background downloads or sync when the screen turns off. | OS 5 & 6 |
-| 24 | **Unlock CN GMS** | Enable full Google Play Services support on Chinese OriginOS ROMs without a separate ZIP module. | OS 5 & 6 |
-| 25 | **Block Vivo OTA Updates** | Stop automatic system update checks, downloads, and update nags. | OS 5 & 6 |
-| 26 | **Unlock 3rd-Party Launchers** | Use Nova, Lawnchair, Niagara, or other custom launchers as default on CN ROMs. | OS 5 & 6 |
-| 27 | **Block V-Appstore Redirects** | Open store links directly in Google Play and skip annoying CN ROM popups. | OS 5 & 6 |
-| 28 | **Block Silent Auto-Reboot** | Prevent overnight or idle auto-reboots so you don't lose TempRoot sessions. | OS 5 & 6 |
-| 29 | **Multi-App Audio Playback** *(New)* | Play audio from multiple apps at the same time without interrupting each other (e.g., keep background music playing while scrolling Facebook/TikTok videos or gaming), while still pausing for phone calls & alarms. | OS 5 & 6 |
+| 22 | **FCMFix — Reliable Push Alerts** | Receive messages and calls on time from Messenger, Telegram, Zalo... without keeping apps draining battery in the background, while keeping 3/3 Google Play Integrity intact. | OS 5 & 6 |
+| 23 | **Lockscreen Password Timeout** | Customize the 3-day mandatory password prompt or allow fingerprint unlock after a soft reboot (protected by a 10-second warning prompt). | OS 5 & 6 |
+| 24 | **Vivo Telemetry & Privacy Control** | Disable unwanted Vivo background telemetry services and prevent `vivo.abe` from turning itself back on. | OS 5 & 6 |
+| 25 | **Keep Background Network Alive** | Prevent OriginOS from cutting off background downloads or sync when the screen turns off. | OS 5 & 6 |
+| 26 | **Unlock CN GMS** | Enable full Google Play Services support on Chinese OriginOS ROMs without a separate ZIP module. | OS 5 & 6 |
+| 27 | **Block Vivo OTA Updates** | Stop automatic system update checks, downloads, and update nags. | OS 5 & 6 |
+| 28 | **Unlock 3rd-Party Launchers** | Use Nova, Lawnchair, Niagara, or other custom launchers as default on CN ROMs. | OS 5 & 6 |
+| 29 | **Block V-Appstore Redirects** | Open store links directly in Google Play and skip annoying CN ROM popups. | OS 5 & 6 |
+| 30 | **Block Silent Auto-Reboot** | Prevent overnight or idle auto-reboots so you don't lose TempRoot sessions. | OS 5 & 6 |
+| 31 | **Multi-App Audio Playback** | Play audio from multiple apps at the same time without interrupting each other (e.g., keep background music playing while scrolling Facebook/TikTok videos or gaming), while still pausing for phone calls & alarms. | OS 5 & 6 |
 
 ## App Extras
 
@@ -73,7 +74,7 @@
 > **Upgrading from `v3.1.0-beta` or earlier**: Starting with `v3.1.1`, the package name changed to `io.github.doctor1911.originhooks` with a permanent release signing key for the LSPosed Module Repository. Export a JSON backup in `v3.1.0-beta` (**Settings → Backup & Restore**), uninstall the old app, install the new APK, re-enable in LSPosed, and restore your JSON backup in 1 tap.
 
 1. Install the latest APK from **[Releases](https://github.com/Doctor1911/OriginHooks/releases)**.
-2. Enable **OriginHooks** in **LSPosed** with its recommended scopes (also check `com.vivo.musicwidgetmix` for Music Island; **leave Google Play Services / GMS unchecked** to keep Play Integrity).
+2. Enable **OriginHooks** in **LSPosed** with its recommended scopes (also check `com.vivo.musicwidgetmix` for Music Island and `com.vivo.gamecube` for ROG Real-Time Info; **leave Google Play Services / GMS unchecked** to keep Play Integrity).
 3. Reboot (or **Soft Reboot**) once.
 4. Open **OriginHooks** → **Features** tab → toggle what you need and tap any feature name to customize it.
 

@@ -20,11 +20,13 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.TextPaint
 import android.text.TextUtils
-import android.text.style.ForegroundColorSpan
+import android.text.style.CharacterStyle
 import android.text.style.RelativeSizeSpan
 import android.util.Log
 import android.util.TypedValue
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -101,7 +103,11 @@ class CustomStatusBarHook(
     @Volatile private var rgbSpeed: Int = 5
     @Volatile private var rgbClock: Boolean = false
     @Volatile private var decimalBattery: Boolean = false
-    @Volatile private var rgbStartMs: Long = System.currentTimeMillis()
+    private var rgbAccumPhase: Float = 0f
+    private var rgbLastFrameMs: Long = 0L
+    private var rgbFrameCallbackScheduled: Boolean = false
+    private var rightWaveCachedText: String = ""
+    private var rightWaveSpans: Array<MutableRgbSpan> = emptyArray()
     @Volatile private var leftOffsetYDp: Int = 0
     @Volatile private var leftOffsetXDp: Int = 0
     @Volatile private var rightOffsetYDp: Int = 0
@@ -150,6 +156,7 @@ class CustomStatusBarHook(
     @Volatile private var effectiveCapacityUah: Double = 0.0
     @Volatile private var cachedSysfsChargeFullMah: Double = 0.0
     @Volatile private var cachedSysfsChargeFullMs: Long = 0L
+    @Volatile private var batteryCurrentIsMicroAmp: Boolean = false
     @Volatile private var rightPlainText: String = ""
 
     @Volatile private var topClockRef: WeakReference<TextView>? = null
@@ -200,13 +207,47 @@ class CustomStatusBarHook(
         }
     }
 
-    private val rgbTickRunnable: Runnable = object : Runnable {
-        override fun run() {
-            if (!batteryReceiverRegistered || !isScreenInteractive || !needsRgbTicker()) return
-            applyRgbColorsNow()
-            mainHandler.postDelayed(this, rgbTickIntervalMs())
+    private val rgbFrameCallback: Choreographer.FrameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            rgbFrameCallbackScheduled = false
+            if (!batteryReceiverRegistered || !isScreenInteractive || !needsRgbTicker()) {
+                rgbLastFrameMs = 0L
+                return
+            }
+            val nowMs = frameTimeNanos / 1_000_000L
+            val prevMs = rgbLastFrameMs
+            if (prevMs == 0L) {
+                rgbLastFrameMs = nowMs
+                applyRgbColorsNow()
+            } else {
+                val deltaMs = nowMs - prevMs
+                // Smooth 60 FPS VSYNC-locked cadence (~16ms) — butter-smooth on 60/90/120/144Hz
+                // OriginOS 5 & 6 displays while avoiding wasted 120Hz GPU redraws.
+                if (deltaMs >= 15L) {
+                    val dtSec = (deltaMs.coerceIn(1L, 120L)) / 1000f
+                    val cycleSec = rgbCycleDurationSec(rgbSpeed)
+                    rgbAccumPhase = (rgbAccumPhase + dtSec / cycleSec) % 1f
+                    rgbLastFrameMs = nowMs
+                    applyRgbColorsNow()
+                }
+            }
+            if (batteryReceiverRegistered && isScreenInteractive && needsRgbTicker()) {
+                rgbFrameCallbackScheduled = true
+                Choreographer.getInstance().postFrameCallback(this)
+            }
         }
     }
+
+    private fun stopRgbTicker() {
+        if (rgbFrameCallbackScheduled) {
+            runCatching { Choreographer.getInstance().removeFrameCallback(rgbFrameCallback) }
+            rgbFrameCallbackScheduled = false
+        }
+        rgbLastFrameMs = 0L
+    }
+
+    private fun rgbCycleDurationSec(speed: Int): Float =
+        (10.0f - speed.coerceIn(1, 10) * 0.9f).coerceIn(1.0f, 9.5f)
 
     private val decimalBatteryRunnable: Runnable = object : Runnable {
         override fun run() {
@@ -224,7 +265,7 @@ class CustomStatusBarHook(
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
                     mainHandler.removeCallbacks(batteryPollRunnable)
-                    mainHandler.removeCallbacks(rgbTickRunnable)
+                    stopRgbTicker()
                     mainHandler.removeCallbacks(decimalBatteryRunnable)
                 }
                 Intent.ACTION_SCREEN_ON -> {
@@ -1426,37 +1467,39 @@ class CustomStatusBarHook(
             }
         }
         val waveWidth = max(sharedWaveWidth, 120f)
-        val colorsHash = waveColors.contentHashCode()
-        var entry = waveShaderCaches[cacheKey]
-        if (entry == null || abs(entry.waveWidth - waveWidth) > 2f || entry.colorsHash != colorsHash) {
-            val shader = LinearGradient(
-                0f,
-                0f,
-                waveWidth,
-                0f,
-                waveColors,
-                null,
-                Shader.TileMode.REPEAT,
-            )
-            entry = WaveShaderCache(shader, Matrix(), waveWidth, colorsHash)
-            waveShaderCaches[cacheKey] = entry
-        }
+        val shiftPx = rgbAccumPhase * waveWidth + xPhaseOffsetPx
 
-        val cycleSec = (6.5f - rgbSpeed * 0.5f).coerceIn(1.2f, 6.5f)
-        val elapsedSec = ((System.currentTimeMillis() - rgbStartMs) % 3_600_000L) / 1000f
-        val shiftPx = ((elapsedSec / cycleSec) % 1f) * waveWidth + xPhaseOffsetPx
-        entry.matrix.setTranslate(shiftPx, 0f)
-        entry.shader.setLocalMatrix(entry.matrix)
+        // Create a fresh shifted LinearGradient per VSYNC frame instead of mutating a cached
+        // shader's localMatrix. On Android 15 (OriginOS 5) HWUI/Skia, mutating localMatrix on
+        // the same LinearGradient reference can be skipped by TextView display-list caching when
+        // seconds are hidden — causing visible stutter/jumps. A shifted LinearGradient forces
+        // HWUI to upload the new gradient coordinates smoothly on every 60fps frame.
+        val shader = LinearGradient(
+            shiftPx,
+            0f,
+            shiftPx + waveWidth,
+            0f,
+            waveColors,
+            null,
+            Shader.TileMode.REPEAT,
+        )
         if (cacheKey != "clock" && tv.currentTextColor != Color.WHITE) {
             tv.setTextColor(Color.WHITE)
         }
-        tv.paint.shader = entry.shader
-        tv.invalidate()
+        tv.paint.shader = shader
+        tv.postInvalidateOnAnimation()
+    }
+
+    private class MutableRgbSpan(var color: Int) : CharacterStyle() {
+        override fun updateDrawState(tp: TextPaint) {
+            tp.color = color
+        }
     }
 
     /**
-     * Per-character ForegroundColorSpan wave for right-side sub-line.
-     * Immune to OriginOS 6 status_bar_end_side_container LinearGradient shader clamping quirks.
+     * Zero-allocation per-character MutableRgbSpan wave for right-side sub-line.
+     * Immune to OriginOS 6 status_bar_end_side_container LinearGradient shader clamping quirks
+     * and avoids setText()/requestLayout() churn so 60 FPS VSYNC stays silky-smooth on OS 5 & 6.
      */
     private fun applyRightWaveOrSolidColor(
         tv: TextView,
@@ -1471,6 +1514,8 @@ class CustomStatusBarHook(
                 (rightRgbMode == HookPreferences.SB_RGB_CUSTOM && rightRgbColors.size >= 2)
             )
         if (!isWaveActive || plainText.isEmpty()) {
+            rightWaveCachedText = ""
+            rightWaveSpans = emptyArray()
             if (tv.text is Spannable && plainText.isNotEmpty()) {
                 tv.text = plainText
             }
@@ -1489,23 +1534,34 @@ class CustomStatusBarHook(
                 if (idx == rightRgbColors.size) rightRgbColors[0] else rightRgbColors[idx]
             }
         }
-        val cycleSec = (6.5f - rgbSpeed * 0.5f).coerceIn(1.2f, 6.5f)
-        val elapsedSec = ((System.currentTimeMillis() - rgbStartMs) % 3_600_000L) / 1000f
-        val timePhase = (elapsedSec / cycleSec) % 1f
+        val timePhase = rgbAccumPhase
         val spanChars = max(plainText.length.toFloat(), 10f)
-        val ssb = SpannableStringBuilder(plainText)
-        for (i in 0 until plainText.length) {
-            // Wave sweeps Left -> Right smoothly as timePhase increases
-            val u = (i.toFloat() / spanChars) * 0.55f - timePhase + 0.30f
-            val norm = ((u % 1f) + 1f) % 1f
-            ssb.setSpan(
-                ForegroundColorSpan(sampleWaveColor(waveColors, norm)),
-                i,
-                i + 1,
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
-            )
+        val needRebuildSpans = rightWaveCachedText != plainText ||
+            rightWaveSpans.size != plainText.length ||
+            tv.text !is Spannable ||
+            tv.text.length != plainText.length
+
+        if (needRebuildSpans) {
+            val ssb = SpannableStringBuilder(plainText)
+            val spans = Array(plainText.length) { i ->
+                val u = (i.toFloat() / spanChars) * 0.55f - timePhase + 0.30f
+                val norm = ((u % 1f) + 1f) % 1f
+                MutableRgbSpan(sampleWaveColor(waveColors, norm)).also { sp ->
+                    ssb.setSpan(sp, i, i + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+            rightWaveCachedText = plainText
+            rightWaveSpans = spans
+            tv.setText(ssb, TextView.BufferType.SPANNABLE)
+        } else {
+            val spans = rightWaveSpans
+            for (i in spans.indices) {
+                val u = (i.toFloat() / spanChars) * 0.55f - timePhase + 0.30f
+                val norm = ((u % 1f) + 1f) % 1f
+                spans[i].color = sampleWaveColor(waveColors, norm)
+            }
+            tv.postInvalidateOnAnimation()
         }
-        tv.setText(ssb, TextView.BufferType.SPANNABLE)
     }
 
     private fun sampleWaveColor(colors: IntArray, normPos: Float): Int {
@@ -1749,8 +1805,6 @@ class CustomStatusBarHook(
                 (lockLeftRgbMode != HookPreferences.SB_RGB_OFF && lockLeftContent != HookPreferences.SB_CONTENT_NONE)
             )
 
-    private fun rgbTickIntervalMs(): Long = if (rgbSpeed >= 6) 45L else 65L
-
     private fun needsDecimalBattery(): Boolean = enabled && decimalBattery
 
     private fun decimalBatteryIntervalMs(): Long =
@@ -1764,9 +1818,10 @@ class CustomStatusBarHook(
     }
 
     private fun scheduleRgbTick() {
-        mainHandler.removeCallbacks(rgbTickRunnable)
+        stopRgbTicker()
         if (batteryReceiverRegistered && isScreenInteractive && needsRgbTicker()) {
-            mainHandler.postDelayed(rgbTickRunnable, rgbTickIntervalMs())
+            rgbFrameCallbackScheduled = true
+            Choreographer.getInstance().postFrameCallback(rgbFrameCallback)
         }
     }
 
@@ -1808,7 +1863,7 @@ class CustomStatusBarHook(
             }
         } else if (!needReceiver && batteryReceiverRegistered) {
             mainHandler.removeCallbacks(batteryPollRunnable)
-            mainHandler.removeCallbacks(rgbTickRunnable)
+            stopRgbTicker()
             mainHandler.removeCallbacks(decimalBatteryRunnable)
             runCatching {
                 ctx.unregisterReceiver(batteryReceiver)
@@ -1824,7 +1879,7 @@ class CustomStatusBarHook(
             if (needRgb) {
                 scheduleRgbTick()
             } else {
-                mainHandler.removeCallbacks(rgbTickRunnable)
+                stopRgbTicker()
             }
             if (needDecimal) {
                 if (lastDecimalTickMs == 0L || lastBatteryLevel < 0) {
@@ -1869,14 +1924,22 @@ class CustomStatusBarHook(
                 (nativeSocDecimal % 100 != 0)
             if (isRealNativeDecimal) {
                 if (nativeSocDecimal != lastNativeSocDecimal) {
+                    val nativeLevel = (nativeSocDecimal / 100).coerceIn(0, 100)
+                    val nativeFrac = ((nativeSocDecimal % 100) / 100.0).coerceIn(0.0, 0.99)
+                    val isChargingNow = lastBatteryStatus == BatteryManager.BATTERY_STATUS_CHARGING
+                    val sameLevel = nativeLevel == lastBatteryLevel
+                    val directionOk = !sameLevel ||
+                        (isChargingNow && nativeFrac >= decimalFraction - 0.005) ||
+                        (!isChargingNow && nativeFrac <= decimalFraction + 0.005)
                     lastNativeSocDecimal = nativeSocDecimal
                     lastNativeSocMs = SystemClock.elapsedRealtime()
-                    lastBatteryLevel = (nativeSocDecimal / 100).coerceIn(0, 100)
-                    decimalFraction = ((nativeSocDecimal % 100) / 100.0).coerceIn(0.0, 0.99)
-                    lastDecimalTickMs = lastNativeSocMs
+                    if (directionOk) {
+                        lastBatteryLevel = nativeLevel
+                        decimalFraction = nativeFrac
+                        lastDecimalTickMs = lastNativeSocMs
+                    }
                 }
             } else {
-                lastNativeSocDecimal = 0
                 onBatteryIntegerLevelObserved(ctx, pct)
             }
             // If just switched from charging to discharging right at .00 boundary, give natural headroom
@@ -2082,6 +2145,29 @@ class CustomStatusBarHook(
         }
     }
 
+    private fun parseCurrentNowMa(rawCurr: Int, isCharging: Boolean): Double {
+        val currAbs = abs(rawCurr)
+        if (currAbs == 0 || rawCurr == Int.MIN_VALUE) return 0.0
+        // Once the kernel reports >= 25,000, latch µA unit permanently so low idle / trickle
+        // currents (e.g. 15,000 µA = 15 mA) are NEVER misread as 15,000 mA (1000x spike)!
+        if (currAbs >= 25_000) {
+            batteryCurrentIsMicroAmp = true
+        }
+        val ma = if (batteryCurrentIsMicroAmp) {
+            currAbs / 1_000.0
+        } else {
+            // Unlatched: guard against bogus >8A discharge or >25A charge spikes
+            val maxReasonable = if (isCharging) 25_000.0 else 8_000.0
+            if (currAbs.toDouble() > maxReasonable) {
+                batteryCurrentIsMicroAmp = true
+                currAbs / 1_000.0
+            } else {
+                currAbs.toDouble()
+            }
+        }
+        return ma.coerceIn(0.0, if (isCharging) 25_000.0 else 8_000.0)
+    }
+
     private fun stepDecimalBatteryFraction(ctx: Context?) {
         if (ctx == null) return
         val lvl = lastBatteryLevel
@@ -2090,8 +2176,14 @@ class CustomStatusBarHook(
         val prevMs = lastDecimalTickMs
         lastDecimalTickMs = nowMs
         if (prevMs <= 0L) return
-        val dtSec = ((nowMs - prevMs) / 1000.0).coerceIn(0.05, 10.0)
 
+        // If Vivo FlashCharge is actively feeding genuine live soc_decimal digits, let it drive
+        // directly without running parallel integration that could fight or jump backwards.
+        if (lastNativeSocDecimal > 0 && (nowMs - lastNativeSocMs) < 2_500L) {
+            return
+        }
+
+        val dtSec = ((nowMs - prevMs) / 1000.0).coerceIn(0.05, 3.0)
         val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return
         val isCharging = lastBatteryStatus == BatteryManager.BATTERY_STATUS_CHARGING
         val isFull = lastBatteryStatus == BatteryManager.BATTERY_STATUS_FULL
@@ -2104,36 +2196,18 @@ class CustomStatusBarHook(
             else -> 1.0
         }
         val effectiveStepCapMah = if (isCharging) packCapMah * highSocChargeScale else packCapMah * 1.30
-        val counter = runCatching {
-            bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
-        }.getOrDefault(-1)
 
-        var deltaPct = 0.0
-        if (counter > 10_000 && lastChargeCounterUah > 10_000 && counter != lastChargeCounterUah) {
-            val uahPerPct = when {
-                measuredUahPerPercent in 8_000.0..120_000.0 -> measuredUahPerPercent * (if (isCharging) highSocChargeScale else 1.25)
-                else -> effectiveStepCapMah * 10.0
-            }
-            val rawDelta = (counter - lastChargeCounterUah) / uahPerPct
-            lastChargeCounterUah = counter
-            if ((isCharging && rawDelta > 0.0) || (!isCharging && rawDelta < 0.0)) {
-                deltaPct = rawDelta.coerceIn(-0.25, 0.30)
-            }
-        }
+        val rawCurr = runCatching {
+            bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+        }.getOrDefault(0)
+        val ma = parseCurrentNowMa(rawCurr, isCharging)
+        if (ma <= 0.5) return
 
-        if (deltaPct == 0.0) {
-            val rawCurr = runCatching {
-                bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-            }.getOrDefault(0)
-            val currAbs = abs(rawCurr)
-            if (currAbs > 0) {
-                val ma = if (currAbs >= 20_000) currAbs / 1_000.0 else currAbs.toDouble()
-                // Pack-matched capacity with CV-zone (85-99%) charging & discharge hysteresis buffer
-                // so .xx% never outruns Vivo's ui_soc hold at high battery levels
-                val step = (ma * dtSec) / (effectiveStepCapMah * 36.0)
-                deltaPct = if (isCharging) step else -step
-            }
-        }
+        // Smooth monotonic current integration (no lumpy CHARGE_COUNTER double-counting jumps)
+        val rawStep = (ma * dtSec) / (effectiveStepCapMah * 36.0)
+        val maxStep = if (isCharging) 0.05 else 0.02
+        val clampedStep = rawStep.coerceIn(0.0, maxStep)
+        val deltaPct = if (isCharging) clampedStep else -clampedStep
 
         if (deltaPct != 0.0) {
             // Smooth asymptotic boundary taper so .xx% decelerates gracefully near .01% / .99%
@@ -2236,10 +2310,8 @@ class CustomStatusBarHook(
             runCatching {
                 val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
                 val rawCurr = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
-                val currAbs = abs(rawCurr)
-                if (currAbs > 0) {
-                    // Android reports µA (typically >= 20000 while screen is on) or mA on some Vivo kernels
-                    val ma = if (currAbs >= 20_000) currAbs / 1_000.0 else currAbs.toDouble()
+                val ma = parseCurrentNowMa(rawCurr, isCharging)
+                if (ma > 0.5) {
                     val maInt = ma.roundToInt()
                     val volts = when {
                         lastVoltageMv > 1000 -> lastVoltageMv / 1000.0

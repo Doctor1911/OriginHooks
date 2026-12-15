@@ -756,7 +756,49 @@ interface AppStrings {
     val flashNotifTestBtn: String
     val flashNotifTestSent: String
     val flashNotifTestNoScope: String
+    val flashNotifTestSystemBtn: String
+    val flashNotifTestSystemCountdownBtn: String
+    val flashNotifTestSystemScheduled: String
+    val flashNotifTestSystemSent: String
+    val flashNotifTestSystemPermDenied: String
+    val flashNotifTestSystemNotifTitle: String
+    val flashNotifTestSystemNotifBody: String
     val flashNotifDetailNote: String
+
+    val featRogHudTitle: String
+    val featRogHudDesc: String
+    val featRogHudLsposedHint: String
+    val rogHudEditorTitle: String
+    val rogHudForceStopBtn: String
+    val rogHudBehaviorSection: String
+    val rogHudSidebarBtnTitle: String
+    val rogHudSidebarBtnDesc: String
+    val rogHudAutoShowTitle: String
+    val rogHudAutoShowDesc: String
+    val rogHudTouchThroughTitle: String
+    val rogHudTouchThroughDesc: String
+    val rogHudAppearanceSection: String
+    val rogHudStyleTitle: String
+    val rogHudStyleCompact: String
+    val rogHudStyleDetailed: String
+    val rogHudStyleGraph: String
+    val rogHudThemeTitle: String
+    val rogHudThemeRed: String
+    val rogHudThemeGreen: String
+    val rogHudThemeBlue: String
+    val rogHudThemeMinimal: String
+    val rogHudThemeRgb: String
+    val rogHudOpacityTitle: String
+    val rogHudScaleTitle: String
+    val rogHudRefreshTitle: String
+    val rogHudMetricsSection: String
+    val rogHudMetricFps: String
+    val rogHudMetricCpu: String
+    val rogHudMetricGpu: String
+    val rogHudMetricTemp: String
+    val rogHudMetricBat: String
+    val rogHudMetricRam: String
+    val rogHudDetailNote: String
 
     // Settings: Backup & Restore
     val backupRestoreSection: String
@@ -1495,7 +1537,49 @@ object VietnameseStrings : AppStrings {
     override val flashNotifTestBtn = "Thử nháy đèn flash ngay"
     override val flashNotifTestSent = "Đã gửi lệnh nháy thử đèn flash!"
     override val flashNotifTestNoScope = "Chưa cấp phạm vi System Framework (system) hoặc chưa khởi động lại mềm sau khi cài."
+    override val flashNotifTestSystemBtn = "Gửi thông báo thử đến hệ thống"
+    override val flashNotifTestSystemCountdownBtn = "Gửi thông báo thử sau %ds... (chạm để huỷ)"
+    override val flashNotifTestSystemScheduled = "Tắt màn hình ngay! Thông báo thử sẽ gửi sau 5 giây."
+    override val flashNotifTestSystemSent = "Đã gửi thông báo thử đến hệ thống!"
+    override val flashNotifTestSystemPermDenied = "Cần cấp quyền Thông báo cho OriginHooks để gửi thông báo thử."
+    override val flashNotifTestSystemNotifTitle = "Thử nghiệm nháy đèn Flash"
+    override val flashNotifTestSystemNotifBody = "Thông báo thử từ OriginHooks để kiểm tra hook hệ thống."
     override val flashNotifDetailNote = "Hỗ trợ cả OriginOS 5 & 6. Tự động bỏ qua thông báo chạy nền / im lặng, không làm gián đoạn khi đang mở camera hoặc bật đèn pin thủ công. Chỉ cần khởi động lại mềm 1 lần đầu để nạp hook."
+
+    override val featRogHudTitle = "Thông tin thời gian thực ROG (Game HUD)"
+    override val featRogHudDesc = "Thanh nổi giám sát FPS thực, CPU, GPU, nhiệt độ, pin/công suất & biểu đồ FPS chuẩn phong cách ROG Game Genie — tích hợp nút bật/tắt trực tiếp ngay trong thanh bên GameCube."
+    override val featRogHudLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.vivo.gamecube"
+    override val rogHudEditorTitle = "Thông tin thời gian thực ROG"
+    override val rogHudForceStopBtn = "Buộc dừng GameCube để áp dụng ngay"
+    override val rogHudBehaviorSection = "Tích hợp GameCube & Hiển thị"
+    override val rogHudSidebarBtnTitle = "Nút bật/tắt nhanh trong GameCube"
+    override val rogHudSidebarBtnDesc = "Thêm nút ROG Info ON/OFF + nút đổi kiểu hiển thị trực tiếp vào thanh bên GameCube khi chơi game."
+    override val rogHudAutoShowTitle = "Tự hiện khi vào game"
+    override val rogHudAutoShowDesc = "Tự động mở thanh thông tin thời gian thực khi vào game và tự ẩn khi thoát game."
+    override val rogHudTouchThroughTitle = "Khóa chạm xuyên thấu khi chơi"
+    override val rogHudTouchThroughDesc = "Bỏ qua thao tác chạm lên thanh HUD để không cản combat. Tắt mục này nếu muốn kéo vị trí hoặc chạm đúp đổi kiểu."
+    override val rogHudAppearanceSection = "Giao diện & Phong cách ROG"
+    override val rogHudStyleTitle = "Kiểu hiển thị"
+    override val rogHudStyleCompact = "Thanh ngang"
+    override val rogHudStyleDetailed = "Chi tiết"
+    override val rogHudStyleGraph = "Biểu đồ FPS"
+    override val rogHudThemeTitle = "Chủ đề màu nhấn"
+    override val rogHudThemeRed = "ROG Đỏ"
+    override val rogHudThemeGreen = "Cyber"
+    override val rogHudThemeBlue = "Băng"
+    override val rogHudThemeMinimal = "Tối giản"
+    override val rogHudThemeRgb = "RGB"
+    override val rogHudOpacityTitle = "Độ mờ nền"
+    override val rogHudScaleTitle = "Tỉ lệ kích thước HUD"
+    override val rogHudRefreshTitle = "Chu kỳ cập nhật thông số"
+    override val rogHudMetricsSection = "Thông số hiển thị"
+    override val rogHudMetricFps = "FPS thực (SurfaceFlinger)"
+    override val rogHudMetricCpu = "CPU (% tải & xung nhịp GHz)"
+    override val rogHudMetricGpu = "GPU (% tải & xung nhịp MHz)"
+    override val rogHudMetricTemp = "Nhiệt độ (Pin & CPU °C)"
+    override val rogHudMetricBat = "Pin (% & công suất W/mA)"
+    override val rogHudMetricRam = "Bộ nhớ RAM (% & GB)"
+    override val rogHudDetailNote = "Hỗ trợ OriginOS 5 & 6 (cả Snapdragon & Dimensity), không cần root. Kéo thả tự do (nhớ vị trí riêng cho dọc/ngang) và chạm đúp lên HUD để xoay nhanh 3 kiểu (Thanh ngang → Chi tiết → Biểu đồ FPS). Tích chọn com.vivo.gamecube trong LSPosed rồi bấm Buộc dừng GameCube."
 
     override val backupRestoreSection = "Sao lưu & Khôi phục"
     override val backupExportTitle = "Sao lưu cấu hình"
@@ -2233,7 +2317,49 @@ object EnglishStrings : AppStrings {
     override val flashNotifTestBtn = "Test Flash Now"
     override val flashNotifTestSent = "Test flash triggered!"
     override val flashNotifTestNoScope = "System Framework (system) scope is missing or needs 1 soft reboot after installing."
+    override val flashNotifTestSystemBtn = "Send Test System Notification"
+    override val flashNotifTestSystemCountdownBtn = "Sending test notification in %ds... (tap to cancel)"
+    override val flashNotifTestSystemScheduled = "Turn off your screen now! Test notification will fire in 5s."
+    override val flashNotifTestSystemSent = "Test notification posted to system!"
+    override val flashNotifTestSystemPermDenied = "Notification permission is required to send a test notification."
+    override val flashNotifTestSystemNotifTitle = "Flash Notification Test"
+    override val flashNotifTestSystemNotifBody = "Test notification from OriginHooks to verify the system hook."
     override val flashNotifDetailNote = "Supports both OriginOS 5 & 6. Ignores silent/ongoing alerts and automatically skips if the camera is open or your flashlight is already turned on. Needs 1 soft reboot once to load the hook."
+
+    override val featRogHudTitle = "ROG Real-Time Info (Game HUD)"
+    override val featRogHudDesc = "ROG Game Genie style floating HUD showing real FPS, CPU, GPU, temperatures, battery power & live FPS graph — with a built-in ON/OFF toggle right inside the GameCube sidebar."
+    override val featRogHudLsposedHint = "Requires LSPosed • Scope: com.vivo.gamecube"
+    override val rogHudEditorTitle = "ROG Real-Time Info"
+    override val rogHudForceStopBtn = "Force-stop GameCube to Apply"
+    override val rogHudBehaviorSection = "GameCube Integration & Behavior"
+    override val rogHudSidebarBtnTitle = "Quick toggle in GameCube sidebar"
+    override val rogHudSidebarBtnDesc = "Inject a ROG Info ON/OFF pill and quick style switcher directly inside the GameCube in-game sidebar."
+    override val rogHudAutoShowTitle = "Auto-show when entering a game"
+    override val rogHudAutoShowDesc = "Automatically display the floating HUD when a game starts and hide it cleanly on exit."
+    override val rogHudTouchThroughTitle = "Touch-through lock"
+    override val rogHudTouchThroughDesc = "Pass all touches through the HUD so it never interferes with gameplay. Disable to drag or double-tap to switch layout."
+    override val rogHudAppearanceSection = "ROG Style & Appearance"
+    override val rogHudStyleTitle = "HUD Layout"
+    override val rogHudStyleCompact = "Compact Bar"
+    override val rogHudStyleDetailed = "Detailed"
+    override val rogHudStyleGraph = "FPS Graph"
+    override val rogHudThemeTitle = "Accent Theme"
+    override val rogHudThemeRed = "ROG Red"
+    override val rogHudThemeGreen = "Cyber"
+    override val rogHudThemeBlue = "Ice"
+    override val rogHudThemeMinimal = "Minimal"
+    override val rogHudThemeRgb = "RGB"
+    override val rogHudOpacityTitle = "Background opacity"
+    override val rogHudScaleTitle = "HUD scale"
+    override val rogHudRefreshTitle = "Telemetry refresh interval"
+    override val rogHudMetricsSection = "Visible Metrics"
+    override val rogHudMetricFps = "Real-time FPS (SurfaceFlinger)"
+    override val rogHudMetricCpu = "CPU (load % & GHz)"
+    override val rogHudMetricGpu = "GPU (load % & MHz)"
+    override val rogHudMetricTemp = "Temperature (Battery & CPU °C)"
+    override val rogHudMetricBat = "Battery (% & Watt/mA)"
+    override val rogHudMetricRam = "RAM usage (% & GB)"
+    override val rogHudDetailNote = "Supports OriginOS 5 & 6 (Snapdragon & Dimensity), zero root required. Drag anywhere (remembers separate portrait/landscape positions) and double-tap the HUD to cycle Compact → Detailed → FPS Graph. Enable com.vivo.gamecube in LSPosed and force-stop GameCube once."
 
     override val backupRestoreSection = "Backup & Restore"
     override val backupExportTitle = "Backup configuration"

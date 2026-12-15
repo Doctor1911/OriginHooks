@@ -38,6 +38,7 @@ object FeatureRegistry {
     const val FEATURE_KEEP_LOCKSCREEN_NOTIF = "keep_lockscreen_notif"
     const val FEATURE_CUSTOM_STATUS_BAR = "custom_status_bar"
     const val FEATURE_FLASH_NOTIF = "flash_notification"
+    const val FEATURE_ROG_REALTIME_HUD = "rog_realtime_hud"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -54,6 +55,7 @@ object FeatureRegistry {
     const val PKG_SETTINGS = "com.android.settings"
     const val PKG_VIVO_SPS = "com.vivo.sps"
     const val PKG_VIVO_MUSIC_WIDGET = "com.vivo.musicwidgetmix"
+    const val PKG_VIVO_GAMECUBE = "com.vivo.gamecube"
 
     val features: List<HookFeature> = listOf(
         HookFeature(
@@ -413,10 +415,23 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.NEW,
+            badge = FeatureBadge.FIX,
             titleProvider = { it.featFlashNotifTitle },
             descriptionProvider = { it.featFlashNotifDesc },
             lsposedInstructionProvider = { it.featFlashNotifLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_ROG_REALTIME_HUD,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_VIVO_GAMECUBE,
+            targetAppLabel = "GameCube",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            badge = FeatureBadge.NEW,
+            titleProvider = { it.featRogHudTitle },
+            descriptionProvider = { it.featRogHudDesc },
+            lsposedInstructionProvider = { it.featRogHudLsposedHint },
         ),
     )
 

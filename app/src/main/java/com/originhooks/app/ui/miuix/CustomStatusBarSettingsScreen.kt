@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -154,7 +155,7 @@ fun CustomStatusBarSettingsScreen(
     var decimalBattery by remember {
         mutableStateOf(HookPreferences.isSbDecimalBattery(context, service))
     }
-    var rgbTickSec by remember { mutableFloatStateOf(0f) }
+    var rgbPhase by remember { mutableFloatStateOf(0f) }
     val anyRgbActive = rgbClock ||
         leftRgbMode != HookPreferences.SB_RGB_OFF ||
         rightRgbMode != HookPreferences.SB_RGB_OFF ||
@@ -162,10 +163,16 @@ fun CustomStatusBarSettingsScreen(
 
     LaunchedEffect(anyRgbActive) {
         if (!anyRgbActive) return@LaunchedEffect
-        val start = System.currentTimeMillis()
+        var lastNanos = 0L
         while (true) {
-            rgbTickSec = ((System.currentTimeMillis() - start) % 3_600_000L) / 1000f
-            delay(50L)
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dtSec = ((frameNanos - lastNanos).coerceIn(0L, 100_000_000L)) / 1_000_000_000f
+                    val cycleSec = (10.0f - rgbSpeed * 0.9f).coerceIn(1.0f, 9.5f)
+                    rgbPhase = (rgbPhase + dtSec / cycleSec) % 1f
+                }
+                lastNanos = frameNanos
+            }
         }
     }
     var batteryUnit by remember {
@@ -359,24 +366,21 @@ fun CustomStatusBarSettingsScreen(
                     val leftWaveBrush = buildPreviewWaveBrush(
                         rgbMode = leftRgbMode,
                         rgbHexList = leftRgbColors,
-                        elapsedSec = rgbTickSec,
-                        rgbSpeed = rgbSpeed,
+                        phase = rgbPhase,
                         waveWidthPx = leftWaveWidthPx,
                         phaseOffsetPx = 0f,
                     )
                     val rightWaveBrush = buildPreviewWaveBrush(
                         rgbMode = rightRgbMode,
                         rgbHexList = rightRgbColors,
-                        elapsedSec = rgbTickSec,
-                        rgbSpeed = rgbSpeed,
+                        phase = rgbPhase,
                         waveWidthPx = 165f * densityPx,
                         phaseOffsetPx = 55f * densityPx,
                     )
                     val lockLeftWaveBrush = buildPreviewWaveBrush(
                         rgbMode = lockLeftRgbMode,
                         rgbHexList = lockLeftRgbColors,
-                        elapsedSec = rgbTickSec,
-                        rgbSpeed = rgbSpeed,
+                        phase = rgbPhase,
                         waveWidthPx = 180f * densityPx,
                         phaseOffsetPx = 0f,
                     )
@@ -436,8 +440,7 @@ fun CustomStatusBarSettingsScreen(
                                     leftWaveBrush ?: buildPreviewWaveBrush(
                                         rgbMode = HookPreferences.SB_RGB_AUTO,
                                         rgbHexList = leftRgbColors,
-                                        elapsedSec = rgbTickSec,
-                                        rgbSpeed = rgbSpeed,
+                                        phase = rgbPhase,
                                         waveWidthPx = leftWaveWidthPx,
                                         phaseOffsetPx = 0f,
                                     )
@@ -581,12 +584,15 @@ fun CustomStatusBarSettingsScreen(
                                 text = strings.sbExtraHeightTitle,
                                 style = MiuixTheme.textStyles.body1,
                                 color = MiuixTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f).padding(end = 10.dp),
                             )
                             Text(
                                 text = if (extraHeightDp == 0) strings.uiScaleReset else "+${extraHeightDp} dp",
                                 style = MiuixTheme.textStyles.body2,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MiuixTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                         Spacer(Modifier.height(4.dp))
@@ -666,6 +672,48 @@ fun CustomStatusBarSettingsScreen(
                             HookPreferences.setSbRgbClock(context, service, checked)
                         },
                     )
+                    if (anyRgbActive) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.sbRgbSpeedTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f).padding(end = 10.dp),
+                                )
+                                Text(
+                                    text = "${rgbSpeed}/10",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Slider(
+                                value = rgbSpeed.toFloat(),
+                                onValueChange = { raw ->
+                                    val next = raw.roundToInt().coerceIn(1, 10)
+                                    if (next != rgbSpeed) {
+                                        rgbSpeed = next
+                                        HookPreferences.setSbRgbSpeed(context, service, next)
+                                    }
+                                },
+                                valueRange = 1f..10f,
+                                steps = 8,
+                            )
+                        }
+                    }
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     Column(
                         modifier = Modifier
@@ -1842,8 +1890,7 @@ private val PREVIEW_RAINBOW_COLORS = listOf(
 private fun buildPreviewWaveBrush(
     rgbMode: String,
     rgbHexList: List<String>,
-    elapsedSec: Float,
-    rgbSpeed: Int,
+    phase: Float,
     waveWidthPx: Float,
     phaseOffsetPx: Float,
 ): Brush? {
@@ -1856,8 +1903,7 @@ private fun buildPreviewWaveBrush(
         else -> return null
     }
     val w = waveWidthPx.coerceAtLeast(120f)
-    val cycleSec = (6.5f - rgbSpeed * 0.5f).coerceIn(1.2f, 6.5f)
-    val shiftPx = ((elapsedSec / cycleSec) % 1f) * w + phaseOffsetPx
+    val shiftPx = phase * w + phaseOffsetPx
     return Brush.linearGradient(
         colors = colors,
         start = Offset(shiftPx - w, 0f),

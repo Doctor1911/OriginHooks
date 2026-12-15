@@ -508,6 +508,21 @@ fun MiuixShell(
                 )
                 return@MiuixTheme
             }
+
+            FeatureRegistry.FEATURE_ROG_REALTIME_HUD -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_ROG_REALTIME_HUD }
+                    ?.isEnabled == true
+                RogRealtimeHudSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isGameCubeScopeGranted = state.isGameCubeScopeGranted,
+                    onForceStopGameCube = {
+                        actions.onForceStopPackages(listOf(FeatureRegistry.PKG_VIVO_GAMECUBE))
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
         }
 
         val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())

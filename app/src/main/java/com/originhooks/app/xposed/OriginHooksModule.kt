@@ -28,6 +28,7 @@ import com.originhooks.app.xposed.handlers.HideDevModeHoodSystemUiHook
 import com.originhooks.app.xposed.handlers.HideDevModeNotifSystemHook
 import com.originhooks.app.xposed.handlers.IslandAllAppsHook
 import com.originhooks.app.xposed.handlers.FlashNotificationHook
+import com.originhooks.app.xposed.handlers.RogRealtimeHudHook
 import com.originhooks.app.xposed.handlers.IslandSpringAnimHook
 import com.originhooks.app.xposed.handlers.KeepLockscreenNotifHook
 import com.originhooks.app.xposed.handlers.MusicIslandHook
@@ -104,6 +105,7 @@ class OriginHooksModule : XposedModule() {
     private var keepLockscreenNotifHook: KeepLockscreenNotifHook? = null
     private var customStatusBarHook: CustomStatusBarHook? = null
     private var flashNotifHook: FlashNotificationHook? = null
+    private var rogHudHook: RogRealtimeHudHook? = null
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         touchDotHook?.onRemotePrefsChanged(key)
@@ -136,6 +138,7 @@ class OriginHooksModule : XposedModule() {
         keepLockscreenNotifHook?.onRemotePrefsChanged(key)
         customStatusBarHook?.onRemotePrefsChanged(key)
         flashNotifHook?.onRemotePrefsChanged(key)
+        rogHudHook?.onRemotePrefsChanged(key)
     }
 
     private fun ensureRemotePrefs(): SharedPreferences? {
@@ -175,7 +178,8 @@ class OriginHooksModule : XposedModule() {
             param.processName == FeatureRegistry.PKG_VIVO_MUSIC_WIDGET ||
             param.processName == FeatureRegistry.PKG_VIVO_SMARTSHOT ||
             param.processName == FeatureRegistry.PKG_VIVO_UPSLIDE ||
-            param.processName.startsWith(FeatureRegistry.PKG_VIVO_SPS)
+            param.processName.startsWith(FeatureRegistry.PKG_VIVO_SPS) ||
+            param.processName.startsWith(FeatureRegistry.PKG_VIVO_GAMECUBE)
         attachRemotePrefs(registerSystemListener = shouldListenPrefs)
         if (WorkbenchGates.isWorkbenchProcess(param.isSystemServer, param.processName)) {
             val cl = OriginHooksModule::class.java.classLoader ?: ClassLoader.getSystemClassLoader()
@@ -235,6 +239,7 @@ class OriginHooksModule : XposedModule() {
         aiToHistoryHook?.exportState(saved)
         wifiFlowHook?.exportState(saved)
         clipboardOverlayHook?.exportState(saved)
+        flashNotifHook?.exportState(saved)
         param.setSavedInstanceState(saved)
         return true
     }
@@ -264,7 +269,8 @@ class OriginHooksModule : XposedModule() {
             pkgName == FeatureRegistry.PKG_VIVO_MUSIC_WIDGET ||
             pkgName == FeatureRegistry.PKG_VIVO_SMARTSHOT ||
             pkgName == FeatureRegistry.PKG_VIVO_UPSLIDE ||
-            pkgName == FeatureRegistry.PKG_VIVO_SPS
+            pkgName == FeatureRegistry.PKG_VIVO_SPS ||
+            pkgName?.startsWith(FeatureRegistry.PKG_VIVO_GAMECUBE) == true
         attachRemotePrefs(registerSystemListener = shouldListenPrefs)
 
         if (wasSystem && sysCl != null) {
@@ -361,6 +367,7 @@ class OriginHooksModule : XposedModule() {
         val flashHook = FlashNotificationHook(this) { ensureRemotePrefs() }
         flashNotifHook = flashHook
         flashHook.install(classLoader)
+        if (savedState != null) flashHook.restoreState(savedState)
 
         WorkbenchGates.installSystemServer(this, classLoader) { ensureRemotePrefs() }
     }
@@ -516,6 +523,14 @@ class OriginHooksModule : XposedModule() {
                 val mHook = MusicIslandHook(this) { ensureRemotePrefs() }
                 musicIslandHook = mHook
                 listenForMusicWidgetSpsClassLoader(mHook)
+            }
+            FeatureRegistry.PKG_VIVO_GAMECUBE -> {
+                // Skip :daemon process (GameDaemonService) — only hook :assistantui / main UI
+                if (processName.endsWith(":daemon")) return
+                val cl = classLoader ?: return
+                val hudHook = RogRealtimeHudHook(this) { ensureRemotePrefs() }
+                rogHudHook = hudHook
+                hudHook.install(cl)
             }
         }
     }

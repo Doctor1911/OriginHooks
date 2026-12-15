@@ -160,6 +160,31 @@ class ForceStopBridgeHook(
                     continue
                 }
 
+                if (pkg == FeatureRegistry.PKG_VIVO_GAMECUBE) {
+                    // Never call forceStopPackage() or kill com.vivo.gamecube:daemon (GameDaemonService),
+                    // otherwise GameWatch loses its u0 binding and the GameCube sidebar stops launching
+                    // until reboot. Only restart the UI/sidebar processes (:assistantui and main UI).
+                    val list = runCatching {
+                        @Suppress("UNCHECKED_CAST")
+                        ams.javaClass.getMethod("getRunningAppProcesses")
+                            .invoke(ams) as? List<ActivityManager.RunningAppProcessInfo>
+                    }.getOrNull().orEmpty()
+                    for (info in list) {
+                        val pName = info.processName ?: continue
+                        if (pName == FeatureRegistry.PKG_VIVO_GAMECUBE ||
+                            pName == "${FeatureRegistry.PKG_VIVO_GAMECUBE}:assistantui"
+                        ) {
+                            if (info.pid > 0 && info.pid != Process.myPid()) {
+                                runCatching {
+                                    Process.killProcess(info.pid)
+                                    module.log(Log.INFO, TAG, "Restarted GameCube UI process $pName (pid=${info.pid}) keeping :daemon alive")
+                                }
+                            }
+                        }
+                    }
+                    continue
+                }
+
                 if (method != null) {
                     runCatching {
                         method.invoke(ams, pkg, USER_ALL)
@@ -213,6 +238,7 @@ class ForceStopBridgeHook(
             FeatureRegistry.PKG_BBK_UPDATER,
             FeatureRegistry.PKG_VIVO_DAEMON,
             FeatureRegistry.PKG_SYSTEMUI,
+            FeatureRegistry.PKG_VIVO_GAMECUBE,
         )
     }
 }

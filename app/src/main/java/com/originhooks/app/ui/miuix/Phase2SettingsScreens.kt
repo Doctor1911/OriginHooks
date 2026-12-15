@@ -1,10 +1,20 @@
 package com.originhooks.app.ui.miuix
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,10 +49,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.originhooks.app.OriginHooksApplication
+import com.originhooks.app.R
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
+import com.originhooks.app.xposed.handlers.FlashNotificationHook
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -1594,6 +1606,46 @@ fun FlashNotificationSettingsScreen(
     var blinkMs by remember {
         mutableIntStateOf(HookPreferences.getFlashNotifBlinkMs(context, service))
     }
+    var testCountdownSec by remember { mutableIntStateOf(0) }
+
+    fun triggerSystemTestNotification() {
+        if (testCountdownSec > 0) {
+            FlashTestNotifScheduler.cancel()
+            testCountdownSec = 0
+            return
+        }
+        val appCtx = context.applicationContext
+        val notifTitle = strings.flashNotifTestSystemNotifTitle
+        val notifBody = strings.flashNotifTestSystemNotifBody
+        val sentMsg = strings.flashNotifTestSystemSent
+        if (screenOffOnly) {
+            testCountdownSec = 5
+            Toast.makeText(context, strings.flashNotifTestSystemScheduled, Toast.LENGTH_LONG).show()
+            FlashTestNotifScheduler.schedule(delayMs = 5_000L) {
+                postFlashTestSystemNotification(appCtx, notifTitle, notifBody)
+            }
+        } else {
+            postFlashTestSystemNotification(appCtx, notifTitle, notifBody)
+            Toast.makeText(context, sentMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            triggerSystemTestNotification()
+        } else {
+            Toast.makeText(context, strings.flashNotifTestSystemPermDenied, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    LaunchedEffect(testCountdownSec) {
+        if (testCountdownSec > 0) {
+            delay(1_000L)
+            testCountdownSec -= 1
+        }
+    }
 
     if (showAppPicker) {
         MultiAppPickerSubScreen(
@@ -1778,10 +1830,11 @@ fun FlashNotificationSettingsScreen(
                         )
                     }
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         TextButton(
                             text = strings.flashNotifTestBtn,
@@ -1794,6 +1847,28 @@ fun FlashNotificationSettingsScreen(
                                 ).show()
                             },
                             colors = ButtonDefaults.textButtonColorsPrimary(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextButton(
+                            text = if (testCountdownSec > 0) {
+                                String.format(strings.flashNotifTestSystemCountdownBtn, testCountdownSec)
+                            } else {
+                                strings.flashNotifTestSystemBtn
+                            },
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (!granted) {
+                                        notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        return@TextButton
+                                    }
+                                }
+                                triggerSystemTestNotification()
+                            },
+                            colors = ButtonDefaults.textButtonColors(),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -1848,4 +1923,61 @@ private fun scanAllUserAndSelectedApps(
         )
     }
     return out
+}
+
+private object FlashTestNotifScheduler {
+    private val handler = Handler(Looper.getMainLooper())
+    private var pending: Runnable? = null
+
+    fun schedule(delayMs: Long, action: () -> Unit) {
+        cancel()
+        val r = Runnable {
+            pending = null
+            action()
+        }
+        pending = r
+        handler.postDelayed(r, delayMs)
+    }
+
+    fun cancel() {
+        pending?.let { handler.removeCallbacks(it) }
+        pending = null
+    }
+}
+
+private var lastFlashTestNotifId = 30900
+
+private fun postFlashTestSystemNotification(
+    context: Context,
+    title: String,
+    body: String,
+) {
+    runCatching {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val channelId = "originhooks_flash_test"
+        val channel = NotificationChannel(
+            channelId,
+            title,
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            enableVibration(true)
+            enableLights(true)
+        }
+        nm.createNotificationChannel(channel)
+
+        // Cancel previous test notification and use a fresh ID so Android never treats it as a silent update
+        nm.cancel(FlashNotificationHook.TEST_NOTIF_TAG, lastFlashTestNotifId)
+        val nextId = if (lastFlashTestNotifId >= 30999) 30900 else lastFlashTestNotifId + 1
+        lastFlashTestNotifId = nextId
+
+        val notification = Notification.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setWhen(System.currentTimeMillis())
+            .build()
+
+        nm.notify(FlashNotificationHook.TEST_NOTIF_TAG, nextId, notification)
+    }
 }

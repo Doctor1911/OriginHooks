@@ -118,6 +118,32 @@ object HookPreferences {
     const val KEY_FLASH_NOTIF_BLINK_COUNT = "flash_notif_blink_count"
     const val KEY_FLASH_NOTIF_BLINK_MS = "flash_notif_blink_ms"
     const val KEY_FLASH_NOTIF_TEST_REQUEST = "flash_notif_test_request"
+    const val KEY_ROG_HUD_AUTO_SHOW = "rog_hud_auto_show"
+    const val KEY_ROG_HUD_SIDEBAR_BTN = "rog_hud_sidebar_btn"
+    const val KEY_ROG_HUD_STYLE = "rog_hud_style"
+    const val KEY_ROG_HUD_THEME = "rog_hud_theme"
+    const val KEY_ROG_HUD_RGB_SPEED = "rog_hud_rgb_speed"
+    const val KEY_ROG_HUD_OPACITY = "rog_hud_opacity"
+    const val KEY_ROG_HUD_SCALE = "rog_hud_scale"
+    const val KEY_ROG_HUD_REFRESH_MS = "rog_hud_refresh_ms"
+    const val KEY_ROG_HUD_TOUCH_THROUGH = "rog_hud_touch_through"
+    const val KEY_ROG_HUD_POWER_UNIT = "rog_hud_power_unit"
+    const val KEY_ROG_HUD_SHOW_FPS = "rog_hud_show_fps"
+    const val KEY_ROG_HUD_SHOW_CPU = "rog_hud_show_cpu"
+    const val KEY_ROG_HUD_SHOW_GPU = "rog_hud_show_gpu"
+    const val KEY_ROG_HUD_SHOW_TEMP = "rog_hud_show_temp"
+    const val KEY_ROG_HUD_SHOW_BATTERY = "rog_hud_show_battery"
+    const val KEY_ROG_HUD_SHOW_RAM = "rog_hud_show_ram"
+    const val ROG_STYLE_COMPACT = "compact"
+    const val ROG_STYLE_DETAILED = "detailed"
+    const val ROG_STYLE_GRAPH = "graph"
+    const val ROG_THEME_RED = "rog_red"
+    const val ROG_THEME_GREEN = "cyber_green"
+    const val ROG_THEME_BLUE = "ice_blue"
+    const val ROG_THEME_MINIMAL = "minimal"
+    const val ROG_THEME_RGB = "rgb"
+    const val ROG_POWER_UNIT_W = "w"
+    const val ROG_POWER_UNIT_MA = "ma"
     const val SB_RGB_OFF = "off"
     const val SB_RGB_AUTO = "auto"
     const val SB_RGB_CUSTOM = "custom"
@@ -244,6 +270,11 @@ object HookPreferences {
         return getGrantedScopes(service).contains(FeatureRegistry.PKG_VIVO_MUSIC_WIDGET)
     }
 
+    fun isGameCubeScopeGranted(service: XposedService?): Boolean {
+        if (service == null) return false
+        return getGrantedScopes(service).contains(FeatureRegistry.PKG_VIVO_GAMECUBE)
+    }
+
     fun isBbkLauncherScopeGranted(service: XposedService?): Boolean {
         if (service == null) return false
         return getGrantedScopes(service).contains(FeatureRegistry.PKG_BBK_LAUNCHER)
@@ -270,6 +301,11 @@ object HookPreferences {
     private fun writeIntPref(context: Context, service: XposedService?, key: String, value: Int) {
         getLocalMirrorPrefs(context).edit().putInt(key, value).apply()
         getRemotePrefs(service)?.edit()?.putInt(key, value)?.apply()
+    }
+
+    private fun writeStringPref(context: Context, service: XposedService?, key: String, value: String) {
+        getLocalMirrorPrefs(context).edit().putString(key, value).apply()
+        getRemotePrefs(service)?.edit()?.putString(key, value)?.apply()
     }
 
     fun getFcmAllowList(context: Context, service: XposedService?): Set<String> {
@@ -919,6 +955,102 @@ object HookPreferences {
             remote.edit().putString(KEY_FLASH_NOTIF_TEST_REQUEST, token).commit()
         }.getOrDefault(false)
     }
+
+    fun isRogHudAutoShow(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_AUTO_SHOW, true)
+
+    fun setRogHudAutoShow(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_AUTO_SHOW, enabled)
+
+    fun isRogHudSidebarBtn(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_SIDEBAR_BTN, true)
+
+    fun setRogHudSidebarBtn(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_SIDEBAR_BTN, enabled)
+
+    fun getRogHudStyle(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_ROG_HUD_STYLE, ROG_STYLE_COMPACT)
+
+    fun setRogHudStyle(context: Context, service: XposedService?, style: String) =
+        writeStringPref(context, service, KEY_ROG_HUD_STYLE, style)
+
+    fun getRogHudTheme(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_ROG_HUD_THEME, ROG_THEME_RED)
+
+    fun setRogHudTheme(context: Context, service: XposedService?, theme: String) =
+        writeStringPref(context, service, KEY_ROG_HUD_THEME, theme)
+
+    fun getRogHudRgbSpeed(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ROG_HUD_RGB_SPEED, 5).coerceIn(1, 10)
+
+    fun setRogHudRgbSpeed(context: Context, service: XposedService?, speed: Int) =
+        writeIntPref(context, service, KEY_ROG_HUD_RGB_SPEED, speed.coerceIn(1, 10))
+
+    fun getRogHudOpacity(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ROG_HUD_OPACITY, 78).coerceIn(20, 95)
+
+    fun setRogHudOpacity(context: Context, service: XposedService?, opacity: Int) =
+        writeIntPref(context, service, KEY_ROG_HUD_OPACITY, opacity.coerceIn(20, 95))
+
+    fun getRogHudScale(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ROG_HUD_SCALE, 100).coerceIn(80, 130)
+
+    fun setRogHudScale(context: Context, service: XposedService?, scale: Int) =
+        writeIntPref(context, service, KEY_ROG_HUD_SCALE, scale.coerceIn(80, 130))
+
+    fun getRogHudRefreshMs(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ROG_HUD_REFRESH_MS, 1000).coerceIn(500, 2000)
+
+    fun setRogHudRefreshMs(context: Context, service: XposedService?, ms: Int) =
+        writeIntPref(context, service, KEY_ROG_HUD_REFRESH_MS, ms.coerceIn(500, 2000))
+
+    fun isRogHudTouchThrough(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_TOUCH_THROUGH, false)
+
+    fun setRogHudTouchThrough(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_TOUCH_THROUGH, enabled)
+
+    fun getRogHudPowerUnit(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_ROG_HUD_POWER_UNIT, ROG_POWER_UNIT_W)
+
+    fun setRogHudPowerUnit(context: Context, service: XposedService?, unit: String) =
+        writeStringPref(context, service, KEY_ROG_HUD_POWER_UNIT, unit)
+
+    fun isRogHudShowFps(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_SHOW_FPS, true)
+
+    fun setRogHudShowFps(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_SHOW_FPS, show)
+
+    fun isRogHudShowCpu(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_SHOW_CPU, true)
+
+    fun setRogHudShowCpu(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_SHOW_CPU, show)
+
+    fun isRogHudShowGpu(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_SHOW_GPU, true)
+
+    fun setRogHudShowGpu(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_SHOW_GPU, show)
+
+    fun isRogHudShowTemp(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_SHOW_TEMP, true)
+
+    fun setRogHudShowTemp(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_SHOW_TEMP, show)
+
+    fun isRogHudShowBattery(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_SHOW_BATTERY, true)
+
+    fun setRogHudShowBattery(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_SHOW_BATTERY, show)
+
+    fun isRogHudShowRam(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_SHOW_RAM, false)
+
+    fun setRogHudShowRam(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_SHOW_RAM, show)
 
     fun getSbLeftTextSp(context: Context, service: XposedService?): Int {
         val remote = getRemotePrefs(service)
