@@ -14,6 +14,7 @@ import android.graphics.Matrix
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -159,6 +160,16 @@ class CustomStatusBarHook(
     @Volatile private var batteryCurrentIsMicroAmp: Boolean = false
     @Volatile private var rightPlainText: String = ""
 
+    @Volatile private var softVrrInstanceRef: WeakReference<Any>? = null
+    @Volatile private var softVrrIsEnableField: Field? = null
+    @Volatile private var softVrrHasFunctionField: Field? = null
+    @Volatile private var softVrrStatusBarFpsField: Field? = null
+    @Volatile private var softVrrGetInstanceMethod: Method? = null
+    @Volatile private var softVrrEnhanceFpsMethod: Method? = null
+    @Volatile private var softVrrRecoverFpsMethod: Method? = null
+    @Volatile private var lastSoftVrrLiftedForRgb: Boolean = false
+    private val inSoftVrrApply = ThreadLocal<Boolean>()
+
     @Volatile private var topClockRef: WeakReference<TextView>? = null
     @Volatile private var leftSubViewRef: WeakReference<TextView>? = null
     @Volatile private var rightSubViewRef: WeakReference<TextView>? = null
@@ -277,8 +288,14 @@ class CustomStatusBarHook(
                         scheduleBatteryPoll()
                     }
                     if (needsRgbTicker()) {
+                        syncStatusBarSoftVrrForRgb(true)
                         applyRgbColorsNow()
                         scheduleRgbTick()
+                        mainHandler.postDelayed({
+                            if (isScreenInteractive && needsRgbTicker()) {
+                                syncStatusBarSoftVrrForRgb(true)
+                            }
+                        }, 300L)
                     }
                     if (needsDecimalBattery()) {
                         lastDecimalTickMs = SystemClock.elapsedRealtime()
@@ -311,6 +328,7 @@ class CustomStatusBarHook(
         hookKeyguardStatusBarView(classLoader)
         hookClock(classLoader)
         hookBatteryMeterView(classLoader)
+        hookSoftVrr(classLoader)
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -1448,6 +1466,9 @@ class CustomStatusBarHook(
                 (rgbMode == HookPreferences.SB_RGB_CUSTOM && rgbColors.size >= 2)
             )
         if (!isWaveActive) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && cacheKey != "lock") {
+                runCatching { tv.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT) }
+            }
             if (tv.paint.shader != null) {
                 tv.paint.shader = null
             }
@@ -1457,6 +1478,14 @@ class CustomStatusBarHook(
             }
             tv.invalidate()
             return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && cacheKey != "lock") {
+            if (tv.requestedFrameRate != 60f) {
+                runCatching { tv.setRequestedFrameRate(60f) }
+            }
+        }
+        if (!lastSoftVrrLiftedForRgb && isScreenInteractive) {
+            syncStatusBarSoftVrrForRgb(true)
         }
 
         val waveColors = if (rgbMode == HookPreferences.SB_RGB_AUTO) {
@@ -1514,6 +1543,9 @@ class CustomStatusBarHook(
                 (rightRgbMode == HookPreferences.SB_RGB_CUSTOM && rightRgbColors.size >= 2)
             )
         if (!isWaveActive || plainText.isEmpty()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                runCatching { tv.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT) }
+            }
             rightWaveCachedText = ""
             rightWaveSpans = emptyArray()
             if (tv.text is Spannable && plainText.isNotEmpty()) {
@@ -1525,6 +1557,14 @@ class CustomStatusBarHook(
             }
             tv.invalidate()
             return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            if (tv.requestedFrameRate != 60f) {
+                runCatching { tv.setRequestedFrameRate(60f) }
+            }
+        }
+        if (!lastSoftVrrLiftedForRgb && isScreenInteractive) {
+            syncStatusBarSoftVrrForRgb(true)
         }
 
         val waveColors = if (rightRgbMode == HookPreferences.SB_RGB_AUTO) {
@@ -1820,8 +1860,11 @@ class CustomStatusBarHook(
     private fun scheduleRgbTick() {
         stopRgbTicker()
         if (batteryReceiverRegistered && isScreenInteractive && needsRgbTicker()) {
+            syncStatusBarSoftVrrForRgb(true)
             rgbFrameCallbackScheduled = true
             Choreographer.getInstance().postFrameCallback(rgbFrameCallback)
+        } else {
+            syncStatusBarSoftVrrForRgb(false)
         }
     }
 
@@ -1864,6 +1907,7 @@ class CustomStatusBarHook(
         } else if (!needReceiver && batteryReceiverRegistered) {
             mainHandler.removeCallbacks(batteryPollRunnable)
             stopRgbTicker()
+            syncStatusBarSoftVrrForRgb(false)
             mainHandler.removeCallbacks(decimalBatteryRunnable)
             runCatching {
                 ctx.unregisterReceiver(batteryReceiver)
@@ -1880,6 +1924,7 @@ class CustomStatusBarHook(
                 scheduleRgbTick()
             } else {
                 stopRgbTicker()
+                syncStatusBarSoftVrrForRgb(false)
             }
             if (needDecimal) {
                 if (lastDecimalTickMs == 0L || lastBatteryLevel < 0) {
@@ -2009,6 +2054,146 @@ class CustomStatusBarHook(
             }.onFailure { err ->
                 module.log(Log.WARN, TAG, "$clsName decimal battery hook skipped: ${err.message}")
             }
+        }
+    }
+
+    /**
+     * OriginOS 5 (Android 15) `SoftVrrUtils` caps the StatusBar DecorView to `mStatusBarFps = 2.0f`
+     * via `VRRUtils.setVRRFpsForWindow(...)`, lifting it only for ~2 seconds on wake/touch
+     * (`boostFpsStatusBar`) before clamping back to 2 FPS.
+     *
+     * IMPORTANT: NEVER hook `View.setSoftFrameParam` globally or touch `NotificationShadeWindowView`
+     * (`KeyguardStatusBarView.rootView`), as invoking `setSoftFrameParam` on the Lockscreen/Shade
+     * window freezes Lockscreen + Notification Shade on OriginOS 5!
+     * Instead, ONLY hook `SoftVrrUtils` itself using Vivo's own official APIs:
+     * - On `enableFunction`: skip enabling SoftVRR when RGB is already active at startup (identical
+     *   to Vivo's own flagship whitelist `PD2408/PD2405/PD2415/PD2419` and OriginOS 6).
+     * - If SoftVRR is already active (Hot Reload toggle): raise `mStatusBarFps` to `60.0f` and call
+     *   Vivo's own `enhanceStatusBarFps(60.0f, ...)` on `mStatusBarDecorView` ONLY.
+     * - When RGB is turned off: restore `mStatusBarFps = 2.0f` and `recoverToStatusBarBaseFps`.
+     */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookSoftVrr(cl: ClassLoader) {
+        runCatching {
+            val cls = Class.forName("com.vivo.systemui.statusbar.perfopt.SoftVrrUtils", false, cl)
+            softVrrIsEnableField = findField(cls, "mIsEnable")
+            softVrrHasFunctionField = findField(cls, "mHasFunction")
+            softVrrStatusBarFpsField = findField(cls, "mStatusBarFps")
+            softVrrGetInstanceMethod = cls.declaredMethods.firstOrNull {
+                it.name == "getInstance" && it.parameterCount == 0
+            }?.apply { isAccessible = true }
+            softVrrEnhanceFpsMethod = cls.declaredMethods.firstOrNull {
+                it.name == "enhanceStatusBarFps" &&
+                    it.parameterCount == 2 &&
+                    it.parameterTypes[0] == Float::class.javaPrimitiveType
+            }?.apply { isAccessible = true }
+            softVrrRecoverFpsMethod = cls.declaredMethods.firstOrNull {
+                it.name == "recoverToStatusBarBaseFps" && it.parameterCount == 1
+            }?.apply { isAccessible = true }
+
+            var hooked = 0
+            for (method in cls.declaredMethods) {
+                when (method.name) {
+                    "enableFunction" -> {
+                        method.isAccessible = true
+                        module.hook(method)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val inst = chain.thisObject
+                                if (inst != null) softVrrInstanceRef = WeakReference(inst)
+                                if (needsRgbTicker()) {
+                                    // Match Vivo's flagship whitelist (PD2408/PD2405/PD2415/PD2419):
+                                    // keep mStatusBarFps at 60f and skip enabling 2 FPS SoftVRR.
+                                    runCatching { softVrrStatusBarFpsField?.setFloat(inst, 60.0f) }
+                                    return@intercept null
+                                }
+                                chain.proceed()
+                            }
+                        hooked++
+                    }
+                    "enableStatusBarFps",
+                    "recoverToStatusBarBaseFps",
+                    "enhanceStatusBarFps",
+                    "initStatusBarDecorView",
+                    -> {
+                        method.isAccessible = true
+                        module.hook(method)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val inst = chain.thisObject
+                                if (inst != null) softVrrInstanceRef = WeakReference(inst)
+                                if (inSoftVrrApply.get() == true) return@intercept chain.proceed()
+                                if (needsRgbTicker()) {
+                                    runCatching { softVrrStatusBarFpsField?.setFloat(inst, 60.0f) }
+                                    if (method.name == "enhanceStatusBarFps" && method.parameterCount == 2) {
+                                        val reqFps = (chain.getArg(0) as? Float) ?: 60.0f
+                                        if (reqFps < 60.0f) {
+                                            val args = chain.args.toTypedArray()
+                                            args[0] = 60.0f
+                                            return@intercept chain.proceed(args)
+                                        }
+                                    }
+                                }
+                                val res = chain.proceed()
+                                if (method.name == "initStatusBarDecorView" && needsRgbTicker() && isScreenInteractive) {
+                                    mainHandler.post { syncStatusBarSoftVrrForRgb(true) }
+                                }
+                                res
+                            }
+                        hooked++
+                    }
+                }
+            }
+            module.log(Log.INFO, TAG, "Hooked SoftVrrUtils ($hooked methods) for OS5 RGB smoothness")
+        }.onFailure { err ->
+            module.log(Log.INFO, TAG, "SoftVrrUtils not present (expected on OS6): ${err.message}")
+        }
+    }
+
+    private fun syncStatusBarSoftVrrForRgb(rgbActive: Boolean) {
+        // 1. Android 15+ (API 35+, OriginOS 5 & 6) ViewRootImpl Toolkit Frame Rate voting
+        //    ONLY on StatusBarWindowView text views (NEVER on Keyguard/NotificationShadeWindowView).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            val defaultRate = View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+            topClockRef?.get()?.let { tv ->
+                val want = if (rgbActive && rgbClock) 60f else defaultRate
+                runCatching { tv.setRequestedFrameRate(want) }
+            }
+            leftSubViewRef?.get()?.let { tv ->
+                val want = if (rgbActive && leftRgbMode != HookPreferences.SB_RGB_OFF) 60f else defaultRate
+                runCatching { tv.setRequestedFrameRate(want) }
+            }
+            rightSubViewRef?.get()?.let { tv ->
+                val want = if (rgbActive && rightRgbMode != HookPreferences.SB_RGB_OFF) 60f else defaultRate
+                runCatching { tv.setRequestedFrameRate(want) }
+            }
+        }
+
+        // 2. OriginOS 5 SoftVrrUtils StatusBar FPS cap control (ONLY touches mStatusBarDecorView)
+        val softInst = softVrrInstanceRef?.get() ?: runCatching {
+            softVrrGetInstanceMethod?.invoke(null)?.also {
+                softVrrInstanceRef = WeakReference(it)
+            }
+        }.getOrNull() ?: return
+
+        val hasFunc = runCatching { softVrrHasFunctionField?.getBoolean(softInst) == true }.getOrDefault(false)
+        inSoftVrrApply.set(true)
+        try {
+            if (rgbActive) {
+                runCatching { softVrrStatusBarFpsField?.setFloat(softInst, 60.0f) }
+                if (hasFunc) {
+                    runCatching { softVrrEnhanceFpsMethod?.invoke(softInst, 60.0f, "originhooks_rgb") }
+                }
+                lastSoftVrrLiftedForRgb = true
+            } else if (lastSoftVrrLiftedForRgb && !needsRgbTicker()) {
+                runCatching { softVrrStatusBarFpsField?.setFloat(softInst, 2.0f) }
+                if (hasFunc) {
+                    runCatching { softVrrRecoverFpsMethod?.invoke(softInst, "originhooks_rgb_off") }
+                }
+                lastSoftVrrLiftedForRgb = false
+            }
+        } finally {
+            inSoftVrrApply.set(false)
         }
     }
 

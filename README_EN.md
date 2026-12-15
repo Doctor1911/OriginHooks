@@ -1,4 +1,4 @@
-# OriginHooks v3.4.0
+# OriginHooks v3.4.1
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -21,9 +21,9 @@
 ### UI, Atomic Island & Notifications
 | # | Feature | What it does | Support |
 | :-: | :--- | :--- | :-: |
-| 1 | **Atomic Island for All Apps** | Show notifications, 3rd-party music players (YouTube, Spotify...), downloads, calls, and timers on Atomic Island; removes duplicate music notification cards; 1-tap OTP copy; smooth OriginOS 7 spring animations (no heavy blur). | OS 5 & 6 |
+| 1 | **Atomic Island for All Apps** *(Fix)* | Show notifications, 3rd-party music players (YouTube, Spotify...), downloads, calls, and timers on Atomic Island; removes duplicate music notification cards; 1-tap OTP copy; smooth OriginOS 7 spring animations; fixed OriginOS 5 `Origin Player 5.2` R8 controller discovery & direct `NotificationListenerWithPlugins` injection. | OS 5 & 6 |
 | 2 | **Chat Bubbles Control** | Turn chat bubbles on/off globally or per app; stop dismissed bubbles from popping back up; fix missing Heads-Up banners and status bar icons. | OS 5 & 6 |
-| 3 | **Accurate App Icon Badges** | Show the real unread notification count on home screen app icons for all apps instead of staying stuck at 1 or missing completely. | OS 5 & 6 |
+| 3 | **Accurate App Icon Badges** *(Fix)* | Show the real unread notification count on home screen app icons for all apps instead of staying stuck at 1 or missing completely; supports both OriginOS 5 (`DesktopIconProvider` / `NotificationOpsManager`) and OriginOS 6 (`supportBadge`). | OS 5 & 6 |
 | 4 | **System Notification Filter** | Unlock hidden notification toggles for system apps and permanently silence annoying system alerts (Developer Mode, USB, VPN, DND...) so they don't re-enable themselves. | OS 5 & 6 |
 | 5 | **Floating Clipboard Preview** | Preview and quickly edit copied text with a clean overlay that stays readable in both Dark and Light mode. | OS 5 & 6 |
 | 6 | **Wi-Fi & Mobile Data Usage** | View daily or monthly Wi-Fi and cellular data usage right inside Control Center. | OS 5 & 6 |
@@ -33,9 +33,9 @@
 | 10 | **Keep Show Touches** | Prevent S-capture screen recording from turning off touch indicators, with optional auto-enable on boot. | OS 5 & 6 |
 | 11 | **Custom Touch Pointer (TouchDot)** | Replace the default white touch circle with your own image or animated GIF (with automatic background removal). | OS 5 & 6 |
 | 12 | **Keep Notifications on Lockscreen** | Keep unread notifications on the lock screen even after unlocking until you open or dismiss them, optionally folded into Vivo's native "N notifications" pill (tap to expand). | OS 5 & 6 |
-| 13 | **Custom Status Bar (2-Line & Expand)** *(Fix)* | Expand status bar height separately for portrait (`0 → +12dp`) & landscape (`0 → +14dp`), resize clock (`75–140%`, fixed charging size jump) & right icons (`75–130%`), show **stable live decimal battery percent (`.xx%`)**, solar/Vietnamese lunar dates, custom names, clock seconds, or charging/discharging battery power (`W`/`mA`, `1–30s` refresh); customize **Left \| Right \| Lock (Left)** independently with HSV palette, **smooth 60 FPS horizontal RGB gradient wave on both OriginOS 5 & 6** (rainbow & custom + speed + standalone Clock RGB switch), font weight (`200–900`), and 4-way spacing. | OS 5 & 6 |
-| 14 | **Camera Flash Notification** *(Fix)* | Blink the rear camera flash for incoming notifications from all 3rd-party apps (Telegram, Messenger, WhatsApp, Zalo...) or selected apps — fixed Android 15/16 (`NotificationAttentionHelper`) pipeline with a **Send System Test Notification** button, blink count (`1–6`), speed (`100–500ms`), screen-off-only toggle, DND respect, and active camera/flashlight safety. | OS 5 & 6 |
-| 15 | **ROG Real-Time Info (Game HUD)** *(New)* | ROG Phone-style live gaming overlay (**Real FPS, CPU %/GHz, GPU %/MHz, CPU/battery temps, Battery % + W/mA, RAM**) with zero root; adds a native **ROG Info** tile inside GameCube's **Game Tools** drawer (tap to toggle, long-press to switch layout); 3 layouts (`Compact 1-Line`, `Detailed 2-Column`, `FPS Graph`), 5 themes (**ROG Red, Cyber Green, Ice Blue, Minimal, 60 FPS RGB**), drag-anywhere, touch-through lock, auto-hide on Home/Recents, and **persistent portrait/landscape position & ON/OFF state** across game sessions. | OS 5 & 6 |
+| 13 | **Custom Status Bar (2-Line & Expand)** *(Fix)* | Expand status bar height separately for portrait (`0 → +12dp`) & landscape (`0 → +14dp`), resize clock (`75–140%`, fixed charging size jump) & right icons (`75–130%`), show **stable live decimal battery percent (`.xx%`)**, solar/Vietnamese lunar dates, custom names, clock seconds, or charging/discharging battery power (`W`/`mA`, `1–30s` refresh); customize **Left \| Right \| Lock (Left)** independently with HSV palette, **continuous 60 FPS horizontal RGB gradient wave on OriginOS 5 & 6** (safely lifts OS 5 `SoftVrrUtils` 2 FPS cap without touching lockscreen/shade), font weight (`200–900`), and 4-way spacing. | OS 5 & 6 |
+| 14 | **Camera Flash Notification** | Blink the rear camera flash for incoming notifications from all 3rd-party apps (Telegram, Messenger, WhatsApp, Zalo...) or selected apps on Android 15/16 (OriginOS 5 & 6) with a **Send System Test Notification** button, blink count (`1–6`), speed (`100–500ms`), screen-off-only toggle, DND respect, and active camera/flashlight safety. | OS 5 & 6 |
+| 15 | **ROG Real-Time Info (Game HUD)** | ROG Phone-style live gaming overlay (**Real FPS, CPU %/GHz, GPU %/MHz, CPU/battery temps, Battery % + W/mA, RAM**) with zero root; adds a native **ROG Info** tile inside GameCube's **Game Tools** drawer (tap to toggle, long-press to switch layout); 3 layouts (`Compact 1-Line`, `Detailed 2-Column`, `FPS Graph`), 5 themes (**ROG Red, Cyber Green, Ice Blue, Minimal, 60 FPS RGB**), drag-anywhere, touch-through lock, auto-hide on Home/Recents, and **persistent portrait/landscape position & ON/OFF state** across game sessions. | OS 5 & 6 |
 
 ### Gestures, Multitasking & AI
 | # | Feature | What it does | Support |

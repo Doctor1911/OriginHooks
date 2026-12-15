@@ -2,10 +2,12 @@ package com.originhooks.app.xposed.handlers
 
 import android.annotation.SuppressLint
 import android.app.Notification
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
+import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
@@ -285,12 +287,18 @@ class UniversalBadgeHook(
                 UserHandle::class.java.getMethod("of", Int::class.javaPrimitiveType).invoke(null, userId) as? UserHandle
             }.getOrNull()
 
-            // On OriginOS 6+, once per package sync, notify BBKLauncher2's NotificationBadgeSwitchManager
-            // that this app's badge switch is enabled so it shows badges immediately without Launcher restart.
-            val needEnableBroadcast = Build.VERSION.SDK_INT >= 36 && count > 0 && syncedBadgeStateKeys.add(cacheKey)
+            // On OriginOS 6+ (API 36), notify BBKLauncher2's NotificationBadgeSwitchManager via
+            // APP_BADGE_STATE_CHANGE broadcast so it shows badges immediately without restart.
+            // On OriginOS 5 (API 35), BBKLauncher2 reads `content://com.android.systemui.desktopiconprovider/desktopIcon`
+            // via ContentObserver — inserting (uid, pkg, isOn="true") enables the app's badge switch live!
+            val firstSyncForPkg = count > 0 && syncedBadgeStateKeys.add(cacheKey)
+            val needOs6EnableBroadcast = Build.VERSION.SDK_INT >= 36 && firstSyncForPkg
+            if (Build.VERSION.SDK_INT <= 35 && firstSyncForPkg) {
+                ensureOs5DesktopIconBadgeEnabled(ctx, pkg, userId)
+            }
 
             for (launchCls in launchClasses) {
-                if (needEnableBroadcast) {
+                if (needOs6EnableBroadcast) {
                     val stateIntent = Intent(ACTION_APP_BADGE_STATE_CHANGE).apply {
                         setPackage(FeatureRegistry.PKG_BBK_LAUNCHER)
                         putExtra("APP_BADGE_ENABLE_PKG", pkg)
@@ -325,6 +333,38 @@ class UniversalBadgeHook(
         } finally {
             Binder.restoreCallingIdentity(token)
         }
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun ensureOs5DesktopIconBadgeEnabled(ctx: Context, pkg: String, userId: Int) {
+        runCatching {
+            val uid = resolvePackageUid(ctx, pkg, userId)
+            if (uid <= 0) return
+            val cv = ContentValues().apply {
+                put("uid", uid)
+                put("pkg", pkg)
+                put("isOn", "true")
+            }
+            ctx.contentResolver.insert(OS5_DESKTOP_ICON_URI, cv)
+        }
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun resolvePackageUid(ctx: Context, pkg: String, userId: Int): Int {
+        val pm = ctx.packageManager
+        val asUser = runCatching {
+            val m = pm.javaClass.getMethod(
+                "getPackageUidAsUser",
+                String::class.java,
+                Int::class.javaPrimitiveType,
+            )
+            (m.invoke(pm, pkg, userId) as? Int) ?: -1
+        }.getOrDefault(-1)
+        if (asUser > 0) return asUser
+        return runCatching {
+            val baseUid = pm.getApplicationInfo(pkg, 0).uid
+            if (userId > 0) userId * 100000 + (baseUid % 100000) else baseUid
+        }.getOrDefault(-1)
     }
 
     private fun computeActiveBadgeCount(nms: Any, pkg: String, userId: Int): Int {
@@ -426,7 +466,124 @@ class UniversalBadgeHook(
         private const val TAG = "OriginHooks/UniversalBadge"
         private const val ACTION_CHANGE_NOTIFICATION_NUM = "abe.action.CHANGE_APPLICATION_NOTIFICATION_NUM"
         private const val ACTION_APP_BADGE_STATE_CHANGE = "android.app.action.APP_BADGE_STATE_CHANGE"
+        private val OS5_DESKTOP_ICON_URI: Uri =
+            Uri.parse("content://com.android.systemui.desktopiconprovider/desktopIcon")
 
+        private val EXCLUDED_PACKAGES = setOf(
+            "android",
+            FeatureRegistry.PKG_SYSTEMUI,
+            FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN,
+            FeatureRegistry.PKG_BBK_LAUNCHER,
+            "com.android.providers.downloads",
+            "com.vivo.abe",
+        )
+    }
+}
+
+/**
+ * OriginOS 5 (`com.android.systemui`) companion for `UniversalBadgeHook`:
+ * On OriginOS 5 (`SystemUI 15.0.5.230`), Vivo's badge whitelist lives in
+ * `com.vivo.systemui.statusbar.notification.NotificationOpsManager` (`isShowVivoBadgeEnable`,
+ * `isDesktopAppIconBadgeEnable`, `shouldOpenBadgeSwitch`, `isSupportBadge`, `isBadgeIconDefaultOn`)
+ * instead of `system_server`'s `VivoPreferencesHelperImpl.supportBadge` (OS 6).
+ * Gracefully skipped on OriginOS 6 where `NotificationOpsManager` is absent.
+ */
+class UniversalBadgeSystemUiHook(
+    private val module: XposedModule,
+    private val prefsProvider: () -> SharedPreferences?,
+) {
+    private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_UNIVERSAL_BADGE)
+
+    @Volatile private var enabled: Boolean = false
+    @Volatile private var allAppsMode: Boolean = true
+    @Volatile private var selectedPackages: Set<String> = emptySet()
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    fun install(cl: ClassLoader) {
+        reloadConfig()
+        runCatching {
+            val cls = Class.forName(
+                "com.vivo.systemui.statusbar.notification.NotificationOpsManager",
+                false,
+                cl,
+            )
+            val ctxField = runCatching {
+                cls.getDeclaredField("mContext").apply { isAccessible = true }
+            }.getOrNull()
+            val targetMethods = setOf(
+                "isShowVivoBadgeEnable",
+                "isDesktopAppIconBadgeEnable",
+                "isDesktopAppIconBadgeEnableForLocal",
+                "shouldOpenBadgeSwitch",
+                "isSupportBadge",
+                "isBadgeIconDefaultOn",
+            )
+            var hooked = 0
+            for (method in cls.declaredMethods) {
+                if (method.name !in targetMethods) continue
+                if (method.returnType != Boolean::class.javaPrimitiveType) continue
+                if (method.parameterCount < 1 || method.parameterTypes[0] != String::class.java) continue
+                method.isAccessible = true
+                module.hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val pkg = chain.getArg(0) as? String
+                        if (enabled && !pkg.isNullOrEmpty() && pkg !in EXCLUDED_PACKAGES) {
+                            val ctx = runCatching { ctxField?.get(chain.thisObject) as? Context }.getOrNull()
+                            val targeted = if (allAppsMode) {
+                                pkg in selectedPackages || ctx == null || isUserApp(ctx, pkg)
+                            } else {
+                                pkg in selectedPackages
+                            }
+                            if (targeted) {
+                                return@intercept true
+                            }
+                        }
+                        chain.proceed()
+                    }
+                hooked++
+            }
+            if (hooked > 0) {
+                module.log(Log.INFO, TAG, "Hooked OS5 NotificationOpsManager badge whitelist ($hooked methods)")
+            }
+        }.onFailure { err ->
+            module.log(Log.DEBUG, TAG, "OS5 NotificationOpsManager not present (expected on OS6): ${err.message}")
+        }
+    }
+
+    fun onRemotePrefsChanged(key: String?) {
+        if (key == null ||
+            key == enabledKey ||
+            key == HookPreferences.KEY_BADGE_ALL_APPS ||
+            key == HookPreferences.KEY_BADGE_APP_LIST
+        ) {
+            reloadConfig()
+        }
+    }
+
+    private fun reloadConfig() {
+        val prefs = prefsProvider()
+        if (prefs == null) {
+            enabled = false
+            return
+        }
+        enabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
+        allAppsMode = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_BADGE_ALL_APPS, true)
+        }.getOrDefault(true)
+        selectedPackages = HookPreferences.parsePackageSet(
+            runCatching { prefs.getString(HookPreferences.KEY_BADGE_APP_LIST, "") }.getOrNull(),
+        )
+    }
+
+    private fun isUserApp(ctx: Context, pkg: String): Boolean = runCatching {
+        val ai = ctx.packageManager.getApplicationInfo(pkg, 0)
+        (ai.flags and ApplicationInfo.FLAG_SYSTEM) == 0 ||
+            (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+    }.getOrDefault(false)
+
+    companion object {
+        private const val TAG = "OriginHooks/UniversalBadgeSysUI"
         private val EXCLUDED_PACKAGES = setOf(
             "android",
             FeatureRegistry.PKG_SYSTEMUI,

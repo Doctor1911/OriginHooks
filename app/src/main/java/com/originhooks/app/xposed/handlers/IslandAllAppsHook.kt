@@ -76,11 +76,13 @@ class IslandAllAppsHook(
     private val callRecords: ConcurrentHashMap<String, CallRecord> = ConcurrentHashMap()
     private val loadClassHookInstalled = AtomicBoolean(false)
     private val mediaDedupeHookInstalled = AtomicBoolean(false)
+    private val notifListenerWithPluginsHookInstalled = AtomicBoolean(false)
     private val otpReceiverRegistered = AtomicBoolean(false)
     private val otpReqCounter = AtomicInteger(9100)
     private val nodeSeq = AtomicInteger(1)
     private val otpSessionNonce = UUID.randomUUID().toString()
     private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile var onPluginClassLoaderDiscovered: ((ClassLoader) -> Unit)? = null
 
     private class CallRecord(val startTime: Long, @Volatile var lastSeen: Long)
 
@@ -88,6 +90,7 @@ class IslandAllAppsHook(
         reloadConfig()
         tryHookClassesIn(classLoader)
         installMediaDedupeHook(classLoader)
+        installNotificationListenerWithPluginsHook(classLoader)
         installDynamicClassLoaderHook()
     }
 
@@ -242,6 +245,89 @@ class IslandAllAppsHook(
         }
         if (hooked > 0) {
             module.log(Log.INFO, TAG, "Hooked MediaCoordinator duplicate music filter ($hooked hooks)")
+        }
+    }
+
+    /**
+     * Direct `com.android.systemui` hook on `NotificationListenerWithPlugins` (verified identical on
+     * OriginOS 5 `15.0.5.230` and OriginOS 6):
+     * - `onPluginConnected(NotificationListenerController, Context)` gives us the live
+     *   `PluginNotificationListenerImpl` ClassLoader & Context reliably without depending on
+     *   `BaseDexClassLoader` / `ClassLoader.loadClass` interception!
+     * - `onPluginNotificationPosted(StatusBarNotification, RankingMap)` injects `notification.superx.island`
+     *   right BEFORE `PluginNotificationListenerImpl.onNotificationPosted` runs!
+     * - `onPluginNotificationRemoved` cleans up synthetic island capsules.
+     */
+    @SuppressLint("PrivateApi")
+    private fun installNotificationListenerWithPluginsHook(cl: ClassLoader) {
+        val nlpCls = runCatching {
+            Class.forName(CLASS_NOTIFICATION_LISTENER_WITH_PLUGINS, false, cl)
+        }.getOrNull() ?: return
+        if (!notifListenerWithPluginsHookInstalled.compareAndSet(false, true)) return
+
+        var hooked = 0
+        for (m in nlpCls.declaredMethods) {
+            when (m.name) {
+                "onPluginConnected" -> if (m.parameterCount == 2) {
+                    runCatching {
+                        m.isAccessible = true
+                        module.hook(m)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val ctrl = chain.getArg(0)
+                                val ctx = chain.getArg(1) as? Context
+                                if (ctx != null && pluginContext == null) pluginContext = ctx
+                                val pluginCl = ctrl?.javaClass?.classLoader
+                                if (pluginCl != null && pluginCl !== cl) {
+                                    pluginClassLoader = pluginCl
+                                    tryHookClassesIn(pluginCl)
+                                    onPluginClassLoaderDiscovered?.invoke(pluginCl)
+                                }
+                                chain.proceed()
+                            }
+                        hooked++
+                    }
+                }
+                "onPluginNotificationPosted" -> if (m.parameterCount >= 1 &&
+                    StatusBarNotification::class.java.isAssignableFrom(m.parameterTypes[0])
+                ) {
+                    runCatching {
+                        m.isAccessible = true
+                        module.hook(m)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                if (enabled) {
+                                    val sbn = chain.getArg(0) as? StatusBarNotification
+                                    if (sbn != null) {
+                                        handleNotificationPosted(sbn, pluginClassLoader)
+                                    }
+                                }
+                                chain.proceed()
+                            }
+                        hooked++
+                    }
+                }
+                "onPluginNotificationRemoved" -> if (m.parameterCount >= 1 &&
+                    StatusBarNotification::class.java.isAssignableFrom(m.parameterTypes[0])
+                ) {
+                    runCatching {
+                        m.isAccessible = true
+                        module.hook(m)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val sbn = chain.getArg(0) as? StatusBarNotification
+                                if (sbn != null) {
+                                    handleNotificationRemoved(sbn, pluginClassLoader)
+                                }
+                                chain.proceed()
+                            }
+                        hooked++
+                    }
+                }
+            }
+        }
+        if (hooked > 0) {
+            module.log(Log.INFO, TAG, "Hooked NotificationListenerWithPlugins ($hooked hooks) for dual OS5/OS6 Island")
         }
     }
 
@@ -1000,6 +1086,8 @@ class IslandAllAppsHook(
             "com.vivo.systemuiplugin.systemui.islands.IslandServiceProxy"
         private const val CLASS_ISLAND_DATA_BEAN =
             "com.vivo.island.bean.IslandDataBean"
+        private const val CLASS_NOTIFICATION_LISTENER_WITH_PLUGINS =
+            "com.android.systemui.statusbar.phone.NotificationListenerWithPlugins"
         private const val CLASS_MEDIA_COORDINATOR_FILTER =
             "com.android.systemui.statusbar.notification.collection.coordinator.MediaCoordinator\$1"
         private const val CLASS_VIVO_MIX_MUSIC_PLUGIN_MGR =

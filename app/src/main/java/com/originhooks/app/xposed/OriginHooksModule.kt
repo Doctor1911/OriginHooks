@@ -43,6 +43,7 @@ import com.originhooks.app.xposed.handlers.SystemUiAiToHistoryHook
 import com.originhooks.app.xposed.handlers.SystemUiWifiFlowHook
 import com.originhooks.app.xposed.handlers.TouchDotSystemHook
 import com.originhooks.app.xposed.handlers.UniversalBadgeHook
+import com.originhooks.app.xposed.handlers.UniversalBadgeSystemUiHook
 import com.originhooks.app.xposed.handlers.UnlockCnGmsHook
 import com.originhooks.app.xposed.handlers.UnlockThirdPartyLauncherHook
 import com.originhooks.app.xposed.handlers.VivoPrivacyControlHook
@@ -99,6 +100,7 @@ class OriginHooksModule : XposedModule() {
     private var islandSpringAnimHook: IslandSpringAnimHook? = null
     private var musicIslandHook: MusicIslandHook? = null
     private var universalBadgeHook: UniversalBadgeHook? = null
+    private var universalBadgeSysUiHook: UniversalBadgeSystemUiHook? = null
     private var chatBubblesSystemHook: ChatBubblesSystemHook? = null
     private var chatBubblesSystemUiHook: ChatBubblesSystemUiHook? = null
     private var multiAudioFocusHook: MultiAudioFocusHook? = null
@@ -132,6 +134,7 @@ class OriginHooksModule : XposedModule() {
         islandSpringAnimHook?.onRemotePrefsChanged(key)
         musicIslandHook?.onRemotePrefsChanged(key)
         universalBadgeHook?.onRemotePrefsChanged(key)
+        universalBadgeSysUiHook?.onRemotePrefsChanged(key)
         chatBubblesSystemHook?.onRemotePrefsChanged(key)
         chatBubblesSystemUiHook?.onRemotePrefsChanged(key)
         multiAudioFocusHook?.onRemotePrefsChanged(key)
@@ -426,6 +429,11 @@ class OriginHooksModule : XposedModule() {
 
                 val islHook = IslandAllAppsHook(this) { ensureRemotePrefs() }
                 islandAllAppsHook = islHook
+                islHook.onPluginClassLoaderDiscovered = { pluginCl ->
+                    aiToHistoryHook?.tryHookPluginClassLoader(pluginCl)
+                    sysNotifUnlockUiHook?.installSystemUiPlugin(pluginCl)
+                    islandSpringAnimHook?.install(pluginCl)
+                }
                 islHook.installPlugin(cl)
 
                 val springHook = IslandSpringAnimHook(this) { ensureRemotePrefs() }
@@ -433,6 +441,10 @@ class OriginHooksModule : XposedModule() {
                 springHook.install(cl)
 
                 listenForSystemUiPluginClassLoader()
+
+                val badgeSysUi = UniversalBadgeSystemUiHook(this) { ensureRemotePrefs() }
+                universalBadgeSysUiHook = badgeSysUi
+                badgeSysUi.install(cl)
 
                 val headsUpHook = PerAppHeadsUpBlockHook(this) { ensureRemotePrefs() }
                 perAppHeadsUpBlockHook = headsUpHook
@@ -487,6 +499,10 @@ class OriginHooksModule : XposedModule() {
                 val unlockUiHook = SysNotifUnlockUiHook(this) { ensureRemotePrefs() }
                 sysNotifUnlockUiHook = unlockUiHook
                 unlockUiHook.installSystemUiPlugin(cl)
+
+                val islHook = IslandAllAppsHook(this) { ensureRemotePrefs() }
+                islandAllAppsHook = islHook
+                islHook.installPlugin(cl)
 
                 val springHook = IslandSpringAnimHook(this) { ensureRemotePrefs() }
                 islandSpringAnimHook = springHook

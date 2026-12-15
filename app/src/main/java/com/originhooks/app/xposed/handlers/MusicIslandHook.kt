@@ -407,10 +407,10 @@ class MusicIslandHook(
 
                 if (spsMode) return@use
 
-                // 4. CorporationMsController (o0 on OS 6 / n0 on older builds)
+                // 4. CorporationMsController (com.vivo.musicwidgetmix.controller.o0 on OS 6,
+                //    R8-flattened p3.d0 on OS 5 Origin Player 5.2.0.6 — NEVER restrict searchPackages!)
                 val corpClsData = bridge.findClass(
                     FindClass.create()
-                        .searchPackages(listOf("com.vivo.musicwidgetmix.controller"))
                         .matcher(
                             ClassMatcher.create().usingStrings(listOf("CorporationMsController")),
                         ),
@@ -423,16 +423,22 @@ class MusicIslandHook(
                     }
                 }
 
-                // 5. Controller Factory (c3.a on OS 6 / b3.a on older builds)
+                // 5. Controller Factory (com.vivo.musicwidgetmix.controller.c3.a on OS 6,
+                //    R8-flattened p3.j2.a on OS 5 Origin Player 5.2.0.6)
                 val factoryMethodData = bridge.findMethod(
                     FindMethod.create()
-                        .searchPackages(listOf("com.vivo.musicwidgetmix.controller"))
                         .matcher(
                             MethodMatcher.create()
                                 .usingStrings(listOf("tv.danmaku.bili"))
                                 .paramCount(4),
                         ),
-                ).firstOrNull()
+                ).firstOrNull { md ->
+                    val params = md.paramTypeNames
+                    params.size == 4 &&
+                        params[0] == Context::class.java.name &&
+                        params[1] == "int" &&
+                        params[2] == String::class.java.name
+                }
                 if (factoryMethodData != null) {
                     runCatching {
                         val factoryMethod = factoryMethodData.getMethodInstance(cl)
@@ -468,12 +474,36 @@ class MusicIslandHook(
     }
 
     private fun installFallbackByKnownNames(cl: ClassLoader) {
-        runCatching {
-            val m0Cls = Class.forName("t4.m0", false, cl)
-            whitelistSingletonClass = m0Cls
-            hookWhitelistSingleton(m0Cls)
+        // OS 6 (t4.m0) & OS 5 Origin Player 5.2.0.6 (t3.v) whitelist singleton
+        for (wlName in listOf("t4.m0", "t3.v")) {
+            runCatching {
+                val wlCls = Class.forName(wlName, false, cl)
+                if (wlCls.declaredFields.any { it.type.name == "android.util.Singleton" }) {
+                    whitelistSingletonClass = wlCls
+                    hookWhitelistSingleton(wlCls)
+                }
+            }
         }
-        for (corpName in listOf("com.vivo.musicwidgetmix.controller.o0", "com.vivo.musicwidgetmix.controller.n0")) {
+        // OS 6 (t4.e) & OS 5 (t3.a) IslandNotificationManager
+        for (islMgrName in listOf("t4.e", "t3.a")) {
+            runCatching {
+                val cls = Class.forName(islMgrName, false, cl)
+                if (cls.declaredFields.any { it.type == android.app.NotificationManager::class.java }) {
+                    hookIslandNotificationManager(cls)
+                }
+            }
+        }
+        // OS 6 (utils.u) & OS 5 (utils.s) CommonUtils
+        for (cuName in listOf("com.vivo.musicwidgetmix.utils.u", "com.vivo.musicwidgetmix.utils.s")) {
+            runCatching {
+                val cls = Class.forName(cuName, false, cl)
+                if (cls.declaredMethods.any { it.returnType == MediaController::class.java && it.parameterCount == 2 }) {
+                    hookCommonUtils(cls)
+                }
+            }
+        }
+        // OS 6 (controller.o0 / n0) & OS 5 (p3.d0) CorporationMsController
+        for (corpName in listOf("com.vivo.musicwidgetmix.controller.o0", "com.vivo.musicwidgetmix.controller.n0", "p3.d0")) {
             runCatching {
                 val cls = Class.forName(corpName, false, cl)
                 if (cls.declaredFields.any { it.type == MediaController::class.java }) {
@@ -482,7 +512,8 @@ class MusicIslandHook(
                 }
             }
         }
-        for (factoryName in listOf("com.vivo.musicwidgetmix.controller.c3", "com.vivo.musicwidgetmix.controller.b3")) {
+        // OS 6 (controller.c3 / b3) & OS 5 (p3.j2) ControllerFactory
+        for (factoryName in listOf("com.vivo.musicwidgetmix.controller.c3", "com.vivo.musicwidgetmix.controller.b3", "p3.j2")) {
             runCatching {
                 val cls = Class.forName(factoryName, false, cl)
                 cls.declaredMethods
