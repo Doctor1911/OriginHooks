@@ -23,8 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.originhooks.app.OriginHooksApplication
+import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
@@ -55,9 +58,14 @@ fun WorkbenchSettingsScreen(
     onPinShortcut: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val service = OriginHooksApplication.currentService
     val strings = LocalAppStrings.current
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     var showRebootDialog by remember { mutableStateOf(false) }
+    var keepSideAppsRunning by remember {
+        mutableStateOf(HookPreferences.isWbKeepSideAppsRunning(context, service))
+    }
 
     val hasSystem = grantedScopes.contains("system") || grantedScopes.contains("android")
     val hasSystemUi = grantedScopes.contains(FeatureRegistry.PKG_SYSTEMUI)
@@ -109,6 +117,16 @@ fun WorkbenchSettingsScreen(
                         summary = strings.wbShowExitBtnDesc,
                         checked = showExitButton,
                         onCheckedChange = onToggleShowExitButton,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.wbKeepSideAppsTitle,
+                        summary = strings.wbKeepSideAppsDesc,
+                        checked = keepSideAppsRunning,
+                        onCheckedChange = { next ->
+                            keepSideAppsRunning = next
+                            HookPreferences.setWbKeepSideAppsRunning(context, service, next)
+                        },
                     )
                 }
             }

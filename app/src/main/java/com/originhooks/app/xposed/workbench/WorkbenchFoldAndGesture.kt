@@ -27,7 +27,11 @@ internal object WorkbenchEnterAngleRelaxer {
         prefsProvider: () -> SharedPreferences?,
     ) {
         runCatching {
-            val cls = Class.forName("com.android.wm.shell.vivomultitask.VivoMultiTaskGestureHelper", false, classLoader)
+            val cls = try {
+                Class.forName("com.android.wm.shell.vivomultitask.VivoMultiTaskGestureHelper", false, classLoader)
+            } catch (_: ClassNotFoundException) {
+                return
+            }
             val method = cls.declaredMethods.firstOrNull {
                 it.name == "passedAngleForEnterMultiTask" && it.parameterCount == 2
             } ?: return@runCatching

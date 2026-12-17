@@ -367,6 +367,8 @@ interface AppStrings {
     val wbOptionsSection: String
     val wbShowExitBtnTitle: String
     val wbShowExitBtnDesc: String
+    val wbKeepSideAppsTitle: String
+    val wbKeepSideAppsDesc: String
     val wbQuickActionsSection: String
     val wbLaunchNowBtn: String
     val wbPinShortcutBtn: String
@@ -1245,6 +1247,8 @@ object VietnameseStrings : AppStrings {
     override val wbOptionsSection = "Tùy chỉnh hiển thị"
     override val wbShowExitBtnTitle = "Hiện nút \"Thoát khỏi bàn làm việc\""
     override val wbShowExitBtnDesc = "Giữ nút thoát nhanh ở góc trên bên phải (tắt nếu muốn gọn màn hình — vẫn thoát được qua thanh trên đầu cửa sổ)."
+    override val wbKeepSideAppsTitle = "Giữ app thanh bên chạy ngầm (Multi-Resume)"
+    override val wbKeepSideAppsDesc = "Ngăn hệ thống tự tạm dừng (ForceInvisible) các ứng dụng ở cột bên/hàng trên khi bạn chuyển sang ứng dụng khác trong Bàn làm việc."
     override val wbQuickActionsSection = "Truy cập nhanh"
     override val wbLaunchNowBtn = "Mở Bàn làm việc Origin ngay"
     override val wbPinShortcutBtn = "Tạo lối tắt ngoài màn hình chính"
@@ -2102,6 +2106,8 @@ object EnglishStrings : AppStrings {
     override val wbOptionsSection = "Display Options"
     override val wbShowExitBtnTitle = "Show \"Exit Workbench\" button"
     override val wbShowExitBtnDesc = "Keep the top-right Exit button visible (turn off for a cleaner screen — you can still exit from the top bar menu)."
+    override val wbKeepSideAppsTitle = "Keep side apps running (Multi-Resume)"
+    override val wbKeepSideAppsDesc = "Prevent OriginOS from pausing (ForceInvisible) side/top strip apps when switching to another app in Workbench."
     override val wbQuickActionsSection = "Quick Access"
     override val wbLaunchNowBtn = "Launch Origin Workbench Now"
     override val wbPinShortcutBtn = "Pin Desktop Shortcut"

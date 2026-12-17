@@ -73,6 +73,11 @@ internal object WorkbenchGates {
         return prefsProvider()?.getBoolean(HookPreferences.KEY_WB_SHOW_EXIT_BUTTON, true) != false
     }
 
+    fun isKeepSideAppsRunning(prefsProvider: () -> SharedPreferences?): Boolean {
+        return isEnabled(prefsProvider) &&
+            prefsProvider()?.getBoolean(HookPreferences.KEY_WB_KEEP_SIDE_APPS_RUNNING, true) != false
+    }
+
     fun installCore(
         module: XposedModule,
         classLoader: ClassLoader,
@@ -179,7 +184,70 @@ internal object WorkbenchGates {
             "isSupportVivoMultiTask",
             prefsProvider,
         )
+        installMultiResumeHook(module, classLoader, prefsProvider)
         scheduleSettingsEnsure(module, prefsProvider)
+    }
+
+    /**
+     * Prevents OriginOS WindowOrganizerController / Task from marking side-strip Workbench
+     * tasks (`windowingMode == 100`) as `mForceInvisible = true`, which causes `TaskFragment.getVisibility()`
+     * to return `INVISIBLE` and pauses/stops background apps whenever the user switches tabs in Workbench.
+     */
+    private fun installMultiResumeHook(
+        module: XposedModule,
+        classLoader: ClassLoader,
+        prefsProvider: () -> SharedPreferences?,
+    ) {
+        runCatching {
+            val taskCls = Class.forName("com.android.server.wm.Task", false, classLoader)
+            val tfCls = Class.forName("com.android.server.wm.TaskFragment", false, classLoader)
+            val getRootTask = tfCls.getDeclaredMethod("getRootTask").apply { isAccessible = true }
+            val getWindowingMode = Class.forName("com.android.server.wm.ConfigurationContainer", false, classLoader)
+                .getMethod("getWindowingMode")
+
+            fun isInVivoMultiTask(obj: Any?): Boolean {
+                if (obj == null) return false
+                return runCatching {
+                    val root = getRootTask.invoke(obj) ?: obj
+                    (getWindowingMode.invoke(root) as? Int) == 100
+                }.getOrDefault(false)
+            }
+
+            val setForceInvisible = taskCls.getDeclaredMethod("setForceInvisible", Boolean::class.javaPrimitiveType)
+                .apply { isAccessible = true }
+            module.hook(setForceInvisible).intercept { chain ->
+                val forceHide = chain.args.firstOrNull() as? Boolean == true
+                if (forceHide && isKeepSideAppsRunning(prefsProvider) && isInVivoMultiTask(chain.thisObject)) {
+                    return@intercept null
+                }
+                chain.proceed()
+            }
+
+            val getForceInvisible = taskCls.getDeclaredMethod("getForceInvisible")
+                .apply { isAccessible = true }
+            module.hook(getForceInvisible).intercept { chain ->
+                if (isKeepSideAppsRunning(prefsProvider) && isInVivoMultiTask(chain.thisObject)) {
+                    return@intercept false
+                }
+                chain.proceed()
+            }
+
+            runCatching {
+                val setPauseAdvance = tfCls.getDeclaredMethod("setPauseAdvanceFlag", Boolean::class.javaPrimitiveType)
+                    .apply { isAccessible = true }
+                module.hook(setPauseAdvance).intercept { chain ->
+                    val pauseAdv = chain.args.firstOrNull() as? Boolean == true
+                    if (pauseAdv && isKeepSideAppsRunning(prefsProvider) && isInVivoMultiTask(chain.thisObject)) {
+                        return@intercept null
+                    }
+                    chain.proceed()
+                }
+            }
+
+            module.log(Log.INFO, TAG, "Hooked Workbench Multi-Resume (Task.setForceInvisible / getForceInvisible)")
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "Workbench Multi-Resume hook skipped: ${err.message}")
+        }
     }
 
     fun installUi(

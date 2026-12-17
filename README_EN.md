@@ -1,4 +1,4 @@
-# OriginHooks v3.4.3
+# OriginHooks v3.4.4
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -40,12 +40,12 @@
 ### Gestures, Multitasking & AI
 | # | Feature | What it does | Support |
 | :-: | :--- | :--- | :-: |
-| 16 | **Circle to Search & Live Translate** | Circle anything on screen to search or live-translate via nav-bar hold, corner swipe, or power button; fixes text reverting loop during full-screen translation. | OS 5 & 6 |
+| 16 | **Circle to Search & Live Translate** *(Fix)* | Circle anything on screen to search or live-translate via nav-bar hold, corner swipe, or power button; fixes text reverting loop during full-screen translation and fixes corner `PointerEventListener` proxy registration in `system_server`. | OS 5 & 6 |
 | 17 | **Small Window for All Apps & Games** | Open any app or game in a floating mini-window, even if Vivo doesn't natively allow it. | OS 5 & 6 |
 | 18 | **Multiple Floating Windows** | Run 2 to 10 floating windows at the same time instead of being limited to 1–2. | OS 5 & 6 |
 | 19 | **Hide from Recents & Protect from Kill All** | Keep selected apps running silently in the background while hidden from Recents and protected from the "Clear All" button. | OS 5 & 6 |
 | 20 | **Customize AI Button** | Remap the AI button to open Notification History, quick system settings, or any app you choose. | OS 5 & 6 |
-| 21 | **Origin Workbench** *(Fix)* | Unlock the foldable-style multi-window workspace on regular bar phones; fixed `SystemUI` `NullPointerException` (`VivoMultiTaskPointInfo.convertToFloatArray()`) when adding apps in Top-Bottom layout on OriginOS 6 bar phones (e.g. `V2352A`). | OS 6 |
+| 21 | **Origin Workbench** *(Fix)* | Unlock the foldable-style multi-window workspace on regular bar phones; added **Keep side apps running (Multi-Resume)** toggle (prevents `Task.setForceInvisible` from pausing side-strip apps when switching tabs), locked manual Top-Bottom layout when tapping apps, and fixed `SystemUI` `NullPointerException` (`VivoMultiTaskPointInfo`) on OriginOS 6 bar phones. | OS 6 |
 
 ### Push Notifications, Security & CN ROM Fixes
 | # | Feature | What it does | Support |

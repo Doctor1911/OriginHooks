@@ -347,6 +347,8 @@ object ChineseStrings : AppStrings {
     override val wbOptionsSection = "显示选项"
     override val wbShowExitBtnTitle = "显示「退出工作台」按钮"
     override val wbShowExitBtnDesc = "在工作台右上角保留快捷退出按钮（关闭后画面更简洁，仍可通过窗口顶部菜单退出）。"
+    override val wbKeepSideAppsTitle = "保持侧边应用后台运行 (Multi-Resume)"
+    override val wbKeepSideAppsDesc = "阻止系统在工作台切换窗口时将侧边/顶部栏应用强制设为不可见并暂停运行。"
     override val wbQuickActionsSection = "快捷入口"
     override val wbLaunchNowBtn = "立即进入 Origin 工作台"
     override val wbPinShortcutBtn = "创建桌面快捷方式"

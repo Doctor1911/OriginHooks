@@ -46,6 +46,7 @@ internal object WorkbenchPhoneLayoutHook {
     private var installed = false
 
     private val scope = ThreadLocal<Frame?>()
+    private val allowManualSwitch = ThreadLocal<Boolean>()
     private val menuItems: MutableMap<Any, Any> = Collections.synchronizedMap(WeakHashMap())
     private val exitMenuItems: MutableMap<Any, Any> = Collections.synchronizedMap(WeakHashMap())
     private val manualLayouts: MutableMap<Any, Boolean> = Collections.synchronizedMap(WeakHashMap())
@@ -586,8 +587,12 @@ internal object WorkbenchPhoneLayoutHook {
                     val self = chain.thisObject ?: return@intercept chain.proceed()
                     val supportField = field(cls, "mIsSupportTopBottomUI")
                     val orig = supportField.getBoolean(self)
-                    if (isLandscapeCoordinator(self, cls) && orig) {
+                    val landscape = isLandscapeCoordinator(self, cls)
+                    val lockedTopBottom = manualLayouts[self]
+                    if (landscape && orig) {
                         supportField.setBoolean(self, false)
+                    } else if (!landscape && lockedTopBottom == true && !orig) {
+                        supportField.setBoolean(self, true)
                     }
                     try {
                         chain.proceed()
@@ -597,20 +602,42 @@ internal object WorkbenchPhoneLayoutHook {
                 }
             }
             runCatching {
-                val switchMethod = cls.getDeclaredMethod("isNeedSwitchLayout", Rect::class.java)
-                switchMethod.isAccessible = true
-                m.hook(switchMethod).intercept { chain ->
-                    if (!WorkbenchGates.isLayoutActive(prefsProvider)) return@intercept chain.proceed()
-                    val self = chain.thisObject
-                    if (self != null && isLandscapeCoordinator(self, cls) &&
-                        runCatching { field(cls, "isUseTopBottomUI").getBoolean(self) }.getOrDefault(false)
-                    ) {
-                        return@intercept true
+                val switchMethods = cls.declaredMethods.filter { it.name == "isNeedSwitchLayout" }
+                for (switchMethod in switchMethods) {
+                    switchMethod.isAccessible = true
+                    m.hook(switchMethod).intercept { chain ->
+                        if (!WorkbenchGates.isLayoutActive(prefsProvider)) return@intercept chain.proceed()
+                        val self = chain.thisObject
+                        if (self != null && isLandscapeCoordinator(self, cls) &&
+                            runCatching { field(cls, "isUseTopBottomUI").getBoolean(self) }.getOrDefault(false)
+                        ) {
+                            return@intercept true
+                        }
+                        if (self != null && manualLayouts.containsKey(self)) {
+                            return@intercept false
+                        }
+                        chain.proceed()
                     }
-                    if (self != null && manualLayouts.containsKey(self)) {
-                        return@intercept false
+                }
+            }
+            runCatching {
+                val directMethods = cls.declaredMethods.filter {
+                    it.name == "switchLayoutDirectly" || it.name == "switchLayout" || it.name == "switchLayoutIfNeed"
+                }
+                for (directMethod in directMethods) {
+                    directMethod.isAccessible = true
+                    m.hook(directMethod).intercept { chain ->
+                        if (!WorkbenchGates.isLayoutActive(prefsProvider)) return@intercept chain.proceed()
+                        if (allowManualSwitch.get() == true) return@intercept chain.proceed()
+                        val self = chain.thisObject ?: return@intercept chain.proceed()
+                        val locked = manualLayouts[self] ?: return@intercept chain.proceed()
+                        if (isLandscapeCoordinator(self, cls)) return@intercept chain.proceed()
+                        val requestedTopBottom = chain.args.firstOrNull { it is Boolean } as? Boolean
+                        if (requestedTopBottom == null || requestedTopBottom != locked) {
+                            return@intercept null
+                        }
+                        chain.proceed()
                     }
-                    chain.proceed()
                 }
             }
         }
@@ -916,7 +943,12 @@ internal object WorkbenchPhoneLayoutHook {
                             controller.javaClass.getMethod("exitFromVivoMultiTask", intT).invoke(controller, 3)
                         } else {
                             val nextTopBottom = !field(hCls, "isUseTopBottomUI").getBoolean(handler)
-                            hCls.getMethod("switchLayoutDirectly", boolT).invoke(handler, nextTopBottom)
+                            allowManualSwitch.set(true)
+                            try {
+                                hCls.getMethod("switchLayoutDirectly", boolT).invoke(handler, nextTopBottom)
+                            } finally {
+                                allowManualSwitch.remove()
+                            }
                             if (field(hCls, "isUseTopBottomUI").getBoolean(handler) == nextTopBottom) {
                                 manualLayouts[handler] = nextTopBottom
                             }

@@ -957,14 +957,20 @@ class CtsFrameworkHook(
                 false,
                 cl,
             )
-            val proxy = Proxy.newProxyInstance(cl, arrayOf(listenerCls)) { _, method, args ->
-                if (method.name == "onPointerEvent" && args != null && args.isNotEmpty()) {
-                    val evt = args[0] as? MotionEvent
-                    if (evt != null) {
-                        cornerDetector.onPointerEvent(evt)
+            val proxy = Proxy.newProxyInstance(cl, arrayOf(listenerCls)) { p, method, args ->
+                when (method.name) {
+                    "onPointerEvent" -> {
+                        val evt = args?.getOrNull(0) as? MotionEvent
+                        if (evt != null) {
+                            cornerDetector.onPointerEvent(evt)
+                        }
+                        null
                     }
+                    "equals" -> p === args?.getOrNull(0)
+                    "hashCode" -> System.identityHashCode(p)
+                    "toString" -> "OriginHooksCornerPointerListener"
+                    else -> null
                 }
-                null
             }
             val registerM = wms.javaClass.getMethod(
                 "registerPointerEventListener",

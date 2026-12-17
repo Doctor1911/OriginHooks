@@ -162,6 +162,7 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featCtsTitle },
             descriptionProvider = { it.featCtsDesc },

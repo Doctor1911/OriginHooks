@@ -347,6 +347,8 @@ object RussianStrings : AppStrings {
     override val wbOptionsSection = "Параметры отображения"
     override val wbShowExitBtnTitle = "Показывать кнопку выхода"
     override val wbShowExitBtnDesc = "Оставить кнопку выхода в правом верхнем углу (отключите для более чистого экрана — выход также доступен в верхнем меню)."
+    override val wbKeepSideAppsTitle = "Не ставить на паузу фоновые окна (Multi-Resume)"
+    override val wbKeepSideAppsDesc = "Запрещает системе приостанавливать (ForceInvisible) приложения на боковой/верхней панели при переключении окон в Рабочей области."
     override val wbQuickActionsSection = "Быстрый доступ"
     override val wbLaunchNowBtn = "Открыть Origin Workbench сейчас"
     override val wbPinShortcutBtn = "Создать ярлык на рабочем столе"

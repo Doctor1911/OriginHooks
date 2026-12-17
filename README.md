@@ -1,4 +1,4 @@
-# OriginHooks v3.4.3
+# OriginHooks v3.4.4
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -40,12 +40,12 @@
 ### Cử chỉ, Đa nhiệm & Trợ lý AI
 | # | Tính năng | Mô tả dễ hiểu | Hỗ trợ |
 | :-: | :--- | :--- | :-: |
-| 16 | **Circle to Search & Dịch trực tiếp** | Khoanh tròn để tìm kiếm hoặc dịch văn bản ngay trên màn hình bằng cách giữ thanh điều hướng, vuốt góc hoặc giữ nút nguồn; sửa lỗi dịch bị nháy quay về chữ gốc. | OS 5 & 6 |
+| 16 | **Circle to Search & Dịch trực tiếp** *(Fix)* | Khoanh tròn để tìm kiếm hoặc dịch văn bản ngay trên màn hình bằng cách giữ thanh điều hướng, vuốt góc hoặc giữ nút nguồn; sửa lỗi dịch bị nháy quay về chữ gốc và sửa lỗi đăng ký `PointerEventListener` vuốt góc trong `system_server`. | OS 5 & 6 |
 | 17 | **Mở cửa sổ nhỏ cho mọi app & game** | Cho phép mở dạng cửa sổ nổi (Mini Window) kể cả với các game hoặc ứng dụng vốn bị máy không hỗ trợ. | OS 5 & 6 |
 | 18 | **Mở nhiều cửa sổ nổi cùng lúc** | Mở đồng thời từ 2 đến 10 cửa sổ nhỏ thay vì bị giới hạn 1–2 cửa sổ như mặc định. | OS 5 & 6 |
 | 19 | **Ẩn khỏi đa nhiệm & chống đóng tất cả** | Giấu ứng dụng đã chọn khỏi màn hình đa nhiệm nhưng vẫn cho chạy ngầm bình thường, và không bị đóng khi bấm nút Xóa tất cả. | OS 5 & 6 |
 | 20 | **Tùy chỉnh nút AI** | Đổi tác vụ của phím/nút AI sang mở Lịch sử thông báo, Cài đặt nhanh hoặc mở thẳng một ứng dụng bất kỳ bạn chọn. | OS 5 & 6 |
-| 21 | **Bàn làm việc Origin (Workbench)** *(Fix)* | Mở khóa chế độ đa nhiệm chia khung kiểu máy gập ngay trên điện thoại thanh thường; sửa lỗi crash `SystemUI` (`VivoMultiTaskPointInfo` null) khi đổi bố cục Trên–Dưới rồi thêm ứng dụng mới trên một số dòng máy thanh OriginOS 6 (như `V2352A`). | OS 6 |
+| 21 | **Bàn làm việc Origin (Workbench)** *(Fix)* | Mở khóa chế độ đa nhiệm chia khung kiểu máy gập ngay trên điện thoại thanh thường; thêm tùy chọn **Giữ app thanh bên chạy ngầm (Multi-Resume)** (ngăn `Task.setForceInvisible` tạm dừng app khi chuyển thẻ), khóa bố cục Trên–Dưới không bị quay về cột trái khi bấm đổi app, và sửa lỗi crash `SystemUI` (`VivoMultiTaskPointInfo` null) trên các máy thanh OriginOS 6. | OS 6 |
 
 ### Thông báo đẩy, Bảo mật & Tối ưu ROM nội địa
 | # | Tính năng | Mô tả dễ hiểu | Hỗ trợ |

@@ -48,6 +48,7 @@ object HookPreferences {
     const val KEY_DOMESTIC_SKIP_APP_LIST_WARN = "domestic_skip_app_list_warn"
     const val KEY_CALL_BANNER_ALL_APPS = "call_banner_all_apps"
     const val KEY_WB_SHOW_EXIT_BUTTON = "wb_show_exit_button"
+    const val KEY_WB_KEEP_SIDE_APPS_RUNNING = "wb_keep_side_apps_running"
     const val KEY_DISABLE_SECURE_BLOCK_DETECT = "disable_secure_block_detect"
     const val KEY_SILENT_REBOOT_BLOCK_INACTIVITY = "silent_reboot_block_inactivity"
     const val KEY_MULTI_FREEFORM_LIMIT = "multi_freeform_limit"
@@ -433,6 +434,12 @@ object HookPreferences {
 
     fun setWbShowExitButton(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_WB_SHOW_EXIT_BUTTON, enabled)
+
+    fun isWbKeepSideAppsRunning(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_WB_KEEP_SIDE_APPS_RUNNING, true)
+
+    fun setWbKeepSideAppsRunning(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_WB_KEEP_SIDE_APPS_RUNNING, enabled)
 
     fun isDisableSecureBlockDetect(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_DISABLE_SECURE_BLOCK_DETECT, true)
