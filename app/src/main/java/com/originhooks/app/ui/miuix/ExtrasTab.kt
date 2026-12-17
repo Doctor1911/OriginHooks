@@ -1,0 +1,1010 @@
+package com.originhooks.app.ui.miuix
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.originhooks.app.R
+import com.originhooks.app.ui.AppIcons
+import com.originhooks.app.ui.AppStrings
+import com.originhooks.app.ui.LocalAppStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+internal enum class ExtraKind { APK, MODULE }
+
+internal data class ExtraCatalogItem(
+    val id: String,
+    val kind: ExtraKind,
+    val version: String,
+    val fileName: String,
+    @DrawableRes val drawableIconRes: Int? = null,
+    val vectorIcon: ImageVector? = null,
+    val iconTint: Color = Color(0xFF3B82F6),
+    val assetPath: String? = null,
+    val githubRawUrl: String? = null,
+    val githubPageUrl: String? = null,
+    val companionApkFileName: String? = null,
+    val companionApkRawUrl: String? = null,
+    val companionApkPageUrl: String? = null,
+    val titleProvider: (AppStrings) -> String,
+    val subtitleProvider: (AppStrings) -> String,
+    val descProvider: (AppStrings) -> String,
+    val noteProvider: (AppStrings) -> String,
+)
+
+internal val EXTRA_CATALOG_ITEMS: List<ExtraCatalogItem> = listOf(
+    // Companion APKs (hosted on GitHub `extras` branch, downloaded on demand)
+    ExtraCatalogItem(
+        id = "apk_gamecube_unlock",
+        kind = ExtraKind.APK,
+        version = "v0.1.42",
+        fileName = "GameCube_Unlock_0.1.42_PD2463_v2.apk",
+        drawableIconRes = R.drawable.ic_ext_gamecube_unlock,
+        githubRawUrl = "https://raw.githubusercontent.com/Doctor1911/OriginHooks/extras/GameCube_Unlock_0.1.42_PD2463_v2.apk",
+        githubPageUrl = "https://github.com/Doctor1911/OriginHooks/blob/extras/GameCube_Unlock_0.1.42_PD2463_v2.apk",
+        titleProvider = { it.extrasGameCubeTitle },
+        subtitleProvider = { it.extrasGameCubeSubtitle },
+        descProvider = { it.extrasGameCubeDesc },
+        noteProvider = { it.extrasGameCubeNote },
+    ),
+    // Bundled TempRoot Modules (ZIPs stored inside app assets)
+    ExtraCatalogItem(
+        id = "vr_killer",
+        kind = ExtraKind.MODULE,
+        version = "v1.1",
+        fileName = "vr_killer_1.1_vi.zip",
+        vectorIcon = AppIcons.CpuChip,
+        iconTint = Color(0xFF0D9488),
+        assetPath = "temproot_modules/vr_killer_1.1_vi.zip",
+        titleProvider = { it.tempRootModVrKillerTitle },
+        subtitleProvider = { it.tempRootModVrKillerDesc },
+        descProvider = { it.tempRootModVrKillerDesc },
+        noteProvider = { it.tempRootModVrKillerNote },
+    ),
+    ExtraCatalogItem(
+        id = "ViPER4Android-RE-AIDL",
+        kind = ExtraKind.MODULE,
+        version = "v2.1.2",
+        fileName = "ViPER4Android-RE-AIDL-v2.1.2-vivo-fix-vi.zip",
+        drawableIconRes = R.drawable.ic_ext_viper4android,
+        assetPath = "temproot_modules/viper4android_aidl_v2.1.2_vivo_fix_vi.zip",
+        companionApkFileName = "ViPER4Android-2.1.2.apk",
+        companionApkRawUrl = "https://github.com/likelikeslike/ViPER4Android/releases/download/2.1.2/ViPER4Android-2.1.2.apk",
+        companionApkPageUrl = "https://github.com/likelikeslike/ViPER4Android/releases/tag/2.1.2",
+        titleProvider = { it.tempRootModV4aTitle },
+        subtitleProvider = { it.tempRootModV4aDesc },
+        descProvider = { it.tempRootModV4aDesc },
+        noteProvider = { it.tempRootModV4aNote },
+    ),
+    ExtraCatalogItem(
+        id = "v2463a_charge_boost",
+        kind = ExtraKind.MODULE,
+        version = "v3579",
+        fileName = "v2463a_iqoo_neo_10_pro_plus_charge_boost_vi.zip",
+        vectorIcon = AppIcons.Bolt,
+        iconTint = Color(0xFFD97706),
+        assetPath = "temproot_modules/v2463a_iqoo_neo_10_pro_plus_charge_boost_vi.zip",
+        titleProvider = { it.tempRootModChargeBoostTitle },
+        subtitleProvider = { it.tempRootModChargeBoostDesc },
+        descProvider = { it.tempRootModChargeBoostDesc },
+        noteProvider = { it.tempRootModChargeBoostNote },
+    ),
+    ExtraCatalogItem(
+        id = "vivo_iqoo_thermal_killer",
+        kind = ExtraKind.MODULE,
+        version = "v2.9-unlock",
+        fileName = "vivo_iqoo_thermal_killer_v2.9_unlock_vi.zip",
+        vectorIcon = AppIcons.Flame,
+        iconTint = Color(0xFFEA580C),
+        assetPath = "temproot_modules/vivo_iqoo_thermal_killer_v2.9_unlock_vi.zip",
+        titleProvider = { it.tempRootModThermalTitle },
+        subtitleProvider = { it.tempRootModThermalDesc },
+        descProvider = { it.tempRootModThermalDesc },
+        noteProvider = { it.tempRootModThermalNote },
+    ),
+    ExtraCatalogItem(
+        id = "ksu_antimagica_fix",
+        kind = ExtraKind.MODULE,
+        version = "v1.0-multi",
+        fileName = "ksu_antimagica_fix_v1.0_multi_vi.zip",
+        vectorIcon = AppIcons.Shield,
+        iconTint = Color(0xFF16A34A),
+        assetPath = "temproot_modules/ksu_antimagica_fix_v1.0_multi_vi.zip",
+        titleProvider = { it.tempRootModAntiMagicaTitle },
+        subtitleProvider = { it.tempRootModAntiMagicaDesc },
+        descProvider = { it.tempRootModAntiMagicaDesc },
+        noteProvider = { it.tempRootModAntiMagicaNote },
+    ),
+)
+
+@Composable
+fun MiuixExtrasTab(
+    listState: LazyListState,
+    contentPadding: PaddingValues,
+    onOpenItem: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalAppStrings.current
+    val apkItems = remember { EXTRA_CATALOG_ITEMS.filter { it.kind == ExtraKind.APK } }
+    val moduleItems = remember { EXTRA_CATALOG_ITEMS.filter { it.kind == ExtraKind.MODULE } }
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(
+            top = contentPadding.calculateTopPadding() + 10.dp,
+            bottom = contentPadding.calculateBottomPadding() + 20.dp,
+            start = 12.dp,
+            end = 12.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (apkItems.isNotEmpty()) {
+            item(key = "extras_apps_section") {
+                SmallTitle(text = strings.extrasAppsSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    apkItems.forEachIndexed { idx, item ->
+                        ExtraCatalogRow(
+                            item = item,
+                            strings = strings,
+                            onClick = { onOpenItem(item.id) },
+                        )
+                        if (idx < apkItems.lastIndex) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        if (moduleItems.isNotEmpty()) {
+            item(key = "extras_modules_section") {
+                SmallTitle(text = strings.extrasModulesSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    moduleItems.forEachIndexed { idx, item ->
+                        ExtraCatalogRow(
+                            item = item,
+                            strings = strings,
+                            onClick = { onOpenItem(item.id) },
+                        )
+                        if (idx < moduleItems.lastIndex) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtraCatalogIcon(
+    item: ExtraCatalogItem,
+    size: Dp,
+    cornerRadius: Dp,
+) {
+    val drawableRes = item.drawableIconRes
+    if (drawableRes != null) {
+        Image(
+            painter = painterResource(id = drawableRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(size)
+                .clip(RoundedCornerShape(cornerRadius)),
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(RoundedCornerShape(cornerRadius))
+                .background(item.iconTint.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = item.vectorIcon ?: AppIcons.CubeBox,
+                contentDescription = null,
+                tint = item.iconTint,
+                modifier = Modifier.size(size * 0.56f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExtraCatalogRow(
+    item: ExtraCatalogItem,
+    strings: AppStrings,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExtraCatalogIcon(
+            item = item,
+            size = 42.dp,
+            cornerRadius = 11.dp,
+        )
+        Spacer(Modifier.width(13.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = item.titleProvider(strings),
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.13f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = item.version,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                }
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = item.subtitleProvider(strings),
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = AppIcons.ChevronRight,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+private data class DeployResult(
+    val success: Boolean,
+    val log: String,
+)
+
+@Composable
+fun ExtraItemDetailScreen(
+    itemId: String,
+    onBack: () -> Unit,
+) {
+    val item = remember(itemId) { EXTRA_CATALOG_ITEMS.firstOrNull { it.id == itemId } }
+    if (item == null) {
+        onBack()
+        return
+    }
+
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val scope = rememberCoroutineScope()
+    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+
+    var busyAction by remember { mutableStateOf<String?>(null) } // "download", "export", "deploy"
+    var downloadProgress by remember { mutableIntStateOf(-1) }
+    var operationLog by remember { mutableStateOf("") }
+
+    BackHandler(onBack = onBack)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = item.titleProvider(strings),
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = AppIcons.Back,
+                            contentDescription = strings.back,
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 12.dp,
+                bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                start = 12.dp,
+                end = 12.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Header Card (Icon + Name + Version + Kind)
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExtraCatalogIcon(
+                            item = item,
+                            size = 56.dp,
+                            cornerRadius = 14.dp,
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.titleProvider(strings),
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = item.version,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.primary,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = if (item.kind == ExtraKind.APK) {
+                                            strings.extrasApkBadge
+                                        } else {
+                                            strings.extrasModuleBadge
+                                        },
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Purpose & Notes
+            item {
+                SmallTitle(text = strings.extrasPurposeSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            text = item.descProvider(strings),
+                            style = MiuixTheme.textStyles.body1,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = item.noteProvider(strings),
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
+            // Download / Deploy Section
+            item {
+                SmallTitle(text = strings.extrasDownloadSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (item.kind == ExtraKind.APK) {
+                            val rawUrl = item.githubRawUrl.orEmpty()
+                            val pageUrl = item.githubPageUrl ?: rawUrl
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                                    .clickable { openUrlInBrowser(context, pageUrl) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.extrasGithubLinkLabel,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = item.fileName,
+                                        fontSize = 12.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MiuixTheme.colorScheme.primary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = AppIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+
+                            val dlLabel = if (busyAction == "download") {
+                                if (downloadProgress in 0..100) {
+                                    "${strings.extrasDownloadingBtn} ($downloadProgress%)"
+                                } else {
+                                    strings.extrasDownloadingBtn
+                                }
+                            } else {
+                                strings.extrasDownloadBtn
+                            }
+
+                            TextButton(
+                                text = dlLabel,
+                                enabled = busyAction == null && rawUrl.isNotBlank(),
+                                onClick = {
+                                    busyAction = "download"
+                                    downloadProgress = 0
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) {
+                                            downloadUrlToDownloads(
+                                                context = context,
+                                                urlStr = rawUrl,
+                                                fileName = item.fileName,
+                                                mimeType = "application/vnd.android.package-archive",
+                                                onProgress = { pct ->
+                                                    downloadProgress = pct
+                                                },
+                                            )
+                                        }
+                                        busyAction = null
+                                        downloadProgress = -1
+                                        if (res.isSuccess) {
+                                            val savedName = res.getOrThrow()
+                                            operationLog = "[APK] ${strings.extrasDownloadSuccess}$savedName"
+                                            Toast.makeText(
+                                                context,
+                                                "${strings.extrasDownloadSuccess}$savedName",
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        } else {
+                                            val err = res.exceptionOrNull()?.message ?: "unknown error"
+                                            operationLog = "[APK ERROR] $err"
+                                            Toast.makeText(
+                                                context,
+                                                "${strings.extrasDownloadFailed}: $err",
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            TextButton(
+                                text = strings.extrasOpenBrowserBtn,
+                                enabled = busyAction == null && pageUrl.isNotBlank(),
+                                onClick = { openUrlInBrowser(context, pageUrl) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            // Module ZIP (bundled in APK assets)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Download/${item.fileName}",
+                                        fontSize = 12.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "/data/adb/modules/${item.id}",
+                                        fontSize = 11.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                            }
+
+                            TextButton(
+                                text = if (busyAction == "export") strings.tempRootExportingBtn else strings.tempRootExportBtn,
+                                enabled = busyAction == null,
+                                onClick = {
+                                    busyAction = "export"
+                                    scope.launch {
+                                        val exported = withContext(Dispatchers.IO) {
+                                            exportBundledModuleToDownloads(context, item)
+                                        }
+                                        busyAction = null
+                                        if (exported.isSuccess) {
+                                            val savedName = exported.getOrThrow()
+                                            operationLog = "[ZIP] ${strings.tempRootExportSuccess}$savedName"
+                                            Toast.makeText(
+                                                context,
+                                                "${strings.tempRootExportSuccess}$savedName",
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        } else {
+                                            val errMsg = exported.exceptionOrNull()?.message ?: "unknown error"
+                                            operationLog = "[ZIP ERROR] $errMsg"
+                                            Toast.makeText(
+                                                context,
+                                                "${strings.tempRootExportFailed}: $errMsg",
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            TextButton(
+                                text = if (busyAction == "deploy") strings.tempRootDeployingBtn else strings.tempRootDeployBtn,
+                                enabled = busyAction == null,
+                                onClick = {
+                                    busyAction = "deploy"
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) {
+                                            deployBundledModule(context, item)
+                                        }
+                                        busyAction = null
+                                        operationLog = "=== ${item.titleProvider(strings)} (${item.version}) ===\n${res.log}"
+                                        Toast.makeText(
+                                            context,
+                                            if (res.success) strings.tempRootDeploySuccess else strings.tempRootDeployFailed,
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            val compApkUrl = item.companionApkRawUrl
+                            val compApkName = item.companionApkFileName
+                            if (!compApkUrl.isNullOrBlank() && !compApkName.isNullOrBlank()) {
+                                val compPageUrl = item.companionApkPageUrl ?: compApkUrl
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                                        .clickable { openUrlInBrowser(context, compPageUrl) }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = strings.extrasCompanionApkLabel,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = compApkName,
+                                            fontSize = 12.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MiuixTheme.colorScheme.primary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = AppIcons.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+
+                                val compDlLabel = if (busyAction == "download") {
+                                    if (downloadProgress in 0..100) {
+                                        "${strings.extrasDownloadingBtn} ($downloadProgress%)"
+                                    } else {
+                                        strings.extrasDownloadingBtn
+                                    }
+                                } else {
+                                    strings.extrasDownloadCompanionApkBtn
+                                }
+
+                                TextButton(
+                                    text = compDlLabel,
+                                    enabled = busyAction == null,
+                                    onClick = {
+                                        busyAction = "download"
+                                        downloadProgress = 0
+                                        scope.launch {
+                                            val res = withContext(Dispatchers.IO) {
+                                                downloadUrlToDownloads(
+                                                    context = context,
+                                                    urlStr = compApkUrl,
+                                                    fileName = compApkName,
+                                                    mimeType = "application/vnd.android.package-archive",
+                                                    onProgress = { pct -> downloadProgress = pct },
+                                                )
+                                            }
+                                            busyAction = null
+                                            downloadProgress = -1
+                                            if (res.isSuccess) {
+                                                val savedName = res.getOrThrow()
+                                                operationLog = "[APK] ${strings.extrasDownloadSuccess}$savedName"
+                                                Toast.makeText(
+                                                    context,
+                                                    "${strings.extrasDownloadSuccess}$savedName",
+                                                    Toast.LENGTH_LONG,
+                                                ).show()
+                                            } else {
+                                                val err = res.exceptionOrNull()?.message ?: "unknown error"
+                                                operationLog = "[APK ERROR] $err"
+                                                Toast.makeText(
+                                                    context,
+                                                    "${strings.extrasDownloadFailed}: $err",
+                                                    Toast.LENGTH_LONG,
+                                                ).show()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (operationLog.isNotBlank()) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SmallTitle(text = strings.tempRootLogSection)
+                        TextButton(
+                            text = strings.tempRootClearLogBtn,
+                            onClick = { operationLog = "" },
+                        )
+                    }
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = operationLog,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun openUrlInBrowser(context: Context, url: String) {
+    runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+}
+
+private fun downloadUrlToDownloads(
+    context: Context,
+    urlStr: String,
+    fileName: String,
+    mimeType: String,
+    onProgress: (Int) -> Unit,
+): Result<String> {
+    return runCatching {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "OriginHooks-Android")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                error("HTTP $code")
+            }
+            val totalBytes = conn.contentLengthLong
+            conn.inputStream.use { input ->
+                saveStreamToDownloads(
+                    context = context,
+                    fileName = fileName,
+                    mimeType = mimeType,
+                ) { out ->
+                    val buf = ByteArray(16 * 1024)
+                    var readTotal = 0L
+                    var lastPct = -1
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                        readTotal += n
+                        if (totalBytes > 0L) {
+                            val pct = ((readTotal * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                onProgress(pct)
+                            }
+                        }
+                    }
+                }
+            }
+            fileName
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
+
+private fun exportBundledModuleToDownloads(
+    context: Context,
+    item: ExtraCatalogItem,
+): Result<String> {
+    val assetPath = item.assetPath ?: return Result.failure(IllegalStateException("Missing assetPath"))
+    return runCatching {
+        context.assets.open(assetPath).use { input ->
+            saveStreamToDownloads(
+                context = context,
+                fileName = item.fileName,
+                mimeType = "application/zip",
+            ) { out ->
+                input.copyTo(out)
+            }
+        }
+        item.fileName
+    }
+}
+
+private fun saveStreamToDownloads(
+    context: Context,
+    fileName: String,
+    mimeType: String,
+    writer: (java.io.OutputStream) -> Unit,
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        runCatching {
+            resolver.delete(
+                collection,
+                "${MediaStore.Downloads.DISPLAY_NAME} = ?",
+                arrayOf(fileName),
+            )
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, mimeType)
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values)
+            ?: error("MediaStore insert returned null")
+        try {
+            resolver.openOutputStream(uri)?.use(writer)
+                ?: error("Cannot open output stream for Download")
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (e: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
+        }
+    } else {
+        @Suppress("DEPRECATION")
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        if (!dir.exists()) dir.mkdirs()
+        val outFile = File(dir, fileName)
+        FileOutputStream(outFile).use(writer)
+    }
+}
+
+private fun deployBundledModule(
+    context: Context,
+    item: ExtraCatalogItem,
+): DeployResult {
+    val assetPath = item.assetPath ?: return DeployResult(false, "Missing assetPath")
+    val cachedZip = File(context.cacheDir, item.fileName)
+    return runCatching {
+        context.assets.open(assetPath).use { input ->
+            FileOutputStream(cachedZip).use { output ->
+                input.copyTo(output)
+            }
+        }
+        val safeSrc = cachedZip.absolutePath.replace("'", "'\\''")
+        val safeId = item.id.replace("'", "'\\''")
+        val tmpZip = "/data/local/tmp/originhooks_mod_${item.id}.zip"
+
+        // Note: NEVER uses recursive force-delete in root commands; only removes the single temp ZIP.
+        val script = """
+            SRC='$safeSrc'
+            MOD_ID='$safeId'
+            TMPZIP='$tmpZip'
+            cp -f "${'$'}SRC" "${'$'}TMPZIP" || { echo "Khong the sao chep file zip tam"; exit 1; }
+            chmod 0644 "${'$'}TMPZIP"
+
+            KSUD=""
+            if [ -x /data/adb/ksu/bin/ksud ]; then
+                KSUD="/data/adb/ksu/bin/ksud"
+            elif command -v ksud >/dev/null 2>&1; then
+                KSUD="${'$'}(command -v ksud)"
+            fi
+
+            APD=""
+            if [ -x /data/adb/ap/bin/apd ]; then
+                APD="/data/adb/ap/bin/apd"
+            elif command -v apd >/dev/null 2>&1; then
+                APD="${'$'}(command -v apd)"
+            fi
+
+            RC=0
+            if [ -n "${'$'}KSUD" ]; then
+                echo "> Cai dat qua KernelSU (${'$'}KSUD module install)..."
+                "${'$'}KSUD" module install "${'$'}TMPZIP"
+                RC=${'$'}?
+            elif [ -n "${'$'}APD" ]; then
+                echo "> Cai dat qua APatch (${'$'}APD module install)..."
+                "${'$'}APD" module install "${'$'}TMPZIP"
+                RC=${'$'}?
+            elif command -v magisk >/dev/null 2>&1; then
+                echo "> Cai dat qua Magisk (magisk --install-module)..."
+                magisk --install-module "${'$'}TMPZIP"
+                RC=${'$'}?
+            else
+                echo "> Khong thay ksud/apd/magisk — giai nen truc tiep vao /data/adb/modules/${'$'}MOD_ID..."
+                TARGET="/data/adb/modules/${'$'}MOD_ID"
+                mkdir -p "${'$'}TARGET"
+                unzip -o "${'$'}TMPZIP" -x "META-INF/*" -d "${'$'}TARGET"
+                RC=${'$'}?
+                if [ "${'$'}RC" -eq 0 ]; then
+                    for f in service.sh late-load.sh post-fs-data.sh action.sh uninstall.sh start_temproot.sh stop_temproot.sh logdump.sh vrkiller bin/vfcs_boost; do
+                        [ -f "${'$'}TARGET/${'$'}f" ] && chmod 0755 "${'$'}TARGET/${'$'}f"
+                    done
+                fi
+            fi
+
+            rm -f "${'$'}TMPZIP"
+            exit ${'$'}RC
+        """.trimIndent()
+
+        val proc = ProcessBuilder("su", "-c", script)
+            .redirectErrorStream(true)
+            .start()
+        val output = proc.inputStream.bufferedReader().readText().trim()
+        val exit = proc.waitFor()
+        cachedZip.delete()
+        DeployResult(
+            success = exit == 0,
+            log = output.ifBlank { if (exit == 0) "OK (exit 0)" else "Failed (exit $exit)" },
+        )
+    }.getOrElse { err ->
+        cachedZip.delete()
+        DeployResult(success = false, log = err.message ?: "Unknown deployment error")
+    }
+}

@@ -46,7 +46,6 @@ class IslandSpringAnimHook(
     fun install(classLoader: ClassLoader) {
         reloadConfig()
         tryHookIn(classLoader)
-        installDynamicClassLoaderHook()
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -87,27 +86,9 @@ class IslandSpringAnimHook(
         }
     }
 
-    @SuppressLint("PrivateApi")
-    private fun installDynamicClassLoaderHook() {
-        if (!loadClassHookInstalled.compareAndSet(false, true)) return
-        runCatching {
-            val loadClassMethod = ClassLoader::class.java.getDeclaredMethod(
-                "loadClass",
-                String::class.java,
-                Boolean::class.javaPrimitiveType,
-            )
-            loadClassMethod.isAccessible = true
-            module.hook(loadClassMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    val res = chain.proceed()
-                    if (chain.getArg(0) == CLASS_ISLAND_ANIM_CONFIGS) {
-                        (res as? Class<*>)?.let { hookAnimConfigsClass(it) }
-                    }
-                    res
-                }
-        }
-    }
+    // Dynamic SystemUIPlugin ClassLoader discovery is handled centrally by
+    // OriginHooksModule.listenForSystemUiPluginClassLoader() via BaseDexClassLoader,
+    // avoiding global ClassLoader.loadClass interception overhead on SystemUI startup.
 
     private fun hookAnimConfigsClass(cfgCls: Class<*>) {
         if (!hookedConfigClasses.add(cfgCls)) return

@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
+import com.originhooks.app.xposed.handlers.AutoBypassChargeHook
 import com.originhooks.app.xposed.handlers.AutoEnableShowTouchesBootHook
 import com.originhooks.app.xposed.handlers.BlockDomesticPromptsHook
 import com.originhooks.app.xposed.handlers.BlockSilentRebootHook
@@ -107,6 +108,7 @@ class OriginHooksModule : XposedModule() {
     private var keepLockscreenNotifHook: KeepLockscreenNotifHook? = null
     private var customStatusBarHook: CustomStatusBarHook? = null
     private var flashNotifHook: FlashNotificationHook? = null
+    private var autoBypassChargeHook: AutoBypassChargeHook? = null
     private var rogHudHook: RogRealtimeHudHook? = null
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -141,6 +143,7 @@ class OriginHooksModule : XposedModule() {
         keepLockscreenNotifHook?.onRemotePrefsChanged(key)
         customStatusBarHook?.onRemotePrefsChanged(key)
         flashNotifHook?.onRemotePrefsChanged(key)
+        autoBypassChargeHook?.onRemotePrefsChanged(key)
         rogHudHook?.onRemotePrefsChanged(key)
     }
 
@@ -243,6 +246,7 @@ class OriginHooksModule : XposedModule() {
         wifiFlowHook?.exportState(saved)
         clipboardOverlayHook?.exportState(saved)
         flashNotifHook?.exportState(saved)
+        autoBypassChargeHook?.exportState(saved)
         param.setSavedInstanceState(saved)
         return true
     }
@@ -371,6 +375,11 @@ class OriginHooksModule : XposedModule() {
         flashNotifHook = flashHook
         flashHook.install(classLoader)
         if (savedState != null) flashHook.restoreState(savedState)
+
+        val bypassHook = AutoBypassChargeHook(this) { ensureRemotePrefs() }
+        autoBypassChargeHook = bypassHook
+        bypassHook.install(classLoader)
+        if (savedState != null) bypassHook.restoreState(savedState)
 
         WorkbenchGates.installSystemServer(this, classLoader) { ensureRemotePrefs() }
     }

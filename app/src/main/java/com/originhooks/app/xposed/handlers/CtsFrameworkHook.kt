@@ -100,6 +100,9 @@ class CtsFrameworkHook(
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi", "DiscouragedApi")
     private fun installProviderAndBootHooks(cl: ClassLoader) {
+        // SystemServer.startOtherServices + Resources.getString(int) only matter when CTS is enabled at boot.
+        // Skipping them when CTS is disabled avoids global Resources.getString interception during soft-reboot.
+        if (!isEnabled()) return
         runCatching {
             val resId = Resources.getSystem().getIdentifier(
                 "config_defaultContextualSearchPackageName",

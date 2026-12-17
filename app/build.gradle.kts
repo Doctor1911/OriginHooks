@@ -24,8 +24,8 @@ android {
         applicationId = "io.github.doctor1911.originhooks"
         minSdk = 29
         targetSdk = 35
-        versionCode = 72
-        versionName = "3.4.1"
+        versionCode = 73
+        versionName = "3.4.2"
 
         ndk {
             abiFilters += "arm64-v8a"

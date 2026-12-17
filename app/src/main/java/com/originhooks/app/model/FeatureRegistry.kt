@@ -39,6 +39,7 @@ object FeatureRegistry {
     const val FEATURE_CUSTOM_STATUS_BAR = "custom_status_bar"
     const val FEATURE_FLASH_NOTIF = "flash_notification"
     const val FEATURE_ROG_REALTIME_HUD = "rog_realtime_hud"
+    const val FEATURE_AUTO_BYPASS_CHARGE = "auto_bypass_charge"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -355,7 +356,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.FIX,
             titleProvider = { it.featUniversalBadgeTitle },
             descriptionProvider = { it.featUniversalBadgeDesc },
             lsposedInstructionProvider = { it.featUniversalBadgeLsposedHint },
@@ -391,6 +391,7 @@ object FeatureRegistry {
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featKeepLockNotifTitle },
             descriptionProvider = { it.featKeepLockNotifDesc },
@@ -403,8 +404,8 @@ object FeatureRegistry {
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = true,
-            defaultEnabled = false,
             badge = FeatureBadge.FIX,
+            defaultEnabled = false,
             titleProvider = { it.featCustomSbTitle },
             descriptionProvider = { it.featCustomSbDesc },
             lsposedInstructionProvider = { it.featCustomSbLsposedHint },
@@ -428,10 +429,24 @@ object FeatureRegistry {
             targetAppLabel = "GameCube",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featRogHudTitle },
             descriptionProvider = { it.featRogHudDesc },
             lsposedInstructionProvider = { it.featRogHudLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_AUTO_BYPASS_CHARGE,
+            category = FeatureCategory.CHARGING,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featBypassTitle },
+            descriptionProvider = { it.featBypassDesc },
+            lsposedInstructionProvider = { it.featBypassLsposedHint },
         ),
     )
 

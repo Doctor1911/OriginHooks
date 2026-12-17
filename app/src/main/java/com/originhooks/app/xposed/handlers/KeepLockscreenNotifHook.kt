@@ -50,6 +50,8 @@ class KeepLockscreenNotifHook(
     @Volatile private var styleSettingsValueField: Field? = null
     @Volatile private var keyguardNotifControllerInstance: Any? = null
     @Volatile private var restoreDefaultStyleMethod: Method? = null
+    private val hookedUnseenFilterClasses: MutableSet<Class<*>> =
+        java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(java.util.WeakHashMap()))
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -138,32 +140,98 @@ class KeepLockscreenNotifHook(
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     private fun hookUnseenNotifFilters(cl: ClassLoader) {
-        val unseenClasses = listOf(
-            // OriginOS 6 (Android 16)
+        // 1. Direct class-name attempts (unobfuscated OS 5 / AOSP builds)
+        val directClasses = listOf(
             "com.android.systemui.statusbar.notification.collection.coordinator.OriginalUnseenKeyguardCoordinator\$unseenNotifFilter\$1",
-            // OriginOS 5 (Android 15)
             "com.android.systemui.statusbar.notification.collection.coordinator.KeyguardCoordinator\$unseenNotifFilter\$1",
         )
-        var hooked = 0
-        for (clsName in unseenClasses) {
+        for (clsName in directClasses) {
             runCatching {
                 val cls = Class.forName(clsName, false, cl)
-                for (method in cls.declaredMethods) {
-                    if (method.name == "shouldFilterOut" && method.parameterCount == 2) {
+                hookUnseenFilterClass(cls)
+            }
+        }
+
+        // 2. Dynamic discovery on OS 6 (where R8 merges/renames the anonymous unseenNotifFilter class)
+        //    AND OS 5: hook Coordinator.attach(NotifPipeline) and NotifPipeline.addFinalizeFilter(NotifFilter)
+        //    to read the actual runtime class of `unseenNotifFilter` and hook its `shouldFilterOut`.
+        val coordinatorClasses = listOf(
+            "com.android.systemui.statusbar.notification.collection.coordinator.OriginalUnseenKeyguardCoordinator",
+            "com.android.systemui.statusbar.notification.collection.coordinator.KeyguardCoordinator",
+        )
+        for (coordName in coordinatorClasses) {
+            runCatching {
+                val coordCls = Class.forName(coordName, false, cl)
+                val filterField = findField(coordCls, "unseenNotifFilter")
+                // Also inspect the field's declared type immediately (works even on Hot Reload!)
+                if (filterField != null && filterField.type.name != "com.android.systemui.statusbar.notification.collection.listbuilder.pluggable.NotifFilter") {
+                    hookUnseenFilterClass(filterField.type)
+                }
+                for (method in coordCls.declaredMethods) {
+                    if (method.name == "attach" && method.parameterCount == 1) {
                         method.isAccessible = true
                         module.hook(method)
                             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                             .intercept { chain ->
-                                if (enabled) return@intercept false
+                                val self = chain.thisObject
+                                if (self != null && filterField != null) {
+                                    runCatching { filterField.get(self) }
+                                        .getOrNull()
+                                        ?.let { hookUnseenFilterClass(it.javaClass) }
+                                }
                                 chain.proceed()
                             }
-                        hooked++
                     }
                 }
             }
         }
+
+        // 3. Fallback: catch any NotifFilter registered in NotifPipeline whose name contains "unseen"
+        runCatching {
+            val pipelineCls = Class.forName(
+                "com.android.systemui.statusbar.notification.collection.NotifPipeline",
+                false,
+                cl,
+            )
+            for (method in pipelineCls.declaredMethods) {
+                if (method.name == "addFinalizeFilter" && method.parameterCount == 1) {
+                    method.isAccessible = true
+                    module.hook(method)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val filter = chain.getArg(0)
+                            if (filter != null) {
+                                val filterName = runCatching {
+                                    findField(filter.javaClass, "mName")?.get(filter) as? String
+                                }.getOrNull().orEmpty()
+                                if (filterName.contains("unseen", ignoreCase = true)) {
+                                    hookUnseenFilterClass(filter.javaClass)
+                                }
+                            }
+                            chain.proceed()
+                        }
+                }
+            }
+        }
+    }
+
+    private fun hookUnseenFilterClass(cls: Class<*>) {
+        if (!hookedUnseenFilterClasses.add(cls)) return
+        var hooked = 0
+        for (method in cls.declaredMethods) {
+            if (method.name == "shouldFilterOut" && method.parameterCount == 2) {
+                method.isAccessible = true
+                module.hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (enabled) return@intercept false
+                        chain.proceed()
+                    }
+                hooked++
+            }
+        }
         if (hooked > 0) {
-            module.log(Log.INFO, TAG, "Hooked unseen lockscreen notification filter ($hooked methods)")
+            module.log(Log.INFO, TAG, "Hooked unseen lockscreen notification filter ${cls.name} ($hooked methods)")
         }
     }
 

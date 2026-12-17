@@ -104,15 +104,18 @@ fun MiuixShell(
     // Hoisted scroll & filter states so returning from any feature detail screen preserves exact position!
     val homeListState = rememberLazyListState()
     val featuresListState = rememberLazyListState()
+    val extrasListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
-    var selectedFeatureFilter by rememberSaveable { mutableStateOf("ALL") }
+    var openExtraItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var collapsedCategories by remember { mutableStateOf(FeatureCategory.entries.toSet()) }
-    var featureSearchOpen by rememberSaveable { mutableStateOf(false) }
-    var featureSearchQuery by rememberSaveable { mutableStateOf("") }
 
     MiuixTheme(controller = themeController) {
-        if (state.openTempRootModules) {
-            TempRootModulesScreen(onBack = actions.onCloseTempRootModules)
+        val activeExtraId = openExtraItemId
+        if (activeExtraId != null) {
+            ExtraItemDetailScreen(
+                itemId = activeExtraId,
+                onBack = { openExtraItemId = null },
+            )
             return@MiuixTheme
         }
 
@@ -516,9 +519,18 @@ fun MiuixShell(
                 RogRealtimeHudSettingsScreen(
                     isFeatureEnabled = isEnabled,
                     isGameCubeScopeGranted = state.isGameCubeScopeGranted,
-                    onForceStopGameCube = {
-                        actions.onForceStopPackages(listOf(FeatureRegistry.PKG_VIVO_GAMECUBE))
-                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
+
+            FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE }
+                    ?.isEnabled == true
+                AutoBypassChargeSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
                 return@MiuixTheme
@@ -526,28 +538,14 @@ fun MiuixShell(
         }
 
         val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-        val titles = listOf(strings.tabHome, strings.tabFeatures, strings.tabSettings)
-        val icons = listOf(AppIcons.Home, AppIcons.Extension, AppIcons.Settings)
+        val titles = listOf(strings.tabHome, strings.tabFeatures, strings.tabExtras, strings.tabSettings)
+        val icons = listOf(AppIcons.Home, AppIcons.Extension, AppIcons.CubeBox, AppIcons.Settings)
 
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = if (state.selectedTab == 0) strings.appName else titles[state.selectedTab],
                     actions = {
-                        if (state.selectedTab == 1) {
-                            IconButton(
-                                onClick = {
-                                    featureSearchOpen = !featureSearchOpen
-                                    if (!featureSearchOpen) featureSearchQuery = ""
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = if (featureSearchOpen) AppIcons.Close else AppIcons.Search,
-                                    contentDescription = strings.featureSearchBtnDesc,
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
                         if (state.selectedTab == 0 || state.selectedTab == 1) {
                             IconButton(onClick = actions.onRefresh) {
                                 Icon(
@@ -590,8 +588,6 @@ fun MiuixShell(
                     state = state,
                     actions = actions,
                     listState = featuresListState,
-                    selectedFilter = selectedFeatureFilter,
-                    onSelectFilter = { selectedFeatureFilter = it },
                     collapsedCategories = collapsedCategories,
                     onToggleCategoryCollapse = { cat ->
                         collapsedCategories = if (cat in collapsedCategories) {
@@ -600,10 +596,13 @@ fun MiuixShell(
                             collapsedCategories + cat
                         }
                     },
-                    searchOpen = featureSearchOpen,
-                    searchQuery = featureSearchQuery,
-                    onSearchQueryChange = { featureSearchQuery = it },
                     contentPadding = innerPadding,
+                    modifier = listModifier,
+                )
+                2 -> MiuixExtrasTab(
+                    listState = extrasListState,
+                    contentPadding = innerPadding,
+                    onOpenItem = { openExtraItemId = it },
                     modifier = listModifier,
                 )
                 else -> MiuixSettingsTab(
@@ -1112,13 +1111,8 @@ private fun MiuixFeaturesTab(
     state: OriginHooksUiState,
     actions: OriginHooksActions,
     listState: LazyListState,
-    selectedFilter: String,
-    onSelectFilter: (String) -> Unit,
     collapsedCategories: Set<FeatureCategory>,
     onToggleCategoryCollapse: (FeatureCategory) -> Unit,
-    searchOpen: Boolean,
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -1126,40 +1120,12 @@ private fun MiuixFeaturesTab(
     var infoDialogFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
     var pendingStrongAuthEnable by remember { mutableStateOf(false) }
 
-    val enabledTotal = remember(state.features) { state.features.count { it.isEnabled } }
-    val normalizedQuery = searchQuery.trim().lowercase()
-    val isFilteringSingleOrSearch = normalizedQuery.isNotEmpty() || selectedFilter != "ALL"
-
-    val filteredFeatures = remember(state.features, selectedFilter, normalizedQuery, strings) {
-        state.features.filter { item ->
-            val passFilter = when (selectedFilter) {
-                "ALL" -> true
-                "ENABLED" -> item.isEnabled
-                else -> item.feature.category.name == selectedFilter
-            }
-            val passQuery = normalizedQuery.isEmpty() ||
-                item.feature.titleProvider(strings).lowercase().contains(normalizedQuery) ||
-                item.feature.targetPackage.lowercase().contains(normalizedQuery) ||
-                item.feature.descriptionProvider(strings).lowercase().contains(normalizedQuery)
-            passFilter && passQuery
-        }
-    }
-
-    val groupedFeatures = remember(filteredFeatures) {
+    val groupedFeatures = remember(state.features) {
         FeatureCategory.entries.mapNotNull { cat ->
-            val items = filteredFeatures.filter { it.feature.category == cat }
+            val items = state.features.filter { it.feature.category == cat }
             if (items.isEmpty()) null else cat to items
         }
     }
-
-    val filterChips = listOf(
-        "ALL" to "${strings.filterAll} (${state.features.size})",
-        "ENABLED" to "${strings.filterEnabled} ($enabledTotal)",
-        FeatureCategory.UI_STATUSBAR.name to strings.catUiStatusBar,
-        FeatureCategory.SYSTEM_NETWORK.name to strings.catSystemNetwork,
-        FeatureCategory.CN_RESTRICTIONS.name to strings.catCnRestrictions,
-        FeatureCategory.GESTURES_AI.name to strings.catGesturesAi,
-    )
 
     LazyColumn(
         state = listState,
@@ -1172,132 +1138,16 @@ private fun MiuixFeaturesTab(
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Optional collapsible search bar (toggled from TopAppBar search icon)
-        if (searchOpen) {
-            item(key = "feature_search_bar") {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                            .border(
-                                width = 1.dp,
-                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
-                                shape = RoundedCornerShape(12.dp),
-                            )
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Search,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = strings.featureSearchHint,
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = onSearchQueryChange,
-                                singleLine = true,
-                                textStyle = MiuixTheme.textStyles.body2.copy(
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                ),
-                                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        if (searchQuery.isNotEmpty()) {
-                            Spacer(Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onSearchQueryChange("") }
-                                    .padding(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Close,
-                                    contentDescription = strings.cancel,
-                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                    }
-                }
+        groupedFeatures.forEach { (category, items) ->
+            val isCollapsed = category in collapsedCategories
+            val catEnabledCount = items.count { it.isEnabled }
+            val catTitle = when (category) {
+                FeatureCategory.UI_STATUSBAR -> strings.catUiStatusBar
+                FeatureCategory.SYSTEM_NETWORK -> strings.catSystemNetwork
+                FeatureCategory.CN_RESTRICTIONS -> strings.catCnRestrictions
+                FeatureCategory.GESTURES_AI -> strings.catGesturesAi
+                FeatureCategory.CHARGING -> strings.catCharging
             }
-        }
-
-        // 1-row horizontal filter chips
-        item(key = "feature_filter_chips") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                filterChips.forEach { (key, label) ->
-                    val selected = selectedFilter == key
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                if (selected) {
-                                    MiuixTheme.colorScheme.primary
-                                } else {
-                                    MiuixTheme.colorScheme.surfaceContainerHigh
-                                },
-                            )
-                            .clickable { onSelectFilter(key) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            text = label,
-                            style = MiuixTheme.textStyles.footnote1,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) {
-                                MiuixTheme.colorScheme.onPrimary
-                            } else {
-                                MiuixTheme.colorScheme.onSurface
-                            },
-                        )
-                    }
-                }
-            }
-        }
-
-        if (groupedFeatures.isEmpty()) {
-            item(key = "feature_empty") {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    BasicComponent {
-                        Text(
-                            text = strings.featureNoMatch,
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-            }
-        } else {
-            groupedFeatures.forEach { (category, items) ->
-                val isCollapsed = !isFilteringSingleOrSearch && (category in collapsedCategories)
-                val catEnabledCount = items.count { it.isEnabled }
-                val catTitle = when (category) {
-                    FeatureCategory.UI_STATUSBAR -> strings.catUiStatusBar
-                    FeatureCategory.SYSTEM_NETWORK -> strings.catSystemNetwork
-                    FeatureCategory.CN_RESTRICTIONS -> strings.catCnRestrictions
-                    FeatureCategory.GESTURES_AI -> strings.catGesturesAi
-                }
 
                 item(key = "cat_${category.name}") {
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -1329,15 +1179,13 @@ private fun MiuixFeaturesTab(
                                     color = MiuixTheme.colorScheme.primary,
                                 )
                             }
-                            if (!isFilteringSingleOrSearch) {
-                                Spacer(Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = if (isCollapsed) AppIcons.ChevronRight else AppIcons.ChevronDown,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                imageVector = if (isCollapsed) AppIcons.ChevronRight else AppIcons.ChevronDown,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
 
                         if (!isCollapsed) {
@@ -1369,7 +1217,6 @@ private fun MiuixFeaturesTab(
                     }
                 }
             }
-        }
 
         item(key = "feature_footer") {
             Text(
@@ -1696,18 +1543,6 @@ private fun MiuixSettingsTab(
                     summary = strings.backupImportDesc,
                     valueText = strings.backupImportBtn,
                     onClick = actions.onRequestBackupImport,
-                )
-            }
-        }
-
-        item {
-            SmallTitle(text = strings.tempRootSection)
-            Card(modifier = Modifier.fillMaxWidth()) {
-                AppPickerEntryRow(
-                    title = strings.tempRootEntryTitle,
-                    summary = strings.tempRootEntryDesc,
-                    valueText = "/data/adb/modules",
-                    onClick = actions.onOpenTempRootModules,
                 )
             }
         }

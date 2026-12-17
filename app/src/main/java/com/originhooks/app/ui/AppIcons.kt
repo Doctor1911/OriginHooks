@@ -563,4 +563,110 @@ object AppIcons {
             }
         }.build()
     }
+
+    val MusicNote: ImageVector by lazy {
+        ImageVector.Builder("MusicNote", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 3f)
+                verticalLineToRelative(10.55f)
+                curveToRelative(-0.59f, -0.34f, -1.27f, -0.55f, -2f, -0.55f)
+                curveToRelative(-2.21f, 0f, -4f, 1.79f, -4f, 4f)
+                reflectiveCurveToRelative(1.79f, 4f, 4f, 4f)
+                reflectiveCurveToRelative(4f, -1.79f, 4f, -4f)
+                verticalLineTo(7f)
+                horizontalLineToRelative(4f)
+                verticalLineTo(3f)
+                horizontalLineToRelative(-6f)
+                close()
+            }
+        }.build()
+    }
+
+    val Bolt: ImageVector by lazy {
+        ImageVector.Builder("Bolt", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(11f, 21f)
+                horizontalLineToRelative(-1f)
+                lineToRelative(1f, -7f)
+                horizontalLineTo(7.5f)
+                curveToRelative(-0.88f, 0f, -0.33f, -0.75f, -0.31f, -0.78f)
+                curveTo(8.48f, 10.94f, 10.42f, 7.54f, 13.01f, 3f)
+                horizontalLineToRelative(1f)
+                lineToRelative(-1f, 7f)
+                horizontalLineToRelative(3.51f)
+                curveToRelative(0.4f, 0f, 0.62f, 0.19f, 0.4f, 0.66f)
+                curveTo(12.97f, 17.55f, 11f, 21f, 11f, 21f)
+                close()
+            }
+        }.build()
+    }
+
+    val Flame: ImageVector by lazy {
+        ImageVector.Builder("Flame", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(13.5f, 0.67f)
+                reflectiveCurveToRelative(0.74f, 2.65f, 0.74f, 4.8f)
+                curveToRelative(0f, 2.06f, -1.35f, 3.73f, -3.41f, 3.73f)
+                curveToRelative(-2.07f, 0f, -3.63f, -1.67f, -3.63f, -3.73f)
+                lineToRelative(0.03f, -0.36f)
+                curveTo(5.21f, 7.51f, 4f, 10.62f, 4f, 14f)
+                curveToRelative(0f, 4.42f, 3.58f, 8f, 8f, 8f)
+                reflectiveCurveToRelative(8f, -3.58f, 8f, -8f)
+                curveTo(20f, 8.61f, 17.41f, 3.8f, 13.5f, 0.67f)
+                close()
+                moveTo(11.71f, 19f)
+                curveToRelative(-1.78f, 0f, -3.22f, -1.4f, -3.22f, -3.14f)
+                curveToRelative(0f, -1.62f, 1.05f, -2.76f, 2.81f, -3.12f)
+                curveToRelative(1.77f, -0.36f, 3.6f, -1.21f, 4.62f, -2.58f)
+                curveToRelative(0.39f, 1.29f, 0.59f, 2.65f, 0.59f, 4.04f)
+                curveToRelative(0f, 2.65f, -2.15f, 4.8f, -4.8f, 4.8f)
+                close()
+            }
+        }.build()
+    }
+
+    val Shield: ImageVector by lazy {
+        ImageVector.Builder("Shield", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 1f)
+                lineTo(3f, 5f)
+                verticalLineToRelative(6f)
+                curveToRelative(0f, 5.55f, 3.84f, 10.74f, 9f, 12f)
+                curveToRelative(5.16f, -1.26f, 9f, -6.45f, 9f, -12f)
+                verticalLineTo(5f)
+                lineToRelative(-9f, -4f)
+                close()
+                moveTo(10f, 17f)
+                lineToRelative(-4f, -4f)
+                lineToRelative(1.41f, -1.41f)
+                lineTo(10f, 14.17f)
+                lineToRelative(6.59f, -6.59f)
+                lineTo(18f, 9f)
+                lineToRelative(-8f, 8f)
+                close()
+            }
+        }.build()
+    }
+
+    val Download: ImageVector by lazy {
+        ImageVector.Builder("Download", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(5f, 20f)
+                horizontalLineToRelative(14f)
+                verticalLineToRelative(-2f)
+                horizontalLineTo(5f)
+                verticalLineToRelative(2f)
+                close()
+                moveTo(19f, 9f)
+                horizontalLineToRelative(-4f)
+                verticalLineTo(3f)
+                horizontalLineTo(9f)
+                verticalLineToRelative(6f)
+                horizontalLineTo(5f)
+                lineToRelative(7f, 7f)
+                lineToRelative(7f, -7f)
+                close()
+            }
+        }.build()
+    }
 }

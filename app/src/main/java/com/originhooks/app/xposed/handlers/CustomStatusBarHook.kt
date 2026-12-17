@@ -197,6 +197,7 @@ class CustomStatusBarHook(
     @Volatile private var lastTempTenths: Int = -1
     @Volatile private var lastVoltageMv: Int = -1
     @Volatile private var lastBatteryStatus: Int = -1
+    @Volatile private var lastBatteryPlugged: Int = 0
     @Volatile private var isScreenInteractive: Boolean = true
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -882,12 +883,10 @@ class CustomStatusBarHook(
                                         }.getOrDefault(0f)
                                         if (resPx > 1f) {
                                             defaultClockTextSizePx = resPx
+                                            tv.setTag(TAG_KEY_NATIVE_CLOCK_SIZE, resPx)
                                         }
                                     } else if (defaultClockTextSizePx <= 0f) {
-                                        val nativePx = tv.textSize
-                                        if (nativePx > 1f) {
-                                            defaultClockTextSizePx = nativePx
-                                        }
+                                        defaultClockTextSizePx = resolveNativeClockTextSizePx(tv)
                                     }
                                     applyClockScale(tv)
                                 }
@@ -897,30 +896,8 @@ class CustomStatusBarHook(
                     }
                 }
             }
-            runCatching {
-                val setTextSizeM = TextView::class.java.getDeclaredMethod(
-                    "setTextSize",
-                    Int::class.javaPrimitiveType,
-                    Float::class.javaPrimitiveType,
-                ).apply { isAccessible = true }
-                module.hook(setTextSizeM)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept { chain ->
-                        val tv = chain.thisObject as? TextView
-                        val tracked = topClockRef?.get()
-                        if (tv != null &&
-                            tv === tracked &&
-                            inClockScaleApply.get() != true &&
-                            enabled &&
-                            defaultClockTextSizePx > 0f
-                        ) {
-                            val targetPx = defaultClockTextSizePx * (clockScalePct / 100f)
-                            return@intercept chain.proceed(arrayOf<Any>(TypedValue.COMPLEX_UNIT_PX, targetPx))
-                        }
-                        chain.proceed()
-                    }
-                hooked++
-            }
+            // Guard top clock size via FontSizeUtils + Clock methods + per-view layout listener
+            // (avoiding a global TextView.setTextSize hook that deoptimizes all TextViews in SystemUI on boot).
             // 1. Hook getSmallTime() — identical name & signature on OS 5 & OS 6
             val getSmallTimeM = cls.declaredMethods.firstOrNull {
                 it.name == "getSmallTime" && it.parameterCount == 0
@@ -935,7 +912,7 @@ class CustomStatusBarHook(
 
                         topClockRef = WeakReference(clock)
                         if (defaultClockTextSizePx <= 0f) {
-                            defaultClockTextSizePx = clock.textSize
+                            defaultClockTextSizePx = resolveNativeClockTextSizePx(clock)
                         }
                         if (appContext == null) {
                             appContext = clock.context.applicationContext ?: clock.context
@@ -1077,7 +1054,47 @@ class CustomStatusBarHook(
         }
     }
 
+    private fun resolveNativeClockTextSizePx(clock: TextView): Float {
+        // 1. Reuse the original native size saved on the live View across LSPosed Hot Reloads
+        //    so overwriting OriginHooks never compounds clockScalePct on top of an already-scaled size.
+        val tagged = clock.getTag(TAG_KEY_NATIVE_CLOCK_SIZE) as? Float
+        if (tagged != null && tagged > 1f) return tagged
+
+        // 2. Fall back to SystemUI's authoritative R.dimen.status_bar_clock_size (OS 5 & OS 6)
+        //    so even the first upgrade from an older OriginHooks (without the View tag) recovers cleanly.
+        val res = clock.resources
+        val dimenId = runCatching {
+            res.getIdentifier("status_bar_clock_size", "dimen", clock.context.packageName)
+        }.getOrDefault(0)
+        val fromDimen = if (dimenId != 0) {
+            runCatching { res.getDimensionPixelSize(dimenId).toFloat() }.getOrDefault(0f)
+        } else {
+            0f
+        }
+        val nativePx = if (fromDimen > 1f) fromDimen else clock.textSize
+        if (nativePx > 1f) {
+            clock.setTag(TAG_KEY_NATIVE_CLOCK_SIZE, nativePx)
+        }
+        return nativePx
+    }
+
+    private fun ensureClockSizeLayoutGuard(clock: TextView) {
+        if (clock.getTag(TAG_KEY_CLOCK_SIZE_GUARD) == true) return
+        clock.setTag(TAG_KEY_CLOCK_SIZE_GUARD, true)
+        clock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val tv = v as? TextView ?: return@addOnLayoutChangeListener
+            if (!enabled || inClockScaleApply.get() == true) return@addOnLayoutChangeListener
+            val basePx = defaultClockTextSizePx
+            if (basePx <= 0f) return@addOnLayoutChangeListener
+            val targetPx = basePx * (clockScalePct / 100f)
+            if (abs(tv.textSize - targetPx) > 0.5f) {
+                tv.post { applyClockScale(tv) }
+            }
+        }
+    }
+
     private fun applyClockScale(clock: TextView) {
+        ensureClockSizeLayoutGuard(clock)
         if (inClockScaleApply.get() == true) return
         val basePx = defaultClockTextSizePx
         if (basePx <= 0f) return
@@ -1951,6 +1968,7 @@ class CustomStatusBarHook(
     private fun updateBatterySnapshot(ctx: Context?, intent: Intent) {
         val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
         val voltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
         val rawLevel = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val rawScale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
@@ -1959,6 +1977,7 @@ class CustomStatusBarHook(
         if (tempTenths > 0) lastTempTenths = tempTenths
         if (voltageMv > 0) lastVoltageMv = voltageMv
         if (status != -1) lastBatteryStatus = status
+        lastBatteryPlugged = plugged
         if (rawLevel >= 0) {
             val pct = ((rawLevel * 100f) / rawScale).roundToInt().coerceIn(0, 100)
             // Vivo sends soc_decimal = level * 100 (e.g. 7500 -> .00) on PD PPS / discharging.
@@ -2490,12 +2509,16 @@ class CustomStatusBarHook(
 
         val isCharging = lastBatteryStatus == BatteryManager.BATTERY_STATUS_CHARGING
         val isFull = lastBatteryStatus == BatteryManager.BATTERY_STATUS_FULL
+        val isPlugged = lastBatteryPlugged != 0
+        // At 100% (BATTERY_STATUS_FULL) while still plugged in, the battery often continues
+        // receiving trickle/saturation current. Keep showing positive (+ / ⚡) until current drops to ~0.
+        val isReceivingCharge = isCharging || (isFull && isPlugged)
         var powerStr = ""
         if (ctx != null) {
             runCatching {
                 val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
                 val rawCurr = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
-                val ma = parseCurrentNowMa(rawCurr, isCharging)
+                val ma = parseCurrentNowMa(rawCurr, isReceivingCharge)
                 if (ma > 0.5) {
                     val maInt = ma.roundToInt()
                     val volts = when {
@@ -2504,10 +2527,11 @@ class CustomStatusBarHook(
                         else -> 4.0
                     }
                     val watts = (ma / 1000.0) * volts
-                    if (!(isFull && !isCharging && ma < 25.0)) {
+                    val stoppedTrickle = isFull && isPlugged && ma < 5.0
+                    if (!stoppedTrickle) {
                         if (batteryUnit == HookPreferences.SB_BATTERY_UNIT_MA) {
                             if (maInt in 1..30_000) {
-                                powerStr = if (isCharging) "⚡${maInt}mA" else "-${maInt}mA"
+                                powerStr = if (isReceivingCharge) "⚡${maInt}mA" else "-${maInt}mA"
                             }
                         } else {
                             if (watts in 0.05..250.0) {
@@ -2516,7 +2540,7 @@ class CustomStatusBarHook(
                                 } else {
                                     String.format(Locale.US, "%.1fW", watts)
                                 }
-                                powerStr = if (isCharging) "⚡$wFormatted" else "-$wFormatted"
+                                powerStr = if (isReceivingCharge) "⚡$wFormatted" else "-$wFormatted"
                             }
                         }
                     }
@@ -2620,6 +2644,8 @@ class CustomStatusBarHook(
         private const val TAG_RIGHT_SUB_VIEW = "originhooks_sb_right_sub"
         private const val TAG_LOCK_LEFT_VIEW = "originhooks_sb_lock_left"
         private const val TAG_KEY_PIVOT_LISTENER = 0x5A1B2C3D
+        private const val TAG_KEY_NATIVE_CLOCK_SIZE = 0x5A1B2C3E
+        private const val TAG_KEY_CLOCK_SIZE_GUARD = 0x5A1B2C3F
         private val RAINBOW_WAVE_COLORS = intArrayOf(
             0xFFFF3366.toInt(),
             0xFFFF9922.toInt(),

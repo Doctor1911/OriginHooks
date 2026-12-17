@@ -7,6 +7,25 @@ interface AppStrings {
     val tabHome: String
     val tabFeatures: String
     val tabSettings: String
+    val tabExtras: String
+    val extrasAppsSection: String
+    val extrasModulesSection: String
+    val extrasPurposeSection: String
+    val extrasDownloadSection: String
+    val extrasGithubLinkLabel: String
+    val extrasDownloadBtn: String
+    val extrasDownloadingBtn: String
+    val extrasOpenBrowserBtn: String
+    val extrasDownloadSuccess: String
+    val extrasDownloadFailed: String
+    val extrasApkBadge: String
+    val extrasModuleBadge: String
+    val extrasGameCubeTitle: String
+    val extrasGameCubeSubtitle: String
+    val extrasGameCubeDesc: String
+    val extrasGameCubeNote: String
+    val extrasCompanionApkLabel: String
+    val extrasDownloadCompanionApkBtn: String
     val refresh: String
     val back: String
     val applyNow: String
@@ -62,6 +81,7 @@ interface AppStrings {
     val catSystemNetwork: String
     val catCnRestrictions: String
     val catGesturesAi: String
+    val catCharging: String
     val featureSearchHint: String
     val featureSearchBtnDesc: String
     val featureNoMatch: String
@@ -547,6 +567,35 @@ interface AppStrings {
     val tempRootListSection: String
     val tempRootPlaceholderTitle: String
     val tempRootPlaceholderDesc: String
+    val tempRootManagerLabel: String
+    val tempRootManagerUnknown: String
+    val tempRootManagerFallback: String
+    val tempRootInstalledBadge: String
+    val tempRootDeployBtn: String
+    val tempRootDeployingBtn: String
+    val tempRootExportBtn: String
+    val tempRootExportingBtn: String
+    val tempRootDeploySuccess: String
+    val tempRootDeployFailed: String
+    val tempRootExportSuccess: String
+    val tempRootExportFailed: String
+    val tempRootLogSection: String
+    val tempRootClearLogBtn: String
+    val tempRootModVrKillerTitle: String
+    val tempRootModVrKillerDesc: String
+    val tempRootModVrKillerNote: String
+    val tempRootModV4aTitle: String
+    val tempRootModV4aDesc: String
+    val tempRootModV4aNote: String
+    val tempRootModChargeBoostTitle: String
+    val tempRootModChargeBoostDesc: String
+    val tempRootModChargeBoostNote: String
+    val tempRootModThermalTitle: String
+    val tempRootModThermalDesc: String
+    val tempRootModThermalNote: String
+    val tempRootModAntiMagicaTitle: String
+    val tempRootModAntiMagicaDesc: String
+    val tempRootModAntiMagicaNote: String
 
     // Feature #21 StrongAuth Timeout
     val featStrongAuthTitle: String
@@ -792,13 +841,43 @@ interface AppStrings {
     val rogHudScaleTitle: String
     val rogHudRefreshTitle: String
     val rogHudMetricsSection: String
+    val rogHudMetricTime: String
     val rogHudMetricFps: String
     val rogHudMetricCpu: String
+    val rogHudMetricCpuFreq: String
     val rogHudMetricGpu: String
+    val rogHudMetricGpuFreq: String
     val rogHudMetricTemp: String
+    val rogHudMetricCpuTemp: String
     val rogHudMetricBat: String
+    val rogHudMetricPower: String
     val rogHudMetricRam: String
     val rogHudDetailNote: String
+
+    // Feature #31 Auto Direct-Drive / Bypass Charging
+    val featBypassTitle: String
+    val featBypassDesc: String
+    val featBypassLsposedHint: String
+    val bypassEditorTitle: String
+    val bypassNodeStatusLabel: String
+    val bypassNodeReady: String
+    val bypassNodeFailed: String
+    val bypassNodeUnchecked: String
+    val bypassGrantBtn: String
+    val bypassGrantingBtn: String
+    val bypassGrantSuccess: String
+    val bypassGrantFailed: String
+    val bypassConfigSection: String
+    val bypassTargetTitle: String
+    val bypassTargetDesc: String
+    val bypassResumeTitle: String
+    val bypassResumeDesc: String
+    val bypassModeTitle: String
+    val bypassModeDirectDriveTitle: String
+    val bypassModeDirectDriveDesc: String
+    val bypassModeInputSuspendTitle: String
+    val bypassModeInputSuspendDesc: String
+    val bypassDetailNote: String
 
     // Settings: Backup & Restore
     val backupRestoreSection: String
@@ -824,6 +903,25 @@ object VietnameseStrings : AppStrings {
     override val tabHome = "Trang chủ"
     override val tabFeatures = "Tính năng"
     override val tabSettings = "Cài đặt"
+    override val tabExtras = "Khác"
+    override val extrasAppsSection = "Ứng dụng bổ trợ (APK)"
+    override val extrasModulesSection = "Module TempRoot (ZIP)"
+    override val extrasPurposeSection = "Công dụng & Lưu ý"
+    override val extrasDownloadSection = "Liên kết & Tải xuống"
+    override val extrasGithubLinkLabel = "Liên kết GitHub"
+    override val extrasDownloadBtn = "Tải xuống từ GitHub"
+    override val extrasDownloadingBtn = "Đang tải xuống..."
+    override val extrasOpenBrowserBtn = "Mở liên kết trên trình duyệt"
+    override val extrasDownloadSuccess = "Đã tải vào Download/"
+    override val extrasDownloadFailed = "Tải xuống thất bại"
+    override val extrasApkBadge = "APK · GitHub"
+    override val extrasModuleBadge = "Module ZIP"
+    override val extrasGameCubeTitle = "GameCube Unlock"
+    override val extrasGameCubeSubtitle = "Mở khóa MONSTER+, nội suy khung hình, VSR & chống bóp nhiệt"
+    override val extrasGameCubeDesc = "Module LSPosed chuyên dụng cho máy vivo / iQOO chạy OriginOS 5 & 6. Hỗ trợ mở khóa chế độ MONSTER+, nội suy khung hình (MEMC), siêu độ phân giải (VSR), SuperGyro, bảng điều khiển GPU, hồ sơ riêng theo từng game và chống bóp nhiệt đa tầng (System / GameWatch / PEM)."
+    override val extrasGameCubeNote = "Phiên bản 0.1.42 (PD2463 v2 · ~5.2 MB). Bấm tải xuống để tải tệp APK trực tiếp từ GitHub về máy, cài đặt và bật trong LSPosed (tích GameCube, GameWatch, Khung hệ thống, PEM)."
+    override val extrasCompanionApkLabel = "Ứng dụng đi kèm (APK · GitHub)"
+    override val extrasDownloadCompanionApkBtn = "Tải xuống APK đi kèm từ GitHub"
     override val refresh = "Làm mới"
     override val back = "Quay lại"
     override val applyNow = "Áp dụng ngay (không cần buộc dừng)"
@@ -877,6 +975,7 @@ object VietnameseStrings : AppStrings {
     override val catSystemNetwork = "Hệ thống & Mạng"
     override val catCnRestrictions = "Gỡ giới hạn ROM CN"
     override val catGesturesAi = "Cử chỉ & AI"
+    override val catCharging = "Sạc"
     override val featureSearchHint = "Tìm tính năng hoặc gói đích..."
     override val featureSearchBtnDesc = "Tìm kiếm tính năng"
     override val featureNoMatch = "Không có tính năng nào phù hợp."
@@ -1322,7 +1421,7 @@ object VietnameseStrings : AppStrings {
     override val updateDownloadBtn = "Tải về"
     override val creditsSection = "Cảm ơn & Ghi công"
     override val creditsIntro = "Xin cảm ơn các dự án mã nguồn mở, module và cộng đồng đã truyền cảm hứng & đóng góp kỹ thuật cho OriginHooks:"
-    override val creditsList = "• OriginCTS (bonelag) — Circle to Search, Live Translate & Overlay Opacity\n• MiCTS — Kích hoạt CTS & giả lập Pixel\n• FCMFix — Khắc phục thông báo đẩy FCM\n• FuckWB — Mở khóa Bàn làm việc Origin\n• NeOrigin (nefanizzz) — Đảo Nguyên Tử SuperX & Trình phát nhạc bên thứ 3\n• Vivo Tool & Mooga — Đa cửa sổ nổi, chặn thông báo & kiểm soát quyền riêng tư\n• Miuix (YuKongA), DexKit (LuckyPray), libxposed API 102"
+    override val creditsList = "• OriginCTS (bonelag) — Circle to Search & Live Translate\n• MiCTS — Kích hoạt CTS & giả lập Pixel\n• FCMFix — Khắc phục thông báo đẩy FCM\n• FuckWB — Mở khóa Bàn làm việc Origin\n• NeOrigin (nefanizzz) — Đảo Nguyên Tử SuperX & Trình phát nhạc bên thứ 3\n• Vivo Tool & Mooga — Đa cửa sổ nổi, chặn thông báo & kiểm soát quyền riêng tư\n• Miuix (YuKongA), DexKit (LuckyPray), libxposed API 102"
     override val tempRootSection = "TempRoot"
     override val tempRootEntryTitle = "Module TempRoot"
     override val tempRootEntryDesc = "Triển khai các module bổ sung vào /data/adb/modules (yêu cầu quyền su)"
@@ -1335,9 +1434,38 @@ object VietnameseStrings : AppStrings {
     override val tempRootSuUnchecked = "Chưa kiểm tra"
     override val tempRootCheckingBtn = "Đang yêu cầu quyền su..."
     override val tempRootRequestSuBtn = "Kiểm tra / Yêu cầu quyền su"
-    override val tempRootListSection = "Danh sách module"
+    override val tempRootListSection = "Danh sách module tích hợp"
     override val tempRootPlaceholderTitle = "Chưa có gói module nào được nạp"
     override val tempRootPlaceholderDesc = "Khu vực này đã sẵn sàng để triển khai các tệp module bạn cung cấp vào /data/adb/modules sau khi bạn cấp quyền su."
+    override val tempRootManagerLabel = "Trình quản lý root"
+    override val tempRootManagerUnknown = "Chưa xác định"
+    override val tempRootManagerFallback = "TempRoot (giải nén trực tiếp)"
+    override val tempRootInstalledBadge = "Đã cài"
+    override val tempRootDeployBtn = "Triển khai trực tiếp"
+    override val tempRootDeployingBtn = "Đang triển khai..."
+    override val tempRootExportBtn = "Xuất ZIP vào Download"
+    override val tempRootExportingBtn = "Đang xuất..."
+    override val tempRootDeploySuccess = "Triển khai thành công! Khởi động lại (hoặc Soft Reboot) để kích hoạt."
+    override val tempRootDeployFailed = "Triển khai thất bại — xem nhật ký bên dưới."
+    override val tempRootExportSuccess = "Đã xuất vào Download/"
+    override val tempRootExportFailed = "Xuất file ZIP thất bại"
+    override val tempRootLogSection = "Nhật ký thao tác"
+    override val tempRootClearLogBtn = "Xóa log"
+    override val tempRootModVrKillerTitle = "Vô hiệu hóa vr.ko (vr.ko Killer)"
+    override val tempRootModVrKillerDesc = "Vô hiệu hóa module nhân chống root vr.ko trên máy vivo/iQOO (rất hữu ích khi dùng TempRoot). Tự động chạy sau khi TempRoot hoặc khởi động lại mềm để gỡ đầu dò sys_exit, kèm bảng điều khiển WebUI tiếng Việt."
+    override val tempRootModVrKillerNote = "Tác giả: 404Neko • Kernel Android 12–17 (5.10 – 6.18) • Đã Việt hóa"
+    override val tempRootModV4aTitle = "ViPER4Android RE (AIDL · Bản vá vivo/iQOO)"
+    override val tempRootModV4aDesc = "Bộ xử lý hiệu ứng âm thanh ViPER4Android RE dành cho Android 15+ (AIDL Audio HAL) với bản vá tương thích vivo/iQOO. Tự động vá cấu hình audio_effects, khai báo viper.control và áp dụng SELinux cho KernelSU / APatch / Magisk."
+    override val tempRootModV4aNote = "Yêu cầu Android 15+ (AIDL) • Cần cài kèm app ViPER4Android • Đã Việt hóa"
+    override val tempRootModChargeBoostTitle = "Tăng tốc sạc iQOO Neo 10 Pro+ (V2463A)"
+    override val tempRootModChargeBoostDesc = "Tăng tốc sạc an toàn cho iQOO Neo 10 Pro+ (V2463A / Snapdragon 8 Elite / pin 2-cell 120W): điều chỉnh USER_IBAT qua pmic-votable, giữ nguyên bảo vệ phần cứng DCHG_FCC, trần dòng DT gốc 11500mA, bảo vệ nhiệt kép (mạch 45–52°C, pin 40.5–43.5°C)."
+    override val tempRootModChargeBoostNote = "Dành riêng V2463A • skip_mount an toàn TempRoot • WebUI tiếng Việt"
+    override val tempRootModThermalTitle = "Tắt điều khiển nhiệt & Mở khóa xung CPU/GPU"
+    override val tempRootModThermalDesc = "Bản v2.9-unlock cho OriginOS 5/6: tắt toàn bộ dịch vụ nhiệt/ép xung (perf2-hal-1-0, poweropt, thermal-engine-v2, thermal-hal, vperf, perfservice) và tắt hẳn vivo RSC FAS (/sys/rsc/fas/enable=0, fla_enable=0) để gỡ voter freq_qos khóa cứng xung CPU, giúp tùy chỉnh CPU/GPU trong Scene / 3C CPU Manager giữ nguyên không bị đưa về giá trị cũ."
+    override val tempRootModThermalNote = "OriginOS 5/6 • Giữ xung CPU/GPU tự chỉnh • Tự ngủ sâu khi tắt màn hình • TempRoot Safe"
+    override val tempRootModAntiMagicaTitle = "Sửa lỗi treo Manager khi TempRoot (Anti-Magica)"
+    override val tempRootModAntiMagicaDesc = "Bỏ qua lệnh late-load --magica (khởi động lại adbd) khi kernelsu.ko đã nạp sẵn, khắc phục lỗi đơ app hoặc tự khởi động lại máy khi mở trình quản lý lúc dùng TempRoot. Tự động hỗ trợ đa Manager (KernelSU, FinaSU, Baku, KSU-Next, SukiSU...)."
+    override val tempRootModAntiMagicaNote = "Tác giả: NeFaniZzz • Nâng cấp đa Manager • Tự khôi phục khi gỡ • Đã Việt hóa"
 
     override val featStrongAuthTitle = "Tùy chỉnh hạn nhập lại mật khẩu (3 ngày)"
     override val featStrongAuthDesc = "Thay đổi chu kỳ 3 ngày bắt nhập lại mật khẩu mở khóa (1–365 ngày) hoặc cho phép dùng vân tay sau khi khởi động lại mềm."
@@ -1573,13 +1701,41 @@ object VietnameseStrings : AppStrings {
     override val rogHudScaleTitle = "Tỉ lệ kích thước HUD"
     override val rogHudRefreshTitle = "Chu kỳ cập nhật thông số"
     override val rogHudMetricsSection = "Thông số hiển thị"
+    override val rogHudMetricTime = "Thời gian hiện tại (HH:mm:ss)"
     override val rogHudMetricFps = "FPS thực (SurfaceFlinger)"
-    override val rogHudMetricCpu = "CPU (% tải & xung nhịp GHz)"
-    override val rogHudMetricGpu = "GPU (% tải & xung nhịp MHz)"
-    override val rogHudMetricTemp = "Nhiệt độ (Pin & CPU °C)"
-    override val rogHudMetricBat = "Pin (% & công suất W/mA)"
+    override val rogHudMetricCpu = "Mức tải CPU (%)"
+    override val rogHudMetricCpuFreq = "Xung nhịp CPU (GHz)"
+    override val rogHudMetricGpu = "Mức tải GPU (%)"
+    override val rogHudMetricGpuFreq = "Xung nhịp GPU (MHz)"
+    override val rogHudMetricTemp = "Nhiệt độ pin (°C)"
+    override val rogHudMetricCpuTemp = "Nhiệt độ CPU (°C)"
+    override val rogHudMetricBat = "Phần trăm pin (%)"
+    override val rogHudMetricPower = "Công suất / Dòng điện (W / mA)"
     override val rogHudMetricRam = "Bộ nhớ RAM (% & GB)"
-    override val rogHudDetailNote = "Hỗ trợ OriginOS 5 & 6 (cả Snapdragon & Dimensity), không cần root. Kéo thả tự do (nhớ vị trí riêng cho dọc/ngang) và chạm đúp lên HUD để xoay nhanh 3 kiểu (Thanh ngang → Chi tiết → Biểu đồ FPS). Tích chọn com.vivo.gamecube trong LSPosed rồi bấm Buộc dừng GameCube."
+    override val rogHudDetailNote = "Hỗ trợ OriginOS 5 & 6 (cả Snapdragon & Dimensity), không cần root. Kéo thả tự do (nhớ vị trí riêng cho dọc/ngang) và chạm đúp lên HUD để xoay nhanh 3 kiểu (Thanh ngang → Chi tiết → Biểu đồ FPS). Tích chọn com.vivo.gamecube trong LSPosed."
+    override val featBypassTitle = "Cấp nguồn trực tiếp tự động (Direct Drive)"
+    override val featBypassDesc = "Tự động ngắt nạp vào pin và chuyển sang cấp nguồn trực tiếp phần cứng khi sạc đạt mốc cài đặt (vd: 90%) — chạy hoàn toàn tự động trong system_server kể cả khi đóng hẳn app."
+    override val featBypassLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system) + 1 lần mở quyền node (su)"
+    override val bypassEditorTitle = "Cấp nguồn trực tiếp tự động"
+    override val bypassNodeStatusLabel = "Quyền node disable_charge"
+    override val bypassNodeReady = "Đã mở quyền (system)"
+    override val bypassNodeFailed = "Chưa cấp quyền"
+    override val bypassNodeUnchecked = "Chưa kiểm tra"
+    override val bypassGrantBtn = "Mở quyền phần cứng (su) & Tự giữ sau soft-reboot"
+    override val bypassGrantingBtn = "Đang cấp quyền..."
+    override val bypassGrantSuccess = "Đã mở quyền disable_charge & lưu script service.d"
+    override val bypassGrantFailed = "Mở quyền thất bại"
+    override val bypassConfigSection = "Ngưỡng cấp nguồn trực tiếp"
+    override val bypassTargetTitle = "Mốc pin ngắt sạc & chạy nguồn trực tiếp"
+    override val bypassTargetDesc = "Khi đang cắm sạc và pin đạt mức này, hệ thống tự ghi disable_charge=1 để dừng nạp hoàn toàn (0 mA vào pin)."
+    override val bypassResumeTitle = "Sạc lại khi pin tụt xuống"
+    override val bypassResumeDesc = "Khoảng tụt pin trước khi tự mở lại sạc bình thường để tránh bật/tắt liên tục."
+    override val bypassModeTitle = "Chế độ khi đạt mốc dừng sạc"
+    override val bypassModeDirectDriveTitle = "Cấp nguồn trực tiếp cho hệ thống (Giữ nguyên % pin)"
+    override val bypassModeDirectDriveDesc = "Ngắt dòng nạp vào pin (disable_charge=1), máy dùng điện thẳng từ củ sạc nên % pin giữ nguyên."
+    override val bypassModeInputSuspendTitle = "Ngắt hẳn nguồn vào từ củ sạc (Pin có thể tụt)"
+    override val bypassModeInputSuspendDesc = "Tạm ngắt toàn bộ nguồn cấp từ cổng sạc (input_suspend=1) như rút sạc; pin sẽ tụt tự nhiên cho tới ngưỡng sạc lại."
+    override val bypassDetailNote = "Sử dụng node phần cứng /sys/class/cms_class/disable_charge & input_suspend trên máy vivo/iQOO (OriginOS 5 & 6). Hook chạy trực tiếp trong BatteryService của system_server nên không cần mở OriginHooks hay chạy ngầm. Tự động khôi phục sạc bình thường khi rút sạc, tắt tính năng hoặc pin ≤ 15%."
 
     override val backupRestoreSection = "Sao lưu & Khôi phục"
     override val backupExportTitle = "Sao lưu cấu hình"
@@ -1604,6 +1760,25 @@ object EnglishStrings : AppStrings {
     override val tabHome = "Home"
     override val tabFeatures = "Features"
     override val tabSettings = "Settings"
+    override val tabExtras = "More"
+    override val extrasAppsSection = "Companion Apps (APK)"
+    override val extrasModulesSection = "TempRoot Modules (ZIP)"
+    override val extrasPurposeSection = "Purpose & Notes"
+    override val extrasDownloadSection = "Link & Download"
+    override val extrasGithubLinkLabel = "GitHub Link"
+    override val extrasDownloadBtn = "Download from GitHub"
+    override val extrasDownloadingBtn = "Downloading..."
+    override val extrasOpenBrowserBtn = "Open link in browser"
+    override val extrasDownloadSuccess = "Downloaded to Download/"
+    override val extrasDownloadFailed = "Download failed"
+    override val extrasApkBadge = "APK · GitHub"
+    override val extrasModuleBadge = "Module ZIP"
+    override val extrasGameCubeTitle = "GameCube Unlock"
+    override val extrasGameCubeSubtitle = "Unlock MONSTER+, Frame Interpolation, VSR & thermal bypass"
+    override val extrasGameCubeDesc = "Dedicated LSPosed module for vivo / iQOO devices running OriginOS 5 & 6. Unlocks MONSTER+, Frame Interpolation (MEMC), Super Resolution (VSR), SuperGyro, GPU controls, per-app game profiles, and multi-tier thermal bypass (System / GameWatch / PEM)."
+    override val extrasGameCubeNote = "Version 0.1.42 (PD2463 v2 · ~5.2 MB). Tap Download to fetch the APK directly from GitHub, install it, and enable in LSPosed (scope: GameCube, GameWatch, System Framework, PEM)."
+    override val extrasCompanionApkLabel = "Companion App (APK · GitHub)"
+    override val extrasDownloadCompanionApkBtn = "Download Companion APK from GitHub"
     override val refresh = "Refresh"
     override val back = "Back"
     override val applyNow = "Apply Now (No Force Stop Needed)"
@@ -1657,6 +1832,7 @@ object EnglishStrings : AppStrings {
     override val catSystemNetwork = "System & Network"
     override val catCnRestrictions = "CN ROM Unlocks"
     override val catGesturesAi = "Gestures & AI"
+    override val catCharging = "Charging"
     override val featureSearchHint = "Search features or target package..."
     override val featureSearchBtnDesc = "Search features"
     override val featureNoMatch = "No matching features found."
@@ -2102,7 +2278,7 @@ object EnglishStrings : AppStrings {
     override val updateDownloadBtn = "Download"
     override val creditsSection = "Credits & Acknowledgments"
     override val creditsIntro = "Special thanks to the open-source projects, modules, and authors ported or referenced in OriginHooks:"
-    override val creditsList = "• OriginCTS (bonelag) — Circle to Search, Live Translate & Overlay Opacity\n• MiCTS — CTS launch & Pixel spoof\n• FCMFix — FCM push delivery hooks\n• FuckWB — Origin Workbench unlock\n• NeOrigin (nefanizzz) — Native SuperX Atomic Island & 3rd-party Music Island\n• Vivo Tool & Mooga — Multi-freeform, notification & privacy tools\n• Miuix (YuKongA), DexKit (LuckyPray), libxposed API 102"
+    override val creditsList = "• OriginCTS (bonelag) — Circle to Search & Live Translate\n• MiCTS — CTS launch & Pixel spoof\n• FCMFix — FCM push delivery hooks\n• FuckWB — Origin Workbench unlock\n• NeOrigin (nefanizzz) — Native SuperX Atomic Island & 3rd-party Music Island\n• Vivo Tool & Mooga — Multi-freeform, notification & privacy tools\n• Miuix (YuKongA), DexKit (LuckyPray), libxposed API 102"
     override val tempRootSection = "TempRoot"
     override val tempRootEntryTitle = "TempRoot Modules"
     override val tempRootEntryDesc = "Deploy helper modules into /data/adb/modules (requires su)"
@@ -2118,6 +2294,35 @@ object EnglishStrings : AppStrings {
     override val tempRootListSection = "Bundled Modules"
     override val tempRootPlaceholderTitle = "No module payloads bundled yet"
     override val tempRootPlaceholderDesc = "This slot is ready to deploy user-provided module packages into /data/adb/modules once you grant su permission."
+    override val tempRootManagerLabel = "Root manager"
+    override val tempRootManagerUnknown = "Unknown"
+    override val tempRootManagerFallback = "TempRoot (direct extract)"
+    override val tempRootInstalledBadge = "Installed"
+    override val tempRootDeployBtn = "Deploy Directly"
+    override val tempRootDeployingBtn = "Deploying..."
+    override val tempRootExportBtn = "Export ZIP to Download"
+    override val tempRootExportingBtn = "Exporting..."
+    override val tempRootDeploySuccess = "Deployed successfully! Reboot (or Soft Reboot) to activate."
+    override val tempRootDeployFailed = "Deployment failed — check the log below."
+    override val tempRootExportSuccess = "Exported to Download/"
+    override val tempRootExportFailed = "Failed to export ZIP"
+    override val tempRootLogSection = "Operation Log"
+    override val tempRootClearLogBtn = "Clear"
+    override val tempRootModVrKillerTitle = "vr.ko Killer (Disable vr.ko)"
+    override val tempRootModVrKillerDesc = "Disables vivo/iQOO's vr.ko anti-root kernel probe on __tracepoint_sys_exit (especially useful for TempRoot). Automatically runs after TempRoot or soft reboot, with a Vietnamese KernelSU WebUI."
+    override val tempRootModVrKillerNote = "Author: 404Neko • Android 12–17 kernels (5.10–6.18) • Localized VI"
+    override val tempRootModV4aTitle = "ViPER4Android RE (AIDL · vivo/iQOO Fix)"
+    override val tempRootModV4aDesc = "ViPER4Android Reverse Engineered audio processor for Android 15+ AIDL Audio HAL with vivo/iQOO compatibility fixes. Auto-patches audio_effects XMLs, declares viper.control, and applies SELinux rules."
+    override val tempRootModV4aNote = "Requires Android 15+ (AIDL) • Pair with ViPER4Android app • Localized VI"
+    override val tempRootModChargeBoostTitle = "iQOO Neo 10 Pro+ Charge Boost (V2463A)"
+    override val tempRootModChargeBoostDesc = "Safe fast-charging boost for iQOO Neo 10 Pro+ (V2463A / Snapdragon 8 Elite / 2-cell 120W): tunes USER_IBAT via pmic-votable while keeping all DCHG_FCC hardware protections, 11500mA DT cap, and dual thermal guards."
+    override val tempRootModChargeBoostNote = "V2463A only • skip_mount TempRoot Safe • Vietnamese WebUI"
+    override val tempRootModThermalTitle = "vivo/iQOO Thermal Killer & CPU/GPU Unlock"
+    override val tempRootModThermalDesc = "v2.9-unlock for OriginOS 5/6: stops system perf/thermal daemons (perf2-hal-1-0, poweropt, thermal-engine-v2, thermal-hal, vperf, perfservice) and disables vivo RSC FAS (/sys/rsc/fas/enable=0 & fla_enable=0) to clear kernel freq_qos CPU locks so your custom Scene / 3C CPU Manager clocks stay locked."
+    override val tempRootModThermalNote = "OriginOS 5/6 • Keeps custom CPU/GPU clocks • Screen-off deep sleep • TempRoot Safe"
+    override val tempRootModAntiMagicaTitle = "KernelSU Anti-Magica Fix (Multi-Manager)"
+    override val tempRootModAntiMagicaDesc = "Skips late-load --magica (adbd restart) when kernelsu.ko is already loaded, fixing manager freeze/reboot on cold start under TempRoot. Upgraded to auto-patch all installed KSU managers (KernelSU, FinaSU, Baku, KSU-Next, SukiSU)."
+    override val tempRootModAntiMagicaNote = "Author: NeFaniZzz • Multi-Manager support • Clean restore on uninstall"
 
     override val featStrongAuthTitle = "Lockscreen 3-Day Password Timeout"
     override val featStrongAuthDesc = "Customize the 3-day mandatory password prompt (1–365 days) or allow fingerprint unlock after a soft reboot."
@@ -2353,13 +2558,41 @@ object EnglishStrings : AppStrings {
     override val rogHudScaleTitle = "HUD scale"
     override val rogHudRefreshTitle = "Telemetry refresh interval"
     override val rogHudMetricsSection = "Visible Metrics"
+    override val rogHudMetricTime = "Current Time (HH:mm:ss)"
     override val rogHudMetricFps = "Real-time FPS (SurfaceFlinger)"
-    override val rogHudMetricCpu = "CPU (load % & GHz)"
-    override val rogHudMetricGpu = "GPU (load % & MHz)"
-    override val rogHudMetricTemp = "Temperature (Battery & CPU °C)"
-    override val rogHudMetricBat = "Battery (% & Watt/mA)"
-    override val rogHudMetricRam = "RAM usage (% & GB)"
-    override val rogHudDetailNote = "Supports OriginOS 5 & 6 (Snapdragon & Dimensity), zero root required. Drag anywhere (remembers separate portrait/landscape positions) and double-tap the HUD to cycle Compact → Detailed → FPS Graph. Enable com.vivo.gamecube in LSPosed and force-stop GameCube once."
+    override val rogHudMetricCpu = "CPU Load (%)"
+    override val rogHudMetricCpuFreq = "CPU Frequency (GHz)"
+    override val rogHudMetricGpu = "GPU Load (%)"
+    override val rogHudMetricGpuFreq = "GPU Frequency (MHz)"
+    override val rogHudMetricTemp = "Battery Temperature (°C)"
+    override val rogHudMetricCpuTemp = "CPU Temperature (°C)"
+    override val rogHudMetricBat = "Battery Level (%)"
+    override val rogHudMetricPower = "Power / Current (W / mA)"
+    override val rogHudMetricRam = "RAM Usage (% & GB)"
+    override val rogHudDetailNote = "Supports OriginOS 5 & 6 (Snapdragon & Dimensity), zero root required. Drag anywhere (remembers separate portrait/landscape positions) and double-tap the HUD to cycle Compact → Detailed → FPS Graph. Enable com.vivo.gamecube in LSPosed."
+    override val featBypassTitle = "Auto Direct-Drive (Bypass Charging)"
+    override val featBypassDesc = "Automatically stops battery charging and switches to true hardware direct power at your target percentage (e.g. 90%) inside system_server — works even when OriginHooks is closed."
+    override val featBypassLsposedHint = "Requires LSPosed • Scope: System Framework (system) + one-time node grant (su)"
+    override val bypassEditorTitle = "Auto Direct-Drive"
+    override val bypassNodeStatusLabel = "disable_charge node"
+    override val bypassNodeReady = "Writable (system)"
+    override val bypassNodeFailed = "Permission needed"
+    override val bypassNodeUnchecked = "Not checked"
+    override val bypassGrantBtn = "Grant Hardware Node (su) & Persist on Soft-Reboot"
+    override val bypassGrantingBtn = "Granting..."
+    override val bypassGrantSuccess = "Granted disable_charge & saved service.d boot script"
+    override val bypassGrantFailed = "Grant failed"
+    override val bypassConfigSection = "Bypass Thresholds"
+    override val bypassTargetTitle = "Stop charging & enable Direct Drive at"
+    override val bypassTargetDesc = "When plugged in and battery reaches this level, sets disable_charge=1 for true 0 mA hardware bypass."
+    override val bypassResumeTitle = "Resume charging hysteresis"
+    override val bypassResumeDesc = "How many percent battery must drop before normal charging resumes, preventing rapid toggling."
+    override val bypassModeTitle = "Cutoff Behavior at Target Level"
+    override val bypassModeDirectDriveTitle = "Direct System Power (Hold Battery %)"
+    override val bypassModeDirectDriveDesc = "Cuts battery charging (disable_charge=1) while powering the phone directly from the charger so battery % stays steady."
+    override val bypassModeInputSuspendTitle = "Cut Charger Power Completely (Battery May Drain)"
+    override val bypassModeInputSuspendDesc = "Suspends charger input power (input_suspend=1) as if unplugged; battery drains naturally until the resume threshold."
+    override val bypassDetailNote = "Uses vivo/iQOO hardware nodes /sys/class/cms_class/disable_charge & input_suspend (OriginOS 5 & 6). Runs directly inside system_server BatteryService with zero polling or background app needed. Automatically restores normal charging when unplugged, disabled, or battery ≤ 15%."
 
     override val backupRestoreSection = "Backup & Restore"
     override val backupExportTitle = "Backup configuration"

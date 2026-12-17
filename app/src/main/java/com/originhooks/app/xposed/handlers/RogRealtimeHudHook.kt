@@ -88,12 +88,19 @@ class RogRealtimeHudHook(
     @Volatile private var refreshMs: Int = 1000
     @Volatile private var touchThrough: Boolean = false
     @Volatile private var powerUnit: String = HookPreferences.ROG_POWER_UNIT_W
+    @Volatile private var showTime: Boolean = false
     @Volatile private var showFps: Boolean = true
     @Volatile private var showCpu: Boolean = true
+    @Volatile private var showCpuFreq: Boolean = false
     @Volatile private var showGpu: Boolean = true
+    @Volatile private var showGpuFreq: Boolean = false
     @Volatile private var showTemp: Boolean = true
+    @Volatile private var showCpuTemp: Boolean = false
     @Volatile private var showBattery: Boolean = true
+    @Volatile private var showPower: Boolean = true
     @Volatile private var showRam: Boolean = false
+    @Volatile private var batFull: Boolean = false
+    @Volatile private var batPlugged: Boolean = false
 
     @Volatile private var appContext: Context? = null
     @Volatile private var currentGamePkg: String = ""
@@ -254,7 +261,7 @@ class RogRealtimeHudHook(
             mainHandler.post {
                 hudView?.updateSnapshot(data, copyFpsHistory())
             }
-            val delay = refreshMs.coerceIn(500, 2000).toLong()
+            val delay = refreshMs.coerceIn(500, 3000).toLong()
             workerHandler?.postDelayed(this, delay)
         }
     }
@@ -310,17 +317,22 @@ class RogRealtimeHudHook(
         }.getOrNull().orEmpty().ifEmpty { HookPreferences.ROG_THEME_RED }
         hudRgbSpeed = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_RGB_SPEED, 5) }.getOrDefault(5).coerceIn(1, 10)
         hudOpacity = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_OPACITY, 78) }.getOrDefault(78).coerceIn(20, 95)
-        hudScale = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_SCALE, 100) }.getOrDefault(100).coerceIn(80, 130)
-        refreshMs = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_REFRESH_MS, 1000) }.getOrDefault(1000).coerceIn(500, 2000)
+        hudScale = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_SCALE, 100) }.getOrDefault(100).coerceIn(60, 130)
+        refreshMs = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_REFRESH_MS, 1000) }.getOrDefault(1000).coerceIn(500, 3000)
         touchThrough = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_TOUCH_THROUGH, false) }.getOrDefault(false)
         powerUnit = runCatching {
             prefs.getString(HookPreferences.KEY_ROG_HUD_POWER_UNIT, HookPreferences.ROG_POWER_UNIT_W)
         }.getOrNull().orEmpty().ifEmpty { HookPreferences.ROG_POWER_UNIT_W }
+        showTime = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_SHOW_TIME, false) }.getOrDefault(false)
         showFps = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_SHOW_FPS, true) }.getOrDefault(true)
         showCpu = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_SHOW_CPU, true) }.getOrDefault(true)
+        showCpuFreq = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_SHOW_CPU_FREQ, false) }.getOrDefault(false)
         showGpu = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_SHOW_GPU, true) }.getOrDefault(true)
+        showGpuFreq = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_SHOW_GPU_FREQ, false) }.getOrDefault(false)
         showTemp = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_SHOW_TEMP, true) }.getOrDefault(true)
+        showCpuTemp = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_SHOW_CPU_TEMP, false) }.getOrDefault(false)
         showBattery = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_SHOW_BATTERY, true) }.getOrDefault(true)
+        showPower = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_SHOW_POWER, true) }.getOrDefault(true)
         showRam = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_SHOW_RAM, false) }.getOrDefault(false)
     }
 
@@ -1181,11 +1193,16 @@ class RogRealtimeHudHook(
             opacityPercent = hudOpacity,
             scalePercent = hudScale,
             powerUnit = powerUnit,
+            showTime = showTime,
             showFps = showFps,
             showCpu = showCpu,
+            showCpuFreq = showCpuFreq,
             showGpu = showGpu,
+            showGpuFreq = showGpuFreq,
             showTemp = showTemp,
+            showCpuTemp = showCpuTemp,
             showBattery = showBattery,
+            showPower = showPower,
             showRam = showRam,
         )
         view.setRgbAnimationActive(screenInteractive && hudTheme == HookPreferences.ROG_THEME_RGB)
@@ -1342,8 +1359,10 @@ class RogRealtimeHudHook(
             batVoltageMv = if (rawVolt > 100_000) rawVolt / 1000 else rawVolt
         }
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-        batCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL
+        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+        batFull = status == BatteryManager.BATTERY_STATUS_FULL
+        batPlugged = plugged != 0
+        batCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || (batFull && batPlugged)
     }
 
     private fun resolveAccentColor(): Int = when (hudTheme) {
@@ -1368,14 +1387,19 @@ class RogRealtimeHudHook(
             pushFpsSample(fps)
         }
 
-        val (cpuPct, cpuGhz) = if (showCpu) readCpuMetrics() else (0 to 0f)
-        val (gpuPct, gpuMhz) = if (showGpu) readGpuMetrics() else (0 to 0)
-        val cpuTemp = if (showTemp) readCpuThermalTempC() else 0f
+        val timeStr = if (showTime) {
+            java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date())
+        } else {
+            ""
+        }
+        val (cpuPct, cpuGhz) = if (showCpu || showCpuFreq) readCpuMetrics() else (0 to 0f)
+        val (gpuPct, gpuMhz) = if (showGpu || showGpuFreq) readGpuMetrics() else (0 to 0)
+        val cpuTemp = if (showCpuTemp) readCpuThermalTempC() else 0f
         val batTemp = if (showTemp) batTempC else 0f
 
         var powerW = 0f
         var currentMa = 0
-        if (showBattery) {
+        if (showPower) {
             val (w, ma) = readBatteryPower(ctx)
             powerW = w
             currentMa = ma
@@ -1405,6 +1429,7 @@ class RogRealtimeHudHook(
         }.getOrDefault(60f).coerceAtLeast(60f)
 
         return TelemetrySnapshot(
+            timeText = timeStr,
             fps = fps,
             displayMaxFps = refreshRate,
             cpuPercent = cpuPct,
@@ -1763,6 +1788,7 @@ class RogRealtimeHudHook(
         val rawNow = runCatching { bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) }.getOrDefault(0)
         if (rawNow == 0 || rawNow == Int.MIN_VALUE) return (0f to 0)
         val absMa = if (abs(rawNow) > 25_000) abs(rawNow) / 1000 else abs(rawNow)
+        if (batFull && batPlugged && absMa < 5) return (0f to 0)
         val signedMa = if (batCharging) absMa else -absMa
         val voltV = if (batVoltageMv > 0) batVoltageMv / 1000f else 3.85f
         val watts = (signedMa / 1000f) * voltV
@@ -1794,6 +1820,7 @@ class RogRealtimeHudHook(
         readFirstLine(path)?.toLongOrNull() ?: 0L
 
     private data class TelemetrySnapshot(
+        val timeText: String = "",
         val fps: Float = 0f,
         val displayMaxFps: Float = 60f,
         val cpuPercent: Int = 0,
@@ -1831,11 +1858,16 @@ class RogRealtimeHudHook(
         private var opacityPercent: Int = 78
         private var scalePercent: Int = 100
         private var powerUnit: String = HookPreferences.ROG_POWER_UNIT_W
+        private var showTime: Boolean = false
         private var showFps: Boolean = true
         private var showCpu: Boolean = true
+        private var showCpuFreq: Boolean = false
         private var showGpu: Boolean = true
+        private var showGpuFreq: Boolean = false
         private var showTemp: Boolean = true
+        private var showCpuTemp: Boolean = false
         private var showBattery: Boolean = true
+        private var showPower: Boolean = true
         private var showRam: Boolean = false
 
         private var data: TelemetrySnapshot = TelemetrySnapshot()
@@ -1922,24 +1954,34 @@ class RogRealtimeHudHook(
             opacityPercent: Int,
             scalePercent: Int,
             powerUnit: String,
+            showTime: Boolean,
             showFps: Boolean,
             showCpu: Boolean,
+            showCpuFreq: Boolean,
             showGpu: Boolean,
+            showGpuFreq: Boolean,
             showTemp: Boolean,
+            showCpuTemp: Boolean,
             showBattery: Boolean,
+            showPower: Boolean,
             showRam: Boolean,
         ) {
             this.style = style
             this.theme = theme
             this.rgbSpeed = rgbSpeed.coerceIn(1, 10)
             this.opacityPercent = opacityPercent.coerceIn(20, 95)
-            this.scalePercent = scalePercent.coerceIn(80, 130)
+            this.scalePercent = scalePercent.coerceIn(60, 130)
             this.powerUnit = powerUnit
+            this.showTime = showTime
             this.showFps = showFps
             this.showCpu = showCpu
+            this.showCpuFreq = showCpuFreq
             this.showGpu = showGpu
+            this.showGpuFreq = showGpuFreq
             this.showTemp = showTemp
+            this.showCpuTemp = showCpuTemp
             this.showBattery = showBattery
+            this.showPower = showPower
             this.showRam = showRam
             requestLayout()
             invalidate()
@@ -2012,7 +2054,10 @@ class RogRealtimeHudHook(
         }
 
         private fun buildCompactItems(): List<Triple<String, String, Int>> {
-            val items = ArrayList<Triple<String, String, Int>>(6)
+            val items = ArrayList<Triple<String, String, Int>>(11)
+            if (showTime && data.timeText.isNotEmpty()) {
+                items.add(Triple("", data.timeText, Color.WHITE))
+            }
             if (showFps) {
                 val txt = if (data.fps > 0.5f) "${data.fps.roundToInt()}" else "--"
                 items.add(Triple("FPS", txt, fpsColor(data.fps)))
@@ -2020,19 +2065,34 @@ class RogRealtimeHudHook(
             if (showCpu) {
                 items.add(Triple("CPU", "${data.cpuPercent}%", Color.WHITE))
             }
+            if (showCpuFreq) {
+                val txt = if (data.cpuGhz > 0.1f) String.format(Locale.US, "%.2fG", data.cpuGhz) else "--"
+                items.add(Triple(if (showCpu) "CLK" else "CPU", txt, Color(0xFFE2E8F0.toInt())))
+            }
             if (showGpu) {
                 items.add(Triple("GPU", "${data.gpuPercent}%", Color.WHITE))
             }
+            if (showGpuFreq) {
+                val txt = if (data.gpuMhz > 0) "${data.gpuMhz}M" else "--"
+                items.add(Triple(if (showGpu) "GCLK" else "GPU", txt, Color(0xFFE2E8F0.toInt())))
+            }
             if (showTemp) {
-                val t = if (data.batTempC > 0f) data.batTempC else data.cpuTempC
-                val txt = if (t > 0f) String.format(Locale.US, "%.1f°", t) else "--"
-                items.add(Triple("TEMP", txt, tempColor(t)))
+                val txt = if (data.batTempC > 0f) String.format(Locale.US, "%.1f°", data.batTempC) else "--"
+                items.add(Triple(if (showCpuTemp) "BAT°" else "TEMP", txt, tempColor(data.batTempC)))
+            }
+            if (showCpuTemp) {
+                val txt = if (data.cpuTempC > 0f) String.format(Locale.US, "%.0f°", data.cpuTempC) else "--"
+                items.add(Triple("CPU°", txt, tempColor(data.cpuTempC)))
             }
             if (showBattery) {
-                val pwr = formatPower()
                 val bolt = if (data.batteryCharging) "⚡" else ""
-                val txt = if (pwr.isNotEmpty()) "${data.batteryPercent}% $bolt$pwr" else "${data.batteryPercent}%"
-                items.add(Triple("BAT", txt, if (data.batteryCharging) Color.parseColor("#00E676") else Color.WHITE))
+                items.add(Triple("BAT", "$bolt${data.batteryPercent}%", if (data.batteryCharging) Color.parseColor("#00E676") else Color.WHITE))
+            }
+            if (showPower) {
+                val pwr = formatPower()
+                val txt = if (pwr.isNotEmpty()) pwr else "0"
+                val bolt = if (data.batteryCharging && pwr.isNotEmpty()) "⚡" else ""
+                items.add(Triple("PWR", "$bolt$txt", if (data.batteryCharging) Color.parseColor("#00E676") else Color.WHITE))
             }
             if (showRam) {
                 items.add(Triple("RAM", "${data.ramPercent}%", Color.WHITE))
@@ -2043,6 +2103,8 @@ class RogRealtimeHudHook(
             }
             return items
         }
+
+        private fun Color(argb: Int): Int = argb
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             when (style) {
@@ -2063,7 +2125,8 @@ class RogRealtimeHudHook(
                     val items = buildCompactItems()
                     var totalW = dp(16f)
                     for ((i, item) in items.withIndex()) {
-                        totalW += labelPaint.measureText(item.first) + dp(3.5f) + valuePaint.measureText(item.second)
+                        val lblW = if (item.first.isNotEmpty()) labelPaint.measureText(item.first) + dp(3.5f) else 0f
+                        totalW += lblW + valuePaint.measureText(item.second)
                         if (i < items.lastIndex) totalW += dp(13f)
                     }
                     val h = dp(26f).roundToInt()
@@ -2074,11 +2137,16 @@ class RogRealtimeHudHook(
 
         private fun countDetailedRows(): Int {
             var r = 0
+            if (showTime) r++
             if (showFps) r++
             if (showCpu) r++
+            if (showCpuFreq) r++
             if (showGpu) r++
+            if (showGpuFreq) r++
             if (showTemp) r++
+            if (showCpuTemp) r++
             if (showBattery) r++
+            if (showPower) r++
             if (showRam) r++
             return r
         }
@@ -2150,9 +2218,11 @@ class RogRealtimeHudHook(
 
             for ((i, item) in items.withIndex()) {
                 val (lbl, value, color) = item
-                labelPaint.color = if (lbl == "FPS") accentColor() else Color.parseColor("#9CA3AF")
-                canvas.drawText(lbl, x, lblBaseline, labelPaint)
-                x += labelPaint.measureText(lbl) + dp(3.5f)
+                if (lbl.isNotEmpty()) {
+                    labelPaint.color = if (lbl == "FPS") accentColor() else Color.parseColor("#9CA3AF")
+                    canvas.drawText(lbl, x, lblBaseline, labelPaint)
+                    x += labelPaint.measureText(lbl) + dp(3.5f)
+                }
 
                 valuePaint.color = color
                 canvas.drawText(value, x, valBaseline, valuePaint)
@@ -2224,37 +2294,57 @@ class RogRealtimeHudHook(
                 y += rowStep
             }
 
+            if (showTime) {
+                drawRow("TIME", data.timeText.ifEmpty { "--:--:--" }, "", Color.WHITE, null, accentColor())
+            }
             if (showFps) {
                 val fTxt = if (data.fps > 0.5f) "${data.fps.roundToInt()} FPS" else "-- FPS"
                 val frac = (data.fps / data.displayMaxFps.coerceAtLeast(60f)).coerceIn(0f, 1f)
                 drawRow("FPS", fTxt, "", fpsColor(data.fps), frac, fpsColor(data.fps))
             }
             if (showCpu) {
-                val ghz = if (data.cpuGhz > 0.1f) String.format(Locale.US, "%.2fGHz", data.cpuGhz) else ""
-                drawRow("CPU", "${data.cpuPercent}%", ghz, Color.WHITE, data.cpuPercent / 100f, loadColor(data.cpuPercent))
+                drawRow("CPU", "${data.cpuPercent}%", "", Color.WHITE, data.cpuPercent / 100f, loadColor(data.cpuPercent))
+            }
+            if (showCpuFreq) {
+                val ghz = if (data.cpuGhz > 0.1f) String.format(Locale.US, "%.2f GHz", data.cpuGhz) else "--"
+                drawRow("CPU CLK", ghz, "", Color.WHITE, null, accentColor())
             }
             if (showGpu) {
-                val mhz = if (data.gpuMhz > 0) "${data.gpuMhz}MHz" else ""
-                drawRow("GPU", "${data.gpuPercent}%", mhz, Color.WHITE, data.gpuPercent / 100f, loadColor(data.gpuPercent))
+                drawRow("GPU", "${data.gpuPercent}%", "", Color.WHITE, data.gpuPercent / 100f, loadColor(data.gpuPercent))
+            }
+            if (showGpuFreq) {
+                val mhz = if (data.gpuMhz > 0) "${data.gpuMhz} MHz" else "--"
+                drawRow("GPU CLK", mhz, "", Color.WHITE, null, accentColor())
             }
             if (showTemp) {
-                val primaryT = if (data.batTempC > 0f) data.batTempC else data.cpuTempC
-                val pTxt = if (primaryT > 0f) String.format(Locale.US, "%.1f°C", primaryT) else "--"
-                val cpuSub = if (data.cpuTempC > 0f && data.batTempC > 0f) {
-                    String.format(Locale.US, "CPU %.0f°", data.cpuTempC)
-                } else ""
-                drawRow("TEMP", pTxt, cpuSub, tempColor(primaryT), null, tempColor(primaryT))
+                val pTxt = if (data.batTempC > 0f) String.format(Locale.US, "%.1f°C", data.batTempC) else "--"
+                drawRow("BAT °C", pTxt, "", tempColor(data.batTempC), null, tempColor(data.batTempC))
+            }
+            if (showCpuTemp) {
+                val cTxt = if (data.cpuTempC > 0f) String.format(Locale.US, "%.0f°C", data.cpuTempC) else "--"
+                drawRow("CPU °C", cTxt, "", tempColor(data.cpuTempC), null, tempColor(data.cpuTempC))
             }
             if (showBattery) {
                 val bolt = if (data.batteryCharging) "⚡" else ""
-                val pwr = formatPower()
                 drawRow(
                     "BAT",
-                    "${data.batteryPercent}%",
-                    "$bolt$pwr",
+                    "$bolt${data.batteryPercent}%",
+                    "",
                     if (data.batteryCharging) Color.parseColor("#00E676") else Color.WHITE,
                     data.batteryPercent / 100f,
                     if (data.batteryPercent <= 20) Color.parseColor("#FF3B5C") else Color.parseColor("#00E676"),
+                )
+            }
+            if (showPower) {
+                val bolt = if (data.batteryCharging) "⚡" else ""
+                val pwr = formatPower()
+                drawRow(
+                    "POWER",
+                    if (pwr.isNotEmpty()) "$bolt$pwr" else "0",
+                    "",
+                    if (data.batteryCharging) Color.parseColor("#00E676") else Color.WHITE,
+                    null,
+                    accentColor(),
                 )
             }
             if (showRam) {
@@ -2338,17 +2428,18 @@ class RogRealtimeHudHook(
 
             val stripY = h - dp(9f)
             valuePaint.textSize = sp(9.5f)
-            val parts = ArrayList<Pair<String, Int>>(5)
+            val parts = ArrayList<Pair<String, Int>>(8)
+            if (showTime && data.timeText.isNotEmpty()) parts.add(data.timeText to Color.WHITE)
             if (showCpu) parts.add("C:${data.cpuPercent}%" to Color.WHITE)
+            if (showCpuFreq && data.cpuGhz > 0.1f) parts.add(String.format(Locale.US, "%.1fG", data.cpuGhz) to Color.parseColor("#CBD5E1"))
             if (showGpu) parts.add("G:${data.gpuPercent}%" to Color.WHITE)
-            if (showTemp) {
-                val t = if (data.batTempC > 0f) data.batTempC else data.cpuTempC
-                if (t > 0f) parts.add(String.format(Locale.US, "%.1f°", t) to tempColor(t))
-            }
-            if (showBattery) {
+            if (showGpuFreq && data.gpuMhz > 0) parts.add("${data.gpuMhz}M" to Color.parseColor("#CBD5E1"))
+            if (showTemp && data.batTempC > 0f) parts.add(String.format(Locale.US, "%.1f°", data.batTempC) to tempColor(data.batTempC))
+            if (showCpuTemp && data.cpuTempC > 0f) parts.add(String.format(Locale.US, "C%.0f°", data.cpuTempC) to tempColor(data.cpuTempC))
+            if (showBattery) parts.add("${data.batteryPercent}%" to if (data.batteryCharging) Color.parseColor("#00E676") else Color.parseColor("#E5E7EB"))
+            if (showPower) {
                 val pwr = formatPower()
-                val label = if (pwr.isNotEmpty()) "${data.batteryPercent}% $pwr" else "${data.batteryPercent}%"
-                parts.add(label to if (data.batteryCharging) Color.parseColor("#00E676") else Color.parseColor("#E5E7EB"))
+                if (pwr.isNotEmpty()) parts.add(pwr to if (data.batteryCharging) Color.parseColor("#00E676") else Color.parseColor("#E5E7EB"))
             }
             if (showRam) parts.add("R:${data.ramPercent}%" to Color.parseColor("#CBD5E1"))
 

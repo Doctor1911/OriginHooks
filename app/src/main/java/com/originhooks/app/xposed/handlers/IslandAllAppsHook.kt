@@ -91,7 +91,6 @@ class IslandAllAppsHook(
         tryHookClassesIn(classLoader)
         installMediaDedupeHook(classLoader)
         installNotificationListenerWithPluginsHook(classLoader)
-        installDynamicClassLoaderHook()
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -331,35 +330,9 @@ class IslandAllAppsHook(
         }
     }
 
-    /**
-     * Catches `SystemUIPlugin` classes even when loaded lazily by a secondary PathClassLoader.
-     */
-    @SuppressLint("PrivateApi")
-    private fun installDynamicClassLoaderHook() {
-        if (!loadClassHookInstalled.compareAndSet(false, true)) return
-        runCatching {
-            val loadClassMethod = ClassLoader::class.java.getDeclaredMethod(
-                "loadClass",
-                String::class.java,
-                Boolean::class.javaPrimitiveType,
-            )
-            loadClassMethod.isAccessible = true
-            module.hook(loadClassMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    val result = chain.proceed()
-                    val name = chain.getArg(0) as? String
-                    if (name == CLASS_PLUGIN_NOTIFICATION_LISTENER) {
-                        (result as? Class<*>)?.let { hookPluginNotificationListener(it) }
-                    } else if (name == CLASS_SUPERX_CAPSULE_CONTROLLER) {
-                        (result as? Class<*>)?.let { hookSuperXCapsuleController(it) }
-                    }
-                    result
-                }
-        }.onFailure { err ->
-            module.log(Log.DEBUG, TAG, "loadClass hook skipped: ${err.message}")
-        }
-    }
+    // Dynamic SystemUIPlugin ClassLoader discovery is handled centrally by
+    // OriginHooksModule.listenForSystemUiPluginClassLoader() via BaseDexClassLoader,
+    // avoiding global ClassLoader.loadClass interception overhead on SystemUI startup.
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     private fun hookPluginNotificationListener(listenerCls: Class<*>) {

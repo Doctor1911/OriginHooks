@@ -60,7 +60,6 @@ data class OriginHooksUiState(
     val isSystemUiPluginScopeGranted: Boolean,
     val isMusicWidgetScopeGranted: Boolean,
     val isGameCubeScopeGranted: Boolean,
-    val openTempRootModules: Boolean,
     val updateAvailable: ReleaseInfo?,
     val isCheckingUpdate: Boolean,
     val updateStatusMessage: String?,
@@ -140,8 +139,6 @@ data class OriginHooksActions(
     val onChangeLanguage: (AppLanguage) -> Unit,
     val onChangeUiScalePercent: (Int) -> Unit,
     val onChangeAutoCheckUpdate: (Boolean) -> Unit,
-    val onOpenTempRootModules: () -> Unit,
-    val onCloseTempRootModules: () -> Unit,
     val onCheckUpdates: () -> Unit,
     val onOpenUrl: (String) -> Unit,
     val onRequestBackupExport: () -> Unit,
@@ -158,7 +155,6 @@ fun OriginHooksApp() {
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var openFeatureSettingsId by rememberSaveable { mutableStateOf<String?>(null) }
-    var openTempRootModules by rememberSaveable { mutableStateOf(false) }
     var updateAvailable by remember { mutableStateOf<ReleaseInfo?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateStatusMessage by remember { mutableStateOf<String?>(null) }
@@ -413,7 +409,6 @@ fun OriginHooksApp() {
         isSystemUiPluginScopeGranted = HookPreferences.isSystemUiPluginScopeGranted(xposedService),
         isMusicWidgetScopeGranted = HookPreferences.isMusicWidgetScopeGranted(xposedService),
         isGameCubeScopeGranted = HookPreferences.isGameCubeScopeGranted(xposedService),
-        openTempRootModules = openTempRootModules,
         updateAvailable = updateAvailable,
         isCheckingUpdate = isCheckingUpdate,
         updateStatusMessage = updateStatusMessage,
@@ -665,8 +660,6 @@ fun OriginHooksApp() {
             HookPreferences.saveAutoCheckUpdate(context, enabled)
             settings = settings.copy(autoCheckUpdate = enabled)
         },
-        onOpenTempRootModules = { openTempRootModules = true },
-        onCloseTempRootModules = { openTempRootModules = false },
         onCheckUpdates = { runUpdateCheck(manual = true) },
         onOpenUrl = { url ->
             runCatching {

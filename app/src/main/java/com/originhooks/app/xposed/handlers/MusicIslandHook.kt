@@ -20,7 +20,9 @@ import org.luckypray.dexkit.query.FindClass
 import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.matchers.ClassMatcher
 import org.luckypray.dexkit.query.matchers.MethodMatcher
+import org.luckypray.dexkit.result.MethodData
 import java.lang.reflect.Constructor
+import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.Collections
 import java.util.Locale
@@ -53,19 +55,34 @@ class MusicIslandHook(
     @Volatile private var corpControllerClass: Class<*>? = null
     @Volatile private var mainAppInstance: Any? = null
 
+    /**
+     * Vivo Tool-style dynamic whitelist wrapper: preserves all original items for UI iteration
+     * while reporting `contains(pkg) == true` for every non-ignored app whenever Music Island is
+     * enabled (and falling back cleanly to `super.contains` if disabled via Hot Reload).
+     */
+    private inner class AcceptAllMusicList(
+        backing: List<String>,
+    ) : ArrayList<String>(backing) {
+        override fun contains(element: String): Boolean {
+            if (isActive()) {
+                return element.isNotEmpty() && !isIgnoredPackage(element)
+            }
+            return super.contains(element)
+        }
+    }
+
+    private val hookedMethods: MutableSet<Method> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val deoptimizedMethods: MutableSet<Method> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+
     fun install(classLoader: ClassLoader, appInfo: ApplicationInfo?) {
         if (!hookedClassLoaders.add(classLoader)) return
         reloadConfig()
         hookMediaSessionManager()
         hookMusicListUtils(classLoader)
         hookMainApplication(classLoader)
-
-        val apkPath = appInfo?.sourceDir
-        if (!apkPath.isNullOrBlank()) {
-            installViaDexKit(classLoader, apkPath, spsMode = false)
-        } else {
-            installFallbackByKnownNames(classLoader)
-        }
+        installViaDexKit(classLoader, appInfo?.sourceDir, spsMode = false)
     }
 
     /**
@@ -76,11 +93,7 @@ class MusicIslandHook(
         if (!hookedClassLoaders.add(classLoader)) return
         reloadConfig()
         hookMusicListUtils(classLoader)
-        if (!dexPath.isNullOrBlank()) {
-            installViaDexKit(classLoader, dexPath, spsMode = true)
-        } else {
-            installFallbackByKnownNames(classLoader)
-        }
+        installViaDexKit(classLoader, dexPath, spsMode = true)
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -125,35 +138,214 @@ class MusicIslandHook(
         return out
     }
 
+    private fun isIgnoredPackage(pkg: String): Boolean {
+        val basePkg = pkg.substringBefore(':')
+        return basePkg in EXCLUDED_PACKAGES || basePkg.startsWith("com.android.internal")
+    }
+
     private fun isAllowedMusicPackage(ctx: Context?, pkg: String?): Boolean {
         if (!isActive() || pkg.isNullOrBlank()) return false
         val basePkg = pkg.substringBefore(':')
-        if (basePkg in EXCLUDED_PACKAGES) return false
-        val lower = pkg.lowercase(Locale.ROOT)
-        val lowerBase = basePkg.lowercase(Locale.ROOT)
-
-        for (allowed in userSelectedPackages) {
-            val a = allowed.lowercase(Locale.ROOT)
-            if (lower == a || lowerBase == a) return true
-        }
-        if (dynamicDiscoveredPackages.contains(pkg) || dynamicDiscoveredPackages.contains(basePkg)) {
-            return true
-        }
-        if (DEFAULT_MUSIC_PLAYERS.contains(basePkg) || DEFAULT_MUSIC_PLAYERS.contains(pkg)) {
-            return true
-        }
-        if (MUSIC_PACKAGE_KEYWORDS.any { lowerBase.contains(it) }) {
+        if (isIgnoredPackage(basePkg)) return false
+        // Vivo Tool strategy: allow all non-ignored media/audio apps on Origin Island
+        // (system/call/internal packages are excluded by isIgnoredPackage).
+        if (basePkg !in FIRST_PARTY_ALREADY_SUPPORTED) {
             dynamicDiscoveredPackages.add(basePkg)
-            return true
         }
-        if (basePkg !in FIRST_PARTY_ALREADY_SUPPORTED && findMediaControllerForPackage(ctx, basePkg) != null) {
-            dynamicDiscoveredPackages.add(basePkg)
-            return true
-        }
-        return false
+        return true
     }
 
-    private fun installViaDexKit(cl: ClassLoader, apkPath: String, spsMode: Boolean) {
+    private fun openDexKitBridge(cl: ClassLoader, apkPath: String?): DexKitBridge? {
+        runCatching {
+            val baseDexCls = Class.forName("dalvik.system.BaseDexClassLoader")
+            if (baseDexCls.isInstance(cl)) {
+                return DexKitBridge.create(cl, true)
+            }
+        }
+        if (!apkPath.isNullOrBlank()) {
+            return runCatching { DexKitBridge.create(apkPath) }.getOrNull()
+        }
+        return null
+    }
+
+    private fun deoptimizeCallers(cl: ClassLoader, targetMethods: Collection<MethodData>) {
+        val targetDescs = targetMethods.mapTo(HashSet()) { it.descriptor }
+        val seenCallerDescs = HashSet<String>()
+        var count = 0
+        for (target in targetMethods) {
+            val callers = runCatching { target.callers }.getOrNull() ?: continue
+            for (caller in callers) {
+                val desc = caller.descriptor
+                if (desc in targetDescs || !seenCallerDescs.add(desc)) continue
+                val name = caller.name
+                if (name == "<init>" || name == "<clinit>") continue
+                val mods = caller.modifiers
+                if (Modifier.isAbstract(mods) || Modifier.isNative(mods)) continue
+                runCatching {
+                    val m = caller.getMethodInstance(cl)
+                    if (deoptimizedMethods.add(m)) {
+                        module.deoptimize(m)
+                        count++
+                    }
+                }
+            }
+        }
+        if (count > 0) {
+            module.log(Log.INFO, TAG, "Deoptimized $count ART caller methods for Music Island hooks")
+        }
+    }
+
+    /**
+     * Vivo Tool 1.1.0 graph-based DexKit discovery for Origin Player (dual OriginOS 5 & 6):
+     * 1. Finds the 2 static `boolean(Context, String)` admission predicates (`resident_music_app_white_list`
+     *    and its sibling calling `defaultAudioList`).
+     * 2. Finds the 5 `List<String>` whitelist getters (`defaultAudioList`, `defaultIslandList` via
+     *    `IslandNotificationManager`, `defaultWidgetList`, `cooperatingPlayersList`, `lock_music_app_white_list`).
+     * 3. Wraps every returned `List` in `AcceptAllMusicList` (so `.contains(anyApp)` is `true` for all
+     *    non-ignored players) and calls `module.deoptimize()` on EVERY caller so ART cannot inline away
+     *    1-line getters like `t3.v.c()` / `t3.v.d()` / `t3.v.b()`!
+     */
+    private fun installVivoToolWhitelistGraph(bridge: DexKitBridge, cl: ClassLoader): List<MethodData> {
+        val allHookedData = ArrayList<MethodData>()
+
+        // 1. resident audio whitelist: static boolean (Context, String) using "resident_music_app_white_list"
+        val residentPred = bridge.findMethod(
+            FindMethod.create().matcher(
+                MethodMatcher.create()
+                    .returnType(Boolean::class.javaPrimitiveType!!)
+                    .paramTypes(Context::class.java, String::class.java)
+                    .usingStrings(listOf("resident_music_app_white_list")),
+            ),
+        ).firstOrNull { Modifier.isStatic(it.modifiers) } ?: return allHookedData
+
+        fun findZeroArgListInvoke(parent: MethodData, ownerClass: String?): MethodData? {
+            return runCatching { parent.invokes }.getOrNull()?.firstOrNull { inv ->
+                inv.name != "<init>" &&
+                    inv.name != "<clinit>" &&
+                    !Modifier.isStatic(inv.modifiers) &&
+                    inv.paramCount == 0 &&
+                    inv.returnTypeName == "java.util.List" &&
+                    (ownerClass == null || inv.declaredClassName == ownerClass)
+            }
+        }
+
+        // 2. default audio list (e.g. t3.v.d() on OS5, t4.m0.d() on OS6)
+        val defaultAudioList = findZeroArgListInvoke(residentPred, null)
+        val wlClassName = defaultAudioList?.declaredClassName
+        if (wlClassName != null) {
+            runCatching { whitelistSingletonClass = Class.forName(wlClassName, false, cl) }
+        }
+
+        // 3. audio stream admission predicate: sibling static boolean(Context, String) in same class invoking defaultAudioList
+        val audioStreamPred = if (defaultAudioList != null) {
+            bridge.findMethod(
+                FindMethod.create().matcher(
+                    MethodMatcher.create()
+                        .declaredClass(residentPred.declaredClassName)
+                        .returnType(Boolean::class.javaPrimitiveType!!)
+                        .paramTypes(Context::class.java, String::class.java),
+                ),
+            ).firstOrNull { md ->
+                md.descriptor != residentPred.descriptor &&
+                    Modifier.isStatic(md.modifiers) &&
+                    runCatching { md.invokes }.getOrNull()?.any { it.descriptor == defaultAudioList.descriptor } == true
+            }
+        } else {
+            null
+        }
+
+        // 4. default island list (e.g. t3.v.c() on OS5, t4.m0.c() on OS6) via IslandNotificationManager.updatePackageName
+        val islandPkgUpdate = bridge.findMethod(
+            FindMethod.create().matcher(
+                MethodMatcher.create()
+                    .returnType(Void.TYPE)
+                    .paramTypes(String::class.java)
+                    .usingStrings(listOf("IslandNotificationManager", "updatePackageName not in whitelist")),
+            ),
+        ).firstOrNull() ?: bridge.findMethod(
+            FindMethod.create().matcher(
+                MethodMatcher.create()
+                    .returnType(Void.TYPE)
+                    .paramTypes(String::class.java)
+                    .usingStrings(listOf("updatePackageName not in whitelist")),
+            ),
+        ).firstOrNull()
+        val defaultIslandList = islandPkgUpdate?.let { findZeroArgListInvoke(it, wlClassName) }
+
+        // 5. cooperating players list (List(Context) in AppUtils invoking any 0-arg List getter on wlClassName)
+        val cooperatingPlayersList = if (wlClassName != null) {
+            bridge.findMethod(
+                FindMethod.create().matcher(
+                    MethodMatcher.create()
+                        .declaredClass(residentPred.declaredClassName)
+                        .returnType("java.util.List")
+                        .paramTypes(Context::class.java),
+                ),
+            ).firstOrNull { md ->
+                findZeroArgListInvoke(md, wlClassName) != null
+            }
+        } else {
+            null
+        }
+        val defaultWidgetList = cooperatingPlayersList?.let { findZeroArgListInvoke(it, wlClassName) }
+
+        // 6. lock-screen players list (List(Context) in AppUtils using "lock_music_app_white_list")
+        val lockScreenPlayersList = bridge.findMethod(
+            FindMethod.create().matcher(
+                MethodMatcher.create()
+                    .declaredClass(residentPred.declaredClassName)
+                    .returnType("java.util.List")
+                    .paramTypes(Context::class.java)
+                    .usingStrings(listOf("lock_music_app_white_list")),
+            ),
+        ).firstOrNull()
+
+        val predicates = listOfNotNull(residentPred, audioStreamPred)
+        val listGetters = listOfNotNull(
+            defaultAudioList,
+            defaultIslandList,
+            defaultWidgetList,
+            cooperatingPlayersList,
+            lockScreenPlayersList,
+        ).distinctBy { it.descriptor }
+
+        for (md in predicates) {
+            runCatching {
+                hookWhitelistCheckMethod(md.getMethodInstance(cl))
+                allHookedData.add(md)
+            }
+        }
+        for (md in listGetters) {
+            runCatching {
+                hookAcceptAllListGetter(md.getMethodInstance(cl))
+                allHookedData.add(md)
+            }
+        }
+        module.log(
+            Log.INFO,
+            TAG,
+            "VivoTool graph hooked ${predicates.size} predicates + ${listGetters.size} list getters (wl=$wlClassName)",
+        )
+        return allHookedData
+    }
+
+    private fun hookAcceptAllListGetter(m: Method) {
+        if (!hookedMethods.add(m)) return
+        m.isAccessible = true
+        module.hook(m)
+            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+            .intercept { chain ->
+                val res = chain.proceed()
+                if (isActive() && res is List<*> && res !is AcceptAllMusicList) {
+                    @Suppress("UNCHECKED_CAST")
+                    return@intercept AcceptAllMusicList(res as List<String>)
+                }
+                res
+            }
+        module.log(Log.INFO, TAG, "Hooked AcceptAll list getter ${m.declaringClass.name}.${m.name}")
+    }
+
+    private fun installViaDexKit(cl: ClassLoader, apkPath: String?, spsMode: Boolean) {
         val libLoaded = runCatching { System.loadLibrary("dexkit") }.isSuccess
         if (!libLoaded) {
             module.log(Log.WARN, TAG, "DexKit native library unavailable; falling back to known names")
@@ -162,8 +354,18 @@ class MusicIslandHook(
         }
 
         runCatching {
-            DexKitBridge.create(apkPath).use { bridge ->
-                // 1. Whitelist Singleton (t4.m0 across OS 5 & OS 6 — has android.util.Singleton field + music package lists)
+            val bridge = openDexKitBridge(cl, apkPath)
+            if (bridge == null) {
+                installFallbackByKnownNames(cl)
+                return
+            }
+            bridge.use { bridge ->
+                val toDeoptimize = ArrayList<MethodData>()
+
+                // 0. Vivo Tool 1.1.0 exact graph discovery (predicates + AcceptAllMusicList + caller deoptimize)
+                toDeoptimize.addAll(installVivoToolWhitelistGraph(bridge, cl))
+
+                // 1. Whitelist Singleton (t3.v on OS 5 / t4.m0 on OS 6)
                 val singletonClsData = bridge.findClass(
                     FindClass.create().matcher(
                         ClassMatcher.create().usingStrings(
@@ -189,6 +391,9 @@ class MusicIslandHook(
                         val cls = Class.forName(singletonClsData.name, false, cl)
                         whitelistSingletonClass = cls
                         hookWhitelistSingleton(cls)
+                        singletonClsData.methods
+                            .filter { it.returnTypeName == "java.util.List" && it.paramCount == 0 }
+                            .forEach { toDeoptimize.add(it) }
                     }
                 }
 
@@ -210,7 +415,6 @@ class MusicIslandHook(
                 // 1c. CommonUtils (utils.u — MediaController & playState lookup via MediaSessionManager)
                 val commonUtilsData = bridge.findClass(
                     FindClass.create()
-                        .searchPackages(listOf("com.vivo.musicwidgetmix.utils"))
                         .matcher(
                             ClassMatcher.create().usingStrings(
                                 listOf("CommonUtils", "getMediaSessionPlayState"),
@@ -267,7 +471,6 @@ class MusicIslandHook(
                 // 3. Utils whitelist checks: boolean (Context, String) using "resident_music_app_white_list"
                 val utilCheckMethods = bridge.findMethod(
                     FindMethod.create()
-                        .searchPackages(listOf("com.vivo.musicwidgetmix.utils"))
                         .matcher(
                             MethodMatcher.create()
                                 .returnType(Boolean::class.javaPrimitiveType!!)
@@ -279,6 +482,7 @@ class MusicIslandHook(
                     runCatching {
                         val m = md.getMethodInstance(cl)
                         hookWhitelistCheckMethod(m)
+                        toDeoptimize.add(md)
                         // Also hook sibling static boolean(Context, String) whitelist checks in same class
                         // that read MainApplication whitelist / singleton (e.g. Z(Context, String))
                         val declCls = m.declaringClass
@@ -294,7 +498,10 @@ class MusicIslandHook(
                             if (sibling.name != m.name && singletonClsData != null) {
                                 val callsSingleton = sibling.invokes.any { it.declaredClassName == singletonClsData.name }
                                 if (callsSingleton) {
-                                    runCatching { hookWhitelistCheckMethod(sibling.getMethodInstance(cl)) }
+                                    runCatching {
+                                        hookWhitelistCheckMethod(sibling.getMethodInstance(cl))
+                                        toDeoptimize.add(sibling)
+                                    }
                                 }
                             }
                         }
@@ -307,15 +514,16 @@ class MusicIslandHook(
                                     List::class.java.isAssignableFrom(it.returnType)
                             }
                             .forEach { listMethod ->
+                                if (!hookedMethods.add(listMethod)) return@forEach
                                 runCatching {
                                     listMethod.isAccessible = true
                                     module.hook(listMethod)
                                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                                         .intercept { chain ->
                                             val res = chain.proceed()
-                                            if (isActive() && res is MutableList<*> && isMusicWhitelist(res)) {
+                                            if (isActive() && res is List<*> && res !is AcceptAllMusicList && isMusicWhitelist(res)) {
                                                 @Suppress("UNCHECKED_CAST")
-                                                ensurePackagesInList(res as MutableList<String>)
+                                                return@intercept AcceptAllMusicList(res as List<String>)
                                             }
                                             res
                                         }
@@ -329,7 +537,6 @@ class MusicIslandHook(
                 // causing MusicWidgetMixService.l0(pkg) to abort controller creation!
                 val versionSupportMethods = bridge.findMethod(
                     FindMethod.create()
-                        .searchPackages(listOf("com.vivo.musicwidgetmix.utils"))
                         .matcher(
                             MethodMatcher.create()
                                 .returnType(Boolean::class.javaPrimitiveType!!)
@@ -339,7 +546,6 @@ class MusicIslandHook(
                 ).ifEmpty {
                     bridge.findMethod(
                         FindMethod.create()
-                            .searchPackages(listOf("com.vivo.musicwidgetmix.utils"))
                             .matcher(
                                 MethodMatcher.create()
                                     .returnType(Boolean::class.javaPrimitiveType!!)
@@ -352,13 +558,13 @@ class MusicIslandHook(
                     runCatching {
                         val m = md.getMethodInstance(cl)
                         hookWhitelistCheckMethod(m)
+                        toDeoptimize.add(md)
                     }
                 }
 
                 // 3c. CRITICAL: AppUtils supportMap builder (utils.d.b(Context) -> HashMap<String, Boolean>)
                 val supportMapMethods = bridge.findMethod(
                     FindMethod.create()
-                        .searchPackages(listOf("com.vivo.musicwidgetmix.utils"))
                         .matcher(
                             MethodMatcher.create()
                                 .paramTypes(Context::class.java)
@@ -405,7 +611,10 @@ class MusicIslandHook(
                     }
                 }
 
-                if (spsMode) return@use
+                if (spsMode) {
+                    deoptimizeCallers(cl, toDeoptimize)
+                    return@use
+                }
 
                 // 4. CorporationMsController (com.vivo.musicwidgetmix.controller.o0 on OS 6,
                 //    R8-flattened p3.d0 on OS 5 Origin Player 5.2.0.6 — NEVER restrict searchPackages!)
@@ -443,6 +652,7 @@ class MusicIslandHook(
                     runCatching {
                         val factoryMethod = factoryMethodData.getMethodInstance(cl)
                         hookControllerFactory(factoryMethod)
+                        toDeoptimize.add(factoryMethodData)
                     }
                 }
 
@@ -466,6 +676,10 @@ class MusicIslandHook(
                         hookServicePlayStateMethod(m)
                     }
                 }
+
+                // 7. Deoptimize ALL ART callers so inlined 1-line whitelist getters & predicates
+                //    (like t3.v.c() / t3.v.d() / AppUtils.P/Q) ALWAYS hit our hooks!
+                deoptimizeCallers(cl, toDeoptimize)
             }
         }.onFailure { err ->
             module.log(Log.WARN, TAG, "DexKit scan failed (${err.message}), trying fallback")
@@ -579,12 +793,13 @@ class MusicIslandHook(
                                 val res = chain.proceed()
                                 val keyArg = chain.getArg(1) as? String
                                 if (isActive() &&
-                                    res is MutableList<*> &&
+                                    res is List<*> &&
+                                    res !is AcceptAllMusicList &&
                                     keyArg != null &&
                                     keyArg.contains("white_list")
                                 ) {
                                     @Suppress("UNCHECKED_CAST")
-                                    ensurePackagesInList(res as MutableList<String>)
+                                    return@intercept AcceptAllMusicList(res as List<String>)
                                 }
                                 res
                             }
@@ -616,14 +831,15 @@ class MusicIslandHook(
             }
             .forEach { m ->
                 runCatching {
+                    if (!hookedMethods.add(m)) return@runCatching
                     m.isAccessible = true
                     module.hook(m)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
                             val res = chain.proceed()
-                            if (isActive() && res is MutableList<*> && isMusicWhitelist(res)) {
+                            if (isActive() && res is List<*> && res !is AcceptAllMusicList && isMusicWhitelist(res)) {
                                 @Suppress("UNCHECKED_CAST")
-                                ensurePackagesInList(res as MutableList<String>)
+                                return@intercept AcceptAllMusicList(res as List<String>)
                             }
                             res
                         }
@@ -764,6 +980,7 @@ class MusicIslandHook(
     }
 
     private fun hookWhitelistCheckMethod(m: java.lang.reflect.Method) {
+        if (!hookedMethods.add(m)) return
         m.isAccessible = true
         module.hook(m)
             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
@@ -1197,9 +1414,13 @@ class MusicIslandHook(
         private val EXCLUDED_PACKAGES = setOf(
             "android",
             "com.android.systemui",
+            "com.vivo.musicwidgetmix",
+            "com.vivo.upslide",
             "com.android.server.telecom",
             "com.android.phone",
-            "com.vivo.musicwidgetmix",
+            "com.vivo.incallui",
+            "com.android.incallui",
+            "com.google.android.dialer",
             "com.vivo.systemuiplugin",
         )
 

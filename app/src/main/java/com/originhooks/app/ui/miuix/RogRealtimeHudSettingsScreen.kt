@@ -75,7 +75,6 @@ import kotlin.math.roundToInt
 fun RogRealtimeHudSettingsScreen(
     isFeatureEnabled: Boolean,
     isGameCubeScopeGranted: Boolean,
-    onForceStopGameCube: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -93,11 +92,16 @@ fun RogRealtimeHudSettingsScreen(
     var scale by remember { mutableIntStateOf(HookPreferences.getRogHudScale(context, service)) }
     var refreshMs by remember { mutableIntStateOf(HookPreferences.getRogHudRefreshMs(context, service)) }
     var powerUnit by remember { mutableStateOf(HookPreferences.getRogHudPowerUnit(context, service)) }
+    var showTime by remember { mutableStateOf(HookPreferences.isRogHudShowTime(context, service)) }
     var showFps by remember { mutableStateOf(HookPreferences.isRogHudShowFps(context, service)) }
     var showCpu by remember { mutableStateOf(HookPreferences.isRogHudShowCpu(context, service)) }
+    var showCpuFreq by remember { mutableStateOf(HookPreferences.isRogHudShowCpuFreq(context, service)) }
     var showGpu by remember { mutableStateOf(HookPreferences.isRogHudShowGpu(context, service)) }
+    var showGpuFreq by remember { mutableStateOf(HookPreferences.isRogHudShowGpuFreq(context, service)) }
     var showTemp by remember { mutableStateOf(HookPreferences.isRogHudShowTemp(context, service)) }
+    var showCpuTemp by remember { mutableStateOf(HookPreferences.isRogHudShowCpuTemp(context, service)) }
     var showBattery by remember { mutableStateOf(HookPreferences.isRogHudShowBattery(context, service)) }
+    var showPower by remember { mutableStateOf(HookPreferences.isRogHudShowPower(context, service)) }
     var showRam by remember { mutableStateOf(HookPreferences.isRogHudShowRam(context, service)) }
 
     BackHandler(onBack = onBack)
@@ -117,21 +121,6 @@ fun RogRealtimeHudSettingsScreen(
                 },
                 scrollBehavior = scrollBehavior,
             )
-        },
-        bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MiuixTheme.colorScheme.surface)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                TextButton(
-                    text = strings.rogHudForceStopBtn,
-                    onClick = onForceStopGameCube,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
         },
     ) { innerPadding ->
         LazyColumn(
@@ -156,11 +145,16 @@ fun RogRealtimeHudSettingsScreen(
                     opacityPercent = opacity,
                     scalePercent = scale,
                     powerUnit = powerUnit,
+                    showTime = showTime,
                     showFps = showFps,
                     showCpu = showCpu,
+                    showCpuFreq = showCpuFreq,
                     showGpu = showGpu,
+                    showGpuFreq = showGpuFreq,
                     showTemp = showTemp,
+                    showCpuTemp = showCpuTemp,
                     showBattery = showBattery,
+                    showPower = showPower,
                     showRam = showRam,
                 )
             }
@@ -463,62 +457,54 @@ fun RogRealtimeHudSettingsScreen(
                         Slider(
                             value = scale.toFloat(),
                             onValueChange = { raw ->
-                                val next = ((raw / 5f).roundToInt() * 5).coerceIn(80, 130)
+                                val next = ((raw / 5f).roundToInt() * 5).coerceIn(60, 130)
                                 if (next != scale) {
                                     scale = next
                                     HookPreferences.setRogHudScale(context, service, next)
                                 }
                             },
-                            valueRange = 80f..130f,
+                            valueRange = 60f..130f,
                         )
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
 
-                    // Refresh rate selector
+                    // Refresh rate slider (0.5s .. 3.0s, step 0.1s)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                     ) {
-                        Text(
-                            text = strings.rogHudRefreshTitle,
-                            style = MiuixTheme.textStyles.body1,
-                            color = MiuixTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        val intervals = listOf(500 to "0.5s", 1000 to "1.0s", 2000 to "2.0s")
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            for ((ms, label) in intervals) {
-                                val selected = refreshMs == ms
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(
-                                            if (selected) MiuixTheme.colorScheme.primary
-                                            else MiuixTheme.colorScheme.surfaceVariant,
-                                        )
-                                        .clickable {
-                                            refreshMs = ms
-                                            HookPreferences.setRogHudRefreshMs(context, service, ms)
-                                        }
-                                        .padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MiuixTheme.textStyles.body2,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (selected) MiuixTheme.colorScheme.onPrimary
-                                        else MiuixTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
+                            Text(
+                                text = strings.rogHudRefreshTitle,
+                                style = MiuixTheme.textStyles.body1,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = String.format(java.util.Locale.US, "%.1fs", refreshMs / 1000f),
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
                         }
+                        Spacer(Modifier.height(6.dp))
+                        Slider(
+                            value = (refreshMs / 100f).coerceIn(5f, 30f),
+                            onValueChange = { raw ->
+                                val nextMs = (raw.roundToInt().coerceIn(5, 30) * 100)
+                                if (nextMs != refreshMs) {
+                                    refreshMs = nextMs
+                                    HookPreferences.setRogHudRefreshMs(context, service, nextMs)
+                                }
+                            },
+                            valueRange = 5f..30f,
+                            steps = 24,
+                        )
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -574,10 +560,19 @@ fun RogRealtimeHudSettingsScreen(
                 }
             }
 
-            // Metrics to display
+            // Metrics to display (individual toggles)
             item {
                 SmallTitle(text = strings.rogHudMetricsSection)
                 Card(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = strings.rogHudMetricTime,
+                        checked = showTime,
+                        onCheckedChange = { checked ->
+                            showTime = checked
+                            HookPreferences.setRogHudShowTime(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SwitchPreference(
                         title = strings.rogHudMetricFps,
                         checked = showFps,
@@ -597,11 +592,29 @@ fun RogRealtimeHudSettingsScreen(
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SwitchPreference(
+                        title = strings.rogHudMetricCpuFreq,
+                        checked = showCpuFreq,
+                        onCheckedChange = { checked ->
+                            showCpuFreq = checked
+                            HookPreferences.setRogHudShowCpuFreq(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
                         title = strings.rogHudMetricGpu,
                         checked = showGpu,
                         onCheckedChange = { checked ->
                             showGpu = checked
                             HookPreferences.setRogHudShowGpu(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.rogHudMetricGpuFreq,
+                        checked = showGpuFreq,
+                        onCheckedChange = { checked ->
+                            showGpuFreq = checked
+                            HookPreferences.setRogHudShowGpuFreq(context, service, checked)
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -615,11 +628,29 @@ fun RogRealtimeHudSettingsScreen(
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SwitchPreference(
+                        title = strings.rogHudMetricCpuTemp,
+                        checked = showCpuTemp,
+                        onCheckedChange = { checked ->
+                            showCpuTemp = checked
+                            HookPreferences.setRogHudShowCpuTemp(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
                         title = strings.rogHudMetricBat,
                         checked = showBattery,
                         onCheckedChange = { checked ->
                             showBattery = checked
                             HookPreferences.setRogHudShowBattery(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.rogHudMetricPower,
+                        checked = showPower,
+                        onCheckedChange = { checked ->
+                            showPower = checked
+                            HookPreferences.setRogHudShowPower(context, service, checked)
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -659,11 +690,16 @@ private fun RogHudLivePreviewCard(
     opacityPercent: Int,
     scalePercent: Int,
     powerUnit: String,
+    showTime: Boolean,
     showFps: Boolean,
     showCpu: Boolean,
+    showCpuFreq: Boolean,
     showGpu: Boolean,
+    showGpuFreq: Boolean,
     showTemp: Boolean,
+    showCpuTemp: Boolean,
     showBattery: Boolean,
+    showPower: Boolean,
     showRam: Boolean,
 ) {
     val accent = when (theme) {
@@ -706,7 +742,7 @@ private fun RogHudLivePreviewCard(
 
     val bgAlpha = (opacityPercent / 100f).coerceIn(0.2f, 0.95f)
     val pwrText = if (powerUnit == HookPreferences.ROG_POWER_UNIT_MA) "-890mA" else "-4.8W"
-    val fontScale = (scalePercent / 100f).coerceIn(0.85f, 1.2f)
+    val fontScale = (scalePercent / 100f).coerceIn(0.60f, 1.25f)
 
     Box(
         modifier = Modifier
@@ -755,11 +791,16 @@ private fun RogHudLivePreviewCard(
                                 Text("ROG REAL-TIME", fontSize = (9 * fontScale).sp, fontWeight = FontWeight.Bold, color = accent)
                                 Text("120Hz", fontSize = (8.5 * fontScale).sp, color = Color(0xFF9CA3AF))
                             }
+                            if (showTime) PreviewDetailRow("TIME", "20:15:30", "", Color.White, fontScale)
                             if (showFps) PreviewDetailRow("FPS", "120 FPS", "", Color(0xFF00E676), fontScale)
-                            if (showCpu) PreviewDetailRow("CPU", "41%", "2.84GHz", Color.White, fontScale)
-                            if (showGpu) PreviewDetailRow("GPU", "66%", "680MHz", Color.White, fontScale)
-                            if (showTemp) PreviewDetailRow("TEMP", "38.6°C", "CPU 54°", Color(0xFF38BDF8), fontScale)
-                            if (showBattery) PreviewDetailRow("BAT", "82%", pwrText, Color.White, fontScale)
+                            if (showCpu) PreviewDetailRow("CPU", "41%", "", Color.White, fontScale)
+                            if (showCpuFreq) PreviewDetailRow("CPU CLK", "2.84 GHz", "", Color.White, fontScale)
+                            if (showGpu) PreviewDetailRow("GPU", "66%", "", Color.White, fontScale)
+                            if (showGpuFreq) PreviewDetailRow("GPU CLK", "680 MHz", "", Color.White, fontScale)
+                            if (showTemp) PreviewDetailRow("BAT °C", "38.6°C", "", Color(0xFF38BDF8), fontScale)
+                            if (showCpuTemp) PreviewDetailRow("CPU °C", "54°C", "", Color(0xFF38BDF8), fontScale)
+                            if (showBattery) PreviewDetailRow("BAT", "82%", "", Color.White, fontScale)
+                            if (showPower) PreviewDetailRow("POWER", pwrText, "", Color.White, fontScale)
                             if (showRam) PreviewDetailRow("RAM", "62%", "7.4/12G", Color.White, fontScale)
                         }
                     }
@@ -819,10 +860,12 @@ private fun RogHudLivePreviewCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
+                                if (showTime) Text("20:15:30", fontSize = (9.5 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                                 if (showCpu) Text("C:41%", fontSize = (9.5 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                                 if (showGpu) Text("G:66%", fontSize = (9.5 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                                 if (showTemp) Text("38.6°", fontSize = (9.5 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF38BDF8))
-                                if (showBattery) Text("82% $pwrText", fontSize = (9.5 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE5E7EB))
+                                if (showBattery) Text("82%", fontSize = (9.5 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE5E7EB))
+                                if (showPower) Text(pwrText, fontSize = (9.5 * fontScale).sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE5E7EB))
                             }
                         }
                     }
@@ -833,11 +876,16 @@ private fun RogHudLivePreviewCard(
                             horizontalArrangement = Arrangement.spacedBy(9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            if (showTime) Text("20:15:30", fontSize = (11 * fontScale).sp, fontWeight = FontWeight.Bold, color = Color.White)
                             if (showFps) PreviewCompactChip("FPS", "120", accent, Color(0xFF00E676), fontScale)
                             if (showCpu) PreviewCompactChip("CPU", "41%", Color(0xFF9CA3AF), Color.White, fontScale)
+                            if (showCpuFreq) PreviewCompactChip("CLK", "2.84G", Color(0xFF9CA3AF), Color.White, fontScale)
                             if (showGpu) PreviewCompactChip("GPU", "66%", Color(0xFF9CA3AF), Color.White, fontScale)
+                            if (showGpuFreq) PreviewCompactChip("GCLK", "680M", Color(0xFF9CA3AF), Color.White, fontScale)
                             if (showTemp) PreviewCompactChip("TEMP", "38.6°", Color(0xFF9CA3AF), Color(0xFF38BDF8), fontScale)
-                            if (showBattery) PreviewCompactChip("BAT", "82% $pwrText", Color(0xFF9CA3AF), Color.White, fontScale)
+                            if (showCpuTemp) PreviewCompactChip("CPU°", "54°", Color(0xFF9CA3AF), Color(0xFF38BDF8), fontScale)
+                            if (showBattery) PreviewCompactChip("BAT", "82%", Color(0xFF9CA3AF), Color.White, fontScale)
+                            if (showPower) PreviewCompactChip("PWR", pwrText, Color(0xFF9CA3AF), Color.White, fontScale)
                             if (showRam) PreviewCompactChip("RAM", "62%", Color(0xFF9CA3AF), Color.White, fontScale)
                         }
                     }

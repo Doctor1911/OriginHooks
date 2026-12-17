@@ -7,6 +7,7 @@ enum class FeatureCategory {
     SYSTEM_NETWORK,
     CN_RESTRICTIONS,
     GESTURES_AI,
+    CHARGING,
 }
 
 enum class FeatureBadge {

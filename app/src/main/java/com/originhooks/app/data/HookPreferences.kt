@@ -128,12 +128,22 @@ object HookPreferences {
     const val KEY_ROG_HUD_REFRESH_MS = "rog_hud_refresh_ms"
     const val KEY_ROG_HUD_TOUCH_THROUGH = "rog_hud_touch_through"
     const val KEY_ROG_HUD_POWER_UNIT = "rog_hud_power_unit"
+    const val KEY_ROG_HUD_SHOW_TIME = "rog_hud_show_time"
     const val KEY_ROG_HUD_SHOW_FPS = "rog_hud_show_fps"
     const val KEY_ROG_HUD_SHOW_CPU = "rog_hud_show_cpu"
+    const val KEY_ROG_HUD_SHOW_CPU_FREQ = "rog_hud_show_cpu_freq"
     const val KEY_ROG_HUD_SHOW_GPU = "rog_hud_show_gpu"
+    const val KEY_ROG_HUD_SHOW_GPU_FREQ = "rog_hud_show_gpu_freq"
     const val KEY_ROG_HUD_SHOW_TEMP = "rog_hud_show_temp"
+    const val KEY_ROG_HUD_SHOW_CPU_TEMP = "rog_hud_show_cpu_temp"
     const val KEY_ROG_HUD_SHOW_BATTERY = "rog_hud_show_battery"
+    const val KEY_ROG_HUD_SHOW_POWER = "rog_hud_show_power"
     const val KEY_ROG_HUD_SHOW_RAM = "rog_hud_show_ram"
+    const val KEY_BYPASS_TARGET_PERCENT = "bypass_target_percent"
+    const val KEY_BYPASS_RESUME_DELTA = "bypass_resume_delta"
+    const val KEY_BYPASS_CUTOFF_MODE = "bypass_cutoff_mode"
+    const val BYPASS_MODE_DIRECT_DRIVE = "direct_drive"
+    const val BYPASS_MODE_INPUT_SUSPEND = "input_suspend"
     const val ROG_STYLE_COMPACT = "compact"
     const val ROG_STYLE_DETAILED = "detailed"
     const val ROG_STYLE_GRAPH = "graph"
@@ -993,16 +1003,16 @@ object HookPreferences {
         writeIntPref(context, service, KEY_ROG_HUD_OPACITY, opacity.coerceIn(20, 95))
 
     fun getRogHudScale(context: Context, service: XposedService?): Int =
-        readIntPref(context, service, KEY_ROG_HUD_SCALE, 100).coerceIn(80, 130)
+        readIntPref(context, service, KEY_ROG_HUD_SCALE, 100).coerceIn(60, 130)
 
     fun setRogHudScale(context: Context, service: XposedService?, scale: Int) =
-        writeIntPref(context, service, KEY_ROG_HUD_SCALE, scale.coerceIn(80, 130))
+        writeIntPref(context, service, KEY_ROG_HUD_SCALE, scale.coerceIn(60, 130))
 
     fun getRogHudRefreshMs(context: Context, service: XposedService?): Int =
-        readIntPref(context, service, KEY_ROG_HUD_REFRESH_MS, 1000).coerceIn(500, 2000)
+        readIntPref(context, service, KEY_ROG_HUD_REFRESH_MS, 1000).coerceIn(500, 3000)
 
     fun setRogHudRefreshMs(context: Context, service: XposedService?, ms: Int) =
-        writeIntPref(context, service, KEY_ROG_HUD_REFRESH_MS, ms.coerceIn(500, 2000))
+        writeIntPref(context, service, KEY_ROG_HUD_REFRESH_MS, ms.coerceIn(500, 3000))
 
     fun isRogHudTouchThrough(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_ROG_HUD_TOUCH_THROUGH, false)
@@ -1016,6 +1026,12 @@ object HookPreferences {
     fun setRogHudPowerUnit(context: Context, service: XposedService?, unit: String) =
         writeStringPref(context, service, KEY_ROG_HUD_POWER_UNIT, unit)
 
+    fun isRogHudShowTime(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_SHOW_TIME, false)
+
+    fun setRogHudShowTime(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_SHOW_TIME, show)
+
     fun isRogHudShowFps(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_ROG_HUD_SHOW_FPS, true)
 
@@ -1028,11 +1044,23 @@ object HookPreferences {
     fun setRogHudShowCpu(context: Context, service: XposedService?, show: Boolean) =
         writeBoolPref(context, service, KEY_ROG_HUD_SHOW_CPU, show)
 
+    fun isRogHudShowCpuFreq(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_SHOW_CPU_FREQ, false)
+
+    fun setRogHudShowCpuFreq(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_SHOW_CPU_FREQ, show)
+
     fun isRogHudShowGpu(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_ROG_HUD_SHOW_GPU, true)
 
     fun setRogHudShowGpu(context: Context, service: XposedService?, show: Boolean) =
         writeBoolPref(context, service, KEY_ROG_HUD_SHOW_GPU, show)
+
+    fun isRogHudShowGpuFreq(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_SHOW_GPU_FREQ, false)
+
+    fun setRogHudShowGpuFreq(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_SHOW_GPU_FREQ, show)
 
     fun isRogHudShowTemp(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_ROG_HUD_SHOW_TEMP, true)
@@ -1040,17 +1068,47 @@ object HookPreferences {
     fun setRogHudShowTemp(context: Context, service: XposedService?, show: Boolean) =
         writeBoolPref(context, service, KEY_ROG_HUD_SHOW_TEMP, show)
 
+    fun isRogHudShowCpuTemp(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_SHOW_CPU_TEMP, false)
+
+    fun setRogHudShowCpuTemp(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_SHOW_CPU_TEMP, show)
+
     fun isRogHudShowBattery(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_ROG_HUD_SHOW_BATTERY, true)
 
     fun setRogHudShowBattery(context: Context, service: XposedService?, show: Boolean) =
         writeBoolPref(context, service, KEY_ROG_HUD_SHOW_BATTERY, show)
 
+    fun isRogHudShowPower(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ROG_HUD_SHOW_POWER, true)
+
+    fun setRogHudShowPower(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_ROG_HUD_SHOW_POWER, show)
+
     fun isRogHudShowRam(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_ROG_HUD_SHOW_RAM, false)
 
     fun setRogHudShowRam(context: Context, service: XposedService?, show: Boolean) =
         writeBoolPref(context, service, KEY_ROG_HUD_SHOW_RAM, show)
+
+    fun getBypassTargetPercent(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_BYPASS_TARGET_PERCENT, 90).coerceIn(20, 100)
+
+    fun setBypassTargetPercent(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_BYPASS_TARGET_PERCENT, pct.coerceIn(20, 100))
+
+    fun getBypassResumeDelta(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_BYPASS_RESUME_DELTA, 3).coerceIn(1, 10)
+
+    fun setBypassResumeDelta(context: Context, service: XposedService?, delta: Int) =
+        writeIntPref(context, service, KEY_BYPASS_RESUME_DELTA, delta.coerceIn(1, 10))
+
+    fun getBypassCutoffMode(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_BYPASS_CUTOFF_MODE, BYPASS_MODE_DIRECT_DRIVE)
+
+    fun setBypassCutoffMode(context: Context, service: XposedService?, mode: String) =
+        writeStringPref(context, service, KEY_BYPASS_CUTOFF_MODE, mode)
 
     fun getSbLeftTextSp(context: Context, service: XposedService?): Int {
         val remote = getRemotePrefs(service)
