@@ -36,6 +36,7 @@ internal object WorkbenchPhoneLayoutHook {
     private const val UI = "com.android.wm.shell.vivomultitask.vivomultitaskui.VivoMultiTaskUiModel"
     private const val UI_MANAGER = "com.android.wm.shell.vivomultitask.VivoMultiTaskUiManager"
     private const val UTIL = "com.android.wm.shell.vivomultitask.vivomultitaskui.VivoMultiTaskUiUtil"
+    private const val HELPER = "com.android.wm.shell.vivomultitask.utils.VivoMultiTaskHelper"
     private const val POINT_INFO = "com.android.wm.shell.vivomultitask.vivomultitaskui.VivoMultiTaskPointInfo"
 
     private const val MENU_TYPE = "originhooks_wb_switch_layout"
@@ -291,6 +292,7 @@ internal object WorkbenchPhoneLayoutHook {
 
                 installUiScopes(module, cl, getBound, prefsProvider)
                 installTopBottomStatePositionReapply(module, cl, getBound, prefsProvider)
+                installNullPointInfoGuard(module, cl, getBound, prefsProvider)
                 installLayoutStateLock(module, cl, prefsProvider)
                 installStripSynchronization(module, cl, prefsProvider)
                 installExitButtonRelocation(module, cl, prefsProvider)
@@ -420,6 +422,149 @@ internal object WorkbenchPhoneLayoutHook {
                             .invoke(mainState, WorkbenchPhoneLayout.toPointInfo(classLoader, target))
                     }
                     res
+                }
+            }
+        }
+    }
+
+    /**
+     * Prevents SystemUI crashes on bar-phone ROMs (e.g. V2352A / OriginOS 6) where
+     * `VivoMultiTaskCoordinator.computeTaskStatesPositions()` invokes `updateVivoMultiTaskInfoToTask()`
+     * while a task in `mVivoMultiTaskStatesList` (often a newly added task in Top-Bottom layout)
+     * still has `pointInfo == null`, causing `VivoMultiTaskPointInfo.convertToFloatArray()` NPE.
+     */
+    private fun installNullPointInfoGuard(
+        module: XposedModule,
+        classLoader: ClassLoader,
+        getBound: Method,
+        prefsProvider: () -> SharedPreferences?,
+    ) {
+        val repairedLogs = AtomicInteger()
+
+        WorkbenchClassWatch.watch(module, classLoader, COORD) { m, cls ->
+            runCatching {
+                val stateCls = Class.forName(STATE, false, classLoader)
+                val pointInfoCls = Class.forName(POINT_INFO, false, classLoader)
+                val getPointInfo = stateCls.getMethod("getPointInfo")
+                val setPointInfo = stateCls.getMethod("setPointInfo", pointInfoCls)
+                val isMainTask = stateCls.getMethod("isMainTask")
+                val getTopActivityBounds = stateCls.getMethod("getTopActivityBounds")
+
+                val methods = cls.declaredMethods.filter { it.name == "updateVivoMultiTaskInfoToTask" }
+                for (method in methods) {
+                    method.isAccessible = true
+                    m.hook(method).intercept { chain ->
+                        if (WorkbenchGates.isLayoutActive(prefsProvider)) {
+                            runCatching {
+                                val self = chain.thisObject ?: return@runCatching
+                                val list = (field(cls, "mVivoMultiTaskStatesList").get(self) as? List<*>)
+                                    ?.filterNotNull()
+                                    .orEmpty()
+                                val argStates = chain.args.filter { it != null && stateCls.isInstance(it) }
+                                val allStates = if (argStates.isEmpty()) list else (list + argStates).distinct()
+                                if (allStates.none { getPointInfo.invoke(it) == null }) return@runCatching
+
+                                val ctx = field(cls, "mContext").get(self) as Context
+                                val cfg = ctx.resources.configuration
+                                val boundRect = runCatching { getBound.invoke(null) as? Rect }.getOrNull()
+                                    ?.takeIf { it.width() > 0 && it.height() > 0 }
+                                    ?: windowBounds(cfg)
+                                val w = boundRect.width().coerceAtLeast(1)
+                                val h = boundRect.height().coerceAtLeast(1)
+                                val rot = rotation(cfg)
+                                val portrait = rot == 0 || rot == 2
+                                val topBottom = runCatching { field(cls, "isUseTopBottomUI").getBoolean(self) }
+                                    .getOrDefault(false)
+
+                                val childStates = allStates.filter {
+                                    runCatching { isMainTask.invoke(it) != true }.getOrDefault(true)
+                                }
+                                val normalChild = WorkbenchPhoneLayout.normalChildSize(ctx, portrait, topBottom, w, h)
+                                val childPts = if (childStates.isNotEmpty()) {
+                                    val count = minOf(4, childStates.size)
+                                    val sizes = List(count) { normalChild }
+                                    runCatching {
+                                        WorkbenchPhoneLayout.childPointInfos(classLoader, ctx, sizes, portrait, topBottom, w, h)
+                                    }.getOrNull().orEmpty()
+                                } else {
+                                    emptyList()
+                                }
+
+                                var repaired = 0
+                                var childIdx = 0
+                                for (st in allStates) {
+                                    val isMain = runCatching { isMainTask.invoke(st) == true }.getOrDefault(false)
+                                    if (getPointInfo.invoke(st) == null) {
+                                        val ptInfo = if (isMain) {
+                                            val appBounds = runCatching { getTopActivityBounds.invoke(st) as? Rect }
+                                                .getOrNull()
+                                                ?.takeIf { it.width() > 0 && it.height() > 0 }
+                                                ?: Rect(0, 0, w, h)
+                                            val target = WorkbenchPhoneLayout.mainTaskRect(ctx, portrait, topBottom, w, h, appBounds)
+                                            WorkbenchPhoneLayout.toPointInfo(classLoader, target)
+                                        } else {
+                                            childPts.getOrNull(childIdx)
+                                                ?: childPts.lastOrNull()
+                                                ?: WorkbenchPhoneLayout.toPointInfo(
+                                                    classLoader,
+                                                    Rect(0, 0, normalChild.x.coerceAtLeast(1), normalChild.y.coerceAtLeast(1)),
+                                                )
+                                        }
+                                        setPointInfo.invoke(st, ptInfo)
+                                        repaired++
+                                    }
+                                    if (!isMain) childIdx++
+                                }
+                                if (repaired > 0 && repairedLogs.incrementAndGet() <= 10) {
+                                    module.log(
+                                        Log.WARN,
+                                        TAG,
+                                        "Repaired $repaired null PointInfo(s) before updateVivoMultiTaskInfoToTask (topBottom=$topBottom)",
+                                    )
+                                }
+                            }
+                        }
+                        chain.proceed()
+                    }
+                }
+            }
+        }
+
+        // Secondary safety net directly on VivoMultiTaskHelper.updateVivoMultiTaskInfoToTask
+        WorkbenchClassWatch.watch(module, classLoader, HELPER) { m, cls ->
+            runCatching {
+                val stateCls = Class.forName(STATE, false, classLoader)
+                val pointInfoCls = Class.forName(POINT_INFO, false, classLoader)
+                val getPointInfo = stateCls.getMethod("getPointInfo")
+                val setPointInfo = stateCls.getMethod("setPointInfo", pointInfoCls)
+
+                val methods = cls.declaredMethods.filter { it.name == "updateVivoMultiTaskInfoToTask" }
+                for (method in methods) {
+                    method.isAccessible = true
+                    m.hook(method).intercept { chain ->
+                        if (WorkbenchGates.isLayoutActive(prefsProvider)) {
+                            runCatching {
+                                fun ensureState(st: Any) {
+                                    if (stateCls.isInstance(st) && getPointInfo.invoke(st) == null) {
+                                        val rect = runCatching { getBound.invoke(null) as? Rect }
+                                            .getOrNull()
+                                            ?.takeIf { it.width() > 0 && it.height() > 0 }
+                                            ?: Rect(0, 0, 1080, 1920)
+                                        setPointInfo.invoke(st, WorkbenchPhoneLayout.toPointInfo(classLoader, rect))
+                                    }
+                                }
+                                for (arg in chain.args) {
+                                    if (arg == null) continue
+                                    if (stateCls.isInstance(arg)) {
+                                        ensureState(arg)
+                                    } else if (arg is List<*>) {
+                                        arg.filterNotNull().forEach(::ensureState)
+                                    }
+                                }
+                            }
+                        }
+                        chain.proceed()
+                    }
                 }
             }
         }

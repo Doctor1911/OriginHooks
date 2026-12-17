@@ -1,4 +1,4 @@
-# OriginHooks v3.4.2
+# OriginHooks v3.4.3
 
 > **[Tiếng Việt](README.md)** · **[English](README_EN.md)**
 
@@ -21,7 +21,7 @@
 ### UI, Atomic Island & Notifications
 | # | Feature | What it does | Support |
 | :-: | :--- | :--- | :-: |
-| 1 | **Atomic Island for All Apps** *(Fix)* | Show notifications, 3rd-party music players (YouTube, Spotify...), downloads, calls, and timers on Atomic Island; removes duplicate music notification cards; 1-tap OTP copy; smooth OriginOS 7 spring animations; removed redundant `ClassLoader.loadClass` hooks to speed up SystemUI soft-reboots on newer LSPosed builds. | OS 5 & 6 |
+| 1 | **Atomic Island for All Apps** | Show notifications, 3rd-party music players (YouTube, Spotify...), downloads, calls, and timers on Atomic Island; removes duplicate music notification cards; 1-tap OTP copy; smooth OriginOS 7 spring animations; removed redundant `ClassLoader.loadClass` hooks to speed up SystemUI soft-reboots on newer LSPosed builds. | OS 5 & 6 |
 | 2 | **Chat Bubbles Control** | Turn chat bubbles on/off globally or per app; stop dismissed bubbles from popping back up; fix missing Heads-Up banners and status bar icons. | OS 5 & 6 |
 | 3 | **Accurate App Icon Badges** | Show the real unread notification count on home screen app icons for all apps instead of staying stuck at 1 or missing completely; supports both OriginOS 5 (`DesktopIconProvider` / `NotificationOpsManager`) and OriginOS 6 (`supportBadge`). | OS 5 & 6 |
 | 4 | **System Notification Filter** | Unlock hidden notification toggles for system apps and permanently silence annoying system alerts (Developer Mode, USB, VPN, DND...) so they don't re-enable themselves. | OS 5 & 6 |
@@ -32,10 +32,10 @@
 | 9 | **Allow Screenshots & Recording** | Take screenshots and screen recordings inside apps that normally block them or show a black screen. | OS 5 & 6 |
 | 10 | **Keep Show Touches** | Prevent S-capture screen recording from turning off touch indicators, with optional auto-enable on boot. | OS 5 & 6 |
 | 11 | **Custom Touch Pointer (TouchDot)** | Replace the default white touch circle with your own image or animated GIF (with automatic background removal). | OS 5 & 6 |
-| 12 | **Keep Notifications on Lockscreen** *(Fix)* | Keep unread notifications on the lock screen even after unlocking or pulling down the notification shade without dismissing (fixed R8-renamed `unseenNotifFilter` on OriginOS 6); optionally folded into Vivo's native "N notifications" pill. | OS 5 & 6 |
-| 13 | **Custom Status Bar (2-Line & Expand)** *(Fix)* | Expand status bar height separately for portrait (`0 → +12dp`) & landscape (`0 → +14dp`), resize clock (`75–140%`, fixed Hot Reload size growth) & right icons (`75–130%`), show **stable live decimal battery percent (`.xx%`)**, solar/Vietnamese lunar dates, custom names, clock seconds, or charging/discharging battery power (`W`/`mA`, keeps `+` sign while trickle-charging at 100%); customize **Left \| Right \| Lock (Left)** independently with HSV palette & continuous 60 FPS RGB wave. | OS 5 & 6 |
+| 12 | **Keep Notifications on Lockscreen** | Keep unread notifications on the lock screen even after unlocking or pulling down the notification shade without dismissing (fixed R8-renamed `unseenNotifFilter` on OriginOS 6); optionally folded into Vivo's native "N notifications" pill. | OS 5 & 6 |
+| 13 | **Custom Status Bar (2-Line & Expand)** | Expand status bar height separately for portrait (`0 → +12dp`) & landscape (`0 → +14dp`), resize clock (`75–140%`, fixed Hot Reload size growth) & right icons (`75–130%`), show **stable live decimal battery percent (`.xx%`)**, solar/Vietnamese lunar dates, custom names, clock seconds, or charging/discharging battery power (`W`/`mA`, keeps `+` sign while trickle-charging at 100%); customize **Left \| Right \| Lock (Left)** independently with HSV palette & continuous 60 FPS RGB wave. | OS 5 & 6 |
 | 14 | **Camera Flash Notification** | Blink the rear camera flash for incoming notifications from all 3rd-party apps (Telegram, Messenger, WhatsApp, Zalo...) or selected apps on Android 15/16 (OriginOS 5 & 6) with a **Send System Test Notification** button, blink count (`1–6`), speed (`100–500ms`), screen-off-only toggle, DND respect, and active camera/flashlight safety. | OS 5 & 6 |
-| 15 | **ROG Real-Time Info (Game HUD)** *(Fix)* | ROG Phone-style live gaming overlay with **11 independent metric toggles** (**FPS, CPU %, CPU GHz, GPU %, GPU MHz, CPU Temp, Battery Temp, Battery %, Battery Power/mA, RAM, Live Clock `HH:mm:ss`**), lower scale down to **`60%–130%`**, and smooth **`0.5s–3.0s`** (`0.1s` step) refresh slider with zero root; integrated **ROG Info** tile inside GameCube's **Game Tools** drawer. | OS 5 & 6 |
+| 15 | **ROG Real-Time Info (Game HUD)** | ROG Phone-style live gaming overlay with **11 independent metric toggles** (**FPS, CPU %, CPU GHz, GPU %, GPU MHz, CPU Temp, Battery Temp, Battery %, Battery Power/mA, RAM, Live Clock `HH:mm:ss`**), lower scale down to **`60%–130%`**, and smooth **`0.5s–3.0s`** (`0.1s` step) refresh slider with zero root; integrated **ROG Info** tile inside GameCube's **Game Tools** drawer. | OS 5 & 6 |
 
 ### Gestures, Multitasking & AI
 | # | Feature | What it does | Support |
@@ -45,7 +45,7 @@
 | 18 | **Multiple Floating Windows** | Run 2 to 10 floating windows at the same time instead of being limited to 1–2. | OS 5 & 6 |
 | 19 | **Hide from Recents & Protect from Kill All** | Keep selected apps running silently in the background while hidden from Recents and protected from the "Clear All" button. | OS 5 & 6 |
 | 20 | **Customize AI Button** | Remap the AI button to open Notification History, quick system settings, or any app you choose. | OS 5 & 6 |
-| 21 | **Origin Workbench** | Unlock the foldable-style multi-window workspace on regular bar phones. | OS 6 |
+| 21 | **Origin Workbench** *(Fix)* | Unlock the foldable-style multi-window workspace on regular bar phones; fixed `SystemUI` `NullPointerException` (`VivoMultiTaskPointInfo.convertToFloatArray()`) when adding apps in Top-Bottom layout on OriginOS 6 bar phones (e.g. `V2352A`). | OS 6 |
 
 ### Push Notifications, Security & CN ROM Fixes
 | # | Feature | What it does | Support |
@@ -64,7 +64,7 @@
 ### Charging & Battery Protection
 | # | Feature | What it does | Support |
 | :-: | :--- | :--- | :-: |
-| 32 | **Auto Direct-Drive / Bypass Charging** *(New)* | Hooks `BatteryService` directly inside `system_server` (100% automatic even when OriginHooks is closed); triggers at a custom target (`20%–100%`) and resumes after a custom drop (`1%–10%`). Supports 2 hardware modes: **Direct Drive** (`disable_charge=1`, `~0mA` into battery, holds battery %) or **Cut Charger Input** (`keep_chg_soc` / `input_suspend`, lets battery drain naturally before resuming); includes 1-tap `su` hardware permission grant & soft-reboot persistence. | OS 5 & 6 |
+| 32 | **Auto Direct-Drive / Bypass Charging** | Hooks `BatteryService` directly inside `system_server` (100% automatic even when OriginHooks is closed); triggers at a custom target (`20%–100%`) and resumes after a custom drop (`1%–10%`). Supports 2 hardware modes: **Direct Drive** (`disable_charge=1`, `~0mA` into battery, holds battery %) or **Cut Charger Input** (`keep_chg_soc` / `input_suspend`, lets battery drain naturally before resuming); includes 1-tap `su` hardware permission grant & soft-reboot persistence. | OS 5 & 6 |
 
 ## App Extras
 
