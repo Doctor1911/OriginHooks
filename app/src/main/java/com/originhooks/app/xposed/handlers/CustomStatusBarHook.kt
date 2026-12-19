@@ -1,6 +1,7 @@
 package com.originhooks.app.xposed.handlers
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,18 +10,20 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Matrix
-import android.graphics.Shader
 import android.graphics.Typeface
+import android.hardware.display.DisplayManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.CharacterStyle
@@ -28,6 +31,7 @@ import android.text.style.RelativeSizeSpan
 import android.util.Log
 import android.util.TypedValue
 import android.view.Choreographer
+import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -40,11 +44,16 @@ import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.util.VietnameseLunarCalendar
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import java.io.BufferedReader
+import java.io.FileInputStream
+import java.io.InputStreamReader
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -84,6 +93,21 @@ class CustomStatusBarHook(
     @Volatile private var landscapeExtraHeightDp: Int = 6
     @Volatile private var batteryUnit: String = HookPreferences.SB_BATTERY_UNIT_W
     @Volatile private var batteryRefreshSec: Int = 3
+    @Volatile private var showBatteryTemp: Boolean = true
+    @Volatile private var showBatteryPower: Boolean = true
+    @Volatile private var showCurrentFps: Boolean = false
+    @Volatile private var fpsRefreshMs: Int = 1000
+    private val fpsWorkerLock = Any()
+    @Volatile private var fpsWorkerThread: HandlerThread? = null
+    @Volatile private var fpsWorkerHandler: Handler? = null
+    @Volatile private var fpsDumpExecutor: ExecutorService? = null
+    @Volatile private var sfBinderCache: IBinder? = null
+    @Volatile private var fpsPollScheduled: Boolean = false
+    @Volatile private var cachedFpsLayer: String = ""
+    @Volatile private var cachedFpsPkg: String = ""
+    @Volatile private var lastFpsLayerScanMs: Long = 0L
+    @Volatile private var liveMeasuredFps: Int = -1
+    @Volatile private var liveMeasuredFpsMs: Long = 0L
     @Volatile private var leftTextSp: Int = 9
     @Volatile private var rightTextSp: Int = 9
     @Volatile private var leftFontWeight: Int = 500
@@ -104,11 +128,18 @@ class CustomStatusBarHook(
     @Volatile private var rgbSpeed: Int = 5
     @Volatile private var rgbClock: Boolean = false
     @Volatile private var decimalBattery: Boolean = false
+    private class WaveSpanState {
+        var cachedText: String = ""
+        var spans: Array<MutableRgbSpan> = emptyArray()
+    }
+
     private var rgbAccumPhase: Float = 0f
     private var rgbLastFrameMs: Long = 0L
     private var rgbFrameCallbackScheduled: Boolean = false
-    private var rightWaveCachedText: String = ""
-    private var rightWaveSpans: Array<MutableRgbSpan> = emptyArray()
+    private val clockWaveState = WaveSpanState()
+    private val leftWaveState = WaveSpanState()
+    private val rightWaveState = WaveSpanState()
+    private val lockWaveState = WaveSpanState()
     @Volatile private var leftOffsetYDp: Int = 0
     @Volatile private var leftOffsetXDp: Int = 0
     @Volatile private var rightOffsetYDp: Int = 0
@@ -131,14 +162,6 @@ class CustomStatusBarHook(
     @Volatile private var lastClockTintColor: Int = Color.WHITE
     private val inClockScaleApply = ThreadLocal<Boolean>()
 
-    private data class WaveShaderCache(
-        val shader: LinearGradient,
-        val matrix: Matrix,
-        val waveWidth: Float,
-        val colorsHash: Int,
-    )
-    private val waveShaderCaches = HashMap<String, WaveShaderCache>(4)
-
     // Live decimal battery (.xx%) tracking across status bar & keyguard BatteryMeterView instances
     private val batteryMeterRefs = ArrayList<WeakReference<View>>()
     @Volatile private var batteryPercentViewField: Field? = null
@@ -158,7 +181,11 @@ class CustomStatusBarHook(
     @Volatile private var cachedSysfsChargeFullMah: Double = 0.0
     @Volatile private var cachedSysfsChargeFullMs: Long = 0L
     @Volatile private var batteryCurrentIsMicroAmp: Boolean = false
+    @Volatile private var chargingSignPositive: Boolean? = null
+    @Volatile private var tornDown: Boolean = false
+    @Volatile private var leftPlainText: String = ""
     @Volatile private var rightPlainText: String = ""
+    @Volatile private var lockLeftPlainText: String = ""
 
     @Volatile private var softVrrInstanceRef: WeakReference<Any>? = null
     @Volatile private var softVrrIsEnableField: Field? = null
@@ -204,7 +231,7 @@ class CustomStatusBarHook(
 
     private val batteryPollRunnable: Runnable = object : Runnable {
         override fun run() {
-            if (!batteryReceiverRegistered || !isScreenInteractive || !needsBatteryData()) return
+            if (tornDown || !batteryReceiverRegistered || !isScreenInteractive || !needsBatteryData()) return
             val ctx = appContext ?: return
             val prev = latestBatteryText
             queryBatterySnapshotOnce()
@@ -215,14 +242,16 @@ class CustomStatusBarHook(
                 phoneStatusBarRef?.get()?.let { updateAllSubLineOverlays(it) }
                 keyguardStatusBarRef?.get()?.let { updateLockscreenLeftOverlay(it) }
             }
-            mainHandler.postDelayed(this, batteryRefreshSec * 1000L)
+            if (!tornDown) {
+                mainHandler.postDelayed(this, batteryRefreshSec * 1000L)
+            }
         }
     }
 
     private val rgbFrameCallback: Choreographer.FrameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             rgbFrameCallbackScheduled = false
-            if (!batteryReceiverRegistered || !isScreenInteractive || !needsRgbTicker()) {
+            if (tornDown || !batteryReceiverRegistered || !isScreenInteractive || !needsRgbTicker()) {
                 rgbLastFrameMs = 0L
                 return
             }
@@ -233,9 +262,9 @@ class CustomStatusBarHook(
                 applyRgbColorsNow()
             } else {
                 val deltaMs = nowMs - prevMs
-                // Smooth 60 FPS VSYNC-locked cadence (~16ms) — butter-smooth on 60/90/120/144Hz
-                // OriginOS 5 & 6 displays while avoiding wasted 120Hz GPU redraws.
-                if (deltaMs >= 15L) {
+                // Smooth ~30 FPS VSYNC-locked cadence (~32ms) — visually identical for drifting
+                // status-bar color gradients while halving SystemUI/SurfaceFlinger redraw load.
+                if (deltaMs >= 32L) {
                     val dtSec = (deltaMs.coerceIn(1L, 120L)) / 1000f
                     val cycleSec = rgbCycleDurationSec(rgbSpeed)
                     rgbAccumPhase = (rgbAccumPhase + dtSec / cycleSec) % 1f
@@ -243,7 +272,7 @@ class CustomStatusBarHook(
                     applyRgbColorsNow()
                 }
             }
-            if (batteryReceiverRegistered && isScreenInteractive && needsRgbTicker()) {
+            if (!tornDown && batteryReceiverRegistered && isScreenInteractive && needsRgbTicker()) {
                 rgbFrameCallbackScheduled = true
                 Choreographer.getInstance().postFrameCallback(this)
             }
@@ -263,19 +292,23 @@ class CustomStatusBarHook(
 
     private val decimalBatteryRunnable: Runnable = object : Runnable {
         override fun run() {
-            if (!batteryReceiverRegistered || !isScreenInteractive || !needsDecimalBattery()) return
+            if (tornDown || !batteryReceiverRegistered || !isScreenInteractive || !needsDecimalBattery()) return
             stepDecimalBatteryFraction(appContext)
             applyDecimalBatteryToAllViews()
-            mainHandler.postDelayed(this, decimalBatteryIntervalMs())
+            if (!tornDown) {
+                mainHandler.postDelayed(this, decimalBatteryIntervalMs())
+            }
         }
     }
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (tornDown) return
             val action = intent?.action ?: return
             when (action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
+                    stopFpsWorker()
                     mainHandler.removeCallbacks(batteryPollRunnable)
                     stopRgbTicker()
                     mainHandler.removeCallbacks(decimalBatteryRunnable)
@@ -322,6 +355,7 @@ class CustomStatusBarHook(
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     fun install(classLoader: ClassLoader) {
+        tornDown = false
         reloadConfig()
         hookSystemBarUtils(classLoader)
         hookStatusBarWindowController(classLoader)
@@ -330,6 +364,63 @@ class CustomStatusBarHook(
         hookClock(classLoader)
         hookBatteryMeterView(classLoader)
         hookSoftVrr(classLoader)
+    }
+
+    /**
+     * Stops all background Choreographer ticks, Handler callbacks, BroadcastReceivers, and the FPS
+     * worker thread before LSPosed Hot Reload swaps in a new instance so two CustomStatusBarHook
+     * instances never race on the same Clock / StatusBar views.
+     */
+    fun cleanupForHotReload() {
+        tornDown = true
+        stopFpsWorker()
+        synchronized(fpsWorkerLock) {
+            runCatching { fpsWorkerThread?.quitSafely() }
+            runCatching { fpsDumpExecutor?.shutdownNow() }
+            fpsWorkerThread = null
+            fpsWorkerHandler = null
+            fpsDumpExecutor = null
+        }
+        val ctx = appContext
+        mainHandler.post {
+            stopRgbTicker()
+            mainHandler.removeCallbacks(batteryPollRunnable)
+            mainHandler.removeCallbacks(decimalBatteryRunnable)
+            if (batteryReceiverRegistered && ctx != null) {
+                runCatching { ctx.unregisterReceiver(batteryReceiver) }
+                batteryReceiverRegistered = false
+            }
+        }
+    }
+
+    fun exportState(out: MutableMap<String, Any>) {
+        appContext?.let { out["sb_ctx"] = it }
+        topClockRef?.get()?.let { out["sb_clock"] = it }
+        phoneStatusBarRef?.get()?.let { out["sb_psbv"] = it }
+        keyguardStatusBarRef?.get()?.let { out["sb_ksbv"] = it }
+        windowControllerRef?.get()?.let { out["sb_wc"] = it }
+        out["sb_tint"] = lastClockTintColor
+        if (defaultClockTextSizePx > 0f) out["sb_clock_base_px"] = defaultClockTextSizePx
+        out["sb_rgb_phase"] = rgbAccumPhase
+        chargingSignPositive?.let { out["sb_charge_sign_pos"] = it }
+    }
+
+    fun restoreState(saved: Map<*, *>) {
+        (saved["sb_ctx"] as? Context)?.let { appContext = it }
+        (saved["sb_clock"] as? TextView)?.let { topClockRef = WeakReference(it) }
+        (saved["sb_psbv"] as? ViewGroup)?.let { phoneStatusBarRef = WeakReference(it) }
+        (saved["sb_ksbv"] as? ViewGroup)?.let { keyguardStatusBarRef = WeakReference(it) }
+        saved["sb_wc"]?.let { captureWindowController(it) }
+        (saved["sb_tint"] as? Int)?.let { lastClockTintColor = it }
+        (saved["sb_clock_base_px"] as? Float)?.let { if (it > 0f) defaultClockTextSizePx = it }
+        (saved["sb_rgb_phase"] as? Float)?.let { rgbAccumPhase = it }
+        (saved["sb_charge_sign_pos"] as? Boolean)?.let { chargingSignPositive = it }
+        mainHandler.post {
+            if (!tornDown) {
+                syncBatteryReceiverState()
+                refreshAllUiLive()
+            }
+        }
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -343,6 +434,10 @@ class CustomStatusBarHook(
             key == HookPreferences.KEY_SB_LANDSCAPE_EXTRA_HEIGHT_DP ||
             key == HookPreferences.KEY_SB_BATTERY_UNIT ||
             key == HookPreferences.KEY_SB_BATTERY_REFRESH_SEC ||
+            key == HookPreferences.KEY_SB_SHOW_TEMP ||
+            key == HookPreferences.KEY_SB_SHOW_POWER ||
+            key == HookPreferences.KEY_SB_SHOW_FPS ||
+            key == HookPreferences.KEY_SB_FPS_REFRESH_MS ||
             key == HookPreferences.KEY_SB_SUB_TEXT_SP ||
             key == HookPreferences.KEY_SB_LEFT_TEXT_SP ||
             key == HookPreferences.KEY_SB_RIGHT_TEXT_SP ||
@@ -377,7 +472,11 @@ class CustomStatusBarHook(
             key == HookPreferences.KEY_SB_LOCK_LEFT_OFFSET_X_DP
         ) {
             reloadConfig()
-        if (key == HookPreferences.KEY_SB_BATTERY_UNIT) {
+        if (key == HookPreferences.KEY_SB_BATTERY_UNIT ||
+            key == HookPreferences.KEY_SB_SHOW_TEMP ||
+            key == HookPreferences.KEY_SB_SHOW_POWER ||
+            key == HookPreferences.KEY_SB_SHOW_FPS
+        ) {
             appContext?.let { recomputeBatteryText(it) }
         }
         mainHandler.post {
@@ -424,6 +523,22 @@ class CustomStatusBarHook(
         batteryRefreshSec = runCatching {
             prefs.getInt(HookPreferences.KEY_SB_BATTERY_REFRESH_SEC, 3)
         }.getOrDefault(3).coerceIn(1, 30)
+        showBatteryTemp = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_SB_SHOW_TEMP, true)
+        }.getOrDefault(true)
+        showBatteryPower = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_SB_SHOW_POWER, true)
+        }.getOrDefault(true)
+        showCurrentFps = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_SB_SHOW_FPS, false)
+        }.getOrDefault(false)
+        fpsRefreshMs = runCatching {
+            val raw = prefs.getInt(HookPreferences.KEY_SB_FPS_REFRESH_MS, 1000)
+            ((raw + 50) / 100 * 100).coerceIn(200, 3000)
+        }.getOrDefault(1000)
+        if (!showBatteryTemp && !showBatteryPower && !showCurrentFps) {
+            showBatteryTemp = true
+        }
         val legacySp = runCatching {
             prefs.getInt(HookPreferences.KEY_SB_SUB_TEXT_SP, 9)
         }.getOrDefault(9).coerceIn(7, 18)
@@ -954,7 +1069,11 @@ class CustomStatusBarHook(
                         keyguardStatusBarRef?.get()?.let { ksbv ->
                             updateLockscreenLeftOverlay(ksbv, cal)
                         }
-                        baseTime
+                        if (enabled && rgbClock && baseTime.isNotEmpty()) {
+                            decorateClockTimeForRgb(baseTime)
+                        } else {
+                            baseTime
+                        }
                     }
                 hooked++
             }
@@ -994,6 +1113,24 @@ class CustomStatusBarHook(
                         .intercept { chain ->
                             val res = chain.proceed()
                             val clock = chain.thisObject as? TextView
+                            if (clock != null && isTopStatusBarClock(clock)) {
+                                topClockRef = WeakReference(clock)
+                                applyClockScale(clock)
+                                applyClockRgbWave(clock)
+                            }
+                            res
+                        }
+                    hooked++
+                } else if (method.name.endsWith("updateClockInner") &&
+                    method.parameterCount == 1 &&
+                    method.parameterTypes[0] == cls
+                ) {
+                    method.isAccessible = true
+                    module.hook(method)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val res = chain.proceed()
+                            val clock = chain.getArg(0) as? TextView
                             if (clock != null && isTopStatusBarClock(clock)) {
                                 topClockRef = WeakReference(clock)
                                 applyClockScale(clock)
@@ -1229,19 +1366,22 @@ class CustomStatusBarHook(
         val leftOffsetXPx = dpToPx(ctx, leftOffsetXDp).toFloat()
         subView.translationX = leftOffsetXPx
         subView.translationY = dpToPx(ctx, effectiveOffsetY).toFloat()
-        if (!TextUtils.equals(subView.text, leftText)) {
+        leftPlainText = leftText
+        if (leftRgbMode == HookPreferences.SB_RGB_OFF && !TextUtils.equals(subView.text, leftText)) {
             subView.text = leftText
         }
         leftSubViewRef = WeakReference(subView)
-        applyWaveOrSolidColor(
+        applySpanWaveOrSolidColor(
             tv = subView,
+            plainText = leftText,
             rgbMode = leftRgbMode,
             rgbColors = leftRgbColors,
             staticColor = leftColorInt,
             fallbackAuto = leftFallback,
-            cacheKey = "left",
-            sharedWaveWidth = computeLeftWaveWidth(ctx),
-            xPhaseOffsetPx = -leftOffsetXPx,
+            state = leftWaveState,
+            isLock = false,
+            isClock = false,
+            phaseOffset = 0.0f,
         )
         topClockRef?.get()?.let { applyClockRgbWave(it) }
         if (subView.visibility != View.VISIBLE) {
@@ -1321,7 +1461,7 @@ class CustomStatusBarHook(
         subView.translationX = dpToPx(ctx, rightOffsetXDp).toFloat()
         subView.translationY = dpToPx(ctx, effectiveOffsetY).toFloat()
         rightPlainText = rightText
-        if (subView.text?.toString() != rightText) {
+        if (rightRgbMode == HookPreferences.SB_RGB_OFF && !TextUtils.equals(subView.text, rightText)) {
             subView.text = rightText
         }
         rightSubViewRef = WeakReference(subView)
@@ -1359,18 +1499,19 @@ class CustomStatusBarHook(
 
     private fun applySubTextColors(tint: Int) {
         val psbv = phoneStatusBarRef?.get() ?: return
-        val ctx = psbv.context
         val subTint = withSubAlpha(tint)
         findStartSideContainer(psbv)?.findViewWithTag<TextView>(TAG_LEFT_SUB_VIEW)?.let { tv ->
-            applyWaveOrSolidColor(
+            applySpanWaveOrSolidColor(
                 tv = tv,
+                plainText = leftPlainText.ifEmpty { tv.text?.toString().orEmpty() },
                 rgbMode = leftRgbMode,
                 rgbColors = leftRgbColors,
                 staticColor = leftColorInt,
                 fallbackAuto = subTint,
-                cacheKey = "left",
-                sharedWaveWidth = computeLeftWaveWidth(ctx),
-                xPhaseOffsetPx = -dpToPx(ctx, leftOffsetXDp).toFloat(),
+                state = leftWaveState,
+                isLock = false,
+                isClock = false,
+                phaseOffset = 0.0f,
             )
         }
         findEndSideContainer(psbv)?.findViewWithTag<TextView>(TAG_RIGHT_SUB_VIEW)?.let { tv ->
@@ -1382,35 +1523,68 @@ class CustomStatusBarHook(
         }
     }
 
-    private fun applyClockRgbWave(clock: TextView) {
-        val active = enabled && rgbClock
-        if (!active) {
-            if (clock.paint.shader != null) {
-                clock.paint.shader = null
-                clock.invalidate()
-            }
-            return
-        }
-        val effectiveClockRgbMode = if (leftRgbMode != HookPreferences.SB_RGB_OFF) {
+    private fun effectiveClockRgbMode(): String =
+        if (leftRgbMode != HookPreferences.SB_RGB_OFF) {
             leftRgbMode
         } else {
             HookPreferences.SB_RGB_AUTO
         }
-        applyWaveOrSolidColor(
+
+    /**
+     * Pre-decorates the CharSequence returned by Clock.getSmallTime() with MutableRgbSpan instances
+     * so Clock.setText(smallTime) renders RGB on the very first frame with zero white-flash window
+     * while preserving any native RelativeSizeSpan (e.g. 12h AM/PM styling).
+     */
+    private fun decorateClockTimeForRgb(baseTime: CharSequence): CharSequence {
+        val plain = baseTime.toString()
+        if (plain.isEmpty()) return baseTime
+        val rgbMode = effectiveClockRgbMode()
+        val isWaveActive = enabled && rgbClock && (
+            rgbMode == HookPreferences.SB_RGB_AUTO ||
+                (rgbMode == HookPreferences.SB_RGB_CUSTOM && leftRgbColors.size >= 2)
+            )
+        if (!isWaveActive) return baseTime
+
+        val waveColors = resolveCyclicWaveColors(rgbMode, leftRgbColors)
+        val spanChars = max(plain.length.toFloat(), 8f)
+        val spans = if (clockWaveState.cachedText == plain && clockWaveState.spans.size == plain.length) {
+            clockWaveState.spans
+        } else {
+            Array(plain.length) { MutableRgbSpan(Color.WHITE) }.also { created ->
+                clockWaveState.cachedText = plain
+                clockWaveState.spans = created
+            }
+        }
+        val timePhase = rgbAccumPhase
+        val ssb = SpannableStringBuilder(baseTime)
+        val existing = ssb.getSpans(0, ssb.length, MutableRgbSpan::class.java)
+        for (old in existing) {
+            ssb.removeSpan(old)
+        }
+        for (i in spans.indices) {
+            val u = (i.toFloat() / spanChars) * 0.55f - timePhase
+            val norm = ((u % 1f) + 1f) % 1f
+            spans[i].color = sampleWaveColorCyclic(waveColors, norm)
+            ssb.setSpan(spans[i], i, i + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return ssb
+    }
+
+    private fun applyClockRgbWave(clock: TextView) {
+        val active = enabled && rgbClock
+        val plain = clock.text?.toString().orEmpty()
+        applySpanWaveOrSolidColor(
             tv = clock,
-            rgbMode = effectiveClockRgbMode,
+            plainText = plain,
+            rgbMode = if (active) effectiveClockRgbMode() else HookPreferences.SB_RGB_OFF,
             rgbColors = leftRgbColors,
             staticColor = null,
             fallbackAuto = lastClockTintColor,
-            cacheKey = "clock",
-            sharedWaveWidth = computeLeftWaveWidth(clock.context),
-            xPhaseOffsetPx = 0f,
+            state = clockWaveState,
+            isLock = false,
+            isClock = true,
+            phaseOffset = 0.0f,
         )
-    }
-
-    private fun computeLeftWaveWidth(ctx: Context): Float {
-        val clockW = topClockRef?.get()?.width?.toFloat() ?: 0f
-        return max(clockW * 2.0f, dpToPx(ctx, 145).toFloat())
     }
 
     private fun applyRgbColorsNow() {
@@ -1424,16 +1598,17 @@ class CustomStatusBarHook(
             val leftTv = leftSubViewRef?.get()?.takeIf { it.isAttachedToWindow }
                 ?: psbv?.let { findStartSideContainer(it)?.findViewWithTag<TextView>(TAG_LEFT_SUB_VIEW) }
             if (leftTv != null && leftTv.visibility == View.VISIBLE) {
-                val ctx = leftTv.context
-                applyWaveOrSolidColor(
+                applySpanWaveOrSolidColor(
                     tv = leftTv,
+                    plainText = leftPlainText.ifEmpty { leftTv.text?.toString().orEmpty() },
                     rgbMode = leftRgbMode,
                     rgbColors = leftRgbColors,
                     staticColor = leftColorInt,
                     fallbackAuto = subTint,
-                    cacheKey = "left",
-                    sharedWaveWidth = computeLeftWaveWidth(ctx),
-                    xPhaseOffsetPx = -dpToPx(ctx, leftOffsetXDp).toFloat(),
+                    state = leftWaveState,
+                    isLock = false,
+                    isClock = false,
+                    phaseOffset = 0.0f,
                 )
             }
         }
@@ -1453,87 +1628,20 @@ class CustomStatusBarHook(
             val lockTv = lockLeftSubViewRef?.get()?.takeIf { it.isAttachedToWindow }
                 ?: ksbv?.findViewWithTag<TextView>(TAG_LOCK_LEFT_VIEW)
             if (lockTv != null && lockTv.visibility == View.VISIBLE) {
-                val ctx = lockTv.context
-                applyWaveOrSolidColor(
+                applySpanWaveOrSolidColor(
                     tv = lockTv,
+                    plainText = lockLeftPlainText.ifEmpty { lockTv.text?.toString().orEmpty() },
                     rgbMode = lockLeftRgbMode,
                     rgbColors = lockLeftRgbColors,
                     staticColor = lockLeftColorInt,
                     fallbackAuto = lastClockTintColor,
-                    cacheKey = "lock",
-                    sharedWaveWidth = max(lockTv.width.toFloat() * 1.9f, dpToPx(ctx, 150).toFloat()),
-                    xPhaseOffsetPx = 0f,
+                    state = lockWaveState,
+                    isLock = true,
+                    isClock = false,
+                    phaseOffset = 0.0f,
                 )
             }
         }
-    }
-
-    private fun applyWaveOrSolidColor(
-        tv: TextView,
-        rgbMode: String,
-        rgbColors: IntArray,
-        staticColor: Int?,
-        fallbackAuto: Int,
-        cacheKey: String,
-        sharedWaveWidth: Float,
-        xPhaseOffsetPx: Float,
-    ) {
-        val isWaveActive = enabled && (
-            rgbMode == HookPreferences.SB_RGB_AUTO ||
-                (rgbMode == HookPreferences.SB_RGB_CUSTOM && rgbColors.size >= 2)
-            )
-        if (!isWaveActive) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && cacheKey != "lock") {
-                runCatching { tv.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT) }
-            }
-            if (tv.paint.shader != null) {
-                tv.paint.shader = null
-            }
-            val solid = staticColor ?: fallbackAuto
-            if (tv.currentTextColor != solid) {
-                tv.setTextColor(solid)
-            }
-            tv.invalidate()
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && cacheKey != "lock") {
-            if (tv.requestedFrameRate != 60f) {
-                runCatching { tv.setRequestedFrameRate(60f) }
-            }
-        }
-        if (!lastSoftVrrLiftedForRgb && isScreenInteractive) {
-            syncStatusBarSoftVrrForRgb(true)
-        }
-
-        val waveColors = if (rgbMode == HookPreferences.SB_RGB_AUTO) {
-            RAINBOW_WAVE_COLORS
-        } else {
-            IntArray(rgbColors.size + 1) { idx ->
-                if (idx == rgbColors.size) rgbColors[0] else rgbColors[idx]
-            }
-        }
-        val waveWidth = max(sharedWaveWidth, 120f)
-        val shiftPx = rgbAccumPhase * waveWidth + xPhaseOffsetPx
-
-        // Create a fresh shifted LinearGradient per VSYNC frame instead of mutating a cached
-        // shader's localMatrix. On Android 15 (OriginOS 5) HWUI/Skia, mutating localMatrix on
-        // the same LinearGradient reference can be skipped by TextView display-list caching when
-        // seconds are hidden — causing visible stutter/jumps. A shifted LinearGradient forces
-        // HWUI to upload the new gradient coordinates smoothly on every 60fps frame.
-        val shader = LinearGradient(
-            shiftPx,
-            0f,
-            shiftPx + waveWidth,
-            0f,
-            waveColors,
-            null,
-            Shader.TileMode.REPEAT,
-        )
-        if (cacheKey != "clock" && tv.currentTextColor != Color.WHITE) {
-            tv.setTextColor(Color.WHITE)
-        }
-        tv.paint.shader = shader
-        tv.postInvalidateOnAnimation()
     }
 
     private class MutableRgbSpan(var color: Int) : CharacterStyle() {
@@ -1543,92 +1651,153 @@ class CustomStatusBarHook(
     }
 
     /**
-     * Zero-allocation per-character MutableRgbSpan wave for right-side sub-line.
-     * Immune to OriginOS 6 status_bar_end_side_container LinearGradient shader clamping quirks
-     * and avoids setText()/requestLayout() churn so 60 FPS VSYNC stays silky-smooth on OS 5 & 6.
+     * Unified zero-allocation per-character MutableRgbSpan wave for Clock, left/right sub-lines,
+     * and lockscreen label.
+     *
+     * Immune to OriginOS 6 HWUI/Skia LinearGradient shader drops (which caused solid-white flashes
+     * on Clock during setText/redraws) and OriginOS 5 LinearGradient matrix-cache stalls, with zero
+     * per-frame native Shader JNI allocations or setText()/requestLayout() churn.
      */
-    private fun applyRightWaveOrSolidColor(
+    private fun applySpanWaveOrSolidColor(
         tv: TextView,
         plainText: String,
+        rgbMode: String,
+        rgbColors: IntArray,
+        staticColor: Int?,
         fallbackAuto: Int,
+        state: WaveSpanState,
+        isLock: Boolean,
+        isClock: Boolean,
+        phaseOffset: Float,
     ) {
         if (tv.paint.shader != null) {
             tv.paint.shader = null
         }
         val isWaveActive = enabled && (
-            rightRgbMode == HookPreferences.SB_RGB_AUTO ||
-                (rightRgbMode == HookPreferences.SB_RGB_CUSTOM && rightRgbColors.size >= 2)
+            rgbMode == HookPreferences.SB_RGB_AUTO ||
+                (rgbMode == HookPreferences.SB_RGB_CUSTOM && rgbColors.size >= 2)
             )
         if (!isWaveActive || plainText.isEmpty()) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                runCatching { tv.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && !isLock) {
+                if (tv.requestedFrameRate != View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT) {
+                    runCatching { tv.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT) }
+                }
             }
-            rightWaveCachedText = ""
-            rightWaveSpans = emptyArray()
-            if (tv.text is Spannable && plainText.isNotEmpty()) {
-                tv.text = plainText
+            state.cachedText = ""
+            state.spans = emptyArray()
+            val curText = tv.text
+            if (curText is Spanned && plainText.isNotEmpty()) {
+                val oldSpans = curText.getSpans(0, curText.length, MutableRgbSpan::class.java)
+                if (oldSpans.isNotEmpty()) {
+                    if (isClock) {
+                        val cleaned = SpannableStringBuilder(curText)
+                        for (sp in cleaned.getSpans(0, cleaned.length, MutableRgbSpan::class.java)) {
+                            cleaned.removeSpan(sp)
+                        }
+                        tv.text = cleaned
+                    } else {
+                        tv.text = plainText
+                    }
+                }
             }
-            val solid = rightColorInt ?: fallbackAuto
-            if (tv.currentTextColor != solid) {
-                tv.setTextColor(solid)
+            if (!isClock) {
+                val solid = staticColor ?: fallbackAuto
+                if (tv.currentTextColor != solid) {
+                    tv.setTextColor(solid)
+                }
             }
             tv.invalidate()
             return
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            if (tv.requestedFrameRate != 60f) {
-                runCatching { tv.setRequestedFrameRate(60f) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && !isLock) {
+            if (tv.requestedFrameRate != View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE) {
+                runCatching { tv.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE) }
             }
         }
-        if (!lastSoftVrrLiftedForRgb && isScreenInteractive) {
+        if (softVrrGetInstanceMethod != null && !lastSoftVrrLiftedForRgb && isScreenInteractive) {
             syncStatusBarSoftVrrForRgb(true)
         }
 
-        val waveColors = if (rightRgbMode == HookPreferences.SB_RGB_AUTO) {
-            RAINBOW_WAVE_COLORS
-        } else {
-            IntArray(rightRgbColors.size + 1) { idx ->
-                if (idx == rightRgbColors.size) rightRgbColors[0] else rightRgbColors[idx]
-            }
-        }
+        val waveColors = resolveCyclicWaveColors(rgbMode, rgbColors)
         val timePhase = rgbAccumPhase
-        val spanChars = max(plainText.length.toFloat(), 10f)
-        val needRebuildSpans = rightWaveCachedText != plainText ||
-            rightWaveSpans.size != plainText.length ||
-            tv.text !is Spannable ||
-            tv.text.length != plainText.length
+        val minSpanChars = if (isClock) 8f else 10f
+        val spanChars = max(plainText.length.toFloat(), minSpanChars)
+        val currentSpanned = tv.text as? Spanned
+        val spansLive = currentSpanned != null &&
+            state.cachedText == plainText &&
+            state.spans.size == plainText.length &&
+            currentSpanned.length == plainText.length &&
+            currentSpanned.getSpanStart(state.spans[0]) == 0 &&
+            currentSpanned.getSpanStart(state.spans[plainText.length - 1]) == plainText.length - 1
 
-        if (needRebuildSpans) {
-            val ssb = SpannableStringBuilder(plainText)
-            val spans = Array(plainText.length) { i ->
-                val u = (i.toFloat() / spanChars) * 0.55f - timePhase + 0.30f
+        if (spansLive) {
+            val spans = state.spans
+            for (i in spans.indices) {
+                val u = (i.toFloat() / spanChars) * 0.55f - timePhase + phaseOffset
                 val norm = ((u % 1f) + 1f) % 1f
-                MutableRgbSpan(sampleWaveColor(waveColors, norm)).also { sp ->
+                spans[i].color = sampleWaveColorCyclic(waveColors, norm)
+            }
+            tv.invalidate()
+        } else {
+            val curText = tv.text
+            val ssb = if (isClock && curText is Spanned && TextUtils.equals(curText, plainText)) {
+                SpannableStringBuilder(curText).apply {
+                    for (sp in getSpans(0, length, MutableRgbSpan::class.java)) {
+                        removeSpan(sp)
+                    }
+                }
+            } else {
+                SpannableStringBuilder(plainText)
+            }
+            val spans = Array(plainText.length) { i ->
+                val u = (i.toFloat() / spanChars) * 0.55f - timePhase + phaseOffset
+                val norm = ((u % 1f) + 1f) % 1f
+                MutableRgbSpan(sampleWaveColorCyclic(waveColors, norm)).also { sp ->
                     ssb.setSpan(sp, i, i + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
-            rightWaveCachedText = plainText
-            rightWaveSpans = spans
+            state.cachedText = plainText
+            state.spans = spans
             tv.setText(ssb, TextView.BufferType.SPANNABLE)
-        } else {
-            val spans = rightWaveSpans
-            for (i in spans.indices) {
-                val u = (i.toFloat() / spanChars) * 0.55f - timePhase + 0.30f
-                val norm = ((u % 1f) + 1f) % 1f
-                spans[i].color = sampleWaveColor(waveColors, norm)
-            }
-            tv.postInvalidateOnAnimation()
         }
     }
 
-    private fun sampleWaveColor(colors: IntArray, normPos: Float): Int {
+    private fun applyRightWaveOrSolidColor(
+        tv: TextView,
+        plainText: String,
+        fallbackAuto: Int,
+    ) {
+        applySpanWaveOrSolidColor(
+            tv = tv,
+            plainText = plainText,
+            rgbMode = rightRgbMode,
+            rgbColors = rightRgbColors,
+            staticColor = rightColorInt,
+            fallbackAuto = fallbackAuto,
+            state = rightWaveState,
+            isLock = false,
+            isClock = false,
+            phaseOffset = 0.30f,
+        )
+    }
+
+    private fun resolveCyclicWaveColors(rgbMode: String, rgbColors: IntArray): IntArray =
+        if (rgbMode == HookPreferences.SB_RGB_AUTO || rgbColors.size < 2) {
+            RAINBOW_WAVE_COLORS
+        } else {
+            rgbColors
+        }
+
+    private fun sampleWaveColorCyclic(colors: IntArray, normPos: Float): Int {
         if (colors.size <= 1) return colors.firstOrNull() ?: Color.WHITE
-        val segments = colors.size - 1
-        val scaled = normPos.coerceIn(0f, 1f) * segments
+        val segments = colors.size
+        val wrapped = ((normPos % 1f) + 1f) % 1f
+        val scaled = wrapped * segments
         val idx = scaled.toInt().coerceIn(0, segments - 1)
+        val nextIdx = (idx + 1) % segments
         val frac = scaled - idx
         val c0 = colors[idx]
-        val c1 = colors[idx + 1]
+        val c1 = colors[nextIdx]
         val r = (Color.red(c0) + (Color.red(c1) - Color.red(c0)) * frac).roundToInt().coerceIn(0, 255)
         val g = (Color.green(c0) + (Color.green(c1) - Color.green(c0)) * frac).roundToInt().coerceIn(0, 255)
         val b = (Color.blue(c0) + (Color.blue(c1) - Color.blue(c0)) * frac).roundToInt().coerceIn(0, 255)
@@ -1812,19 +1981,22 @@ class CustomStatusBarHook(
         lockView.setTextSize(TypedValue.COMPLEX_UNIT_SP, lockLeftTextSp.toFloat())
         lockView.translationX = dpToPx(ctx, lockLeftOffsetXDp).toFloat()
         lockView.translationY = dpToPx(ctx, lockLeftOffsetYDp).toFloat()
-        if (!TextUtils.equals(lockView.text, lockText)) {
+        lockLeftPlainText = lockText
+        if (lockLeftRgbMode == HookPreferences.SB_RGB_OFF && !TextUtils.equals(lockView.text, lockText)) {
             lockView.text = lockText
         }
         lockLeftSubViewRef = WeakReference(lockView)
-        applyWaveOrSolidColor(
+        applySpanWaveOrSolidColor(
             tv = lockView,
+            plainText = lockText,
             rgbMode = lockLeftRgbMode,
             rgbColors = lockLeftRgbColors,
             staticColor = lockLeftColorInt,
             fallbackAuto = lockFallback,
-            cacheKey = "lock",
-            sharedWaveWidth = max(lockView.width.toFloat() * 1.9f, dpToPx(ctx, 150).toFloat()),
-            xPhaseOffsetPx = 0f,
+            state = lockWaveState,
+            isLock = true,
+            isClock = false,
+            phaseOffset = 0.0f,
         )
         if (lockView.visibility != View.VISIBLE) {
             lockView.visibility = View.VISIBLE
@@ -1876,7 +2048,7 @@ class CustomStatusBarHook(
 
     private fun scheduleRgbTick() {
         stopRgbTicker()
-        if (batteryReceiverRegistered && isScreenInteractive && needsRgbTicker()) {
+        if (!tornDown && batteryReceiverRegistered && isScreenInteractive && needsRgbTicker()) {
             syncStatusBarSoftVrrForRgb(true)
             rgbFrameCallbackScheduled = true
             Choreographer.getInstance().postFrameCallback(rgbFrameCallback)
@@ -1886,6 +2058,7 @@ class CustomStatusBarHook(
     }
 
     private fun syncBatteryReceiverState() {
+        if (tornDown) return
         val ctx = appContext ?: return
         val needBattery = needsBatteryData()
         val needRgb = needsRgbTicker()
@@ -1922,6 +2095,7 @@ class CustomStatusBarHook(
                 }
             }
         } else if (!needReceiver && batteryReceiverRegistered) {
+            stopFpsWorker()
             mainHandler.removeCallbacks(batteryPollRunnable)
             stopRgbTicker()
             syncStatusBarSoftVrrForRgb(false)
@@ -1932,9 +2106,15 @@ class CustomStatusBarHook(
             }
         } else if (needReceiver) {
             if (needBattery) {
+                if (showCurrentFps && isScreenInteractive) {
+                    startFpsWorkerIfNeeded()
+                } else {
+                    stopFpsWorker()
+                }
                 recomputeBatteryText(ctx)
                 scheduleBatteryPoll()
             } else {
+                stopFpsWorker()
                 mainHandler.removeCallbacks(batteryPollRunnable)
             }
             if (needRgb) {
@@ -2170,20 +2350,24 @@ class CustomStatusBarHook(
     }
 
     private fun syncStatusBarSoftVrrForRgb(rgbActive: Boolean) {
-        // 1. Android 15+ (API 35+, OriginOS 5 & 6) ViewRootImpl Toolkit Frame Rate voting
-        //    ONLY on StatusBarWindowView text views (NEVER on Keyguard/NotificationShadeWindowView).
+        // 1. Android 15+ (API 35+, OriginOS 5 & 6) ViewRootImpl Toolkit Frame Rate voting:
+        //    NEVER vote a numeric 60f here — on 120Hz/144Hz panels, voting 60f from the
+        //    always-on-top StatusBar window drags the entire display down to 60Hz while swiping!
+        //    Use REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE so StatusBar RGB redraws never
+        //    interfere with the foreground app's 120Hz/144Hz refresh rate.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             val defaultRate = View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+            val noPref = View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
             topClockRef?.get()?.let { tv ->
-                val want = if (rgbActive && rgbClock) 60f else defaultRate
+                val want = if (rgbActive && rgbClock) noPref else defaultRate
                 runCatching { tv.setRequestedFrameRate(want) }
             }
             leftSubViewRef?.get()?.let { tv ->
-                val want = if (rgbActive && leftRgbMode != HookPreferences.SB_RGB_OFF) 60f else defaultRate
+                val want = if (rgbActive && leftRgbMode != HookPreferences.SB_RGB_OFF) noPref else defaultRate
                 runCatching { tv.setRequestedFrameRate(want) }
             }
             rightSubViewRef?.get()?.let { tv ->
-                val want = if (rgbActive && rightRgbMode != HookPreferences.SB_RGB_OFF) 60f else defaultRate
+                val want = if (rgbActive && rightRgbMode != HookPreferences.SB_RGB_OFF) noPref else defaultRate
                 runCatching { tv.setRequestedFrameRate(want) }
             }
         }
@@ -2510,14 +2694,27 @@ class CustomStatusBarHook(
         val isCharging = lastBatteryStatus == BatteryManager.BATTERY_STATUS_CHARGING
         val isFull = lastBatteryStatus == BatteryManager.BATTERY_STATUS_FULL
         val isPlugged = lastBatteryPlugged != 0
-        // At 100% (BATTERY_STATUS_FULL) while still plugged in, the battery often continues
-        // receiving trickle/saturation current. Keep showing positive (+ / ⚡) until current drops to ~0.
-        val isReceivingCharge = isCharging || (isFull && isPlugged)
         var powerStr = ""
         if (ctx != null) {
             runCatching {
                 val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
                 val rawCurr = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+                // Auto-calibrate kernel current sign polarity from unambiguous states so
+                // 100% trickle charge shows ⚡ while 100%/bypass discharge shows - (matching AIDA64).
+                if (rawCurr != 0 && rawCurr != Int.MIN_VALUE) {
+                    if (!isPlugged && lastBatteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING) {
+                        chargingSignPositive = rawCurr < 0
+                    } else if (chargingSignPositive == null && isCharging && isPlugged && abs(rawCurr) > 150) {
+                        chargingSignPositive = rawCurr > 0
+                    }
+                }
+                val posMeansCharging = chargingSignPositive ?: true
+                val isReceivingCharge = when {
+                    !isPlugged -> false
+                    rawCurr != 0 && rawCurr != Int.MIN_VALUE ->
+                        if (posMeansCharging) rawCurr > 0 else rawCurr < 0
+                    else -> isCharging
+                }
                 val ma = parseCurrentNowMa(rawCurr, isReceivingCharge)
                 if (ma > 0.5) {
                     val maInt = ma.roundToInt()
@@ -2548,11 +2745,347 @@ class CustomStatusBarHook(
             }
         }
 
-        latestBatteryText = when {
-            tempStr.isNotEmpty() && powerStr.isNotEmpty() -> "$tempStr $powerStr"
-            powerStr.isNotEmpty() -> powerStr
-            else -> tempStr
+        val parts = ArrayList<String>(3)
+        if (showBatteryTemp && tempStr.isNotEmpty()) {
+            parts.add(tempStr)
         }
+        if (showBatteryPower && powerStr.isNotEmpty()) {
+            parts.add(powerStr)
+        }
+        if (showCurrentFps) {
+            val fpsVal = readLiveFps(ctx)
+            if (fpsVal >= 0) {
+                parts.add("${fpsVal}FPS")
+            }
+        }
+        latestBatteryText = parts.joinToString(" ")
+    }
+
+    private fun readLiveFps(ctx: Context?): Int {
+        if (ctx != null && showCurrentFps && isScreenInteractive) {
+            startFpsWorkerIfNeeded()
+        }
+        val nowMs = SystemClock.elapsedRealtime()
+        val staleWindowMs = (fpsRefreshMs.toLong() * 3L).coerceAtLeast(3_000L)
+        if (liveMeasuredFps >= 0 && (nowMs - liveMeasuredFpsMs) <= staleWindowMs) {
+            return liveMeasuredFps
+        }
+        val hz = readDisplayRefreshHz(ctx)
+        if (hz > 0) return hz
+        return liveMeasuredFps
+    }
+
+    private val fpsWorkerRunnable: Runnable = object : Runnable {
+        override fun run() {
+            if (tornDown || !isScreenInteractive || !showCurrentFps || !needsBatteryData()) {
+                fpsPollScheduled = false
+                return
+            }
+            val ctx = appContext
+            if (ctx != null) {
+                val measured = sampleSurfaceFlingerFps(ctx)
+                if (measured >= 0) {
+                    val prev = liveMeasuredFps
+                    liveMeasuredFps = measured
+                    liveMeasuredFpsMs = SystemClock.elapsedRealtime()
+                    if (measured != prev) {
+                        mainHandler.post {
+                            val c = appContext ?: return@post
+                            if (!isScreenInteractive || !showCurrentFps || !needsBatteryData()) return@post
+                            val prevText = latestBatteryText
+                            recomputeBatteryText(c)
+                            if (latestBatteryText != prevText) {
+                                phoneStatusBarRef?.get()?.let { updateAllSubLineOverlays(it) }
+                                keyguardStatusBarRef?.get()?.let { updateLockscreenLeftOverlay(it) }
+                            }
+                        }
+                    }
+                }
+            }
+            val delayMs = fpsRefreshMs.toLong().coerceIn(200L, 3_000L)
+            synchronized(fpsWorkerLock) {
+                if (isScreenInteractive && showCurrentFps && needsBatteryData()) {
+                    fpsWorkerHandler?.postDelayed(this, delayMs)
+                } else {
+                    fpsPollScheduled = false
+                }
+            }
+        }
+    }
+
+    private fun startFpsWorkerIfNeeded() {
+        synchronized(fpsWorkerLock) {
+            if (tornDown || !isScreenInteractive || !showCurrentFps || !needsBatteryData()) return
+            if (fpsWorkerThread == null) {
+                val t = HandlerThread("OriginHooks-StatusBarFps").apply { start() }
+                fpsWorkerThread = t
+                fpsWorkerHandler = Handler(t.looper)
+            }
+            if (fpsDumpExecutor == null) {
+                fpsDumpExecutor = Executors.newSingleThreadExecutor()
+            }
+            if (!fpsPollScheduled) {
+                fpsPollScheduled = true
+                fpsWorkerHandler?.removeCallbacks(fpsWorkerRunnable)
+                fpsWorkerHandler?.post(fpsWorkerRunnable)
+            }
+        }
+    }
+
+    private fun stopFpsWorker() {
+        synchronized(fpsWorkerLock) {
+            fpsPollScheduled = false
+            fpsWorkerHandler?.removeCallbacks(fpsWorkerRunnable)
+            cachedFpsLayer = ""
+            cachedFpsPkg = ""
+            lastFpsLayerScanMs = 0L
+        }
+    }
+
+    /**
+     * Measures exact real-time rendered FPS of the foreground app/game layer using SystemUI's
+     * legitimate DUMP + ACCESS_SURFACE_FLINGER permissions via direct IBinder.dump (zero shell
+     * subprocess spawn, ~1-2ms on background HandlerThread). Works identically on OriginOS 5 & 6.
+     */
+    private fun sampleSurfaceFlingerFps(ctx: Context): Int {
+        val nowMs = SystemClock.elapsedRealtime()
+        val topPkg = resolveTopForegroundPackage(ctx)
+        if (cachedFpsLayer.isEmpty() ||
+            cachedFpsPkg != topPkg ||
+            (nowMs - lastFpsLayerScanMs) > 4_000L
+        ) {
+            val found = discoverForegroundSurfaceLayer(topPkg)
+            if (found.isNotEmpty()) {
+                cachedFpsLayer = found
+                cachedFpsPkg = topPkg
+                lastFpsLayerScanMs = nowMs
+            } else {
+                cachedFpsLayer = ""
+                cachedFpsPkg = topPkg
+                lastFpsLayerScanMs = nowMs
+                return -1
+            }
+        }
+
+        val latencyOut = dumpSurfaceFlinger(arrayOf("--latency", cachedFpsLayer))
+        if (latencyOut.isBlank()) {
+            cachedFpsLayer = ""
+            return -1
+        }
+
+        val timestamps = ArrayList<Long>(128)
+        for (line in latencyOut.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("--")) continue
+            val parts = trimmed.split('\t')
+            if (parts.size == 3) {
+                val t0 = parts[0].toLongOrNull() ?: continue
+                val t1 = parts[1].toLongOrNull() ?: continue
+                if (t0 > 0L && t1 > 0L && t1 != Long.MAX_VALUE) {
+                    timestamps.add(t1)
+                }
+            }
+        }
+        if (timestamps.isEmpty()) {
+            // Layer has no presented frames yet; trigger re-scan next tick
+            lastFpsLayerScanMs = 0L
+            return 0
+        }
+
+        val nowNs = System.nanoTime()
+        val latest = timestamps.last()
+        // If foreground layer hasn't presented a single frame in >1.2s, real rendered FPS is 0
+        if (nowNs - latest > 1_200_000_000L) {
+            lastFpsLayerScanMs = 0L
+            return 0
+        }
+
+        val cutoff = nowNs - 1_000_000_000L
+        var count = 0
+        var earliestInWindow = latest
+        for (i in timestamps.lastIndex downTo 0) {
+            val t = timestamps[i]
+            if (t < cutoff) break
+            count++
+            earliestInWindow = t
+        }
+        if (count <= 1) return count
+
+        val spanNs = (latest - earliestInWindow).coerceAtLeast(1L)
+        val maxHz = readMaxPanelHz(ctx)
+        // When ring buffer (127 frames) fills in <1s (e.g. 120/144 FPS), compute rate from exact span
+        val fps = if (timestamps.size >= 115 || (earliestInWindow > nowNs - 900_000_000L && nowNs - latest < 120_000_000L && spanNs >= 150_000_000L)) {
+            (((count - 1).toDouble() * 1_000_000_000.0) / spanNs.toDouble()).roundToInt()
+        } else {
+            count
+        }
+        return fps.coerceIn(0, maxHz)
+    }
+
+    private fun discoverForegroundSurfaceLayer(targetPkg: String): String {
+        val listOut = dumpSurfaceFlinger(arrayOf("--list"))
+        if (listOut.isBlank()) return ""
+
+        val candidates = ArrayList<String>()
+        for (rawLine in listOut.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            if (line.contains("StatusBar") ||
+                line.contains("NavigationBar") ||
+                line.contains("NotificationShade") ||
+                line.contains("ScreenDecor") ||
+                line.contains("InputMethod") ||
+                line.contains("Wallpaper") ||
+                line.contains("EdgeGameModeView") ||
+                line.contains("OriginHooks")
+            ) {
+                continue
+            }
+            val cleaned = if (line.startsWith("RequestedLayerState")) {
+                val start = line.indexOf('{')
+                val end = line.indexOf(" parentId")
+                if (start >= 0 && end > start) line.substring(start + 1, end).trim() else line
+            } else {
+                line
+            }
+            if (targetPkg.isNotEmpty()) {
+                if (cleaned.contains(targetPkg)) {
+                    candidates.add(cleaned)
+                }
+            } else if (cleaned.startsWith("SurfaceView[") || cleaned.contains("BLAST")) {
+                candidates.add(cleaned)
+            }
+        }
+
+        if (candidates.isEmpty()) return ""
+
+        val prioritized = candidates.sortedByDescending { name ->
+            when {
+                name.contains("SurfaceView") && name.contains("BLAST") -> 4
+                name.contains("SurfaceView") -> 3
+                name.contains("BLAST") -> 2
+                else -> 1
+            }
+        }
+
+        var bestLayer = ""
+        var bestLatest = 0L
+        for (layer in prioritized.take(6)) {
+            val out = dumpSurfaceFlinger(arrayOf("--latency", layer))
+            if (out.isBlank()) continue
+            var validCount = 0
+            var latestTs = 0L
+            for (l in out.lineSequence()) {
+                val parts = l.trim().split('\t')
+                if (parts.size == 3) {
+                    val t1 = parts[1].toLongOrNull() ?: continue
+                    if (t1 > 0L && t1 != Long.MAX_VALUE) {
+                        validCount++
+                        if (t1 > latestTs) latestTs = t1
+                    }
+                }
+            }
+            if (validCount >= 1 && latestTs > bestLatest) {
+                bestLatest = latestTs
+                bestLayer = layer
+            }
+        }
+        return bestLayer.ifEmpty { prioritized.first() }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun dumpSurfaceFlinger(args: Array<String>): String {
+        val sf = sfBinderCache ?: runCatching {
+            val sm = Class.forName("android.os.ServiceManager")
+            val getService = sm.getDeclaredMethod("getService", String::class.java)
+            (getService.invoke(null, "SurfaceFlinger") as? IBinder)?.also { sfBinderCache = it }
+        }.getOrNull() ?: return ""
+
+        val exec = fpsDumpExecutor ?: return ""
+        val pipe = runCatching { ParcelFileDescriptor.createPipe() }.getOrNull() ?: return ""
+        val readPfd = pipe[0]
+        val writePfd = pipe[1]
+
+        return try {
+            val future = exec.submit {
+                try {
+                    sf.dump(writePfd.fileDescriptor, args)
+                } catch (_: Throwable) {
+                } finally {
+                    runCatching { writePfd.close() }
+                }
+            }
+            val sb = StringBuilder(4096)
+            BufferedReader(InputStreamReader(FileInputStream(readPfd.fileDescriptor))).use { br ->
+                var line: String?
+                while (br.readLine().also { line = it } != null) {
+                    sb.append(line).append('\n')
+                    if (sb.length > 262_144) break
+                }
+            }
+            runCatching { future.get() }
+            sb.toString()
+        } catch (_: Throwable) {
+            ""
+        } finally {
+            runCatching { readPfd.close() }
+            runCatching { writePfd.close() }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun resolveTopForegroundPackage(ctx: Context): String {
+        val tasksFromAtm = runCatching {
+            val atmCls = Class.forName("android.app.ActivityTaskManager")
+            val atm = atmCls.getDeclaredMethod("getInstance").invoke(null) ?: return@runCatching null
+            val m = atmCls.getDeclaredMethod("getTasks", Int::class.javaPrimitiveType)
+            m.invoke(atm, 3) as? List<*>
+        }.getOrNull()
+
+        val tasks = tasksFromAtm ?: runCatching {
+            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            am?.getRunningTasks(3)
+        }.getOrNull() ?: return ""
+
+        for (item in tasks) {
+            val info = item as? ActivityManager.RunningTaskInfo ?: continue
+            val pkg = info.topActivity?.packageName
+            if (!pkg.isNullOrEmpty() && pkg != "com.android.systemui") {
+                return pkg
+            }
+        }
+        return ""
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun readDisplayRefreshHz(ctx: Context?): Int {
+        val rmsHz = runCatching {
+            val cls = Class.forName("com.vivo.rms.common.RefreshRateRequester")
+            val m = cls.getDeclaredMethod("getRefreshRate")
+            (m.invoke(null) as? Float)?.roundToInt() ?: 0
+        }.getOrDefault(0)
+        if (rmsHz > 0) return rmsHz
+        if (ctx != null) {
+            val dmHz = runCatching {
+                val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+                dm?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate?.roundToInt() ?: 0
+            }.getOrDefault(0)
+            if (dmHz > 0) return dmHz
+        }
+        return 0
+    }
+
+    private fun readMaxPanelHz(ctx: Context?): Int {
+        if (ctx != null) {
+            val maxSupported = runCatching {
+                val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+                dm?.getDisplay(Display.DEFAULT_DISPLAY)?.supportedModes
+                    ?.maxOfOrNull { it.refreshRate.roundToInt() } ?: 0
+            }.getOrDefault(0)
+            if (maxSupported >= 60) return maxSupported
+        }
+        return 144
     }
 
     private fun refreshStatusBarHeightLive() {
@@ -2654,7 +3187,6 @@ class CustomStatusBarHook(
             0xFF22DDFF.toInt(),
             0xFF5577FF.toInt(),
             0xFFCC44FF.toInt(),
-            0xFFFF3366.toInt(),
         )
     }
 }

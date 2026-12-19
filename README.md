@@ -68,7 +68,7 @@
 
 ## Tiện ích đi kèm trong ứng dụng
 
-- **Tab "Khác" (Kho APK & Module TempRoot)**: gồm mục tải theo yêu cầu từ GitHub cho **GameCube Unlock** cùng **5 module TempRoot đã Việt hóa sẵn** (`VR.ko Killer`, `ViPER4Android AIDL Vivo Fix` kèm link tải APK, `Charge Boost V2463A`, `Thermal Killer v2.9 Unlock CPU/GPU`, `KernelSU AntiMagica Fix`), hỗ trợ triển khai trực tiếp vào `/data/adb/modules` (`su`) hoặc xuất file ZIP ra thư mục `Download/`.
+- **Tab "Khác" (Kho APK & Module TempRoot)**: gồm mục tải theo yêu cầu từ GitHub cho **GameCube Unlock** cùng **5 module TempRoot đã Việt hóa sẵn** (`VR.ko Killer`, `ViPER4Android AIDL Vivo Fix` kèm link tải APK, `Charge Boost V2463A`, `Thermal Killer v2.9.4 Unlock CPU/GPU`, `KernelSU AntiMagica Fix`), hỗ trợ triển khai trực tiếp vào `/data/adb/modules` (`su`) hoặc xuất file ZIP ra thư mục `Download/`.
 - **Sao lưu & Khôi phục cấu hình (JSON)**: xuất toàn bộ công tắc tính năng, danh sách app tùy chỉnh và cài đặt giao diện ra tệp JSON, khôi phục 1 chạm và đồng bộ ngay sang LSPosed (rất tiện khi cài lại hoặc chuyển sang bản kho LSPosed).
 - **Chỉnh cỡ hiển thị (DPI) riêng cho OriginHooks** (`75%–125%`) mà không làm thay đổi kích thước chữ toàn máy.
 - **Tự động báo khi có bản mới trên GitHub** ngay ở Trang chủ (có thể tắt/bật trong Cài đặt).

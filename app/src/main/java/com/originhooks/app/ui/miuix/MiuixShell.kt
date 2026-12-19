@@ -535,6 +535,30 @@ fun MiuixShell(
                 )
                 return@MiuixTheme
             }
+
+            FeatureRegistry.FEATURE_KEEP_ACCESSIBILITY -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_KEEP_ACCESSIBILITY }
+                    ?.isEnabled == true
+                KeepAccessibilitySettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
+
+            FeatureRegistry.FEATURE_RANDOM_PIN_PAD -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_RANDOM_PIN_PAD }
+                    ?.isEnabled == true
+                RandomPinPadSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
         }
 
         val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())

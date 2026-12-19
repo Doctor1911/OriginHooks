@@ -1,3 +1,37 @@
 <resources>
     <style name="Theme.App" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.OriginHooks.TimePicker.Dark" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#3482FF</item>
+        <item name="android:colorControlActivated">#3482FF</item>
+        <item name="android:colorBackground">#1C1C1E</item>
+        <item name="android:windowBackground">@drawable/bg_time_picker_dark</item>
+        <item name="android:textColorPrimary">#F5F5F7</item>
+        <item name="android:textColorSecondary">#AEAEB2</item>
+        <item name="android:timePickerStyle">@style/Widget.OriginHooks.TimePicker.Dark</item>
+    </style>
+
+    <style name="Widget.OriginHooks.TimePicker.Dark" parent="android:Widget.Material.TimePicker">
+        <item name="android:headerBackground">#242428</item>
+        <item name="android:numbersBackgroundColor">#2A2A2E</item>
+        <item name="android:numbersTextColor">#F5F5F7</item>
+        <item name="android:numbersSelectorColor">#3482FF</item>
+        <item name="android:numbersInnerTextColor">#D1D1D6</item>
+    </style>
+
+    <style name="Theme.OriginHooks.TimePicker.Light" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#3482FF</item>
+        <item name="android:colorControlActivated">#3482FF</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:windowBackground">@drawable/bg_time_picker_light</item>
+        <item name="android:timePickerStyle">@style/Widget.OriginHooks.TimePicker.Light</item>
+    </style>
+
+    <style name="Widget.OriginHooks.TimePicker.Light" parent="android:Widget.Material.Light.TimePicker">
+        <item name="android:headerBackground">#3482FF</item>
+        <item name="android:numbersBackgroundColor">#F2F4F7</item>
+        <item name="android:numbersTextColor">#1C1C1E</item>
+        <item name="android:numbersSelectorColor">#3482FF</item>
+        <item name="android:numbersInnerTextColor">#3A3A3C</item>
+    </style>
 </resources>

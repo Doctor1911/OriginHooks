@@ -65,6 +65,9 @@ fun MultiFreeformSettingsScreen(
     var padBounds by remember {
         mutableStateOf(HookPreferences.isMultiFreeformPadBounds(context, service))
     }
+    var miniGrid by remember {
+        mutableStateOf(HookPreferences.isMultiFreeformMiniGrid(context, service))
+    }
     var showRebootDialog by remember { mutableStateOf(false) }
 
     val activeGreen = Color(0xFF2E9E5B)
@@ -179,6 +182,20 @@ fun MultiFreeformSettingsScreen(
                         onCheckedChange = { checked ->
                             padBounds = checked
                             HookPreferences.setMultiFreeformPadBounds(
+                                context,
+                                OriginHooksApplication.currentService,
+                                checked,
+                            )
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.multiFfMiniGridTitle,
+                        summary = strings.multiFfMiniGridDesc,
+                        checked = miniGrid,
+                        onCheckedChange = { checked ->
+                            miniGrid = checked
+                            HookPreferences.setMultiFreeformMiniGrid(
                                 context,
                                 OriginHooksApplication.currentService,
                                 checked,

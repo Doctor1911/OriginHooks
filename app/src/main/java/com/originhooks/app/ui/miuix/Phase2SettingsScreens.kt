@@ -1305,7 +1305,7 @@ private fun BubbleModeOptionRow(
 }
 
 @Composable
-private fun SimpleStatusRow(label: String, value: String, color: Color) {
+internal fun SimpleStatusRow(label: String, value: String, color: Color) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1896,7 +1896,7 @@ fun FlashNotificationSettingsScreen(
     }
 }
 
-private fun scanAllUserAndSelectedApps(
+internal fun scanAllUserAndSelectedApps(
     context: Context,
     selectedPackages: Set<String>,
 ): List<PickerAppItem> {

@@ -1876,6 +1876,17 @@ class RogRealtimeHudHook(
         private var rgbRunning: Boolean = false
         private var rgbAccumPhase: Float = 0f
         private var rgbLastFrameMs: Long = 0L
+        private var liveTimeText: String = ""
+        private val liveTimeFmt = java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+        private val clockTickRunnable = object : Runnable {
+            override fun run() {
+                if (!showTime || !isAttachedToWindow) return
+                liveTimeText = liveTimeFmt.format(java.util.Date())
+                invalidate()
+                val delay = (1000L - (System.currentTimeMillis() % 1000L)).coerceIn(50L, 1000L)
+                postDelayed(this, delay)
+            }
+        }
         private val rgbTickRunnable = object : Runnable {
             override fun run() {
                 if (!rgbRunning || !isAttachedToWindow) {
@@ -1983,8 +1994,23 @@ class RogRealtimeHudHook(
             this.showBattery = showBattery
             this.showPower = showPower
             this.showRam = showRam
+            syncClockTicker()
             requestLayout()
             invalidate()
+        }
+
+        private fun syncClockTicker() {
+            removeCallbacks(clockTickRunnable)
+            if (showTime && isAttachedToWindow) {
+                liveTimeText = liveTimeFmt.format(java.util.Date())
+                val delay = (1000L - (System.currentTimeMillis() % 1000L)).coerceIn(50L, 1000L)
+                postDelayed(clockTickRunnable, delay)
+            }
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            syncClockTicker()
         }
 
         fun updateSnapshot(newData: TelemetrySnapshot, newHistory: FloatArray) {
@@ -2010,6 +2036,7 @@ class RogRealtimeHudHook(
             super.onDetachedFromWindow()
             rgbRunning = false
             removeCallbacks(rgbTickRunnable)
+            removeCallbacks(clockTickRunnable)
         }
 
         private fun accentColor(): Int = when (theme) {
@@ -2053,10 +2080,13 @@ class RogRealtimeHudHook(
             }
         }
 
+        private fun currentClockText(): String = liveTimeText.ifEmpty { data.timeText }
+
         private fun buildCompactItems(): List<Triple<String, String, Int>> {
             val items = ArrayList<Triple<String, String, Int>>(11)
-            if (showTime && data.timeText.isNotEmpty()) {
-                items.add(Triple("", data.timeText, Color.WHITE))
+            val clockTxt = currentClockText()
+            if (showTime && clockTxt.isNotEmpty()) {
+                items.add(Triple("", clockTxt, Color.WHITE))
             }
             if (showFps) {
                 val txt = if (data.fps > 0.5f) "${data.fps.roundToInt()}" else "--"
@@ -2295,7 +2325,7 @@ class RogRealtimeHudHook(
             }
 
             if (showTime) {
-                drawRow("TIME", data.timeText.ifEmpty { "--:--:--" }, "", Color.WHITE, null, accentColor())
+                drawRow("TIME", currentClockText().ifEmpty { "--:--:--" }, "", Color.WHITE, null, accentColor())
             }
             if (showFps) {
                 val fTxt = if (data.fps > 0.5f) "${data.fps.roundToInt()} FPS" else "-- FPS"
@@ -2429,7 +2459,8 @@ class RogRealtimeHudHook(
             val stripY = h - dp(9f)
             valuePaint.textSize = sp(9.5f)
             val parts = ArrayList<Pair<String, Int>>(8)
-            if (showTime && data.timeText.isNotEmpty()) parts.add(data.timeText to Color.WHITE)
+            val clockTxt = currentClockText()
+            if (showTime && clockTxt.isNotEmpty()) parts.add(clockTxt to Color.WHITE)
             if (showCpu) parts.add("C:${data.cpuPercent}%" to Color.WHITE)
             if (showCpuFreq && data.cpuGhz > 0.1f) parts.add(String.format(Locale.US, "%.1fG", data.cpuGhz) to Color.parseColor("#CBD5E1"))
             if (showGpu) parts.add("G:${data.gpuPercent}%" to Color.WHITE)

@@ -47,6 +47,9 @@ import com.originhooks.app.xposed.handlers.UniversalBadgeHook
 import com.originhooks.app.xposed.handlers.UniversalBadgeSystemUiHook
 import com.originhooks.app.xposed.handlers.UnlockCnGmsHook
 import com.originhooks.app.xposed.handlers.UnlockThirdPartyLauncherHook
+import com.originhooks.app.xposed.handlers.KeepAccessibilityHook
+import com.originhooks.app.xposed.handlers.DisableHdrBoostHook
+import com.originhooks.app.xposed.handlers.RandomPinPadHook
 import com.originhooks.app.xposed.handlers.VivoPrivacyControlHook
 import com.originhooks.app.xposed.workbench.WorkbenchDesktopEntry
 import com.originhooks.app.xposed.workbench.WorkbenchGates
@@ -110,6 +113,9 @@ class OriginHooksModule : XposedModule() {
     private var flashNotifHook: FlashNotificationHook? = null
     private var autoBypassChargeHook: AutoBypassChargeHook? = null
     private var rogHudHook: RogRealtimeHudHook? = null
+    private var keepAccessibilityHook: KeepAccessibilityHook? = null
+    private var disableHdrBoostHook: DisableHdrBoostHook? = null
+    private var randomPinPadHook: RandomPinPadHook? = null
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         touchDotHook?.onRemotePrefsChanged(key)
@@ -145,6 +151,9 @@ class OriginHooksModule : XposedModule() {
         flashNotifHook?.onRemotePrefsChanged(key)
         autoBypassChargeHook?.onRemotePrefsChanged(key)
         rogHudHook?.onRemotePrefsChanged(key)
+        keepAccessibilityHook?.onRemotePrefsChanged(key)
+        disableHdrBoostHook?.onRemotePrefsChanged(key)
+        randomPinPadHook?.onRemotePrefsChanged(key)
     }
 
     private fun ensureRemotePrefs(): SharedPreferences? {
@@ -228,6 +237,8 @@ class OriginHooksModule : XposedModule() {
         }
         touchDotHook?.cleanupForHotReload()
         ctsFrameworkHook?.cleanupForHotReload()
+        customStatusBarHook?.cleanupForHotReload()
+        randomPinPadHook?.cleanupForHotReload()
 
         val saved = HashMap<String, Any>()
         saved["is_system_server"] = isSystemServerProcess
@@ -247,6 +258,7 @@ class OriginHooksModule : XposedModule() {
         clipboardOverlayHook?.exportState(saved)
         flashNotifHook?.exportState(saved)
         autoBypassChargeHook?.exportState(saved)
+        customStatusBarHook?.exportState(saved)
         param.setSavedInstanceState(saved)
         return true
     }
@@ -381,6 +393,14 @@ class OriginHooksModule : XposedModule() {
         bypassHook.install(classLoader)
         if (savedState != null) bypassHook.restoreState(savedState)
 
+        val keepA11yHook = KeepAccessibilityHook(this) { ensureRemotePrefs() }
+        keepAccessibilityHook = keepA11yHook
+        keepA11yHook.install(classLoader)
+
+        val hdrBoostHook = DisableHdrBoostHook(this) { ensureRemotePrefs() }
+        disableHdrBoostHook = hdrBoostHook
+        hdrBoostHook.install(classLoader)
+
         WorkbenchGates.installSystemServer(this, classLoader) { ensureRemotePrefs() }
     }
 
@@ -470,6 +490,11 @@ class OriginHooksModule : XposedModule() {
                 val sbHook = CustomStatusBarHook(this) { ensureRemotePrefs() }
                 customStatusBarHook = sbHook
                 sbHook.install(cl)
+                if (savedState != null) sbHook.restoreState(savedState)
+
+                val pinHook = RandomPinPadHook(this) { ensureRemotePrefs() }
+                randomPinPadHook = pinHook
+                pinHook.install(cl)
 
                 WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
                 WorkbenchGates.installUi(this, cl) { ensureRemotePrefs() }

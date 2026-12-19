@@ -40,6 +40,9 @@ object FeatureRegistry {
     const val FEATURE_FLASH_NOTIF = "flash_notification"
     const val FEATURE_ROG_REALTIME_HUD = "rog_realtime_hud"
     const val FEATURE_AUTO_BYPASS_CHARGE = "auto_bypass_charge"
+    const val FEATURE_KEEP_ACCESSIBILITY = "keep_accessibility"
+    const val FEATURE_DISABLE_HDR_BOOST = "disable_hdr_boost"
+    const val FEATURE_RANDOM_PIN_PAD = "random_pin_pad"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -162,7 +165,6 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featCtsTitle },
             descriptionProvider = { it.featCtsDesc },
@@ -272,6 +274,7 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featMultiFfTitle },
             descriptionProvider = { it.featMultiFfDesc },
@@ -404,6 +407,7 @@ object FeatureRegistry {
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featCustomSbTitle },
             descriptionProvider = { it.featCustomSbDesc },
@@ -428,6 +432,7 @@ object FeatureRegistry {
             targetAppLabel = "GameCube",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featRogHudTitle },
             descriptionProvider = { it.featRogHudDesc },
@@ -440,10 +445,50 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featBypassTitle },
             descriptionProvider = { it.featBypassDesc },
             lsposedInstructionProvider = { it.featBypassLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_KEEP_ACCESSIBILITY,
+            category = FeatureCategory.SYSTEM_NETWORK,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featKeepA11yTitle },
+            descriptionProvider = { it.featKeepA11yDesc },
+            lsposedInstructionProvider = { it.featKeepA11yLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_DISABLE_HDR_BOOST,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = false,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featDisableHdrBoostTitle },
+            descriptionProvider = { it.featDisableHdrBoostDesc },
+            lsposedInstructionProvider = { it.featDisableHdrBoostLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_RANDOM_PIN_PAD,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featRandomPinTitle },
+            descriptionProvider = { it.featRandomPinDesc },
+            lsposedInstructionProvider = { it.featRandomPinLsposedHint },
         ),
     )
 

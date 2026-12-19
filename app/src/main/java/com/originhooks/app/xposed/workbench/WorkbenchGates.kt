@@ -27,6 +27,7 @@ internal object WorkbenchGates {
     )
 
     private val featureHookInstalled = AtomicBoolean(false)
+    private val uiMultiResumeHookInstalled = AtomicBoolean(false)
     private val settingsFixed = AtomicBoolean(false)
 
     /**
@@ -262,6 +263,186 @@ internal object WorkbenchGates {
         WorkbenchFoldStateForcer.install(module, classLoader, prefsProvider)
         WorkbenchGestureEnterFallback.install(module, classLoader, prefsProvider)
         WorkbenchPhoneLayoutHook.install(module, classLoader, prefsProvider)
+        installUiMultiResumeHook(module, classLoader, prefsProvider)
+    }
+
+    /**
+     * SystemUI-side companion to [installMultiResumeHook] (works on OriginOS 5 & 6).
+     *
+     * Without this, `VivoMultiTaskPolicyManager` still marks non-whitelisted side-strip apps
+     * (e.g. TikTok, browsers, video apps not in `DEFAULT_ACTIVE_APPS_LIST`, or under thermal /
+     * memory / task-count limits) with `isUseSnapshot = true`, causing
+     * `VivoMultiTaskCoordinator.updateTaskVisibility()` to paint a frozen static screenshot
+     * bitmap (`taskContentView.setImageBitmap(...)`) over the live surface while `system_server`
+     * keeps the task RESUMED (so audio continues playing while visuals appear frozen).
+     *
+     * Dead processes killed by LMK (`isDieButNotRemove() == true`) are still allowed to use
+     * snapshots so they don't render as black cards.
+     */
+    private fun installUiMultiResumeHook(
+        module: XposedModule,
+        classLoader: ClassLoader,
+        prefsProvider: () -> SharedPreferences?,
+    ) {
+        if (!uiMultiResumeHookInstalled.compareAndSet(false, true)) return
+
+        val stateClassName = "com.android.wm.shell.vivomultitask.VivoMultiTaskState"
+        val policyClassName = "com.android.wm.shell.vivomultitask.policy.VivoMultiTaskPolicyManager"
+        val coordClassName = "com.android.wm.shell.vivomultitask.VivoMultiTaskCoordinator"
+
+        fun isDeadState(stateObj: Any): Boolean = runCatching {
+            val m = stateObj.javaClass.getMethod("isDieButNotRemove")
+            m.invoke(stateObj) == true
+        }.getOrDefault(false)
+
+        fun isStateVisible(stateObj: Any): Boolean = runCatching {
+            val info = stateObj.javaClass.getMethod("getTaskInfo").invoke(stateObj) ?: return@runCatching false
+            runCatching { info.javaClass.getMethod("isVisible").invoke(info) == true }
+                .getOrElse {
+                    val f = info.javaClass.getField("isVisible")
+                    f.getBoolean(info)
+                }
+        }.getOrDefault(false)
+
+        // 1. Ironclad OS 5 & OS 6 guard on VivoMultiTaskState.setUseSnapshot(boolean)
+        WorkbenchClassWatch.watch(module, classLoader, stateClassName) { m, cls ->
+            runCatching {
+                val isDieMethod = runCatching { cls.getMethod("isDieButNotRemove") }.getOrNull()
+                val methods = cls.declaredMethods.filter {
+                    it.name == "setUseSnapshot" &&
+                        it.parameterCount == 1 &&
+                        it.parameterTypes[0] == Boolean::class.javaPrimitiveType
+                }
+                for (method in methods) {
+                    method.isAccessible = true
+                    val returnsVoid = method.returnType == Void.TYPE
+                    m.hook(method).intercept { chain ->
+                        val wantSnapshot = chain.args.firstOrNull() as? Boolean == true
+                        if (wantSnapshot && isKeepSideAppsRunning(prefsProvider)) {
+                            val self = chain.thisObject
+                            val isDead = self != null && isDieMethod != null &&
+                                runCatching { isDieMethod.invoke(self) == true }.getOrDefault(false)
+                            if (!isDead) {
+                                return@intercept if (returnsVoid) null else self
+                            }
+                        }
+                        chain.proceed()
+                    }
+                }
+                if (methods.isNotEmpty()) {
+                    m.log(Log.INFO, TAG, "Hooked VivoMultiTaskState.setUseSnapshot (live-surface guard)")
+                }
+            }.onFailure { err ->
+                m.log(Log.WARN, TAG, "VivoMultiTaskState.setUseSnapshot hook skipped: ${err.message}")
+            }
+        }
+
+        // 2. PolicyManager hooks: prevent limit policy from freezing side apps or firing toasts / invisible markers
+        WorkbenchClassWatch.watch(module, classLoader, policyClassName) { m, cls ->
+            runCatching {
+                var hooked = 0
+                cls.declaredMethods
+                    .filter { it.name == "updateUseSnapshotFlag" }
+                    .forEach { method ->
+                        method.isAccessible = true
+                        m.hook(method).intercept { chain ->
+                            if (!isKeepSideAppsRunning(prefsProvider)) return@intercept chain.proceed()
+                            val states = chain.args.firstOrNull() as? List<*>
+                            states?.forEach { st ->
+                                if (st != null && !isDeadState(st)) {
+                                    runCatching {
+                                        st.javaClass.getMethod("setUseSnapshot", Boolean::class.javaPrimitiveType)
+                                            .invoke(st, false)
+                                    }
+                                }
+                            }
+                            null
+                        }
+                        hooked++
+                    }
+
+                cls.declaredMethods
+                    .filter { it.name == "isNeedForceStopApp" }
+                    .forEach { method ->
+                        method.isAccessible = true
+                        m.hook(method).intercept { chain ->
+                            if (isKeepSideAppsRunning(prefsProvider)) false else chain.proceed()
+                        }
+                        hooked++
+                    }
+
+                cls.declaredMethods
+                    .filter { it.name == "showToastIfNeed" || it.name == "notifyWhenTaskInvisible" }
+                    .forEach { method ->
+                        method.isAccessible = true
+                        m.hook(method).intercept { chain ->
+                            if (isKeepSideAppsRunning(prefsProvider)) null else chain.proceed()
+                        }
+                        hooked++
+                    }
+
+                if (hooked > 0) {
+                    m.log(Log.INFO, TAG, "Hooked VivoMultiTaskPolicyManager live multi-resume (count=$hooked)")
+                }
+            }.onFailure { err ->
+                m.log(Log.WARN, TAG, "VivoMultiTaskPolicyManager hook skipped: ${err.message}")
+            }
+        }
+
+        // 3. Coordinator hooks: clear snapshot flags before updateTaskVisibility so bitmaps are cleared,
+        //    and block invisibleTasksFromVivoMultiTask stop transitions.
+        WorkbenchClassWatch.watch(module, classLoader, coordClassName) { m, cls ->
+            runCatching {
+                val statesField = runCatching {
+                    cls.getDeclaredField("mVivoMultiTaskStatesList").apply { isAccessible = true }
+                }.getOrNull()
+
+                cls.declaredMethods
+                    .filter { it.name == "updateTaskVisibility" && it.parameterCount == 0 }
+                    .forEach { method ->
+                        method.isAccessible = true
+                        m.hook(method).intercept { chain ->
+                            if (isKeepSideAppsRunning(prefsProvider) && statesField != null) {
+                                runCatching {
+                                    val self = chain.thisObject ?: return@runCatching
+                                    val states = statesField.get(self) as? List<*> ?: return@runCatching
+                                    for (st in states) {
+                                        if (st == null || isDeadState(st)) continue
+                                        val useSnap = runCatching {
+                                            st.javaClass.getMethod("isUseSnapshot").invoke(st) == true
+                                        }.getOrDefault(false)
+                                        if (useSnap && isStateVisible(st)) {
+                                            runCatching {
+                                                st.javaClass.getMethod("setUseSnapshot", Boolean::class.javaPrimitiveType)
+                                                    .invoke(st, false)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    }
+
+                cls.declaredMethods
+                    .filter { it.name == "invisibleTasksFromVivoMultiTask" }
+                    .forEach { method ->
+                        method.isAccessible = true
+                        val returnsBool = method.returnType == Boolean::class.javaPrimitiveType
+                        m.hook(method).intercept { chain ->
+                            if (isKeepSideAppsRunning(prefsProvider)) {
+                                if (returnsBool) false else null
+                            } else {
+                                chain.proceed()
+                            }
+                        }
+                    }
+
+                m.log(Log.INFO, TAG, "Hooked VivoMultiTaskCoordinator live visibility guard")
+            }.onFailure { err ->
+                m.log(Log.WARN, TAG, "VivoMultiTaskCoordinator visibility hook skipped: ${err.message}")
+            }
+        }
     }
 
     fun hookSettingsDeviceType(

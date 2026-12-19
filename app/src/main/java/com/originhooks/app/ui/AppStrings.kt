@@ -417,6 +417,8 @@ interface AppStrings {
     val multiFfLimitDesc: String
     val multiFfPadBoundsTitle: String
     val multiFfPadBoundsDesc: String
+    val multiFfMiniGridTitle: String
+    val multiFfMiniGridDesc: String
     val multiFfDetailNote: String
 
     // Feature #20: Vivo Privacy & Telemetry Control
@@ -786,6 +788,11 @@ interface AppStrings {
     val sbOptSolarLunar: String
     val sbOptCustom: String
     val sbOptBattery: String
+    val sbBatteryItemsHint: String
+    val sbBatteryItemTemp: String
+    val sbBatteryItemPower: String
+    val sbBatteryItemFps: String
+    val sbFpsRefreshTitle: String
     val sbDetailNote: String
 
     // Feature #30 Camera Flash Notification (All / Selected Apps)
@@ -863,7 +870,9 @@ interface AppStrings {
     val bypassEditorTitle: String
     val bypassNodeStatusLabel: String
     val bypassNodeReady: String
+    val bypassNodePartial: String
     val bypassNodeFailed: String
+    val bypassNodeUnsupported: String
     val bypassNodeUnchecked: String
     val bypassGrantBtn: String
     val bypassGrantingBtn: String
@@ -879,6 +888,38 @@ interface AppStrings {
     val bypassModeDirectDriveDesc: String
     val bypassModeInputSuspendTitle: String
     val bypassModeInputSuspendDesc: String
+    val bypassModeNormalTitle: String
+    val bypassModeNormalDesc: String
+    val bypassModeDefaultSection: String
+    val bypassScheduleSection: String
+    val bypassScheduleToggleTitle: String
+    val bypassScheduleToggleDesc: String
+    val bypassScheduleWindowLabel: String
+    val bypassScheduleStartLabel: String
+    val bypassScheduleEndLabel: String
+    val bypassScheduleTargetTitle: String
+    val bypassScheduleModeTitle: String
+    val bypassScheduleActiveNow: String
+    val bypassScheduleInactiveNow: String
+    val bypassScheduleOvernightTag: String
+    val bypassScheduleAddRuleBtn: String
+    val bypassScheduleEditRuleTitle: String
+    val bypassScheduleNewRuleTitle: String
+    val bypassScheduleEmptyHint: String
+    val bypassScheduleDeleteBtn: String
+    val bypassScheduleSaveBtn: String
+    val bypassScheduleCancelBtn: String
+    val bypassModeShortDirect: String
+    val bypassModeShortSuspend: String
+    val bypassModeShortNormal: String
+    val bypassNormalFullTitle: String
+    val bypassNormalFullKeep: String
+    val bypassNormalFullDirect: String
+    val bypassNormalFullSuspend: String
+    val bypassScheduleTapTimeHint: String
+    val bypassScheduleResumeShort: String
+    val bypassScheduleOverlapWarn: String
+    val bypassScheduleSameTimeError: String
     val bypassDetailNote: String
 
     // Settings: Backup & Restore
@@ -898,6 +939,37 @@ interface AppStrings {
     val backupRestoreSuccessPrefix: String
     val backupRestoreLocalOnlyNote: String
     val backupRestoreFailPrefix: String
+
+    // Feature #34: Keep Accessibility Permanently Enabled
+    val featKeepA11yTitle: String
+    val featKeepA11yDesc: String
+    val featKeepA11yLsposedHint: String
+    val keepA11yEditorTitle: String
+    val keepA11yAllTitle: String
+    val keepA11yAllDesc: String
+    val keepA11yAppsTitle: String
+    val keepA11yRebindTitle: String
+    val keepA11yRebindDesc: String
+    val keepA11yDetailNote: String
+
+    // Feature #35: Disable HDR / Ultra HDR / XDR Brightness Boost
+    val featDisableHdrBoostTitle: String
+    val featDisableHdrBoostDesc: String
+    val featDisableHdrBoostLsposedHint: String
+
+    // Feature #36: Randomize Lockscreen PIN Keypad
+    val featRandomPinTitle: String
+    val featRandomPinDesc: String
+    val featRandomPinLsposedHint: String
+    val randomPinEditorTitle: String
+    val randomPinConfigSection: String
+    val randomPinShuffleOnWrongTitle: String
+    val randomPinShuffleOnWrongDesc: String
+    val randomPinAutoShuffleTitle: String
+    val randomPinAutoShuffleDesc: String
+    val randomPinAutoShuffleIntervalTitle: String
+    val randomPinAutoShuffleIntervalDesc: String
+    val randomPinNote: String
 }
 
 object VietnameseStrings : AppStrings {
@@ -918,7 +990,7 @@ object VietnameseStrings : AppStrings {
     override val extrasDownloadFailed = "Tải xuống thất bại"
     override val extrasApkBadge = "APK · GitHub"
     override val extrasModuleBadge = "Module ZIP"
-    override val extrasGameCubeTitle = "GameCube Unlock"
+    override val extrasGameCubeTitle = "GameCube Unlock by Koskori"
     override val extrasGameCubeSubtitle = "Mở khóa MONSTER+, nội suy khung hình, VSR & chống bóp nhiệt"
     override val extrasGameCubeDesc = "Module LSPosed chuyên dụng cho máy vivo / iQOO chạy OriginOS 5 & 6. Hỗ trợ mở khóa chế độ MONSTER+, nội suy khung hình (MEMC), siêu độ phân giải (VSR), SuperGyro, bảng điều khiển GPU, hồ sơ riêng theo từng game và chống bóp nhiệt đa tầng (System / GameWatch / PEM)."
     override val extrasGameCubeNote = "Phiên bản 0.1.42 (PD2463 v2 · ~5.2 MB). Bấm tải xuống để tải tệp APK trực tiếp từ GitHub về máy, cài đặt và bật trong LSPosed (tích GameCube, GameWatch, Khung hệ thống, PEM).\n\n• Hướng dẫn bật Chế độ nâng cao (Bypass): Mở GameCube Unlock và nhấn nhiều lần vào tên tác giả để mở khóa Chế độ nâng cao, sau đó bật chế độ Bypass.\n• Lưu ý: Tính năng có thể không tương thích với tất cả các dòng máy."
@@ -1294,7 +1366,9 @@ object VietnameseStrings : AppStrings {
     override val multiFfLimitDesc = "Chọn số cửa sổ nhỏ được mở song song trên màn hình (từ 2 đến 10)."
     override val multiFfPadBoundsTitle = "Kích thước cửa sổ rộng kiểu máy tính bảng"
     override val multiFfPadBoundsDesc = "Làm khung cửa sổ nhỏ mặc định rộng rãi hơn khi mở."
-    override val multiFfDetailNote = "Hỗ trợ cả OriginOS 5 và OriginOS 6. Sau khi khởi động lại mềm 1 lần đầu, mọi thay đổi giới hạn hoặc kích thước đều có hiệu lực ngay."
+    override val multiFfMiniGridTitle = "Tự căn chỉnh cửa sổ nhỏ theo lưới 3 cột"
+    override val multiFfMiniGridDesc = "Tự xếp gọn cửa sổ nhỏ theo hàng Phải → Giữa → Trái và nhớ đúng vị trí từng ô khi phóng to rồi thu gọn lại."
+    override val multiFfDetailNote = "Hỗ trợ cả OriginOS 5 và OriginOS 6. Sau khi khởi động lại mềm 1 lần đầu, mọi thay đổi giới hạn, kích thước hoặc tự căn chỉnh đều có hiệu lực ngay."
 
     override val featPrivacyTitle = "Tắt dịch vụ thu thập dữ liệu Vivo"
     override val featPrivacyDesc = "Tắt các dịch vụ đo lường, gửi báo cáo và chạy ngầm không cần thiết của Vivo nội địa để máy nhẹ hơn, mát hơn — có thể bật lại bất cứ lúc nào."
@@ -1465,7 +1539,7 @@ object VietnameseStrings : AppStrings {
     override val tempRootModChargeBoostDesc = "Tăng tốc sạc an toàn cho iQOO Neo 10 Pro+ (V2463A / Snapdragon 8 Elite / pin 2-cell 120W): điều chỉnh USER_IBAT qua pmic-votable, giữ nguyên bảo vệ phần cứng DCHG_FCC, trần dòng DT gốc 11500mA, bảo vệ nhiệt kép (mạch 45–52°C, pin 40.5–43.5°C)."
     override val tempRootModChargeBoostNote = "Dành riêng V2463A • skip_mount an toàn TempRoot • WebUI tiếng Việt"
     override val tempRootModThermalTitle = "Tắt điều khiển nhiệt & Mở khóa xung CPU/GPU"
-    override val tempRootModThermalDesc = "Bản v2.9-unlock cho OriginOS 5/6: tắt toàn bộ dịch vụ nhiệt/ép xung (perf2-hal-1-0, poweropt, thermal-engine-v2, thermal-hal, vperf, perfservice) và tắt hẳn vivo RSC FAS (/sys/rsc/fas/enable=0, fla_enable=0) để gỡ voter freq_qos khóa cứng xung CPU, giúp tùy chỉnh CPU/GPU trong Scene / 3C CPU Manager giữ nguyên không bị đưa về giá trị cũ."
+    override val tempRootModThermalDesc = "Bản v2.9.4-unlock cho OriginOS 5/6: tắt dịch vụ nhiệt/ép xung (perf2-hal-1-0, poweropt, thermal-engine-v2, vperf, perfservice), khóa chỉ đọc vivo RSC FAS (/sys/rsc/fas/enable=0, fla_enable=0), chặn kép com.vivo.pem (bind-mount RAM vô hiệu hóa UtilPlugin + lọc dấu vân tay freq_qos) để không bao giờ ghi đè xung CPU/GPU đặt trong Scene / 3C CPU Manager và tự khôi phục sau khởi động lại mềm."
     override val tempRootModThermalNote = "OriginOS 5/6 • Giữ xung CPU/GPU tự chỉnh • Tự ngủ sâu khi tắt màn hình • TempRoot Safe\n\n• Lưu ý: Nên dùng 3C CPU Manager để quản lý xung CPU/GPU khi cài module này.\n• Khuyến nghị gắn sò lạnh tản nhiệt nếu chơi game nặng ở mức xung tối đa."
     override val tempRootModAntiMagicaTitle = "Sửa lỗi treo Manager khi TempRoot (Anti-Magica)"
     override val tempRootModAntiMagicaDesc = "Bỏ qua lệnh late-load --magica (khởi động lại adbd) khi kernelsu.ko đã nạp sẵn, khắc phục lỗi đơ app hoặc tự khởi động lại máy khi mở trình quản lý lúc dùng TempRoot. Tự động hỗ trợ đa Manager (KernelSU, FinaSU, Baku, KSU-Next, SukiSU...)."
@@ -1607,8 +1681,8 @@ object VietnameseStrings : AppStrings {
     override val sbBatteryUnitDesc = "Hiển thị cả khi đang sạc (⚡) và khi đang dùng pin (dấu -), tùy chọn giữa W hoặc mA (mAh)."
     override val sbBatteryUnitW = "Watt (W)"
     override val sbBatteryUnitMa = "mA (mAh)"
-    override val sbBatteryRefreshTitle = "Chu kỳ cập nhật nhiệt độ & công suất"
-    override val sbBatteryRefreshDesc = "Tự động cập nhật thông số pin theo số giây bạn chọn (tự dừng khi tắt màn hình để không tốn pin)."
+    override val sbBatteryRefreshTitle = "Chu kỳ cập nhật nhiệt độ, công suất & FPS"
+    override val sbBatteryRefreshDesc = "Tự động cập nhật thông số pin & FPS theo số giây bạn chọn (tự dừng khi tắt màn hình để không tốn pin)."
     override val sbSubSizeTitle = "Cỡ chữ dòng phụ"
     override val sbFontWeightTitle = "Độ đậm / mỏng chữ"
     override val sbTabLeft = "Trái"
@@ -1648,7 +1722,12 @@ object VietnameseStrings : AppStrings {
     override val sbOptLunar = "Ngày âm lịch Việt Nam (07/11 ÂL)"
     override val sbOptSolarLunar = "Dương + Âm lịch (15/12 • 07/11)"
     override val sbOptCustom = "Tên / Chữ tùy chỉnh"
-    override val sbOptBattery = "Nhiệt độ pin & công suất sạc"
+    override val sbOptBattery = "Nhiệt độ pin, công suất & FPS"
+    override val sbBatteryItemsHint = "Chọn 1, 2 hoặc cả 3 thông số hiển thị:"
+    override val sbBatteryItemTemp = "Nhiệt độ"
+    override val sbBatteryItemPower = "Công suất"
+    override val sbBatteryItemFps = "FPS"
+    override val sbFpsRefreshTitle = "Chu kỳ cập nhật FPS"
     override val sbDetailNote = "Hỗ trợ cả OriginOS 5 & 6. Tự động đổi màu Sáng/Tối theo nền ứng dụng và ẩn gọn khi xem video hoặc chơi game toàn màn hình. Mọi thay đổi (kể cả thanh kéo chiều cao) áp dụng ngay lập tức sau lần khởi động lại mềm đầu tiên."
 
     override val featFlashNotifTitle = "Nháy đèn Flash khi có thông báo"
@@ -1723,11 +1802,13 @@ object VietnameseStrings : AppStrings {
     override val bypassEditorTitle = "Cấp nguồn trực tiếp tự động"
     override val bypassNodeStatusLabel = "Quyền node disable_charge"
     override val bypassNodeReady = "Đã mở quyền (system)"
-    override val bypassNodeFailed = "Chưa cấp quyền"
+    override val bypassNodePartial = "Mới mở 1 phần — bấm mở lại"
+    override val bypassNodeFailed = "Chưa cấp quyền (bấm nút dưới)"
+    override val bypassNodeUnsupported = "Máy không có node hỗ trợ"
     override val bypassNodeUnchecked = "Chưa kiểm tra"
-    override val bypassGrantBtn = "Mở quyền phần cứng (su) & Tự giữ sau soft-reboot"
+    override val bypassGrantBtn = "Mở quyền phần cứng (su) & Tự giữ sau khởi động"
     override val bypassGrantingBtn = "Đang cấp quyền..."
-    override val bypassGrantSuccess = "Đã mở quyền disable_charge & lưu script service.d"
+    override val bypassGrantSuccess = "Đã mở quyền & cài module tự chạy (service.d + modules)"
     override val bypassGrantFailed = "Mở quyền thất bại"
     override val bypassConfigSection = "Ngưỡng cấp nguồn trực tiếp"
     override val bypassTargetTitle = "Mốc pin ngắt sạc & chạy nguồn trực tiếp"
@@ -1738,8 +1819,40 @@ object VietnameseStrings : AppStrings {
     override val bypassModeDirectDriveTitle = "Cấp nguồn trực tiếp cho hệ thống (Giữ nguyên % pin)"
     override val bypassModeDirectDriveDesc = "Ngắt dòng nạp vào pin (disable_charge=1), máy dùng điện thẳng từ củ sạc nên % pin giữ nguyên."
     override val bypassModeInputSuspendTitle = "Ngắt hẳn nguồn vào từ củ sạc (Pin có thể tụt)"
-    override val bypassModeInputSuspendDesc = "Tạm ngắt toàn bộ nguồn cấp từ cổng sạc (input_suspend=1) như rút sạc; pin sẽ tụt tự nhiên cho tới ngưỡng sạc lại."
-    override val bypassDetailNote = "Sử dụng node phần cứng /sys/class/cms_class/disable_charge & input_suspend trên máy vivo/iQOO (OriginOS 5 & 6). Hook chạy trực tiếp trong BatteryService của system_server nên không cần mở OriginHooks hay chạy ngầm. Tự động khôi phục sạc bình thường khi rút sạc, tắt tính năng hoặc pin ≤ 15%."
+    override val bypassModeInputSuspendDesc = "Tạm ngắt toàn bộ nguồn cấp từ cổng sạc (keep_chg_soc / input_suspend) như rút sạc; pin sẽ tụt tự nhiên cho tới ngưỡng sạc lại."
+    override val bypassModeNormalTitle = "Sạc bình thường (Không giới hạn)"
+    override val bypassModeNormalDesc = "Không ngắt sạc — máy sạc đầy bình thường lên 100% (rất tiện kết hợp với lịch sạc để qua giờ tự sạc đầy)."
+    override val bypassModeDefaultSection = "Chế độ mặc định (ngoài khung giờ)"
+    override val bypassScheduleSection = "Lịch sạc theo khung giờ"
+    override val bypassScheduleToggleTitle = "Bật chuyển chế độ tự động theo giờ"
+    override val bypassScheduleToggleDesc = "Tự đổi mốc pin & chế độ sạc theo khung giờ (chạy ngầm trong system_server, không cần mở lại app)."
+    override val bypassScheduleWindowLabel = "Khung giờ áp dụng"
+    override val bypassScheduleStartLabel = "Giờ bắt đầu"
+    override val bypassScheduleEndLabel = "Giờ kết thúc"
+    override val bypassScheduleTargetTitle = "Mốc pin trong khung giờ"
+    override val bypassScheduleModeTitle = "Chế độ trong khung giờ"
+    override val bypassScheduleActiveNow = "Đang áp dụng"
+    override val bypassScheduleInactiveNow = "Đang dùng cấu hình mặc định"
+    override val bypassScheduleOvernightTag = "Qua đêm"
+    override val bypassScheduleAddRuleBtn = "+ Thêm quy tắc theo giờ"
+    override val bypassScheduleEditRuleTitle = "Chỉnh sửa quy tắc"
+    override val bypassScheduleNewRuleTitle = "Thêm quy tắc theo giờ"
+    override val bypassScheduleEmptyHint = "Chưa có quy tắc nào. Bấm nút bên dưới để thêm nhiều khung giờ khác nhau (ưu tiên khớp từ trên xuống dưới)."
+    override val bypassScheduleDeleteBtn = "Xóa"
+    override val bypassScheduleSaveBtn = "Lưu"
+    override val bypassScheduleCancelBtn = "Hủy"
+    override val bypassModeShortDirect = "Cấp nguồn trực tiếp"
+    override val bypassModeShortSuspend = "Ngắt hẳn nguồn vào"
+    override val bypassModeShortNormal = "Sạc bình thường"
+    override val bypassNormalFullTitle = "Khi sạc đạt 100%"
+    override val bypassNormalFullKeep = "Tiếp tục sạc (mặc định của máy)"
+    override val bypassNormalFullDirect = "Ngắt sạc ngay — Cấp nguồn trực tiếp"
+    override val bypassNormalFullSuspend = "Ngắt sạc ngay — Ngắt hẳn nguồn vào"
+    override val bypassScheduleTapTimeHint = "Chạm vào khung giờ bên trên để chọn chính xác đến từng phút"
+    override val bypassScheduleResumeShort = "sạc lại"
+    override val bypassScheduleOverlapWarn = "Trùng giờ với"
+    override val bypassScheduleSameTimeError = "Giờ bắt đầu và giờ kết thúc không được giống nhau"
+    override val bypassDetailNote = "Sử dụng node phần cứng /sys/class/cms_class/disable_charge & keep_chg_soc / input_suspend trên máy vivo/iQOO (OriginOS 5 & 6). Hook và báo thức lịch chạy trực tiếp trong system_server nên không cần mở OriginHooks hay chạy ngầm. Tự động khôi phục sạc bình thường khi rút sạc, tắt tính năng hoặc pin ≤ 15%."
 
     override val backupRestoreSection = "Sao lưu & Khôi phục"
     override val backupExportTitle = "Sao lưu cấu hình"
@@ -1757,6 +1870,34 @@ object VietnameseStrings : AppStrings {
     override val backupRestoreSuccessPrefix = "Đã khôi phục cấu hình"
     override val backupRestoreLocalOnlyNote = "(chưa kết nối LSPosed, sẽ tự đồng bộ khi kích hoạt)"
     override val backupRestoreFailPrefix = "Khôi phục thất bại"
+
+    override val featKeepA11yTitle = "Giữ quyền Trợ năng vĩnh viễn"
+    override val featKeepA11yDesc = "Ngăn OriginOS tự tắt quyền Trợ năng khi bạn vuốt đóng ứng dụng ở đa nhiệm hoặc hệ thống dọn RAM, đồng thời tự kết nối lại dịch vụ."
+    override val featKeepA11yLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system)"
+    override val keepA11yEditorTitle = "Giữ quyền Trợ năng"
+    override val keepA11yAllTitle = "Giữ cho tất cả app đã bật Trợ năng"
+    override val keepA11yAllDesc = "Bảo vệ toàn bộ ứng dụng đang có quyền Trợ năng không bị tự tắt khi đóng app."
+    override val keepA11yAppsTitle = "Chọn ứng dụng cần giữ riêng"
+    override val keepA11yRebindTitle = "Tự khởi chạy lại dịch vụ khi bị đóng"
+    override val keepA11yRebindDesc = "Tự động gỡ trạng thái lỗi và kết nối lại dịch vụ Trợ năng sau ~1.5 giây nếu app bị vuốt đóng hay dọn RAM."
+    override val keepA11yDetailNote = "Hỗ trợ cả OriginOS 5 & 6 (không cần root). Bạn vẫn có thể tự vào Cài đặt → Trợ năng để gạt tắt thủ công hoặc gỡ ứng dụng hoàn toàn bình thường. Tắt mục 'Giữ cho tất cả app' ở trên nếu chỉ muốn bảo vệ vài ứng dụng cụ thể."
+
+    override val featDisableHdrBoostTitle = "Tắt tăng sáng HDR / XDR"
+    override val featDisableHdrBoostDesc = "Ngăn màn hình tự tăng độ sáng chói mắt khi lướt trúng ảnh Ultra HDR hoặc video HDR (TikTok, Facebook, YouTube, Album...) mà vẫn giữ nguyên độ sáng ngoài trời nắng."
+    override val featDisableHdrBoostLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system)"
+
+    override val featRandomPinTitle = "Trộn ngẫu nhiên bàn phím PIN"
+    override val featRandomPinDesc = "Đảo ngẫu nhiên vị trí các phím số 0–9 trên màn hình nhập mã PIN mở khóa mỗi lần vào để chống nhìn trộm mật khẩu (hỗ trợ cả PIN 4/6 số và PIN tùy chỉnh có nút OK)."
+    override val featRandomPinLsposedHint = "Yêu cầu LSPosed • Phạm vi: Giao diện hệ thống (com.android.systemui)"
+    override val randomPinEditorTitle = "Trộn bàn phím PIN"
+    override val randomPinConfigSection = "Tùy chọn trộn số"
+    override val randomPinShuffleOnWrongTitle = "Trộn lại khi nhập sai mã PIN"
+    override val randomPinShuffleOnWrongDesc = "Tự động đảo vị trí các số 0–9 ngay sau mỗi lần nhập sai mật khẩu (ngoài việc trộn mỗi lần mở màn hình nhập PIN)."
+    override val randomPinAutoShuffleTitle = "Tự động đổi lại số định kỳ"
+    override val randomPinAutoShuffleDesc = "Liên tục đảo ngẫu nhiên vị trí phím số 0–9 sau mỗi 1–3 giây khi màn hình nhập PIN đang mở để tăng cường chống nhìn trộm (tự dừng ngay khi tắt/mở khóa máy)."
+    override val randomPinAutoShuffleIntervalTitle = "Chu kỳ tự đổi số"
+    override val randomPinAutoShuffleIntervalDesc = "Điều chỉnh khoảng thời gian tự trộn lại phím số (1s – 3s, mỗi nấc 0.5s)."
+    override val randomPinNote = "Tương thích OriginOS 5 & 6 (cả bàn phím PIN 4/6 số tự mở và PIN tùy độ dài có nút OK). Hoán vị đồng bộ 1–1 đủ 10 số 0–9 nên bấm số nào nhập đúng số đó, tắt công tắc sẽ tự trả về thứ tự 1–9, 0 ngay lập tức."
 }
 
 object EnglishStrings : AppStrings {
@@ -1777,7 +1918,7 @@ object EnglishStrings : AppStrings {
     override val extrasDownloadFailed = "Download failed"
     override val extrasApkBadge = "APK · GitHub"
     override val extrasModuleBadge = "Module ZIP"
-    override val extrasGameCubeTitle = "GameCube Unlock"
+    override val extrasGameCubeTitle = "GameCube Unlock by Koskori"
     override val extrasGameCubeSubtitle = "Unlock MONSTER+, Frame Interpolation, VSR & thermal bypass"
     override val extrasGameCubeDesc = "Dedicated LSPosed module for vivo / iQOO devices running OriginOS 5 & 6. Unlocks MONSTER+, Frame Interpolation (MEMC), Super Resolution (VSR), SuperGyro, GPU controls, per-app game profiles, and multi-tier thermal bypass (System / GameWatch / PEM)."
     override val extrasGameCubeNote = "Version 0.1.42 (PD2463 v2 · ~5.2 MB). Tap Download to fetch the APK directly from GitHub, install it, and enable in LSPosed (scope: GameCube, GameWatch, System Framework, PEM).\n\n• How to enable Advanced Mode (Bypass): Open GameCube Unlock and tap the author's name multiple times to unlock Advanced Mode, then enable Bypass mode.\n• Note: May not be compatible with all devices."
@@ -2153,7 +2294,9 @@ object EnglishStrings : AppStrings {
     override val multiFfLimitDesc = "Maximum number of floating windows open at once (2 to 10)."
     override val multiFfPadBoundsTitle = "Tablet-style wider windows"
     override val multiFfPadBoundsDesc = "Makes the default floating window size wider and more comfortable."
-    override val multiFfDetailNote = "Supports both OriginOS 5 and OriginOS 6. After 1 soft reboot on first install, slider and size changes apply immediately."
+    override val multiFfMiniGridTitle = "Auto 3-Col Mini Grid & Keep Pos"
+    override val multiFfMiniGridDesc = "Align mini windows Right → Center → Left in rows and restore each window to its exact slot."
+    override val multiFfDetailNote = "Supports both OriginOS 5 and OriginOS 6. After 1 soft reboot on first install, slider, size, and mini-grid changes apply immediately."
 
     override val featPrivacyTitle = "Disable Vivo Telemetry Services"
     override val featPrivacyDesc = "Turn off unwanted Vivo background logging, analytics, and telemetry services for a lighter, cooler phone — reversible anytime."
@@ -2324,7 +2467,7 @@ object EnglishStrings : AppStrings {
     override val tempRootModChargeBoostDesc = "Safe fast-charging boost for iQOO Neo 10 Pro+ (V2463A / Snapdragon 8 Elite / 2-cell 120W): tunes USER_IBAT via pmic-votable while keeping all DCHG_FCC hardware protections, 11500mA DT cap, and dual thermal guards."
     override val tempRootModChargeBoostNote = "V2463A only • skip_mount TempRoot Safe • Vietnamese WebUI"
     override val tempRootModThermalTitle = "vivo/iQOO Thermal Killer & CPU/GPU Unlock"
-    override val tempRootModThermalDesc = "v2.9-unlock for OriginOS 5/6: stops system perf/thermal daemons (perf2-hal-1-0, poweropt, thermal-engine-v2, thermal-hal, vperf, perfservice) and disables vivo RSC FAS (/sys/rsc/fas/enable=0 & fla_enable=0) to clear kernel freq_qos CPU locks so your custom Scene / 3C CPU Manager clocks stay locked."
+    override val tempRootModThermalDesc = "v2.9.4-unlock for OriginOS 5/6: stops system perf/thermal daemons (perf2-hal-1-0, poweropt, thermal-engine-v2, vperf, perfservice), locks vivo RSC FAS off (/sys/rsc/fas/enable=0 & fla_enable=0), dual-blocks com.vivo.pem CPU overrides (RAM bind-mount on UtilPlugin + freq_qos out-of-table fingerprint guard) so custom Scene / 3C CPU Manager clocks stay intact and auto-restore across soft reboots."
     override val tempRootModThermalNote = "OriginOS 5/6 • Keeps custom CPU/GPU clocks • Screen-off deep sleep • TempRoot Safe\n\n• Tip: Use 3C CPU Manager to manage CPU/GPU clocks when installing this module.\n• Recommended: Use an external semiconductor cooler (TEC) if playing heavy games at max clocks."
     override val tempRootModAntiMagicaTitle = "KernelSU Anti-Magica Fix (Multi-Manager)"
     override val tempRootModAntiMagicaDesc = "Skips late-load --magica (adbd restart) when kernelsu.ko is already loaded, fixing manager freeze/reboot on cold start under TempRoot. Upgraded to auto-patch all installed KSU managers (KernelSU, FinaSU, Baku, KSU-Next, SukiSU)."
@@ -2466,8 +2609,8 @@ object EnglishStrings : AppStrings {
     override val sbBatteryUnitDesc = "Shows live charging (⚡) and discharging (-) values, selectable between Watts (W) and mA (mAh)."
     override val sbBatteryUnitW = "Watts (W)"
     override val sbBatteryUnitMa = "mA (mAh)"
-    override val sbBatteryRefreshTitle = "Battery temp & power refresh interval"
-    override val sbBatteryRefreshDesc = "Refresh live battery stats every N seconds while the screen is on (auto-pauses when screen turns off)."
+    override val sbBatteryRefreshTitle = "Temp, power & FPS refresh interval"
+    override val sbBatteryRefreshDesc = "Refresh live battery stats & FPS every N seconds while screen is on (auto-pauses when screen turns off)."
     override val sbSubSizeTitle = "Second-line text size"
     override val sbFontWeightTitle = "Text thickness (weight)"
     override val sbTabLeft = "Left"
@@ -2507,7 +2650,12 @@ object EnglishStrings : AppStrings {
     override val sbOptLunar = "Vietnamese lunar date (07/11 ÂL)"
     override val sbOptSolarLunar = "Solar + Lunar date (15/12 • 07/11)"
     override val sbOptCustom = "Custom text / name"
-    override val sbOptBattery = "Battery temperature & wattage"
+    override val sbOptBattery = "Battery temp, power & FPS"
+    override val sbBatteryItemsHint = "Pick any 1, 2, or all 3 items to show:"
+    override val sbBatteryItemTemp = "Temp"
+    override val sbBatteryItemPower = "Power"
+    override val sbBatteryItemFps = "FPS"
+    override val sbFpsRefreshTitle = "FPS refresh interval"
     override val sbDetailNote = "Works on both OriginOS 5 & 6. Automatically adapts light/dark text colors and hides cleanly in fullscreen videos or games. All options including height apply live after 1 soft reboot."
 
     override val featFlashNotifTitle = "Camera Flash Notification"
@@ -2582,11 +2730,13 @@ object EnglishStrings : AppStrings {
     override val bypassEditorTitle = "Auto Direct-Drive"
     override val bypassNodeStatusLabel = "disable_charge node"
     override val bypassNodeReady = "Writable (system)"
-    override val bypassNodeFailed = "Permission needed"
+    override val bypassNodePartial = "Partial — tap grant again"
+    override val bypassNodeFailed = "Permission needed (tap below)"
+    override val bypassNodeUnsupported = "Unsupported on this device"
     override val bypassNodeUnchecked = "Not checked"
-    override val bypassGrantBtn = "Grant Hardware Node (su) & Persist on Soft-Reboot"
+    override val bypassGrantBtn = "Grant Hardware Node (su) & Auto-Persist"
     override val bypassGrantingBtn = "Granting..."
-    override val bypassGrantSuccess = "Granted disable_charge & saved service.d boot script"
+    override val bypassGrantSuccess = "Granted nodes & installed auto-boot module (service.d + modules)"
     override val bypassGrantFailed = "Grant failed"
     override val bypassConfigSection = "Bypass Thresholds"
     override val bypassTargetTitle = "Stop charging & enable Direct Drive at"
@@ -2597,8 +2747,40 @@ object EnglishStrings : AppStrings {
     override val bypassModeDirectDriveTitle = "Direct System Power (Hold Battery %)"
     override val bypassModeDirectDriveDesc = "Cuts battery charging (disable_charge=1) while powering the phone directly from the charger so battery % stays steady."
     override val bypassModeInputSuspendTitle = "Cut Charger Power Completely (Battery May Drain)"
-    override val bypassModeInputSuspendDesc = "Suspends charger input power (input_suspend=1) as if unplugged; battery drains naturally until the resume threshold."
-    override val bypassDetailNote = "Uses vivo/iQOO hardware nodes /sys/class/cms_class/disable_charge & input_suspend (OriginOS 5 & 6). Runs directly inside system_server BatteryService with zero polling or background app needed. Automatically restores normal charging when unplugged, disabled, or battery ≤ 15%."
+    override val bypassModeInputSuspendDesc = "Suspends charger input power (keep_chg_soc / input_suspend) as if unplugged; battery drains naturally until the resume threshold."
+    override val bypassModeNormalTitle = "Normal Charging (No Limit)"
+    override val bypassModeNormalDesc = "Do not stop charging — charges normally to 100% (great with Schedule to auto-top-up after the overnight window)."
+    override val bypassModeDefaultSection = "Default Mode (Outside Schedule)"
+    override val bypassScheduleSection = "Scheduled Charging Window"
+    override val bypassScheduleToggleTitle = "Auto-Switch Mode by Time Window"
+    override val bypassScheduleToggleDesc = "Automatically switches target % & mode on schedule inside system_server — no need to reopen OriginHooks."
+    override val bypassScheduleWindowLabel = "Active Time Window"
+    override val bypassScheduleStartLabel = "Start Hour"
+    override val bypassScheduleEndLabel = "End Hour"
+    override val bypassScheduleTargetTitle = "Target % During Window"
+    override val bypassScheduleModeTitle = "Mode During Window"
+    override val bypassScheduleActiveNow = "Active now"
+    override val bypassScheduleInactiveNow = "Using default policy"
+    override val bypassScheduleOvernightTag = "Overnight"
+    override val bypassScheduleAddRuleBtn = "+ Add Time Rule"
+    override val bypassScheduleEditRuleTitle = "Edit Time Rule"
+    override val bypassScheduleNewRuleTitle = "Add Time Rule"
+    override val bypassScheduleEmptyHint = "No rules yet. Tap below to add multiple time windows (matched top to bottom)."
+    override val bypassScheduleDeleteBtn = "Delete"
+    override val bypassScheduleSaveBtn = "Save"
+    override val bypassScheduleCancelBtn = "Cancel"
+    override val bypassModeShortDirect = "Direct Drive"
+    override val bypassModeShortSuspend = "Cut Input"
+    override val bypassModeShortNormal = "Normal Charge"
+    override val bypassNormalFullTitle = "When reaching 100%"
+    override val bypassNormalFullKeep = "Keep charging (stock behavior)"
+    override val bypassNormalFullDirect = "Stop at 100% — Direct Drive"
+    override val bypassNormalFullSuspend = "Stop at 100% — Cut Charger Input"
+    override val bypassScheduleTapTimeHint = "Tap either time above to pick exact hour & minute"
+    override val bypassScheduleResumeShort = "resume"
+    override val bypassScheduleOverlapWarn = "Overlaps with"
+    override val bypassScheduleSameTimeError = "Start time and end time must be different"
+    override val bypassDetailNote = "Uses vivo/iQOO hardware nodes /sys/class/cms_class/disable_charge & keep_chg_soc / input_suspend (OriginOS 5 & 6). Runs directly inside system_server BatteryService with exact RTC wake alarms — zero background app needed. Automatically restores normal charging when unplugged, disabled, or battery ≤ 15%."
 
     override val backupRestoreSection = "Backup & Restore"
     override val backupExportTitle = "Backup configuration"
@@ -2616,6 +2798,34 @@ object EnglishStrings : AppStrings {
     override val backupRestoreSuccessPrefix = "Configuration restored"
     override val backupRestoreLocalOnlyNote = "(LSPosed inactive, saved locally)"
     override val backupRestoreFailPrefix = "Restore failed"
+
+    override val featKeepA11yTitle = "Keep Accessibility Permanently On"
+    override val featKeepA11yDesc = "Prevents OriginOS from disabling Accessibility permissions when apps are swiped away from Recents or force-stopped, and auto-rebinds killed services."
+    override val featKeepA11yLsposedHint = "Requires LSPosed • Scope: System Framework (system)"
+    override val keepA11yEditorTitle = "Keep Accessibility On"
+    override val keepA11yAllTitle = "Protect all enabled Accessibility apps"
+    override val keepA11yAllDesc = "Keep every enabled Accessibility service active even after closing or swiping the app away."
+    override val keepA11yAppsTitle = "Pick specific apps to protect"
+    override val keepA11yRebindTitle = "Auto-rebind killed services"
+    override val keepA11yRebindDesc = "Automatically clears crashed state and reconnects the Accessibility service after ~1.5s if the process is killed."
+    override val keepA11yDetailNote = "Supports OriginOS 5 & 6 (zero root). Manual toggle-off in Settings → Accessibility and app uninstall continue to work normally. Turn off 'Protect all' above to choose specific apps."
+
+    override val featDisableHdrBoostTitle = "Disable HDR / XDR Brightness Boost"
+    override val featDisableHdrBoostDesc = "Stops the screen from suddenly brightening when scrolling past Ultra HDR photos or HDR videos (TikTok, Facebook, YouTube, Gallery...) while keeping outdoor sunlight HBM intact."
+    override val featDisableHdrBoostLsposedHint = "Requires LSPosed • Scope: System Framework (system)"
+
+    override val featRandomPinTitle = "Scramble Lockscreen PIN Pad"
+    override val featRandomPinDesc = "Randomizes the 0–9 digit positions on the lockscreen PIN keypad every time you enter it to prevent shoulder-surfing (supports both fixed 4/6-digit PIN and custom PIN with OK button)."
+    override val featRandomPinLsposedHint = "Requires LSPosed • Scope: System UI (com.android.systemui)"
+    override val randomPinEditorTitle = "Scramble PIN Pad"
+    override val randomPinConfigSection = "Scramble Options"
+    override val randomPinShuffleOnWrongTitle = "Reshuffle on wrong PIN"
+    override val randomPinShuffleOnWrongDesc = "Automatically re-randomize the 0–9 digits immediately after an incorrect PIN attempt (in addition to shuffling every time the keypad opens)."
+    override val randomPinAutoShuffleTitle = "Auto-reshuffle periodically"
+    override val randomPinAutoShuffleDesc = "Continuously re-randomize the 0–9 keys every 1–3 seconds while the PIN keypad is visible for extra anti-shoulder-surfing security (stops immediately on unlock or screen off)."
+    override val randomPinAutoShuffleIntervalTitle = "Auto-reshuffle interval"
+    override val randomPinAutoShuffleIntervalDesc = "Choose how often digits re-shuffle while on the PIN screen (1s – 3s, 0.5s steps)."
+    override val randomPinNote = "Compatible with OriginOS 5 & 6 (both fixed 4/6-digit and custom-length PIN keypads). Uses a strict 1-to-1 permutation of 0–9 so every tapped digit matches its label; disabling immediately restores standard 1–9, 0 order."
 }
 
 val LocalAppStrings = staticCompositionLocalOf<AppStrings> { VietnameseStrings }

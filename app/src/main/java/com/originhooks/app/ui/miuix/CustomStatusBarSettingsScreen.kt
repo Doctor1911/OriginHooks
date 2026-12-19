@@ -181,6 +181,18 @@ fun CustomStatusBarSettingsScreen(
     var batteryRefreshSec by remember {
         mutableIntStateOf(HookPreferences.getSbBatteryRefreshSec(context, service))
     }
+    var showTemp by remember {
+        mutableStateOf(HookPreferences.isSbShowTemp(context, service))
+    }
+    var showPower by remember {
+        mutableStateOf(HookPreferences.isSbShowPower(context, service))
+    }
+    var showFps by remember {
+        mutableStateOf(HookPreferences.isSbShowFps(context, service))
+    }
+    var fpsRefreshMs by remember {
+        mutableIntStateOf(HookPreferences.getSbFpsRefreshMs(context, service))
+    }
 
     // Active side tab: 0 = Left (Clock), 1 = Right (Wi-Fi / Battery)
     var activeSide by remember { mutableIntStateOf(0) }
@@ -287,11 +299,13 @@ fun CustomStatusBarSettingsScreen(
         HookPreferences.SB_CONTENT_LUNAR -> VietnameseLunarCalendar.formatLunarShort(previewCal)
         HookPreferences.SB_CONTENT_SOLAR_LUNAR -> VietnameseLunarCalendar.formatSolarAndLunar(previewCal)
         HookPreferences.SB_CONTENT_CUSTOM -> customText.trim()
-        HookPreferences.SB_CONTENT_BATTERY -> if (batteryUnit == HookPreferences.SB_BATTERY_UNIT_MA) {
-            "34.2°C -720mA"
-        } else {
-            "34.2°C -2.8W"
-        }
+        HookPreferences.SB_CONTENT_BATTERY -> buildList {
+            if (showTemp) add("34.2°C")
+            if (showPower) {
+                add(if (batteryUnit == HookPreferences.SB_BATTERY_UNIT_MA) "-720mA" else "-2.8W")
+            }
+            if (showFps) add("120FPS")
+        }.joinToString(" ").ifEmpty { "34.2°C" }
         else -> ""
     }
 
@@ -1062,6 +1076,111 @@ fun CustomStatusBarSettingsScreen(
                                 }
                             },
                         )
+                        if (key == HookPreferences.SB_CONTENT_BATTERY && sideContent == HookPreferences.SB_CONTENT_BATTERY) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                            ) {
+                                Text(
+                                    text = strings.sbBatteryItemsHint,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    SideSegmentTab(
+                                        title = strings.sbBatteryItemTemp,
+                                        selected = showTemp,
+                                        onClick = {
+                                            if (!showTemp || showPower || showFps) {
+                                                showTemp = !showTemp
+                                                HookPreferences.setSbShowTemp(context, service, showTemp)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(
+                                                width = 1.dp,
+                                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                                shape = RoundedCornerShape(12.dp),
+                                            ),
+                                    )
+                                    SideSegmentTab(
+                                        title = strings.sbBatteryItemPower,
+                                        selected = showPower,
+                                        onClick = {
+                                            if (!showPower || showTemp || showFps) {
+                                                showPower = !showPower
+                                                HookPreferences.setSbShowPower(context, service, showPower)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(
+                                                width = 1.dp,
+                                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                                shape = RoundedCornerShape(12.dp),
+                                            ),
+                                    )
+                                    SideSegmentTab(
+                                        title = strings.sbBatteryItemFps,
+                                        selected = showFps,
+                                        onClick = {
+                                            if (!showFps || showTemp || showPower) {
+                                                showFps = !showFps
+                                                HookPreferences.setSbShowFps(context, service, showFps)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(
+                                                width = 1.dp,
+                                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                                shape = RoundedCornerShape(12.dp),
+                                            ),
+                                    )
+                                }
+                                if (showFps) {
+                                    Spacer(Modifier.height(12.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = strings.sbFpsRefreshTitle,
+                                            style = MiuixTheme.textStyles.body2,
+                                            color = MiuixTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = String.format(Locale.US, "%.1fs", fpsRefreshMs / 1000f),
+                                            style = MiuixTheme.textStyles.body2,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MiuixTheme.colorScheme.primary,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Slider(
+                                        value = fpsRefreshMs.toFloat(),
+                                        onValueChange = { raw ->
+                                            val snapped = ((raw / 100f).roundToInt() * 100).coerceIn(200, 3000)
+                                            if (snapped != fpsRefreshMs) {
+                                                fpsRefreshMs = snapped
+                                                HookPreferences.setSbFpsRefreshMs(context, service, snapped)
+                                            }
+                                        },
+                                        valueRange = 200f..3000f,
+                                        steps = 27,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

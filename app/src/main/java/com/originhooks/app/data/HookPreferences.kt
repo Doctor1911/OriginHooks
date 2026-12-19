@@ -11,6 +11,19 @@ import com.originhooks.app.model.HookFeature
 import com.originhooks.app.model.ThemeMode
 import com.originhooks.app.touchdot.TouchDotStorage
 import io.github.libxposed.service.XposedService
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class BypassScheduleRule(
+    val id: String,
+    val enabled: Boolean = true,
+    val startMinute: Int = 0,
+    val endMinute: Int = 6 * 60,
+    val targetPercent: Int = 80,
+    val resumeDelta: Int = 3,
+    val mode: String = HookPreferences.BYPASS_MODE_INPUT_SUSPEND,
+    val normalFullAction: String = HookPreferences.NORMAL_FULL_KEEP,
+)
 
 object HookPreferences {
     const val REMOTE_PREFS_NAME = "originhooks_prefs"
@@ -53,6 +66,7 @@ object HookPreferences {
     const val KEY_SILENT_REBOOT_BLOCK_INACTIVITY = "silent_reboot_block_inactivity"
     const val KEY_MULTI_FREEFORM_LIMIT = "multi_freeform_limit"
     const val KEY_MULTI_FREEFORM_PAD_BOUNDS = "multi_freeform_pad_bounds"
+    const val KEY_MULTI_FREEFORM_MINI_GRID = "multi_freeform_mini_grid"
     const val KEY_PRIVACY_ACTION_REQUEST = "privacy_action_request"
     const val KEY_PRIVACY_DISABLED_GROUPS = "privacy_disabled_groups"
     const val KEY_STRONGAUTH_DISABLE_TIMEOUT = "strongauth_disable_timeout"
@@ -93,6 +107,10 @@ object HookPreferences {
     const val KEY_SB_LANDSCAPE_EXTRA_HEIGHT_DP = "sb_landscape_extra_height_dp"
     const val KEY_SB_BATTERY_UNIT = "sb_battery_unit"
     const val KEY_SB_BATTERY_REFRESH_SEC = "sb_battery_refresh_sec"
+    const val KEY_SB_SHOW_TEMP = "sb_show_temp"
+    const val KEY_SB_SHOW_POWER = "sb_show_power"
+    const val KEY_SB_SHOW_FPS = "sb_show_fps"
+    const val KEY_SB_FPS_REFRESH_MS = "sb_fps_refresh_ms"
     const val SB_BATTERY_UNIT_W = "w"
     const val SB_BATTERY_UNIT_MA = "ma"
     const val KEY_SB_SUB_TEXT_SP = "sb_sub_text_sp"
@@ -143,8 +161,20 @@ object HookPreferences {
     const val KEY_BYPASS_TARGET_PERCENT = "bypass_target_percent"
     const val KEY_BYPASS_RESUME_DELTA = "bypass_resume_delta"
     const val KEY_BYPASS_CUTOFF_MODE = "bypass_cutoff_mode"
+    const val KEY_BYPASS_NORMAL_FULL_ACTION = "bypass_normal_full_action"
+    const val KEY_BYPASS_SCHEDULE_ENABLED = "bypass_schedule_enabled"
+    const val KEY_BYPASS_SCHEDULE_START_HOUR = "bypass_schedule_start_hour"
+    const val KEY_BYPASS_SCHEDULE_END_HOUR = "bypass_schedule_end_hour"
+    const val KEY_BYPASS_SCHEDULE_TARGET_PERCENT = "bypass_schedule_target_percent"
+    const val KEY_BYPASS_SCHEDULE_MODE = "bypass_schedule_mode"
+    const val KEY_BYPASS_SCHEDULE_RULES = "bypass_schedule_rules_json"
+    const val KEY_BYPASS_NODE_RECHECK_TS = "bypass_node_recheck_ts"
     const val BYPASS_MODE_DIRECT_DRIVE = "direct_drive"
     const val BYPASS_MODE_INPUT_SUSPEND = "input_suspend"
+    const val BYPASS_MODE_NORMAL = "normal"
+    const val NORMAL_FULL_KEEP = "keep"
+    const val NORMAL_FULL_DIRECT = "direct_drive"
+    const val NORMAL_FULL_SUSPEND = "input_suspend"
     const val ROG_STYLE_COMPACT = "compact"
     const val ROG_STYLE_DETAILED = "detailed"
     const val ROG_STYLE_GRAPH = "graph"
@@ -216,6 +246,16 @@ object HookPreferences {
     private const val KEY_UI_SCALE_PERCENT = "ui_scale_percent"
     private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
     private const val KEY_SEEN_BADGES_PREFIX = "seen_badges_v_"
+
+    // Feature #34: Keep Accessibility Permanently Enabled (system_server)
+    const val KEY_KEEP_A11Y_ALL_APPS = "keep_a11y_all_apps"
+    const val KEY_KEEP_A11Y_PACKAGES = "keep_a11y_packages"
+    const val KEY_KEEP_A11Y_AUTO_REBIND = "keep_a11y_auto_rebind"
+
+    // Feature #36: Randomize Lockscreen PIN Keypad (com.android.systemui)
+    const val KEY_RANDOM_PIN_SHUFFLE_ON_WRONG = "random_pin_shuffle_on_wrong"
+    const val KEY_RANDOM_PIN_AUTO_SHUFFLE = "random_pin_auto_shuffle"
+    const val KEY_RANDOM_PIN_AUTO_SHUFFLE_MS = "random_pin_auto_shuffle_ms"
 
     fun featureEnabledKey(featureId: String): String = "feature_$featureId"
 
@@ -464,6 +504,57 @@ object HookPreferences {
 
     fun setMultiFreeformPadBounds(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_MULTI_FREEFORM_PAD_BOUNDS, enabled)
+
+    fun isMultiFreeformMiniGrid(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_MULTI_FREEFORM_MINI_GRID, false)
+
+    fun setMultiFreeformMiniGrid(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_MULTI_FREEFORM_MINI_GRID, enabled)
+
+    fun isKeepA11yAllApps(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_KEEP_A11Y_ALL_APPS, true)
+
+    fun setKeepA11yAllApps(context: Context, service: XposedService?, allApps: Boolean) =
+        writeBoolPref(context, service, KEY_KEEP_A11Y_ALL_APPS, allApps)
+
+    fun isKeepA11yAutoRebind(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_KEEP_A11Y_AUTO_REBIND, true)
+
+    fun setKeepA11yAutoRebind(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_KEEP_A11Y_AUTO_REBIND, enabled)
+
+    fun getKeepA11yPackages(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_KEEP_A11Y_PACKAGES, ""))
+
+    fun setKeepA11yPackages(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.sorted().joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_KEEP_A11Y_PACKAGES, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_KEEP_A11Y_PACKAGES, encoded)?.apply()
+    }
+
+    fun isRandomPinShuffleOnWrong(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_RANDOM_PIN_SHUFFLE_ON_WRONG, false)
+
+    fun setRandomPinShuffleOnWrong(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_RANDOM_PIN_SHUFFLE_ON_WRONG, enabled)
+
+    fun isRandomPinAutoShuffle(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_RANDOM_PIN_AUTO_SHUFFLE, false)
+
+    fun setRandomPinAutoShuffle(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_RANDOM_PIN_AUTO_SHUFFLE, enabled)
+
+    fun getRandomPinAutoShuffleMs(context: Context, service: XposedService?): Int =
+        ((readIntPref(context, service, KEY_RANDOM_PIN_AUTO_SHUFFLE_MS, 2000) + 250) / 500 * 500)
+            .coerceIn(1000, 3000)
+
+    fun setRandomPinAutoShuffleMs(context: Context, service: XposedService?, ms: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_RANDOM_PIN_AUTO_SHUFFLE_MS,
+            ((ms + 250) / 500 * 500).coerceIn(1000, 3000),
+        )
 
     fun requestPrivacyAction(service: XposedService?, groupId: String, disable: Boolean): Boolean {
         val remote = getRemotePrefs(service)
@@ -750,6 +841,30 @@ object HookPreferences {
 
     fun setSbBatteryRefreshSec(context: Context, service: XposedService?, sec: Int) =
         writeIntPref(context, service, KEY_SB_BATTERY_REFRESH_SEC, sec.coerceIn(1, 30))
+
+    fun isSbShowTemp(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SB_SHOW_TEMP, true)
+
+    fun setSbShowTemp(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SB_SHOW_TEMP, enabled)
+
+    fun isSbShowPower(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SB_SHOW_POWER, true)
+
+    fun setSbShowPower(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SB_SHOW_POWER, enabled)
+
+    fun isSbShowFps(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SB_SHOW_FPS, false)
+
+    fun setSbShowFps(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SB_SHOW_FPS, enabled)
+
+    fun getSbFpsRefreshMs(context: Context, service: XposedService?): Int =
+        ((readIntPref(context, service, KEY_SB_FPS_REFRESH_MS, 1000) + 50) / 100 * 100).coerceIn(200, 3000)
+
+    fun setSbFpsRefreshMs(context: Context, service: XposedService?, ms: Int) =
+        writeIntPref(context, service, KEY_SB_FPS_REFRESH_MS, ((ms + 50) / 100 * 100).coerceIn(200, 3000))
 
     fun getSbSubTextSp(context: Context, service: XposedService?): Int =
         readIntPref(context, service, KEY_SB_SUB_TEXT_SP, 9).coerceIn(7, 18)
@@ -1116,6 +1231,140 @@ object HookPreferences {
 
     fun setBypassCutoffMode(context: Context, service: XposedService?, mode: String) =
         writeStringPref(context, service, KEY_BYPASS_CUTOFF_MODE, mode)
+
+    fun getBypassNormalFullAction(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_BYPASS_NORMAL_FULL_ACTION, NORMAL_FULL_KEEP)
+
+    fun setBypassNormalFullAction(context: Context, service: XposedService?, action: String) =
+        writeStringPref(context, service, KEY_BYPASS_NORMAL_FULL_ACTION, action)
+
+    fun isBypassScheduleEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_BYPASS_SCHEDULE_ENABLED, false)
+
+    fun setBypassScheduleEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_BYPASS_SCHEDULE_ENABLED, enabled)
+
+    fun getBypassScheduleStartHour(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_BYPASS_SCHEDULE_START_HOUR, 0).coerceIn(0, 23)
+
+    fun setBypassScheduleStartHour(context: Context, service: XposedService?, hour: Int) =
+        writeIntPref(context, service, KEY_BYPASS_SCHEDULE_START_HOUR, hour.coerceIn(0, 23))
+
+    fun getBypassScheduleEndHour(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_BYPASS_SCHEDULE_END_HOUR, 6).coerceIn(0, 23)
+
+    fun setBypassScheduleEndHour(context: Context, service: XposedService?, hour: Int) =
+        writeIntPref(context, service, KEY_BYPASS_SCHEDULE_END_HOUR, hour.coerceIn(0, 23))
+
+    fun getBypassScheduleTargetPercent(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_BYPASS_SCHEDULE_TARGET_PERCENT, 80).coerceIn(20, 100)
+
+    fun setBypassScheduleTargetPercent(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_BYPASS_SCHEDULE_TARGET_PERCENT, pct.coerceIn(20, 100))
+
+    fun getBypassScheduleMode(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_BYPASS_SCHEDULE_MODE, BYPASS_MODE_INPUT_SUSPEND)
+
+    fun setBypassScheduleMode(context: Context, service: XposedService?, mode: String) =
+        writeStringPref(context, service, KEY_BYPASS_SCHEDULE_MODE, mode)
+
+    fun parseBypassScheduleRules(json: String?): List<BypassScheduleRule> {
+        if (json.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(json)
+            val list = ArrayList<BypassScheduleRule>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").ifBlank { "rule_$i" }
+                val enabled = obj.optBoolean("enabled", true)
+                val startMinute = if (obj.has("startMinute")) {
+                    obj.optInt("startMinute", 0)
+                } else {
+                    obj.optInt("startHour", 0) * 60
+                }.coerceIn(0, 1439)
+                val endMinute = if (obj.has("endMinute")) {
+                    obj.optInt("endMinute", 360)
+                } else {
+                    obj.optInt("endHour", 6) * 60
+                }.coerceIn(0, 1439)
+                val targetPercent = obj.optInt("targetPercent", 80).coerceIn(20, 100)
+                val resumeDelta = obj.optInt("resumeDelta", 3).coerceIn(1, 10)
+                val rawMode = obj.optString("mode", BYPASS_MODE_INPUT_SUSPEND)
+                val mode = when (rawMode) {
+                    BYPASS_MODE_DIRECT_DRIVE, BYPASS_MODE_INPUT_SUSPEND, BYPASS_MODE_NORMAL -> rawMode
+                    else -> BYPASS_MODE_DIRECT_DRIVE
+                }
+                val rawFull = obj.optString("normalFullAction", NORMAL_FULL_KEEP)
+                val normalFullAction = when (rawFull) {
+                    NORMAL_FULL_KEEP, NORMAL_FULL_DIRECT, NORMAL_FULL_SUSPEND -> rawFull
+                    else -> NORMAL_FULL_KEEP
+                }
+                list.add(
+                    BypassScheduleRule(
+                        id = id,
+                        enabled = enabled,
+                        startMinute = startMinute,
+                        endMinute = endMinute,
+                        targetPercent = targetPercent,
+                        resumeDelta = resumeDelta,
+                        mode = mode,
+                        normalFullAction = normalFullAction,
+                    ),
+                )
+            }
+            list
+        }.getOrDefault(emptyList())
+    }
+
+    fun serializeBypassScheduleRules(rules: List<BypassScheduleRule>): String {
+        val arr = JSONArray()
+        for (rule in rules) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", rule.id)
+                    put("enabled", rule.enabled)
+                    put("startMinute", rule.startMinute.coerceIn(0, 1439))
+                    put("endMinute", rule.endMinute.coerceIn(0, 1439))
+                    put("targetPercent", rule.targetPercent.coerceIn(20, 100))
+                    put("resumeDelta", rule.resumeDelta.coerceIn(1, 10))
+                    put("mode", rule.mode)
+                    put("normalFullAction", rule.normalFullAction)
+                },
+            )
+        }
+        return arr.toString()
+    }
+
+    fun getBypassScheduleRules(context: Context, service: XposedService?): List<BypassScheduleRule> {
+        val raw = readStringPref(context, service, KEY_BYPASS_SCHEDULE_RULES, "")
+        if (raw.isNotBlank()) {
+            return parseBypassScheduleRules(raw)
+        }
+        // Migrate legacy single schedule window if present
+        if (isBypassScheduleEnabled(context, service)) {
+            return listOf(
+                BypassScheduleRule(
+                    id = "legacy_1",
+                    enabled = true,
+                    startMinute = getBypassScheduleStartHour(context, service) * 60,
+                    endMinute = getBypassScheduleEndHour(context, service) * 60,
+                    targetPercent = getBypassScheduleTargetPercent(context, service),
+                    resumeDelta = getBypassResumeDelta(context, service),
+                    mode = getBypassScheduleMode(context, service),
+                    normalFullAction = NORMAL_FULL_KEEP,
+                ),
+            )
+        }
+        return emptyList()
+    }
+
+    fun setBypassScheduleRules(context: Context, service: XposedService?, rules: List<BypassScheduleRule>) {
+        writeStringPref(context, service, KEY_BYPASS_SCHEDULE_RULES, serializeBypassScheduleRules(rules))
+    }
+
+    fun triggerBypassNodeRecheck(context: Context, service: XposedService?) {
+        writeStringPref(context, service, KEY_BYPASS_NODE_RECHECK_TS, System.currentTimeMillis().toString())
+    }
 
     fun getSbLeftTextSp(context: Context, service: XposedService?): Int {
         val remote = getRemotePrefs(service)

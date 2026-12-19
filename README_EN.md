@@ -68,7 +68,7 @@
 
 ## App Extras
 
-- **"Extras" Tab (Companion APKs & TempRoot Modules)**: includes on-demand GitHub download for **GameCube Unlock** plus **5 bundled TempRoot modules** (`VR.ko Killer`, `ViPER4Android AIDL Vivo Fix` with companion APK link, `Charge Boost V2463A`, `Thermal Killer v2.9 CPU/GPU Unlock`, `KernelSU AntiMagica Fix`), with 1-tap deploy to `/data/adb/modules` (`su`) or ZIP export to `Download/`.
+- **"Extras" Tab (Companion APKs & TempRoot Modules)**: includes on-demand GitHub download for **GameCube Unlock** plus **5 bundled TempRoot modules** (`VR.ko Killer`, `ViPER4Android AIDL Vivo Fix` with companion APK link, `Charge Boost V2463A`, `Thermal Killer v2.9.4 CPU/GPU Unlock`, `KernelSU AntiMagica Fix`), with 1-tap deploy to `/data/adb/modules` (`su`) or ZIP export to `Download/`.
 - **Backup & Restore Configuration (JSON)**: export all feature switches, custom app lists, and UI preferences to a JSON file, then restore with 1 tap and auto-sync directly to LSPosed.
 - **Per-App Display Scale / DPI (`75%–125%`)** for OriginHooks only.
 - **Built-in GitHub Update Checker** shown right on the Home tab (auto-check toggle in Settings).
