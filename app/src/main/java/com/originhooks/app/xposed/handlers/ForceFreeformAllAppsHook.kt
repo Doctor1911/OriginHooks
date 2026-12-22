@@ -6,7 +6,6 @@ import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 
 /**
  * Feature #22 (system_server, Dual OriginOS 5 + OriginOS 6):
@@ -24,7 +23,7 @@ import io.github.libxposed.api.XposedModule
  *      (`mFreeFormUnEnabledApp`) and `type == 32` (`mFreeformHighLoadGameApp`).
  */
 class ForceFreeformAllAppsHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_FORCE_FREEFORM_ALL)

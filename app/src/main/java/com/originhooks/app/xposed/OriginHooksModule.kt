@@ -2,6 +2,8 @@ package com.originhooks.app.xposed
 
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
@@ -50,7 +52,12 @@ import com.originhooks.app.xposed.handlers.UnlockThirdPartyLauncherHook
 import com.originhooks.app.xposed.handlers.KeepAccessibilityHook
 import com.originhooks.app.xposed.handlers.DisableHdrBoostHook
 import com.originhooks.app.xposed.handlers.RandomPinPadHook
+import com.originhooks.app.xposed.handlers.StatusBarDoubleTapHook
+import com.originhooks.app.xposed.handlers.CleanPackageInstallerHook
+import com.originhooks.app.xposed.handlers.KsuHideJailbreakHook
 import com.originhooks.app.xposed.handlers.VivoPrivacyControlHook
+import com.originhooks.app.xposed.diag.DiagnosticXposedInterface
+import com.originhooks.app.xposed.diag.HookDiagnosticTracker
 import com.originhooks.app.xposed.workbench.WorkbenchDesktopEntry
 import com.originhooks.app.xposed.workbench.WorkbenchGates
 import com.originhooks.app.xposed.workbench.WorkbenchLauncherEntryHook
@@ -66,6 +73,15 @@ class OriginHooksModule : XposedModule() {
     @Volatile
     private var remotePrefs: SharedPreferences? = null
     @Volatile
+    private var shouldListenPrefs: Boolean = false
+    @Volatile
+    private var prefListenerRegistered: Boolean = false
+    @Volatile
+    private var diagListenerRegistered: Boolean = false
+    @Volatile
+    private var tornDownForHotReload: Boolean = false
+    private val moduleMainHandler = Handler(Looper.getMainLooper())
+    @Volatile
     private var isSystemServerProcess: Boolean = false
     @Volatile
     private var currentProcessName: String = ""
@@ -79,6 +95,7 @@ class OriginHooksModule : XposedModule() {
     private var loadedAppInfo: ApplicationInfo? = null
 
     private var touchDotHook: TouchDotSystemHook? = null
+    private var autoEnableShowTouchesHook: AutoEnableShowTouchesBootHook? = null
     private var bgNetRestrictHook: DisableBgNetRestrictHook? = null
     private var forceStopHook: ForceStopBridgeHook? = null
     private var hideDevNotifHook: HideDevModeNotifSystemHook? = null
@@ -116,9 +133,22 @@ class OriginHooksModule : XposedModule() {
     private var keepAccessibilityHook: KeepAccessibilityHook? = null
     private var disableHdrBoostHook: DisableHdrBoostHook? = null
     private var randomPinPadHook: RandomPinPadHook? = null
+    private var statusBarDoubleTapHook: StatusBarDoubleTapHook? = null
+    private var cleanPackageInstallerHook: CleanPackageInstallerHook? = null
+    private var ksuHideJailbreakHook: KsuHideJailbreakHook? = null
+
+    private val diagPrefListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (key == HookPreferences.KEY_DIAG_PROBE_REQUEST) {
+            val token = runCatching { prefs.getString(key, null) }.getOrNull()
+            val keyCount = runCatching { prefs.all.size }.getOrDefault(-1)
+            HookDiagnosticTracker.respondToProbeAsync(token, keyCount)
+        }
+    }
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == HookPreferences.KEY_DIAG_PROBE_REQUEST) return@OnSharedPreferenceChangeListener
         touchDotHook?.onRemotePrefsChanged(key)
+        autoEnableShowTouchesHook?.onRemotePrefsChanged(key)
         bgNetRestrictHook?.onRemotePrefsChanged(key)
         forceStopHook?.onRemotePrefsChanged(key)
         hideDevNotifHook?.onRemotePrefsChanged(key)
@@ -154,34 +184,102 @@ class OriginHooksModule : XposedModule() {
         keepAccessibilityHook?.onRemotePrefsChanged(key)
         disableHdrBoostHook?.onRemotePrefsChanged(key)
         randomPinPadHook?.onRemotePrefsChanged(key)
+        statusBarDoubleTapHook?.onRemotePrefsChanged(key)
+        cleanPackageInstallerHook?.onRemotePrefsChanged(key)
     }
 
     private fun ensureRemotePrefs(): SharedPreferences? {
         val cached = remotePrefs
-        if (cached != null) return cached
+        if (cached != null) {
+            if (!diagListenerRegistered && !tornDownForHotReload) {
+                runCatching {
+                    cached.registerOnSharedPreferenceChangeListener(diagPrefListener)
+                    diagListenerRegistered = true
+                }
+            }
+            if (shouldListenPrefs && !prefListenerRegistered && !tornDownForHotReload) {
+                runCatching {
+                    cached.registerOnSharedPreferenceChangeListener(prefListener)
+                    prefListenerRegistered = true
+                }
+            }
+            return cached
+        }
         return runCatching {
-            getRemotePreferences(HookPreferences.REMOTE_PREFS_NAME).also {
-                remotePrefs = it
+            getRemotePreferences(HookPreferences.REMOTE_PREFS_NAME).also { prefs ->
+                remotePrefs = prefs
+                if (!diagListenerRegistered && !tornDownForHotReload) {
+                    runCatching {
+                        prefs.registerOnSharedPreferenceChangeListener(diagPrefListener)
+                        diagListenerRegistered = true
+                    }
+                }
+                if (shouldListenPrefs && !prefListenerRegistered && !tornDownForHotReload) {
+                    runCatching {
+                        prefs.registerOnSharedPreferenceChangeListener(prefListener)
+                        prefListenerRegistered = true
+                    }
+                }
             }
         }.getOrNull()
     }
 
     private fun attachRemotePrefs(registerSystemListener: Boolean) {
-        runCatching {
-            val prefs = getRemotePreferences(HookPreferences.REMOTE_PREFS_NAME)
-            remotePrefs = prefs
-            if (registerSystemListener) {
-                prefs.registerOnSharedPreferenceChangeListener(prefListener)
-            }
-        }.onFailure { err ->
-            log(Log.ERROR, TAG, "Failed to attach RemotePreferences", err)
+        shouldListenPrefs = registerSystemListener
+        prefListenerRegistered = false
+        diagListenerRegistered = false
+        val prefs = ensureRemotePrefs()
+        val hasKeys = prefs != null && runCatching { prefs.all.isNotEmpty() }.getOrDefault(false)
+        if (!hasKeys && registerSystemListener) {
+            scheduleRemotePrefsRetry(attempt = 0)
         }
+    }
+
+    private fun tracked(featureId: String): XposedInterface =
+        DiagnosticXposedInterface(this, featureId)
+
+    private inline fun runHookInstall(featureId: String, block: (XposedInterface) -> Unit) {
+        HookDiagnosticTracker.markInstallStart(featureId)
+        try {
+            block(tracked(featureId))
+        } catch (t: Throwable) {
+            HookDiagnosticTracker.recordError(featureId, "install", "Unhandled install failure", t)
+            log(Log.ERROR, TAG, "Hook install failed for $featureId", t)
+        } finally {
+            HookDiagnosticTracker.markInstallFinish(featureId)
+        }
+    }
+
+    private fun scheduleRemotePrefsRetry(attempt: Int) {
+        if (attempt >= REMOTE_PREFS_RETRY_DELAYS_MS.size || tornDownForHotReload) return
+        val delayMs = REMOTE_PREFS_RETRY_DELAYS_MS[attempt]
+        moduleMainHandler.postDelayed({
+            if (tornDownForHotReload) return@postDelayed
+            val prefs = ensureRemotePrefs()
+            val count = if (prefs != null) runCatching { prefs.all.size }.getOrDefault(0) else 0
+            if (prefs != null && (count > 0 || attempt == REMOTE_PREFS_RETRY_DELAYS_MS.lastIndex)) {
+                log(
+                    Log.INFO,
+                    TAG,
+                    "Late RemotePreferences ready on retry #${attempt + 1} (keys=$count, proc=$currentProcessName) -> reloading hooks",
+                )
+                runCatching { prefListener.onSharedPreferenceChanged(prefs, null) }
+            } else {
+                scheduleRemotePrefsRetry(attempt + 1)
+            }
+        }, delayMs)
     }
 
     override fun onModuleLoaded(param: XposedModuleInterface.ModuleLoadedParam) {
         super.onModuleLoaded(param)
         isSystemServerProcess = param.isSystemServer
         currentProcessName = param.processName
+        HookDiagnosticTracker.recordProcessLoaded(
+            processName = param.processName,
+            isSystemServer = param.isSystemServer,
+            frameworkName = frameworkName,
+            apiVersion = apiVersion,
+        )
         log(
             Log.INFO,
             TAG,
@@ -194,11 +292,14 @@ class OriginHooksModule : XposedModule() {
             param.processName == FeatureRegistry.PKG_VIVO_SMARTSHOT ||
             param.processName == FeatureRegistry.PKG_VIVO_UPSLIDE ||
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_SPS) ||
-            param.processName.startsWith(FeatureRegistry.PKG_VIVO_GAMECUBE)
+            param.processName.startsWith(FeatureRegistry.PKG_VIVO_GAMECUBE) ||
+            param.processName == FeatureRegistry.PKG_PACKAGE_INSTALLER
         attachRemotePrefs(registerSystemListener = shouldListenPrefs)
         if (WorkbenchGates.isWorkbenchProcess(param.isSystemServer, param.processName)) {
             val cl = OriginHooksModule::class.java.classLoader ?: ClassLoader.getSystemClassLoader()
-            WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
+            runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
+            }
         }
     }
 
@@ -206,11 +307,14 @@ class OriginHooksModule : XposedModule() {
         super.onSystemServerStarting(param)
         isSystemServerProcess = true
         systemClassLoader = param.classLoader
+        HookDiagnosticTracker.recordPackageLoaded("android")
+        HookDiagnosticTracker.registerClassLoader(param.classLoader)
         installSystemServerHooks(param.classLoader, savedState = null)
     }
 
     override fun onPackageLoaded(param: XposedModuleInterface.PackageLoadedParam) {
         super.onPackageLoaded(param)
+        HookDiagnosticTracker.registerClassLoader(param.defaultClassLoader)
         if (!param.isFirstPackage) {
             aiToHistoryHook?.tryHookPluginClassLoader(param.defaultClassLoader)
             sysNotifUnlockUiHook?.installSystemUiPlugin(param.defaultClassLoader)
@@ -221,6 +325,7 @@ class OriginHooksModule : XposedModule() {
         loadedPackageName = param.packageName
         loadedPackageClassLoader = param.defaultClassLoader
         loadedAppInfo = param.applicationInfo
+        HookDiagnosticTracker.recordPackageLoaded(param.packageName)
         installPackageHooks(
             packageName = param.packageName,
             classLoader = param.defaultClassLoader,
@@ -228,17 +333,31 @@ class OriginHooksModule : XposedModule() {
             processName = currentProcessName.ifEmpty { param.packageName },
             savedState = null,
         )
+        if (!(param.packageName == FeatureRegistry.PKG_VIVO_GAMECUBE && currentProcessName.endsWith(":daemon"))) {
+            HookDiagnosticTracker.scheduleCheckinAsync({
+                runCatching { ensureRemotePrefs()?.all?.size ?: -1 }.getOrDefault(-1)
+            })
+        }
     }
 
     override fun onHotReloading(param: XposedModuleInterface.HotReloadingParam): Boolean {
         log(Log.INFO, TAG, "Preparing hot reload (isSystemServer=$isSystemServerProcess pkg=$loadedPackageName)")
+        tornDownForHotReload = true
+        moduleMainHandler.removeCallbacksAndMessages(null)
         runCatching {
             remotePrefs?.unregisterOnSharedPreferenceChangeListener(prefListener)
+            remotePrefs?.unregisterOnSharedPreferenceChangeListener(diagPrefListener)
         }
+        prefListenerRegistered = false
+        diagListenerRegistered = false
         touchDotHook?.cleanupForHotReload()
+        autoEnableShowTouchesHook?.cleanupForHotReload()
         ctsFrameworkHook?.cleanupForHotReload()
         customStatusBarHook?.cleanupForHotReload()
         randomPinPadHook?.cleanupForHotReload()
+        statusBarDoubleTapHook?.cleanupForHotReload()
+        autoBypassChargeHook?.cleanupForHotReload()
+        keepAccessibilityHook?.cleanupForHotReload()
 
         val saved = HashMap<String, Any>()
         saved["is_system_server"] = isSystemServerProcess
@@ -256,6 +375,7 @@ class OriginHooksModule : XposedModule() {
         aiToHistoryHook?.exportState(saved)
         wifiFlowHook?.exportState(saved)
         clipboardOverlayHook?.exportState(saved)
+        islandAllAppsHook?.exportState(saved)
         flashNotifHook?.exportState(saved)
         autoBypassChargeHook?.exportState(saved)
         customStatusBarHook?.exportState(saved)
@@ -281,6 +401,14 @@ class OriginHooksModule : XposedModule() {
         loadedPackageName = pkgName
         loadedPackageClassLoader = pkgCl
         loadedAppInfo = appInfo
+        tornDownForHotReload = false
+        HookDiagnosticTracker.recordHotReloaded(
+            processName = procName.ifEmpty { pkgName.orEmpty() },
+            packageName = pkgName,
+            isSystemServer = wasSystem,
+            frameworkName = frameworkName,
+            apiVersion = apiVersion,
+        )
 
         val shouldListenPrefs = wasSystem ||
             pkgName == FeatureRegistry.PKG_SYSTEMUI ||
@@ -289,119 +417,179 @@ class OriginHooksModule : XposedModule() {
             pkgName == FeatureRegistry.PKG_VIVO_SMARTSHOT ||
             pkgName == FeatureRegistry.PKG_VIVO_UPSLIDE ||
             pkgName == FeatureRegistry.PKG_VIVO_SPS ||
-            pkgName?.startsWith(FeatureRegistry.PKG_VIVO_GAMECUBE) == true
+            pkgName?.startsWith(FeatureRegistry.PKG_VIVO_GAMECUBE) == true ||
+            pkgName == FeatureRegistry.PKG_PACKAGE_INSTALLER
         attachRemotePrefs(registerSystemListener = shouldListenPrefs)
 
         if (wasSystem && sysCl != null) {
+            HookDiagnosticTracker.registerClassLoader(sysCl)
             installSystemServerHooks(sysCl, saved)
         } else if (pkgName != null) {
+            HookDiagnosticTracker.registerClassLoader(pkgCl)
             installPackageHooks(pkgName, pkgCl, appInfo, procName.ifEmpty { pkgName }, saved)
+            if (!(pkgName == FeatureRegistry.PKG_VIVO_GAMECUBE && procName.endsWith(":daemon"))) {
+                HookDiagnosticTracker.scheduleCheckinAsync({
+                    runCatching { ensureRemotePrefs()?.all?.size ?: -1 }.getOrDefault(-1)
+                }, delayMs = 800L)
+            }
         }
         log(Log.INFO, TAG, "Hot reload completed (isSystemServer=$wasSystem pkg=$pkgName API=$apiVersion)")
     }
 
     private fun installSystemServerHooks(classLoader: ClassLoader, savedState: Map<*, *>?) {
-        val hook = TouchDotSystemHook(this) { ensureRemotePrefs() }
-        touchDotHook = hook
-        hook.install(classLoader)
-        if (savedState != null) hook.restoreState(savedState)
+        runHookInstall(FeatureRegistry.FEATURE_TOUCHDOT_CUSTOM_POINTER) { m ->
+            val hook = TouchDotSystemHook(m) { ensureRemotePrefs() }
+            touchDotHook = hook
+            hook.install(classLoader)
+            if (savedState != null) hook.restoreState(savedState)
+        }
 
-        AutoEnableShowTouchesBootHook(this) { ensureRemotePrefs() }.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_SMARTSHOT_KEEP_SHOW_TOUCHES) { m ->
+            val showTouchesBootHook = AutoEnableShowTouchesBootHook(m) { ensureRemotePrefs() }
+            autoEnableShowTouchesHook = showTouchesBootHook
+            showTouchesBootHook.install(classLoader)
+        }
 
-        val bgNetHook = DisableBgNetRestrictHook(this) { ensureRemotePrefs() }
-        bgNetRestrictHook = bgNetHook
-        bgNetHook.install(classLoader)
-        if (savedState != null) bgNetHook.restoreState(savedState)
+        runHookInstall(FeatureRegistry.FEATURE_DISABLE_BG_NET_RESTRICT) { m ->
+            val bgNetHook = DisableBgNetRestrictHook(m) { ensureRemotePrefs() }
+            bgNetRestrictHook = bgNetHook
+            bgNetHook.install(classLoader)
+            if (savedState != null) bgNetHook.restoreState(savedState)
+        }
 
-        UnlockCnGmsHook(this) { ensureRemotePrefs() }.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_UNLOCK_CN_GMS) { m ->
+            UnlockCnGmsHook(m) { ensureRemotePrefs() }.install(classLoader)
+        }
 
-        val fsHook = ForceStopBridgeHook(this) { ensureRemotePrefs() }
-        forceStopHook = fsHook
-        fsHook.install(classLoader)
-        if (savedState != null) fsHook.restoreState(savedState)
+        runHookInstall(DIAG_INTERNAL_FORCE_STOP) { m ->
+            val fsHook = ForceStopBridgeHook(m) { ensureRemotePrefs() }
+            forceStopHook = fsHook
+            fsHook.install(classLoader)
+            if (savedState != null) fsHook.restoreState(savedState)
+        }
 
-        val devNotifHook = HideDevModeNotifSystemHook(this) { ensureRemotePrefs() }
-        hideDevNotifHook = devNotifHook
-        devNotifHook.install(classLoader)
-        if (savedState != null) devNotifHook.restoreState(savedState)
+        runHookInstall(FeatureRegistry.FEATURE_HIDE_DEV_MODE_NOTIF) { m ->
+            val devNotifHook = HideDevModeNotifSystemHook(m) { ensureRemotePrefs() }
+            hideDevNotifHook = devNotifHook
+            devNotifHook.install(classLoader)
+            if (savedState != null) devNotifHook.restoreState(savedState)
+        }
 
-        val ctsHook = CtsFrameworkHook(this) { ensureRemotePrefs() }
-        ctsFrameworkHook = ctsHook
-        ctsHook.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_CIRCLE_TO_SEARCH) { m ->
+            val ctsHook = CtsFrameworkHook(m) { ensureRemotePrefs() }
+            ctsFrameworkHook = ctsHook
+            ctsHook.install(classLoader)
+        }
 
-        val fcmHook = FcmFixSystemHook(this) { ensureRemotePrefs() }
-        fcmFixSystemHook = fcmHook
-        fcmHook.install(classLoader)
-        if (savedState != null) fcmHook.restoreState(savedState)
+        runHookInstall(FeatureRegistry.FEATURE_FCM_FIX) { m ->
+            val fcmHook = FcmFixSystemHook(m) { ensureRemotePrefs() }
+            fcmFixSystemHook = fcmHook
+            fcmHook.install(classLoader)
+            if (savedState != null) fcmHook.restoreState(savedState)
+        }
 
-        val launcherHook = UnlockThirdPartyLauncherHook(this) { ensureRemotePrefs() }
-        launcherUnlockHook = launcherHook
-        launcherHook.install(classLoader)
-        if (savedState != null) launcherHook.restoreState(savedState)
+        runHookInstall(FeatureRegistry.FEATURE_UNLOCK_THIRD_PARTY_LAUNCHER) { m ->
+            val launcherHook = UnlockThirdPartyLauncherHook(m) { ensureRemotePrefs() }
+            launcherUnlockHook = launcherHook
+            launcherHook.install(classLoader)
+            if (savedState != null) launcherHook.restoreState(savedState)
+        }
 
-        val domHook = BlockDomesticPromptsHook(this) { ensureRemotePrefs() }
-        domesticPromptsHook = domHook
-        domHook.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_BLOCK_DOMESTIC_PROMPTS) { m ->
+            val domHook = BlockDomesticPromptsHook(m) { ensureRemotePrefs() }
+            domesticPromptsHook = domHook
+            domHook.install(classLoader)
+        }
 
-        val flagSecureHook = DisableFlagSecureHook(this) { ensureRemotePrefs() }
-        disableFlagSecureHook = flagSecureHook
-        flagSecureHook.installSystemServer(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_DISABLE_FLAG_SECURE) { m ->
+            val flagSecureHook = DisableFlagSecureHook(m) { ensureRemotePrefs() }
+            disableFlagSecureHook = flagSecureHook
+            flagSecureHook.installSystemServer(classLoader)
+        }
 
-        val silentRebootHook = BlockSilentRebootHook(this) { ensureRemotePrefs() }
-        blockSilentRebootHook = silentRebootHook
-        silentRebootHook.installSystemServer(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_BLOCK_SILENT_REBOOT) { m ->
+            val silentRebootHook = BlockSilentRebootHook(m) { ensureRemotePrefs() }
+            blockSilentRebootHook = silentRebootHook
+            silentRebootHook.installSystemServer(classLoader)
+        }
 
-        val ffHook = MultiFreeformHook(this) { ensureRemotePrefs() }
-        multiFreeformHook = ffHook
-        ffHook.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_MULTI_FREEFORM) { m ->
+            val ffHook = MultiFreeformHook(m) { ensureRemotePrefs() }
+            multiFreeformHook = ffHook
+            ffHook.install(classLoader)
+        }
 
-        val privacyHook = VivoPrivacyControlHook(this) { ensureRemotePrefs() }
-        vivoPrivacyControlHook = privacyHook
-        privacyHook.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_VIVO_PRIVACY_CONTROL) { m ->
+            val privacyHook = VivoPrivacyControlHook(m) { ensureRemotePrefs() }
+            vivoPrivacyControlHook = privacyHook
+            privacyHook.install(classLoader)
+        }
 
-        val saHook = StrongAuthTimeoutHook(this) { ensureRemotePrefs() }
-        strongAuthTimeoutHook = saHook
-        saHook.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT) { m ->
+            val saHook = StrongAuthTimeoutHook(m) { ensureRemotePrefs() }
+            strongAuthTimeoutHook = saHook
+            saHook.install(classLoader)
+        }
 
-        val ffAllHook = ForceFreeformAllAppsHook(this) { ensureRemotePrefs() }
-        forceFreeformAllAppsHook = ffAllHook
-        ffAllHook.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_FORCE_FREEFORM_ALL) { m ->
+            val ffAllHook = ForceFreeformAllAppsHook(m) { ensureRemotePrefs() }
+            forceFreeformAllAppsHook = ffAllHook
+            ffAllHook.install(classLoader)
+        }
 
-        val rsHook = RecentsStealthKeepAliveHook(this) { ensureRemotePrefs() }
-        recentsStealthHook = rsHook
-        rsHook.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_RECENTS_STEALTH) { m ->
+            val rsHook = RecentsStealthKeepAliveHook(m) { ensureRemotePrefs() }
+            recentsStealthHook = rsHook
+            rsHook.install(classLoader)
+        }
 
-        val badgeHook = UniversalBadgeHook(this) { ensureRemotePrefs() }
-        universalBadgeHook = badgeHook
-        badgeHook.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_UNIVERSAL_BADGE) { m ->
+            val badgeHook = UniversalBadgeHook(m) { ensureRemotePrefs() }
+            universalBadgeHook = badgeHook
+            badgeHook.install(classLoader)
+        }
 
-        val bubblesHook = ChatBubblesSystemHook(this) { ensureRemotePrefs() }
-        chatBubblesSystemHook = bubblesHook
-        bubblesHook.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_CHAT_BUBBLES) { m ->
+            val bubblesHook = ChatBubblesSystemHook(m) { ensureRemotePrefs() }
+            chatBubblesSystemHook = bubblesHook
+            bubblesHook.install(classLoader)
+        }
 
-        val audioHook = MultiAudioFocusHook(this) { ensureRemotePrefs() }
-        multiAudioFocusHook = audioHook
-        audioHook.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_MULTI_AUDIO_FOCUS) { m ->
+            val audioHook = MultiAudioFocusHook(m) { ensureRemotePrefs() }
+            multiAudioFocusHook = audioHook
+            audioHook.install(classLoader)
+        }
 
-        val flashHook = FlashNotificationHook(this) { ensureRemotePrefs() }
-        flashNotifHook = flashHook
-        flashHook.install(classLoader)
-        if (savedState != null) flashHook.restoreState(savedState)
+        runHookInstall(FeatureRegistry.FEATURE_FLASH_NOTIF) { m ->
+            val flashHook = FlashNotificationHook(m) { ensureRemotePrefs() }
+            flashNotifHook = flashHook
+            flashHook.install(classLoader)
+            if (savedState != null) flashHook.restoreState(savedState)
+        }
 
-        val bypassHook = AutoBypassChargeHook(this) { ensureRemotePrefs() }
-        autoBypassChargeHook = bypassHook
-        bypassHook.install(classLoader)
-        if (savedState != null) bypassHook.restoreState(savedState)
+        runHookInstall(FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE) { m ->
+            val bypassHook = AutoBypassChargeHook(m) { ensureRemotePrefs() }
+            autoBypassChargeHook = bypassHook
+            bypassHook.install(classLoader)
+            if (savedState != null) bypassHook.restoreState(savedState)
+        }
 
-        val keepA11yHook = KeepAccessibilityHook(this) { ensureRemotePrefs() }
-        keepAccessibilityHook = keepA11yHook
-        keepA11yHook.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_KEEP_ACCESSIBILITY) { m ->
+            val keepA11yHook = KeepAccessibilityHook(m) { ensureRemotePrefs() }
+            keepAccessibilityHook = keepA11yHook
+            keepA11yHook.install(classLoader)
+        }
 
-        val hdrBoostHook = DisableHdrBoostHook(this) { ensureRemotePrefs() }
-        disableHdrBoostHook = hdrBoostHook
-        hdrBoostHook.install(classLoader)
+        runHookInstall(FeatureRegistry.FEATURE_DISABLE_HDR_BOOST) { m ->
+            val hdrBoostHook = DisableHdrBoostHook(m) { ensureRemotePrefs() }
+            disableHdrBoostHook = hdrBoostHook
+            hdrBoostHook.install(classLoader)
+        }
 
-        WorkbenchGates.installSystemServer(this, classLoader) { ensureRemotePrefs() }
+        runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+            WorkbenchGates.installSystemServer(m, classLoader) { ensureRemotePrefs() }
+        }
     }
 
     private fun installPackageHooks(
@@ -413,174 +601,269 @@ class OriginHooksModule : XposedModule() {
     ) {
         when (packageName) {
             FeatureRegistry.PKG_VIVO_SMARTSHOT -> {
-                SmartShotShowTouchesHook(this) { ensureRemotePrefs() }.install()
+                runHookInstall(FeatureRegistry.FEATURE_SMARTSHOT_KEEP_SHOW_TOUCHES) { m ->
+                    SmartShotShowTouchesHook(m) { ensureRemotePrefs() }.install()
+                }
                 classLoader?.let { cl ->
-                    val fsHook = DisableFlagSecureHook(this) { ensureRemotePrefs() }
-                    disableFlagSecureHook = fsHook
-                    fsHook.installCaptureHelper(cl)
+                    runHookInstall(FeatureRegistry.FEATURE_DISABLE_FLAG_SECURE) { m ->
+                        val fsHook = DisableFlagSecureHook(m) { ensureRemotePrefs() }
+                        disableFlagSecureHook = fsHook
+                        fsHook.installCaptureHelper(cl)
+                    }
                 }
             }
             FeatureRegistry.PKG_BBK_UPDATER,
             FeatureRegistry.PKG_VIVO_DAEMON -> {
-                BlockVivoOtaHook(this, packageName) { ensureRemotePrefs() }.install()
+                runHookInstall(FeatureRegistry.FEATURE_BLOCK_VIVO_OTA) { m ->
+                    BlockVivoOtaHook(m, packageName) { ensureRemotePrefs() }.install()
+                }
             }
             FeatureRegistry.PKG_SYSTEMUI -> {
                 val cl = classLoader ?: return
-                val aiHook = SystemUiAiToHistoryHook(this) { ensureRemotePrefs() }
-                aiToHistoryHook = aiHook
-                aiHook.install(cl)
-                if (savedState != null) aiHook.restoreState(savedState)
-
-                val flowHook = SystemUiWifiFlowHook(this) { ensureRemotePrefs() }
-                wifiFlowHook = flowHook
-                flowHook.install(cl)
-                if (savedState != null) flowHook.restoreState(savedState)
-
-                HideDevModeHoodSystemUiHook(this) { ensureRemotePrefs() }.install(cl)
-                CtsSystemUiHomeHook(this) { ensureRemotePrefs() }.install(cl)
-
-                val clipHook = ClipboardOverlayHook(this) { ensureRemotePrefs() }
-                clipboardOverlayHook = clipHook
-                clipHook.install(cl)
-                if (savedState != null) clipHook.restoreState(savedState)
-
-                val callHook = CompactCallHeadsUpHook(this) { ensureRemotePrefs() }
-                compactCallBannerHook = callHook
-                callHook.install(cl)
-
-                val fsHook = DisableFlagSecureHook(this) { ensureRemotePrefs() }
-                disableFlagSecureHook = fsHook
-                fsHook.installCaptureHelper(cl)
-
-                val unlockUiHook = SysNotifUnlockUiHook(this) { ensureRemotePrefs() }
-                sysNotifUnlockUiHook = unlockUiHook
-                unlockUiHook.installSystemUiPlugin(cl)
-
-                val islHook = IslandAllAppsHook(this) { ensureRemotePrefs() }
-                islandAllAppsHook = islHook
-                islHook.onPluginClassLoaderDiscovered = { pluginCl ->
-                    aiToHistoryHook?.tryHookPluginClassLoader(pluginCl)
-                    sysNotifUnlockUiHook?.installSystemUiPlugin(pluginCl)
-                    islandSpringAnimHook?.install(pluginCl)
+                runHookInstall(FeatureRegistry.FEATURE_SYSTEMUI_AI_TO_HISTORY) { m ->
+                    val aiHook = SystemUiAiToHistoryHook(m) { ensureRemotePrefs() }
+                    aiToHistoryHook = aiHook
+                    aiHook.install(cl)
+                    if (savedState != null) aiHook.restoreState(savedState)
                 }
-                islHook.installPlugin(cl)
 
-                val springHook = IslandSpringAnimHook(this) { ensureRemotePrefs() }
-                islandSpringAnimHook = springHook
-                springHook.install(cl)
+                runHookInstall(FeatureRegistry.FEATURE_SYSTEMUI_WIFI_FLOW) { m ->
+                    val flowHook = SystemUiWifiFlowHook(m) { ensureRemotePrefs() }
+                    wifiFlowHook = flowHook
+                    flowHook.install(cl)
+                    if (savedState != null) flowHook.restoreState(savedState)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_HIDE_DEV_MODE_NOTIF) { m ->
+                    HideDevModeHoodSystemUiHook(m) { ensureRemotePrefs() }.install(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_CIRCLE_TO_SEARCH) { m ->
+                    CtsSystemUiHomeHook(m) { ensureRemotePrefs() }.install(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_CLIPBOARD_OVERLAY) { m ->
+                    val clipHook = ClipboardOverlayHook(m) { ensureRemotePrefs() }
+                    clipboardOverlayHook = clipHook
+                    clipHook.install(cl)
+                    if (savedState != null) clipHook.restoreState(savedState)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_COMPACT_CALL_BANNER) { m ->
+                    val callHook = CompactCallHeadsUpHook(m) { ensureRemotePrefs() }
+                    compactCallBannerHook = callHook
+                    callHook.install(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_DISABLE_FLAG_SECURE) { m ->
+                    val fsHook = DisableFlagSecureHook(m) { ensureRemotePrefs() }
+                    disableFlagSecureHook = fsHook
+                    fsHook.installCaptureHelper(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_HIDE_DEV_MODE_NOTIF) { m ->
+                    val unlockUiHook = SysNotifUnlockUiHook(m) { ensureRemotePrefs() }
+                    sysNotifUnlockUiHook = unlockUiHook
+                    unlockUiHook.installSystemUiPlugin(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
+                    val islHook = IslandAllAppsHook(m) { ensureRemotePrefs() }
+                    islandAllAppsHook = islHook
+                    islHook.onPluginClassLoaderDiscovered = { pluginCl ->
+                        aiToHistoryHook?.tryHookPluginClassLoader(pluginCl)
+                        sysNotifUnlockUiHook?.installSystemUiPlugin(pluginCl)
+                        islandSpringAnimHook?.install(pluginCl)
+                    }
+                    islHook.installPlugin(cl)
+                    if (savedState != null) islHook.restoreState(savedState)
+
+                    val springHook = IslandSpringAnimHook(m) { ensureRemotePrefs() }
+                    islandSpringAnimHook = springHook
+                    springHook.install(cl)
+                }
 
                 listenForSystemUiPluginClassLoader()
 
-                val badgeSysUi = UniversalBadgeSystemUiHook(this) { ensureRemotePrefs() }
-                universalBadgeSysUiHook = badgeSysUi
-                badgeSysUi.install(cl)
+                runHookInstall(FeatureRegistry.FEATURE_UNIVERSAL_BADGE) { m ->
+                    val badgeSysUi = UniversalBadgeSystemUiHook(m) { ensureRemotePrefs() }
+                    universalBadgeSysUiHook = badgeSysUi
+                    badgeSysUi.install(cl)
+                }
 
-                val headsUpHook = PerAppHeadsUpBlockHook(this) { ensureRemotePrefs() }
-                perAppHeadsUpBlockHook = headsUpHook
-                headsUpHook.install(cl)
+                runHookInstall(FeatureRegistry.FEATURE_PER_APP_HEADSUP_BLOCK) { m ->
+                    val headsUpHook = PerAppHeadsUpBlockHook(m) { ensureRemotePrefs() }
+                    perAppHeadsUpBlockHook = headsUpHook
+                    headsUpHook.install(cl)
+                }
 
-                val bubblesUiHook = ChatBubblesSystemUiHook(this) { ensureRemotePrefs() }
-                chatBubblesSystemUiHook = bubblesUiHook
-                bubblesUiHook.install(cl)
+                runHookInstall(FeatureRegistry.FEATURE_CHAT_BUBBLES) { m ->
+                    val bubblesUiHook = ChatBubblesSystemUiHook(m) { ensureRemotePrefs() }
+                    chatBubblesSystemUiHook = bubblesUiHook
+                    bubblesUiHook.install(cl)
+                }
 
-                val lockNotifHook = KeepLockscreenNotifHook(this) { ensureRemotePrefs() }
-                keepLockscreenNotifHook = lockNotifHook
-                lockNotifHook.install(cl)
+                runHookInstall(FeatureRegistry.FEATURE_KEEP_LOCKSCREEN_NOTIF) { m ->
+                    val lockNotifHook = KeepLockscreenNotifHook(m) { ensureRemotePrefs() }
+                    keepLockscreenNotifHook = lockNotifHook
+                    lockNotifHook.install(cl)
+                }
 
-                val sbHook = CustomStatusBarHook(this) { ensureRemotePrefs() }
-                customStatusBarHook = sbHook
-                sbHook.install(cl)
-                if (savedState != null) sbHook.restoreState(savedState)
+                runHookInstall(FeatureRegistry.FEATURE_CUSTOM_STATUS_BAR) { m ->
+                    val sbHook = CustomStatusBarHook(m) { ensureRemotePrefs() }
+                    customStatusBarHook = sbHook
+                    sbHook.install(cl)
+                    if (savedState != null) sbHook.restoreState(savedState)
+                }
 
-                val pinHook = RandomPinPadHook(this) { ensureRemotePrefs() }
-                randomPinPadHook = pinHook
-                pinHook.install(cl)
+                runHookInstall(FeatureRegistry.FEATURE_RANDOM_PIN_PAD) { m ->
+                    val pinHook = RandomPinPadHook(m) { ensureRemotePrefs() }
+                    randomPinPadHook = pinHook
+                    pinHook.install(cl)
+                }
 
-                WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
-                WorkbenchGates.installUi(this, cl) { ensureRemotePrefs() }
-                WorkbenchDesktopEntry.install(this, cl) { ensureRemotePrefs() }
+                runHookInstall(FeatureRegistry.FEATURE_STATUS_BAR_DOUBLE_TAP) { m ->
+                    val sbDtHook = StatusBarDoubleTapHook(m) { ensureRemotePrefs() }
+                    statusBarDoubleTapHook = sbDtHook
+                    sbDtHook.install(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                    WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
+                    WorkbenchGates.installUi(m, cl) { ensureRemotePrefs() }
+                    WorkbenchDesktopEntry.install(m, cl) { ensureRemotePrefs() }
+                }
             }
             FeatureRegistry.PKG_VIVO_UPSLIDE -> {
                 val cl = classLoader ?: return
-                val gestureHook = CtsVivoGestureHook(this) { ensureRemotePrefs() }
-                ctsVivoGestureHook = gestureHook
-                gestureHook.install(cl)
+                runHookInstall(FeatureRegistry.FEATURE_CIRCLE_TO_SEARCH) { m ->
+                    val gestureHook = CtsVivoGestureHook(m) { ensureRemotePrefs() }
+                    ctsVivoGestureHook = gestureHook
+                    gestureHook.install(cl)
+                }
 
-                val rsHook = RecentsStealthKeepAliveHook(this) { ensureRemotePrefs() }
-                recentsStealthHook = rsHook
-                rsHook.installUpSlide(cl)
+                runHookInstall(FeatureRegistry.FEATURE_RECENTS_STEALTH) { m ->
+                    val rsHook = RecentsStealthKeepAliveHook(m) { ensureRemotePrefs() }
+                    recentsStealthHook = rsHook
+                    rsHook.installUpSlide(cl)
+                }
 
-                WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
+                runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                    WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
+                }
             }
             FeatureRegistry.PKG_BBK_LAUNCHER,
             FeatureRegistry.PKG_AOSP_LAUNCHER -> {
                 val cl = classLoader ?: return
-                WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
-                if (WorkbenchGates.isUiProcess(processName)) {
-                    WorkbenchGates.installUi(this, cl) { ensureRemotePrefs() }
-                    WorkbenchLauncherEntryHook.install(this, cl) { ensureRemotePrefs() }
+                runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                    WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
+                    if (WorkbenchGates.isUiProcess(processName)) {
+                        WorkbenchGates.installUi(m, cl) { ensureRemotePrefs() }
+                        WorkbenchLauncherEntryHook.install(m, cl) { ensureRemotePrefs() }
+                    }
                 }
             }
             FeatureRegistry.PKG_VIVO_RECENTS -> {
                 val cl = classLoader ?: return
-                WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
-                if (WorkbenchGates.isUiProcess(processName)) {
-                    WorkbenchGates.installUi(this, cl) { ensureRemotePrefs() }
+                runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                    WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
+                    if (WorkbenchGates.isUiProcess(processName)) {
+                        WorkbenchGates.installUi(m, cl) { ensureRemotePrefs() }
+                    }
                 }
             }
             FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN -> {
                 val cl = classLoader ?: return
-                val unlockUiHook = SysNotifUnlockUiHook(this) { ensureRemotePrefs() }
-                sysNotifUnlockUiHook = unlockUiHook
-                unlockUiHook.installSystemUiPlugin(cl)
+                runHookInstall(FeatureRegistry.FEATURE_HIDE_DEV_MODE_NOTIF) { m ->
+                    val unlockUiHook = SysNotifUnlockUiHook(m) { ensureRemotePrefs() }
+                    sysNotifUnlockUiHook = unlockUiHook
+                    unlockUiHook.installSystemUiPlugin(cl)
+                }
 
-                val islHook = IslandAllAppsHook(this) { ensureRemotePrefs() }
-                islandAllAppsHook = islHook
-                islHook.installPlugin(cl)
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
+                    val islHook = IslandAllAppsHook(m) { ensureRemotePrefs() }
+                    islandAllAppsHook = islHook
+                    islHook.installPlugin(cl)
 
-                val springHook = IslandSpringAnimHook(this) { ensureRemotePrefs() }
-                islandSpringAnimHook = springHook
-                springHook.install(cl)
+                    val springHook = IslandSpringAnimHook(m) { ensureRemotePrefs() }
+                    islandSpringAnimHook = springHook
+                    springHook.install(cl)
+                }
 
-                WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
+                runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                    WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
+                }
             }
             FeatureRegistry.PKG_VIVO_MUSIC_WIDGET -> {
                 val cl = classLoader ?: return
-                val mHook = MusicIslandHook(this) { ensureRemotePrefs() }
-                musicIslandHook = mHook
-                mHook.install(cl, appInfo)
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
+                    val mHook = MusicIslandHook(m) { ensureRemotePrefs() }
+                    musicIslandHook = mHook
+                    mHook.install(cl, appInfo)
+                }
             }
             FeatureRegistry.PKG_SETTINGS -> {
                 val cl = classLoader ?: return
-                SysNotifUnlockUiHook(this) { ensureRemotePrefs() }.installSettingsApp(cl)
-                WorkbenchGates.installCore(this, cl) { ensureRemotePrefs() }
-                WorkbenchGates.hookSettingsDeviceType(this, cl) { ensureRemotePrefs() }
+                runHookInstall(FeatureRegistry.FEATURE_HIDE_DEV_MODE_NOTIF) { m ->
+                    SysNotifUnlockUiHook(m) { ensureRemotePrefs() }.installSettingsApp(cl)
+                }
+                runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                    WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
+                    WorkbenchGates.hookSettingsDeviceType(m, cl) { ensureRemotePrefs() }
+                }
             }
             FeatureRegistry.PKG_GOOGLE_APP -> {
                 val cl = classLoader ?: return
-                CtsGoogleAppHook(this) { ensureRemotePrefs() }.install(cl, appInfo, processName)
+                runHookInstall(FeatureRegistry.FEATURE_CIRCLE_TO_SEARCH) { m ->
+                    CtsGoogleAppHook(m) { ensureRemotePrefs() }.install(cl, appInfo, processName)
+                }
             }
             FeatureRegistry.PKG_GMS -> {
                 val cl = classLoader ?: return
-                FcmFixGmsHook(this) { ensureRemotePrefs() }.install(cl, processName)
+                runHookInstall(FeatureRegistry.FEATURE_FCM_FIX) { m ->
+                    FcmFixGmsHook(m) { ensureRemotePrefs() }.install(cl, processName)
+                }
             }
             FeatureRegistry.PKG_VIVO_SPS -> {
                 val cl = classLoader ?: return
-                val silentRebootHook = BlockSilentRebootHook(this) { ensureRemotePrefs() }
-                blockSilentRebootHook = silentRebootHook
-                silentRebootHook.installVivoSps(cl)
+                runHookInstall(FeatureRegistry.FEATURE_BLOCK_SILENT_REBOOT) { m ->
+                    val silentRebootHook = BlockSilentRebootHook(m) { ensureRemotePrefs() }
+                    blockSilentRebootHook = silentRebootHook
+                    silentRebootHook.installVivoSps(cl)
+                }
 
-                val mHook = MusicIslandHook(this) { ensureRemotePrefs() }
-                musicIslandHook = mHook
-                listenForMusicWidgetSpsClassLoader(mHook)
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
+                    val mHook = MusicIslandHook(m) { ensureRemotePrefs() }
+                    musicIslandHook = mHook
+                    listenForMusicWidgetSpsClassLoader(mHook)
+                }
             }
             FeatureRegistry.PKG_VIVO_GAMECUBE -> {
                 // Skip :daemon process (GameDaemonService) — only hook :assistantui / main UI
                 if (processName.endsWith(":daemon")) return
                 val cl = classLoader ?: return
-                val hudHook = RogRealtimeHudHook(this) { ensureRemotePrefs() }
-                rogHudHook = hudHook
-                hudHook.install(cl)
+                runHookInstall(FeatureRegistry.FEATURE_ROG_REALTIME_HUD) { m ->
+                    val hudHook = RogRealtimeHudHook(m) { ensureRemotePrefs() }
+                    rogHudHook = hudHook
+                    hudHook.install(cl)
+                }
+            }
+            FeatureRegistry.PKG_PACKAGE_INSTALLER -> {
+                val cl = classLoader ?: return
+                runHookInstall(FeatureRegistry.FEATURE_CLEAN_PACKAGE_INSTALLER) { m ->
+                    val pkgInstHook = CleanPackageInstallerHook(m) { ensureRemotePrefs() }
+                    cleanPackageInstallerHook = pkgInstHook
+                    pkgInstHook.install(cl)
+                }
+            }
+            else -> {
+                val cl = classLoader ?: return
+                runHookInstall(HookPreferences.KEY_EXTRA_KSU_HIDE_JAILBREAK) { m ->
+                    val ksuHook = KsuHideJailbreakHook(m) { ensureRemotePrefs() }
+                    if (ksuHook.install(cl, packageName, appInfo)) {
+                        ksuHideJailbreakHook = ksuHook
+                    }
+                }
             }
         }
     }
@@ -596,6 +879,7 @@ class OriginHooksModule : XposedModule() {
                         val cl = chain.thisObject as? ClassLoader
                         val firstArg = runCatching { chain.getArg(0)?.toString() }.getOrNull().orEmpty()
                         if (cl != null && firstArg.contains("SystemUIPlugin", ignoreCase = true)) {
+                            HookDiagnosticTracker.registerClassLoader(cl)
                             aiToHistoryHook?.tryHookPluginClassLoader(cl)
                             sysNotifUnlockUiHook?.installSystemUiPlugin(cl)
                             islandAllAppsHook?.installPlugin(cl)
@@ -606,6 +890,7 @@ class OriginHooksModule : XposedModule() {
             }
             log(Log.INFO, TAG, "Listening for SystemUIPlugin ClassLoader (shared)")
         }.onFailure { err ->
+            HookDiagnosticTracker.recordModuleWarning("Failed to hook BaseDexClassLoader in SystemUI", err)
             log(Log.WARN, TAG, "Failed to hook BaseDexClassLoader", err)
         }
     }
@@ -621,6 +906,7 @@ class OriginHooksModule : XposedModule() {
                         val cl = chain.thisObject as? ClassLoader
                         val firstArg = runCatching { chain.getArg(0)?.toString() }.getOrNull().orEmpty()
                         if (cl != null && firstArg.contains("musicwidgetmix", ignoreCase = true)) {
+                            HookDiagnosticTracker.registerClassLoader(cl)
                             val dexPath = firstArg.substringBefore(':').takeIf { it.endsWith(".apk") || it.endsWith(".jar") }
                             mHook.installSpsPlugin(cl, dexPath)
                         }
@@ -629,11 +915,14 @@ class OriginHooksModule : XposedModule() {
             }
             log(Log.INFO, TAG, "Listening for MusicWidgetMix ClassLoader in com.vivo.sps")
         }.onFailure { err ->
+            HookDiagnosticTracker.recordModuleWarning("Failed to hook BaseDexClassLoader in com.vivo.sps", err)
             log(Log.WARN, TAG, "Failed to hook BaseDexClassLoader in com.vivo.sps", err)
         }
     }
 
     companion object {
         private const val TAG = "OriginHooks"
+        private const val DIAG_INTERNAL_FORCE_STOP = "internal_force_stop"
+        private val REMOTE_PREFS_RETRY_DELAYS_MS = longArrayOf(3_000L, 10_000L, 25_000L)
     }
 }

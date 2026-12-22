@@ -10,7 +10,6 @@ import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -21,7 +20,7 @@ import java.util.WeakHashMap
  * with Notification History, system settings shortcuts, OriginHooks, or any user-selected app.
  */
 class SystemUiAiToHistoryHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(
@@ -178,28 +177,55 @@ class SystemUiAiToHistoryHook(
                     }
             }
             HookPreferences.AI_ACTION_CUSTOM_APP -> {
-                val customPkg = runCatching {
+                val customTarget = runCatching {
                     prefs?.getString(HookPreferences.KEY_AI_BTN_CUSTOM_PKG, "")
                 }.getOrNull().orEmpty().trim()
-                if (customPkg.isNotEmpty()) {
-                    resolveLaunchIntent(context, customPkg) ?: Intent(ACTION_NOTIFICATION_HISTORY)
-                } else {
-                    Intent(ACTION_NOTIFICATION_HISTORY)
-                }
+                resolveCustomTargetIntent(context, customTarget)
+                    ?: Intent(ACTION_NOTIFICATION_HISTORY)
             }
             else -> Intent(ACTION_NOTIFICATION_HISTORY)
         }
 
         return intent.apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED,
+            )
         }
+    }
+
+    private fun resolveCustomTargetIntent(context: Context?, rawTarget: String): Intent? {
+        if (rawTarget.isEmpty()) return null
+        val slash = rawTarget.indexOf('/')
+        val pkg = if (slash > 0) rawTarget.substring(0, slash).trim() else rawTarget
+        val rawCls = if (slash > 0) rawTarget.substring(slash + 1).trim() else ""
+        if (pkg.isEmpty()) return null
+
+        if (rawCls.isNotEmpty()) {
+            val fullCls = if (rawCls.startsWith(".")) pkg + rawCls else rawCls
+            return Intent().apply {
+                component = ComponentName(pkg, fullCls)
+            }
+        }
+
+        return resolveLaunchIntent(context, pkg)
     }
 
     private fun resolveLaunchIntent(context: Context?, pkg: String): Intent? {
         if (context == null || pkg.isEmpty()) return null
-        return runCatching {
-            context.packageManager.getLaunchIntentForPackage(pkg)
-        }.getOrNull()
+        val pm = context.packageManager
+        return runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull()
+            ?: runCatching {
+                val mainIntent = Intent(Intent.ACTION_MAIN).setPackage(pkg)
+                val ri = pm.queryIntentActivities(mainIntent, 0)
+                    .firstOrNull { it.activityInfo != null && it.activityInfo.exported }
+                ri?.activityInfo?.let { ai ->
+                    Intent(Intent.ACTION_MAIN).apply {
+                        component = ComponentName(ai.packageName, ai.name)
+                    }
+                }
+            }.getOrNull()
     }
 
     fun exportState(out: MutableMap<String, Any>) {

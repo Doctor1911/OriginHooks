@@ -12,7 +12,6 @@ import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import kotlin.math.abs
 
 /**
@@ -91,7 +90,7 @@ object VivoPrivacyGroups {
  * 3. Re-enforces user-disabled groups once after boot so disabled state persists across restarts.
  */
 class VivoPrivacyControlHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_VIVO_PRIVACY_CONTROL)

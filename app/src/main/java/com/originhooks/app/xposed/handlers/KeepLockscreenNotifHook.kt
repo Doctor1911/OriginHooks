@@ -8,7 +8,6 @@ import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.function.Consumer
@@ -36,7 +35,7 @@ import java.util.function.Consumer
  *    permanently altering Settings.Secure.
  */
 class KeepLockscreenNotifHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_KEEP_LOCKSCREEN_NOTIF)

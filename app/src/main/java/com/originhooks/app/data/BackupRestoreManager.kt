@@ -43,6 +43,7 @@ object BackupRestoreManager {
 
     private val EPHEMERAL_HOOK_KEYS = setOf(
         HookPreferences.KEY_FORCE_STOP_REQUEST,
+        HookPreferences.KEY_DIAG_PROBE_REQUEST,
         HookPreferences.KEY_CTS_TRIGGER_REQUEST,
         HookPreferences.KEY_FCM_RECONNECT_REQUEST,
         HookPreferences.KEY_PRIVACY_ACTION_REQUEST,

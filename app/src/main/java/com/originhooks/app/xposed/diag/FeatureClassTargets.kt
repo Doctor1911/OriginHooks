@@ -1,0 +1,186 @@
+package com.originhooks.app.xposed.diag
+
+import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.model.FeatureRegistry
+
+/**
+ * Maps each OriginHooks feature to its key target framework/system classes (OriginOS 5 & 6)
+ * so [HookDiagnosticTracker] can inspect live method/field signatures via Reflection
+ * (with `initialize = false`) when a feature fails or is marked broken on another ROM.
+ */
+object FeatureClassTargets {
+
+    fun classesFor(featureId: String): List<String> = when (featureId) {
+        FeatureRegistry.FEATURE_SYSTEMUI_AI_TO_HISTORY -> listOf(
+            "com.android.systemui.qs.VivoQSHeader",
+            "com.vivo.systemuiplugin.qs.VivoAILauncherView",
+            "com.android.systemui.qs.QuickStatusBarHeader",
+        )
+        FeatureRegistry.FEATURE_SYSTEMUI_WIFI_FLOW -> listOf(
+            "com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout",
+            "com.vivo.systemui.statusbar.notification.VivoFooterView",
+            "com.android.systemui.statusbar.notification.footer.ui.view.FooterView",
+        )
+        FeatureRegistry.FEATURE_ISLAND_ALL_APPS -> listOf(
+            "com.android.systemui.statusbar.notification.collection.coordinator.MediaCoordinator",
+            "com.android.systemui.Dependency",
+            "com.vivo.systemui.mixmusic.VivoMixMusicPluginManager",
+            "com.vivo.systemui.statusbar.notification.VivoNotiMixMusicController",
+            "com.android.systemui.statusbar.NotificationListener",
+        )
+        FeatureRegistry.FEATURE_CUSTOM_STATUS_BAR -> listOf(
+            "com.android.systemui.statusbar.phone.PhoneStatusBarView",
+            "com.android.systemui.statusbar.policy.Clock",
+            "com.vivo.systemui.battery.VivoBatteryMeterView",
+            "com.vivo.common.utils.SoftVrrUtils",
+        )
+        FeatureRegistry.FEATURE_STATUS_BAR_DOUBLE_TAP -> listOf(
+            "com.android.systemui.statusbar.phone.PhoneStatusBarView",
+            "com.vivo.systemui.plugin.VivoStatusBarIsLandInjector",
+            "com.android.systemui.plugins.ActivityStarter",
+        )
+        FeatureRegistry.FEATURE_RANDOM_PIN_PAD -> listOf(
+            "com.android.keyguard.vivo.bouncer.VivoPinView",
+            "com.android.keyguard.vivo.bouncer.VivoPinViewComplex",
+            "com.android.keyguard.KeyguardPINView",
+        )
+        FeatureRegistry.FEATURE_KEEP_LOCKSCREEN_NOTIF -> listOf(
+            "com.android.systemui.statusbar.notification.interruption.VivoKeyguardNotificationVisibilityProviderImpl",
+            "com.android.systemui.statusbar.notification.collection.coordinator.KeyguardCoordinator",
+        )
+        FeatureRegistry.FEATURE_COMPACT_CALL_BANNER -> listOf(
+            "com.android.systemui.statusbar.notification.interruption.NotificationInterruptStateProviderImpl",
+            "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow",
+            "com.android.systemui.statusbar.notification.row.wrapper.NotificationCallTemplateViewWrapper",
+        )
+        FeatureRegistry.FEATURE_PER_APP_HEADSUP_BLOCK -> listOf(
+            "com.android.systemui.statusbar.policy.HeadsUpManager",
+            "com.android.systemui.statusbar.notification.headsup.HeadsUpManagerImpl",
+        )
+        FeatureRegistry.FEATURE_CLIPBOARD_OVERLAY -> listOf(
+            "com.android.systemui.clipboardoverlay.ClipboardListener",
+            "com.android.systemui.clipboardoverlay.ClipboardOverlayView",
+            "com.android.systemui.clipboardoverlay.EditTextActivity",
+        )
+        FeatureRegistry.FEATURE_HIDE_DEV_MODE_NOTIF -> listOf(
+            "com.android.server.notification.NotificationManagerService",
+            "com.android.server.notification.PreferencesHelper",
+            "com.android.server.notification.VivoPreferencesHelperImpl",
+            "com.vivo.systemui.statusbar.phone.DevelopModeHoodData",
+        )
+        FeatureRegistry.FEATURE_CLEAN_PACKAGE_INSTALLER -> listOf(
+            "com.android.packageinstaller.InstallStart",
+            "com.android.packageinstaller.InstallInstalling",
+            "com.vivo.packageinstaller.InstallUtil",
+            "com.google.packageinstaller.InstallStart",
+        )
+        FeatureRegistry.FEATURE_ROG_REALTIME_HUD -> listOf(
+            "com.vivo.gamecube.assistantui.AssistantView",
+            "com.vivo.gamecube.service.GameAssistantService",
+        )
+        FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE -> listOf(
+            "com.android.server.BatteryService",
+        )
+        FeatureRegistry.FEATURE_KEEP_ACCESSIBILITY -> listOf(
+            "com.android.server.accessibility.AccessibilityManagerService",
+            "com.android.server.accessibility.AccessibilityServiceConnection",
+        )
+        FeatureRegistry.FEATURE_DISABLE_HDR_BOOST -> listOf(
+            "com.android.server.display.color.AppHdrController",
+            "com.android.server.display.HighBrightnessModeController",
+            "android.view.SurfaceControlHdrLayerInfoListener",
+        )
+        FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT -> listOf(
+            "com.android.server.locksettings.LockSettingsStrongAuth",
+            "com.android.server.locksettings.VivoLockSettingsStrongAuthImpl",
+            "com.android.server.locksettings.LockSettingsService",
+        )
+        FeatureRegistry.FEATURE_FCM_FIX -> listOf(
+            "com.android.server.am.VivoBringupController",
+            "com.android.server.am.FreezeStateHelperImpl",
+            "com.android.server.notification.NotificationManagerService",
+        )
+        FeatureRegistry.FEATURE_BLOCK_DOMESTIC_PROMPTS -> listOf(
+            "com.android.server.pm.VivoPmsImpl",
+            "com.android.server.wm.VivoActivityStarterImpl",
+            "com.android.server.pm.VivoPmsDatabaseUtils",
+        )
+        FeatureRegistry.FEATURE_UNLOCK_THIRD_PARTY_LAUNCHER -> listOf(
+            "com.android.server.pm.VivoPmsImpl",
+            "com.android.server.pm.VivoPmsDatabaseUtils",
+        )
+        FeatureRegistry.FEATURE_DISABLE_BG_NET_RESTRICT -> listOf(
+            "com.android.server.net.NetworkPolicyManagerService",
+            "com.android.server.net.VivoNetworkPolicyManagerServiceImpl",
+        )
+        FeatureRegistry.FEATURE_DISABLE_FLAG_SECURE -> listOf(
+            "com.android.server.wm.WindowManagerService",
+            "com.android.server.wm.WindowState",
+            "android.window.ScreenCapture\$CaptureArgs",
+        )
+        FeatureRegistry.FEATURE_MULTI_FREEFORM -> listOf(
+            "com.android.server.wm.VivoFreeformTaskBoundsHelper",
+            "com.android.server.wm.VivoFreeformTaskBoundsUtils",
+            "com.android.server.wm.VivoFreeformGesturesPointerEventListener",
+        )
+        FeatureRegistry.FEATURE_FORCE_FREEFORM_ALL -> listOf(
+            "com.android.server.wm.VivoFreeformActivityManager",
+            "com.android.server.wm.VivoFreeformMultiWindowConfig",
+        )
+        FeatureRegistry.FEATURE_RECENTS_STEALTH -> listOf(
+            "com.android.server.am.ActivityManagerService",
+            "com.android.server.am.VivoAmsImpl",
+            "com.vivo.services.rms.RMAms",
+        )
+        FeatureRegistry.FEATURE_UNIVERSAL_BADGE -> listOf(
+            "com.android.server.notification.NotificationManagerService",
+            "com.android.server.notification.VivoNotificationManagerServiceImpl",
+        )
+        FeatureRegistry.FEATURE_CHAT_BUBBLES -> listOf(
+            "com.android.server.notification.BubbleExtractor",
+            "com.android.server.notification.PreferencesHelper",
+        )
+        FeatureRegistry.FEATURE_MULTI_AUDIO_FOCUS -> listOf(
+            "com.android.server.audio.FocusRequester",
+            "com.android.server.audio.VivoAudioFocusPolicy",
+        )
+        FeatureRegistry.FEATURE_FLASH_NOTIF -> listOf(
+            "com.android.server.notification.NotificationAttentionHelper",
+        )
+        FeatureRegistry.FEATURE_TOUCHDOT_CUSTOM_POINTER -> listOf(
+            "com.android.server.input.InputManagerService",
+            "android.view.PointerIcon",
+        )
+        FeatureRegistry.FEATURE_SMARTSHOT_KEEP_SHOW_TOUCHES -> listOf(
+            "com.android.server.input.InputManagerService",
+            "com.vivo.smartshot.ScreenRecordService",
+        )
+        FeatureRegistry.FEATURE_CIRCLE_TO_SEARCH -> listOf(
+            "com.android.server.policy.PhoneWindowManager",
+            "com.android.systemui.navigationbar.views.NavigationBar",
+        )
+        FeatureRegistry.FEATURE_BLOCK_SILENT_REBOOT -> listOf(
+            "com.android.server.power.PowerManagerService\$BinderService",
+            "com.android.server.power.ShutdownThread",
+        )
+        FeatureRegistry.FEATURE_UNLOCK_CN_GMS -> listOf(
+            "com.android.server.SystemConfig",
+        )
+        FeatureRegistry.FEATURE_VIVO_PRIVACY_CONTROL -> listOf(
+            "com.android.server.pm.PackageManagerService",
+        )
+        FeatureRegistry.FEATURE_BLOCK_VIVO_OTA -> listOf(
+            "android.os.SystemProperties",
+        )
+        HookPreferences.KEY_EXTRA_KSU_HIDE_JAILBREAK -> listOf(
+            "me.weishu.kernelsu.Natives",
+            "com.rifsxd.ksunext.Natives",
+            "com.shirkneko.sukisu.Natives",
+            "org.bakasu.bakasu.Natives",
+            "org.rouyashiki.yukisu.Natives",
+            "com.resukisu.resukisu.Natives",
+            "com.twj.wksu.Natives",
+        )
+        else -> emptyList()
+    }
+}

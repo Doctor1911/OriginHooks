@@ -27,7 +27,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
-import io.github.libxposed.api.XposedModule
+import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Field
 import java.text.Collator
 import java.util.Locale
@@ -59,7 +59,7 @@ internal object WorkbenchAppPicker {
     )
 
     fun install(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {

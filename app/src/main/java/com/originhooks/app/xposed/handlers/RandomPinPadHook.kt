@@ -11,7 +11,6 @@ import android.widget.TextView
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.security.SecureRandom
@@ -33,7 +32,7 @@ import java.security.SecureRandom
  *   and live disable toggles always restore the exact 1–9, 0 layout with zero lockout risk.
  */
 class RandomPinPadHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_RANDOM_PIN_PAD)

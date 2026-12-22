@@ -13,7 +13,6 @@ import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Method
 import java.util.Locale
 
@@ -31,7 +30,7 @@ import java.util.Locale
  *    NotificationChannel query so users can 1-tap block any recent system notification by channel or title.
  */
 class HideDevModeNotifSystemHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     data class RecentSysNotif(
@@ -952,7 +951,7 @@ class HideDevModeNotifSystemHook(
  * hood pill (DevelopModeHoodData) whenever Feature #8 AND its Dev Mode preset are enabled.
  */
 class HideDevModeHoodSystemUiHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(
@@ -1002,7 +1001,7 @@ class HideDevModeHoodSystemUiHook(
  * AppBlockPrefController and ChannelBlockPrefController.
  */
 class SysNotifUnlockUiHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(

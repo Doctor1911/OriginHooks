@@ -68,6 +68,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Calendar
 import java.util.UUID
@@ -94,6 +95,8 @@ fun AutoBypassChargeSettingsScreen(
     var resumeDelta by remember { mutableIntStateOf(HookPreferences.getBypassResumeDelta(context, service)) }
     var cutoffMode by remember { mutableStateOf(HookPreferences.getBypassCutoffMode(context, service)) }
     var normalFullAction by remember { mutableStateOf(HookPreferences.getBypassNormalFullAction(context, service)) }
+    var linkNativeSwitch by remember { mutableStateOf(HookPreferences.isBypassLinkNativeSwitch(context, service)) }
+    var linkNativeTarget by remember { mutableIntStateOf(HookPreferences.getBypassLinkNativeTarget(context, service)) }
     var rules by remember { mutableStateOf(HookPreferences.getBypassScheduleRules(context, service)) }
     var editingRule by remember { mutableStateOf<BypassScheduleRule?>(null) }
     var isCreatingNewRule by remember { mutableStateOf(false) }
@@ -335,6 +338,65 @@ fun AutoBypassChargeSettingsScreen(
                             valueRange = 1f..10f,
                             steps = 8,
                         )
+                    }
+                }
+            }
+
+            // Native Quick Settings & GameCube "Sạc nhánh" switch integration
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = strings.bypassLinkNativeTitle,
+                        summary = strings.bypassLinkNativeDesc,
+                        checked = linkNativeSwitch,
+                        onCheckedChange = { checked ->
+                            linkNativeSwitch = checked
+                            HookPreferences.setBypassLinkNativeSwitch(context, service, checked)
+                        },
+                    )
+                    if (linkNativeSwitch) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.bypassLinkNativeTargetTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "$linkNativeTarget%",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = strings.bypassLinkNativeTargetDesc,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Slider(
+                                value = linkNativeTarget.toFloat(),
+                                onValueChange = { raw ->
+                                    val next = raw.roundToInt().coerceIn(50, 80)
+                                    if (next != linkNativeTarget) {
+                                        linkNativeTarget = next
+                                        HookPreferences.setBypassLinkNativeTarget(context, service, next)
+                                    }
+                                },
+                                valueRange = 50f..80f,
+                            )
+                        }
                     }
                 }
             }
@@ -1054,18 +1116,27 @@ private fun grantDisableChargePermissionViaSu(): BypassNodeGrantResult {
             mkdir -p /data/adb/service.d /data/adb/modules/originhooks_bypass_perm
             cat > /data/adb/service.d/originhooks_direct_drive.sh << 'EOF'
 #!/system/bin/sh
-for N in /sys/class/cms_class/disable_charge /sys/class/cms_class/keep_chg_soc /sys/class/qcom-battery/input_suspend /sys/class/power_supply/battery/input_suspend /sys/class/cms_class/input_suspend /sys/class/power_supply/usb/input_suspend; do
-  [ -e "${'$'}N" ] && chown system:system "${'$'}N" 2>/dev/null && chmod 0664 "${'$'}N" 2>/dev/null
-done
+grant_nodes() {
+  for N in /sys/class/cms_class/disable_charge /sys/class/cms_class/keep_chg_soc /sys/class/qcom-battery/input_suspend /sys/class/power_supply/battery/input_suspend /sys/class/cms_class/input_suspend /sys/class/power_supply/usb/input_suspend; do
+    [ -e "${'$'}N" ] && chown system:system "${'$'}N" 2>/dev/null && chmod 0664 "${'$'}N" 2>/dev/null
+  done
+}
+grant_nodes
+(
+  for d in 5 15 40; do
+    sleep "${'$'}d"
+    grant_nodes
+  done
+) </dev/null >/dev/null 2>&1 &
 EOF
             chmod 0755 /data/adb/service.d/originhooks_direct_drive.sh
             cat > /data/adb/modules/originhooks_bypass_perm/module.prop << 'EOF'
 id=originhooks_bypass_perm
 name=OriginHooks Bypass Charge Permission
-version=v1.0
-versionCode=1
+version=v1.1
+versionCode=2
 author=OriginHooks
-description=Auto-grants system:system 0664 on disable_charge & keep_chg_soc on boot / TempRoot (skip_mount safe).
+description=Auto-grants system:system 0664 on disable_charge & keep_chg_soc on boot / TempRoot with delayed re-apply (skip_mount safe).
 EOF
             : > /data/adb/modules/originhooks_bypass_perm/skip_mount
             cp /data/adb/service.d/originhooks_direct_drive.sh /data/adb/modules/originhooks_bypass_perm/service.sh

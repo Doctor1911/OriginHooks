@@ -7,7 +7,7 @@ import android.provider.Settings
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
-import io.github.libxposed.api.XposedModule
+import io.github.libxposed.api.XposedInterface
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -80,7 +80,7 @@ internal object WorkbenchGates {
     }
 
     fun installCore(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -112,7 +112,7 @@ internal object WorkbenchGates {
     }
 
     private fun installFeatureFlagHook(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -153,7 +153,7 @@ internal object WorkbenchGates {
     }
 
     fun installSystemServer(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -195,7 +195,7 @@ internal object WorkbenchGates {
      * to return `INVISIBLE` and pauses/stops background apps whenever the user switches tabs in Workbench.
      */
     private fun installMultiResumeHook(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -252,7 +252,7 @@ internal object WorkbenchGates {
     }
 
     fun installUi(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -280,7 +280,7 @@ internal object WorkbenchGates {
      * snapshots so they don't render as black cards.
      */
     private fun installUiMultiResumeHook(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -446,7 +446,7 @@ internal object WorkbenchGates {
     }
 
     fun hookSettingsDeviceType(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -466,7 +466,7 @@ internal object WorkbenchGates {
     }
 
     private fun hookReturnTrue(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         className: String,
         methodName: String,
@@ -487,7 +487,7 @@ internal object WorkbenchGates {
     }
 
     private fun scheduleSettingsEnsure(
-        module: XposedModule,
+        module: XposedInterface,
         prefsProvider: () -> SharedPreferences?,
     ) {
         if (!settingsFixed.compareAndSet(false, true)) return
@@ -501,7 +501,7 @@ internal object WorkbenchGates {
         thread.start()
     }
 
-    private fun ensureSettingsNow(module: XposedModule) {
+    private fun ensureSettingsNow(module: XposedInterface) {
         val ctx = systemContext() ?: return
         val cr = ctx.contentResolver
         for (key in SECURE_KEYS) {

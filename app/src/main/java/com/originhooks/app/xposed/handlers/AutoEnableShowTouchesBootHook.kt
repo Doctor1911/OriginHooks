@@ -14,7 +14,6 @@ import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 
 /**
  * Companion system_server hook for Feature #1:
@@ -22,7 +21,7 @@ import io.github.libxposed.api.XposedModule
  * when both Feature #1 and its "auto-enable on reboot" sub-option are turned on.
  */
 class AutoEnableShowTouchesBootHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val featureEnabledKey = HookPreferences.featureEnabledKey(
@@ -32,9 +31,14 @@ class AutoEnableShowTouchesBootHook(
 
     @Volatile private var systemContext: Context? = null
     @Volatile private var receiverRegistered = false
+    @Volatile private var bootReceiver: BroadcastReceiver? = null
+    @Volatile private var checkedThisBoot = false
+    @Volatile private var tornDown = false
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun install(classLoader: ClassLoader) {
+        tornDown = false
+        checkedThisBoot = false
         runCatching {
             val cls = Class.forName("com.android.server.input.InputManagerService", false, classLoader)
             for (method in cls.declaredMethods) {
@@ -45,8 +49,8 @@ class AutoEnableShowTouchesBootHook(
                             val res = chain.proceed()
                             captureContext(chain.thisObject)
                             registerBootReceiver()
-                            // Run once shortly after systemRunning, and again on BOOT_COMPLETED / USER_UNLOCKED
-                            mainHandler.postDelayed({ maybeEnableShowTouches("systemRunning") }, 3_000L)
+                            // Progressive retries handle slow RemotePreferences after TempRoot + soft reboot
+                            scheduleBootChecks()
                             res
                         }
                 }
@@ -54,6 +58,35 @@ class AutoEnableShowTouchesBootHook(
             module.log(Log.INFO, TAG, "Hooked InputManagerService.systemRunning for boot auto-enable")
         }.onFailure { err ->
             module.log(Log.ERROR, TAG, "Failed to install boot auto-enable hook", err)
+        }
+    }
+
+    fun cleanupForHotReload() {
+        tornDown = true
+        mainHandler.removeCallbacksAndMessages(null)
+        val rx = bootReceiver
+        val ctx = systemContext
+        bootReceiver = null
+        receiverRegistered = false
+        if (rx != null && ctx != null) {
+            runCatching { ctx.unregisterReceiver(rx) }
+        }
+    }
+
+    fun onRemotePrefsChanged(key: String?) {
+        if (tornDown) return
+        if (key == null && !checkedThisBoot) {
+            mainHandler.post { maybeEnableShowTouches("late_prefs") }
+        }
+    }
+
+    private fun scheduleBootChecks() {
+        for (delayMs in longArrayOf(3_000L, 10_000L, 25_000L)) {
+            mainHandler.postDelayed({
+                if (!tornDown && !checkedThisBoot) {
+                    maybeEnableShowTouches("systemRunning+${delayMs / 1000}s")
+                }
+            }, delayMs)
         }
     }
 
@@ -78,6 +111,7 @@ class AutoEnableShowTouchesBootHook(
                 mainHandler.postDelayed({ maybeEnableShowTouches(action) }, 1_000L)
             }
         }
+        bootReceiver = receiver
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_BOOT_COMPLETED)
             addAction(Intent.ACTION_LOCKED_BOOT_COMPLETED)
@@ -97,8 +131,14 @@ class AutoEnableShowTouchesBootHook(
     }
 
     private fun maybeEnableShowTouches(trigger: String) {
-        val ctx = systemContext ?: return
+        if (tornDown) return
+        val ctx = systemContext ?: resolveSystemContext() ?: return
         val prefs = prefsProvider() ?: return
+        val hasPrefs = runCatching {
+            prefs.all.isNotEmpty() || prefs.contains(featureEnabledKey)
+        }.getOrDefault(false)
+        if (!hasPrefs) return
+        checkedThisBoot = true
         val featureOn = runCatching { prefs.getBoolean(featureEnabledKey, false) }.getOrDefault(false)
         val autoBootOn = runCatching { prefs.getBoolean(autoBootKey, false) }.getOrDefault(false)
         if (!featureOn || !autoBootOn) return
@@ -117,6 +157,14 @@ class AutoEnableShowTouchesBootHook(
             Binder.restoreCallingIdentity(token)
         }
     }
+
+    private fun resolveSystemContext(): Context? = runCatching {
+        val atCls = Class.forName("android.app.ActivityThread")
+        val cur = atCls.getDeclaredMethod("currentActivityThread").invoke(null)
+        (atCls.getDeclaredMethod("getSystemContext").invoke(cur) as? Context)?.also {
+            systemContext = it
+        }
+    }.getOrNull()
 
     companion object {
         private const val TAG = "OriginHooks/BootShowTouches"

@@ -22,7 +22,6 @@ import com.originhooks.app.touchdot.TouchDotConfig
 import com.originhooks.app.touchdot.TouchDotGifDecoder
 import com.originhooks.app.touchdot.TouchDotRenderer
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
 import kotlin.math.abs
@@ -33,7 +32,7 @@ import kotlin.math.abs
  * automatic live reload on preference change (no reboot needed).
  */
 class TouchDotSystemHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(

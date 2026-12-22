@@ -1,7 +1,5 @@
 package com.originhooks.app.ui.miuix
 
-import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -81,16 +79,16 @@ fun AiToHistorySettingsScreen(
     }
 
     if (showAppPicker) {
-        SingleAppPickerSubScreen(
-            title = strings.aiBtnPickAppTitle,
-            searchHint = strings.fcmSearchHint,
-            selectedPackage = customPkg,
-            loadApps = { ctx -> scanLaunchableApps(ctx) },
-            onSelectPackage = { pkg ->
-                customPkg = pkg
-                HookPreferences.setAiBtnCustomPkg(context, OriginHooksApplication.currentService, pkg)
+        AppAndActivityPickerSubScreen(
+            context = context,
+            strings = strings,
+            initialTarget = customPkg,
+            onDismiss = { showAppPicker = false },
+            onSelect = { target ->
+                customPkg = target
+                HookPreferences.setAiBtnCustomPkg(context, OriginHooksApplication.currentService, target)
+                showAppPicker = false
             },
-            onBack = { showAppPicker = false },
         )
         return
     }
@@ -109,15 +107,8 @@ fun AiToHistorySettingsScreen(
         )
     }
     val selectedActionIdx = AI_BTN_ACTIONS.indexOf(selectedAction).let { if (it >= 0) it else 0 }
-    val customAppLabel = remember(customPkg) {
-        if (customPkg.isBlank()) {
-            ""
-        } else {
-            runCatching {
-                val ai = context.packageManager.getApplicationInfo(customPkg, 0)
-                context.packageManager.getApplicationLabel(ai).toString()
-            }.getOrDefault(customPkg)
-        }
+    val customTargetDisplay = remember(customPkg) {
+        formatCustomTargetDisplay(context, customPkg)
     }
 
     BackHandler(onBack = onBack)
@@ -226,17 +217,16 @@ fun AiToHistorySettingsScreen(
                             val next = AI_BTN_ACTIONS.getOrElse(idx) { HookPreferences.AI_ACTION_NOTIF_HISTORY }
                             selectedAction = next
                             HookPreferences.setAiBtnAction(context, OriginHooksApplication.currentService, next)
+                            if (next == HookPreferences.AI_ACTION_CUSTOM_APP && customPkg.isBlank()) {
+                                showAppPicker = true
+                            }
                         },
                     )
                     if (selectedAction == HookPreferences.AI_ACTION_CUSTOM_APP) {
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         AppPickerEntryRow(
                             title = strings.aiBtnPickAppTitle,
-                            summary = if (customPkg.isBlank()) {
-                                strings.aiBtnPickAppUnset
-                            } else {
-                                "$customAppLabel ($customPkg)"
-                            },
+                            summary = customTargetDisplay.ifBlank { strings.aiBtnPickAppUnset },
                             onClick = { showAppPicker = true },
                         )
                     }
@@ -276,20 +266,4 @@ fun AiToHistorySettingsScreen(
             )
         }
     }
-}
-
-private fun scanLaunchableApps(context: Context): List<PickerAppItem> {
-    val pm = context.packageManager
-    val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-    val resolved = runCatching { pm.queryIntentActivities(launcherIntent, 0) }
-        .getOrDefault(emptyList())
-    val seen = HashSet<String>()
-    val out = ArrayList<PickerAppItem>(resolved.size)
-    for (ri in resolved) {
-        val pkg = ri.activityInfo?.packageName ?: continue
-        if (!seen.add(pkg)) continue
-        val label = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(pkg).ifBlank { pkg }
-        out.add(PickerAppItem(packageName = pkg, label = label))
-    }
-    return out.sortedBy { it.label.lowercase() }
 }

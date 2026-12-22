@@ -6,7 +6,6 @@ import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 
 /**
  * Feature #5: Replaces the KernelSU block_vivo_ota system.prop module with pure LSPosed hooks.
@@ -19,7 +18,7 @@ import io.github.libxposed.api.XposedModule
  *   (ro.vendor.seed.notification.isEnable_1 / isEnable_3 = 0).
  */
 class BlockVivoOtaHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val packageName: String,
     private val prefsProvider: () -> SharedPreferences?,
 ) {

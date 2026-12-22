@@ -60,6 +60,7 @@ data class OriginHooksUiState(
     val isSystemUiPluginScopeGranted: Boolean,
     val isMusicWidgetScopeGranted: Boolean,
     val isGameCubeScopeGranted: Boolean,
+    val isPackageInstallerScopeGranted: Boolean,
     val updateAvailable: ReleaseInfo?,
     val isCheckingUpdate: Boolean,
     val updateStatusMessage: String?,
@@ -299,13 +300,36 @@ fun OriginHooksApp() {
         when (settings.language) {
             AppLanguage.VI -> VietnameseStrings
             AppLanguage.EN -> EnglishStrings
-            AppLanguage.RU -> RussianStrings
             AppLanguage.ZH -> ChineseStrings
+            AppLanguage.ZH_TW -> TraditionalChineseStrings
+            AppLanguage.RU -> RussianStrings
+            AppLanguage.UK -> UkrainianStrings
+            AppLanguage.ID -> IndonesianStrings
+            AppLanguage.TH -> ThaiStrings
+            AppLanguage.ES -> SpanishStrings
+            AppLanguage.PT -> PortugueseStrings
+            AppLanguage.JA -> JapaneseStrings
+            AppLanguage.KO -> KoreanStrings
             AppLanguage.SYSTEM -> {
-                when (Locale.getDefault().language.lowercase(Locale.ROOT)) {
+                val loc = Locale.getDefault()
+                val lang = loc.language.lowercase(Locale.ROOT)
+                val country = loc.country.uppercase(Locale.ROOT)
+                val script = loc.script
+                when (lang) {
                     "vi" -> VietnameseStrings
+                    "zh" -> if (script.equals("Hant", true) || country in setOf("TW", "HK", "MO")) {
+                        TraditionalChineseStrings
+                    } else {
+                        ChineseStrings
+                    }
                     "ru" -> RussianStrings
-                    "zh" -> ChineseStrings
+                    "uk" -> UkrainianStrings
+                    "id", "in" -> IndonesianStrings
+                    "th" -> ThaiStrings
+                    "es" -> SpanishStrings
+                    "pt" -> PortugueseStrings
+                    "ja" -> JapaneseStrings
+                    "ko" -> KoreanStrings
                     else -> EnglishStrings
                 }
             }
@@ -409,6 +433,7 @@ fun OriginHooksApp() {
         isSystemUiPluginScopeGranted = HookPreferences.isSystemUiPluginScopeGranted(xposedService),
         isMusicWidgetScopeGranted = HookPreferences.isMusicWidgetScopeGranted(xposedService),
         isGameCubeScopeGranted = HookPreferences.isGameCubeScopeGranted(xposedService),
+        isPackageInstallerScopeGranted = HookPreferences.isPackageInstallerScopeGranted(xposedService),
         updateAvailable = updateAvailable,
         isCheckingUpdate = isCheckingUpdate,
         updateStatusMessage = updateStatusMessage,

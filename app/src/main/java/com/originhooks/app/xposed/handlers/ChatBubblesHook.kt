@@ -12,7 +12,6 @@ import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -31,7 +30,7 @@ import java.lang.reflect.Method
  *   and hides status bar notification icons.
  */
 class ChatBubblesSystemHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_CHAT_BUBBLES)
@@ -303,7 +302,7 @@ class ChatBubblesSystemHook(
  * `VisualInterruptionDecisionProviderImpl` bubble decisions) so disabled apps never pop bubbles.
  */
 class ChatBubblesSystemUiHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_CHAT_BUBBLES)

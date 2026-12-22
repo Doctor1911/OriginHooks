@@ -16,7 +16,6 @@ import android.view.WindowManager
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Method
 import java.util.Collections
 import java.util.WeakHashMap
@@ -33,7 +32,7 @@ import kotlin.math.min
  *    while automatically overriding Vivo's conflicting bottom-left Small Window gesture.
  */
 class CtsVivoGestureHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(

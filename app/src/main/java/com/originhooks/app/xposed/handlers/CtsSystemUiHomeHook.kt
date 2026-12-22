@@ -10,7 +10,6 @@ import android.view.View
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Field
 
 /**
@@ -18,7 +17,7 @@ import java.lang.reflect.Field
  * to launch Circle to Search natively (supports both OriginOS 6 `.views.*` and OriginOS 5 packages).
  */
 class CtsSystemUiHomeHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(

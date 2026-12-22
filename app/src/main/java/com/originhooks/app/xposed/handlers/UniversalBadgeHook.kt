@@ -18,7 +18,6 @@ import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
@@ -42,7 +41,7 @@ import java.util.concurrent.ConcurrentHashMap
  *   `com.bbk.launcher2` — even if `com.vivo.abe` is disabled!
  */
 class UniversalBadgeHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_UNIVERSAL_BADGE)
@@ -489,7 +488,7 @@ class UniversalBadgeHook(
  * Gracefully skipped on OriginOS 6 where `NotificationOpsManager` is absent.
  */
 class UniversalBadgeSystemUiHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_UNIVERSAL_BADGE)

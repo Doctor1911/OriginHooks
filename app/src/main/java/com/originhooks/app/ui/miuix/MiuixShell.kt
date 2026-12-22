@@ -107,9 +107,19 @@ fun MiuixShell(
     val extrasListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
     var openExtraItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openDiagnosticsScreen by rememberSaveable { mutableStateOf(false) }
     var collapsedCategories by remember { mutableStateOf(FeatureCategory.entries.toSet()) }
 
     MiuixTheme(controller = themeController) {
+        if (openDiagnosticsScreen) {
+            DiagnosticsScreen(
+                onForceStopPackages = actions.onForceStopPackages,
+                onOpenUrl = actions.onOpenUrl,
+                onBack = { openDiagnosticsScreen = false },
+            )
+            return@MiuixTheme
+        }
+
         val activeExtraId = openExtraItemId
         if (activeExtraId != null) {
             ExtraItemDetailScreen(
@@ -559,6 +569,30 @@ fun MiuixShell(
                 )
                 return@MiuixTheme
             }
+
+            FeatureRegistry.FEATURE_STATUS_BAR_DOUBLE_TAP -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_STATUS_BAR_DOUBLE_TAP }
+                    ?.isEnabled == true
+                StatusBarDoubleTapSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
+
+            FeatureRegistry.FEATURE_CLEAN_PACKAGE_INSTALLER -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_CLEAN_PACKAGE_INSTALLER }
+                    ?.isEnabled == true
+                CleanPackageInstallerSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isPackageInstallerScopeGranted = state.isPackageInstallerScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return@MiuixTheme
+            }
         }
 
         val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
@@ -634,6 +668,7 @@ fun MiuixShell(
                     actions = actions,
                     listState = settingsListState,
                     contentPadding = innerPadding,
+                    onOpenDiagnostics = { openDiagnosticsScreen = true },
                     modifier = listModifier,
                 )
             }
@@ -1440,18 +1475,28 @@ private fun MiuixSettingsTab(
     actions: OriginHooksActions,
     listState: LazyListState,
     contentPadding: PaddingValues,
+    onOpenDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
     var showUpdateDialog by remember { mutableStateOf(false) }
     val themeOptions = listOf(strings.themeSystem, strings.themeLight, strings.themeDark)
-    val languageOptions = listOf(
-        strings.languageSystem,
-        strings.languageVi,
-        strings.languageEn,
-        strings.languageRu,
-        strings.languageZh,
+    val languageEntries = listOf(
+        AppLanguage.SYSTEM to strings.languageSystem,
+        AppLanguage.VI to "Tiếng Việt",
+        AppLanguage.EN to "English",
+        AppLanguage.ZH to "简体中文",
+        AppLanguage.ZH_TW to "繁體中文",
+        AppLanguage.RU to "Русский",
+        AppLanguage.UK to "Українська",
+        AppLanguage.ID to "Bahasa Indonesia",
+        AppLanguage.TH to "ภาษาไทย",
+        AppLanguage.ES to "Español",
+        AppLanguage.PT to "Português",
+        AppLanguage.JA to "日本語",
+        AppLanguage.KO to "한국어",
     )
+    val languageOptions = languageEntries.map { it.second }
 
     LazyColumn(
         state = listState,
@@ -1572,26 +1617,26 @@ private fun MiuixSettingsTab(
         }
 
         item {
+            SmallTitle(text = strings.diagSectionTitle)
+            Card(modifier = Modifier.fillMaxWidth()) {
+                AppPickerEntryRow(
+                    title = strings.diagEntryTitle,
+                    summary = strings.diagEntryDesc,
+                    valueText = strings.diagEntryBtn,
+                    onClick = onOpenDiagnostics,
+                )
+            }
+        }
+
+        item {
             SmallTitle(text = strings.languageSection)
             Card(modifier = Modifier.fillMaxWidth()) {
                 OverlayDropdownPreference(
                     title = strings.languageTitle,
                     items = languageOptions,
-                    selectedIndex = when (state.settings.language) {
-                        AppLanguage.SYSTEM -> 0
-                        AppLanguage.VI -> 1
-                        AppLanguage.EN -> 2
-                        AppLanguage.RU -> 3
-                        AppLanguage.ZH -> 4
-                    },
+                    selectedIndex = languageEntries.indexOfFirst { it.first == state.settings.language }.coerceAtLeast(0),
                     onSelectedIndexChange = { idx ->
-                        val lang = when (idx) {
-                            1 -> AppLanguage.VI
-                            2 -> AppLanguage.EN
-                            3 -> AppLanguage.RU
-                            4 -> AppLanguage.ZH
-                            else -> AppLanguage.SYSTEM
-                        }
+                        val lang = languageEntries.getOrNull(idx)?.first ?: AppLanguage.SYSTEM
                         actions.onChangeLanguage(lang)
                     },
                 )

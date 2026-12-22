@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.database.ContentObserver
 import android.os.BatteryManager
 import android.os.Binder
 import android.os.Handler
@@ -18,7 +19,6 @@ import com.originhooks.app.data.BypassScheduleRule
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.io.File
 import java.io.FileOutputStream
 import java.lang.reflect.Field
@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
  *   `/data/adb/service.d/originhooks_direct_drive.sh` from OriginHooks Settings UI).
  */
 class AutoBypassChargeHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE)
@@ -51,6 +51,11 @@ class AutoBypassChargeHook(
     @Volatile private var cutoffMode: String = HookPreferences.BYPASS_MODE_DIRECT_DRIVE
     @Volatile private var normalFullAction: String = HookPreferences.NORMAL_FULL_KEEP
     @Volatile private var scheduleRules: List<BypassScheduleRule> = emptyList()
+    @Volatile private var linkNativeSwitch: Boolean = true
+    @Volatile private var nativeSwitchTargetPercent: Int = 60
+    @Volatile private var lastNativeTarget: Int = -1
+    @Volatile private var activeFromNativeSwitch: Boolean = false
+    @Volatile private var nativeSwitchObserverRegistered: Boolean = false
     @Volatile private var activeCutoffMode: String? = null
     @Volatile private var lastAppliedRuleKey: String? = null
     @Volatile private var lastAppliedTarget: Int = -1
@@ -59,6 +64,10 @@ class AutoBypassChargeHook(
     @Volatile private var healthInfoField: Field? = null
     @Volatile private var batteryServiceRef: Any? = null
     @Volatile private var scheduleReceiverRegistered: Boolean = false
+    @Volatile private var configLoaded: Boolean = false
+    @Volatile private var alarmSyncedOnce: Boolean = false
+    @Volatile private var lastRawScheduleRules: String? = null
+    @Volatile private var tornDown: Boolean = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -79,13 +88,94 @@ class AutoBypassChargeHook(
         }
     }
 
+    private val nativeSwitchObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean) {
+            if (tornDown) return
+            mainHandler.post {
+                if (tornDown) return@post
+                evaluateFromSystemSnapshot()
+                // Follow-up re-assert in case iqoo.powersaving writes charger nodes asynchronously
+                if (enabled && linkNativeSwitch && isNativeDirectChargeSwitchOn()) {
+                    mainHandler.postDelayed({
+                        if (!tornDown) evaluateFromSystemSnapshot()
+                    }, 1_500L)
+                }
+            }
+        }
+    }
+
     fun install(classLoader: ClassLoader) {
+        tornDown = false
         reloadConfig()
         hookBatteryService(classLoader)
+        scheduleBootstrapRetry(attempt = 0, delayMs = 15_000L)
+    }
+
+    fun cleanupForHotReload() {
+        tornDown = true
+        mainHandler.removeCallbacksAndMessages(null)
+        if (scheduleReceiverRegistered) {
+            runCatching { getSystemContext()?.unregisterReceiver(scheduleReceiver) }
+            scheduleReceiverRegistered = false
+        }
+        if (nativeSwitchObserverRegistered) {
+            runCatching { getSystemContext()?.contentResolver?.unregisterContentObserver(nativeSwitchObserver) }
+            nativeSwitchObserverRegistered = false
+        }
+    }
+
+    private fun ensureNativeSwitchObserver(): Boolean {
+        if (nativeSwitchObserverRegistered) return true
+        val ctx = getSystemContext() ?: return false
+        val ok = runCatching {
+            val uri = Settings.Secure.getUriFor(SETTING_VIVO_DIRECT_CHARGE)
+            ctx.contentResolver.registerContentObserver(uri, false, nativeSwitchObserver)
+            true
+        }.getOrDefault(false)
+        if (ok) {
+            nativeSwitchObserverRegistered = true
+            module.log(Log.INFO, TAG, "Observing native Sạc nhánh switch ($SETTING_VIVO_DIRECT_CHARGE)")
+        }
+        return ok
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun isNativeDirectChargeSwitchOn(): Boolean {
+        val ctx = getSystemContext()
+        if (ctx != null) {
+            val token = Binder.clearCallingIdentity()
+            try {
+                if (Settings.Secure.getInt(ctx.contentResolver, SETTING_VIVO_DIRECT_CHARGE, 0) == 1) {
+                    return true
+                }
+            } catch (_: Throwable) {
+            } finally {
+                Binder.restoreCallingIdentity(token)
+            }
+        }
+        // Legacy OriginOS 5 / game-only direct charge fallback
+        return runCatching {
+            val spCls = Class.forName("android.os.SystemProperties")
+            val getM = spCls.getMethod("get", String::class.java, String::class.java)
+            (getM.invoke(null, PROP_VIVO_GAME_BYPASS_FLAG, "0") as? String) == "1"
+        }.getOrDefault(false)
+    }
+
+    private fun scheduleBootstrapRetry(attempt: Int, delayMs: Long) {
         mainHandler.postDelayed({
-            publishNodeAccessState()
-            syncScheduleAlarm()
-        }, 15_000L)
+            if (tornDown) return@postDelayed
+            reloadConfig()
+            val nodePublished = publishNodeAccessState()
+            val observerReady = ensureNativeSwitchObserver()
+            val alarmSynced = syncScheduleAlarm()
+            if (enabled) {
+                evaluateFromSystemSnapshot()
+            }
+            val needsMoreRetry = !configLoaded || !nodePublished || !observerReady || (enabled && !alarmSynced)
+            if (needsMoreRetry && attempt < BOOTSTRAP_RETRY_DELAYS_MS.size) {
+                scheduleBootstrapRetry(attempt + 1, BOOTSTRAP_RETRY_DELAYS_MS[attempt])
+            }
+        }, delayMs)
     }
 
     fun exportState(out: MutableMap<String, Any>) {
@@ -101,6 +191,7 @@ class AutoBypassChargeHook(
         reloadConfig()
         mainHandler.post {
             publishNodeAccessState()
+            ensureNativeSwitchObserver()
             evaluateFromSystemSnapshot()
             syncScheduleAlarm()
         }
@@ -119,11 +210,14 @@ class AutoBypassChargeHook(
             key == HookPreferences.KEY_BYPASS_SCHEDULE_END_HOUR ||
             key == HookPreferences.KEY_BYPASS_SCHEDULE_TARGET_PERCENT ||
             key == HookPreferences.KEY_BYPASS_SCHEDULE_MODE ||
-            key == HookPreferences.KEY_BYPASS_NODE_RECHECK_TS
+            key == HookPreferences.KEY_BYPASS_NODE_RECHECK_TS ||
+            key == HookPreferences.KEY_BYPASS_LINK_NATIVE_SWITCH ||
+            key == HookPreferences.KEY_BYPASS_LINK_NATIVE_TARGET
         ) {
             reloadConfig()
             mainHandler.post {
                 publishNodeAccessState()
+                ensureNativeSwitchObserver()
                 evaluateFromSystemSnapshot()
                 syncScheduleAlarm()
             }
@@ -133,8 +227,14 @@ class AutoBypassChargeHook(
     private fun reloadConfig() {
         val prefs = prefsProvider()
         if (prefs == null) {
+            configLoaded = false
             enabled = false
             return
+        }
+        val allSize = runCatching { prefs.all.size }.getOrDefault(-1)
+        val hasEnabledKey = runCatching { prefs.contains(enabledKey) }.getOrDefault(false)
+        if (allSize > 0 || hasEnabledKey) {
+            configLoaded = true
         }
         enabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
         targetPercent = runCatching {
@@ -149,17 +249,27 @@ class AutoBypassChargeHook(
         normalFullAction = runCatching {
             prefs.getString(HookPreferences.KEY_BYPASS_NORMAL_FULL_ACTION, HookPreferences.NORMAL_FULL_KEEP)
         }.getOrNull().orEmpty().ifEmpty { HookPreferences.NORMAL_FULL_KEEP }
+        linkNativeSwitch = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_BYPASS_LINK_NATIVE_SWITCH, true)
+        }.getOrDefault(true)
+        nativeSwitchTargetPercent = runCatching {
+            prefs.getInt(HookPreferences.KEY_BYPASS_LINK_NATIVE_TARGET, 60)
+        }.getOrDefault(60).coerceIn(50, 80)
 
         val rawRules = runCatching {
             prefs.getString(HookPreferences.KEY_BYPASS_SCHEDULE_RULES, "")
         }.getOrNull().orEmpty()
-        scheduleRules = if (rawRules.isNotBlank()) {
-            HookPreferences.parseBypassScheduleRules(rawRules)
+        if (rawRules.isNotBlank()) {
+            if (rawRules != lastRawScheduleRules) {
+                scheduleRules = HookPreferences.parseBypassScheduleRules(rawRules)
+                lastRawScheduleRules = rawRules
+            }
         } else {
+            lastRawScheduleRules = ""
             val legacyEnabled = runCatching {
                 prefs.getBoolean(HookPreferences.KEY_BYPASS_SCHEDULE_ENABLED, false)
             }.getOrDefault(false)
-            if (legacyEnabled) {
+            scheduleRules = if (legacyEnabled) {
                 listOf(
                     BypassScheduleRule(
                         id = "legacy_1",
@@ -231,8 +341,8 @@ class AutoBypassChargeHook(
 
     @Volatile private var lastPublishedNodeState: String? = null
 
-    private fun publishNodeAccessState() {
-        val ctx = getSystemContext() ?: return
+    private fun publishNodeAccessState(): Boolean {
+        val ctx = getSystemContext() ?: return false
         val dcFile = File(NODE_DISABLE_CHARGE)
         val dcExists = dcFile.exists()
         val dcWritable = dcExists && dcFile.canWrite()
@@ -247,13 +357,15 @@ class AutoBypassChargeHook(
             dcWritable || suspWritable -> STATE_PARTIAL
             else -> STATE_DENIED
         }
-        if (state == lastPublishedNodeState) return
+        if (state == lastPublishedNodeState) return true
         val token = Binder.clearCallingIdentity()
-        try {
+        return try {
             Settings.Global.putString(ctx.contentResolver, SETTING_NODE_STATE, state)
             lastPublishedNodeState = state
+            true
         } catch (_: Throwable) {
             // ignore during early boot before SettingsProvider is ready
+            false
         } finally {
             Binder.restoreCallingIdentity(token)
         }
@@ -332,15 +444,19 @@ class AutoBypassChargeHook(
      * the device is in deep Doze sleep and OriginHooks app is completely closed.
      */
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
-    private fun syncScheduleAlarm() {
-        val ctx = getSystemContext() ?: return
-        val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pi = PendingIntent.getBroadcast(
-            ctx,
-            SCHEDULE_ALARM_REQ_CODE,
-            Intent(ACTION_SCHEDULE_TICK).setPackage(ctx.packageName),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+    private fun syncScheduleAlarm(): Boolean {
+        val ctx = getSystemContext() ?: return false
+        val am = runCatching {
+            ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        }.getOrNull() ?: return false
+        val pi = runCatching {
+            PendingIntent.getBroadcast(
+                ctx,
+                SCHEDULE_ALARM_REQ_CODE,
+                Intent(ACTION_SCHEDULE_TICK).setPackage(ctx.packageName),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }.getOrNull() ?: return false
 
         val boundaryMinutes = scheduleRules
             .asSequence()
@@ -351,35 +467,45 @@ class AutoBypassChargeHook(
 
         if (!enabled || boundaryMinutes.isEmpty()) {
             runCatching { am.cancel(pi) }
-            return
+            if (configLoaded) alarmSyncedOnce = true
+            return configLoaded
         }
 
         if (!scheduleReceiverRegistered) {
-            runCatching {
+            val registered = runCatching {
                 val filter = IntentFilter().apply {
                     addAction(ACTION_SCHEDULE_TICK)
                     addAction(Intent.ACTION_TIME_CHANGED)
                     addAction(Intent.ACTION_TIMEZONE_CHANGED)
                 }
                 ctx.registerReceiver(scheduleReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                true
+            }.getOrDefault(false)
+            if (registered) {
                 scheduleReceiverRegistered = true
             }
         }
 
         val now = System.currentTimeMillis()
-        val nextTrigger = computeNextBoundaryMillis(now, boundaryMinutes) ?: return
-        runCatching {
+        val nextTrigger = computeNextBoundaryMillis(now, boundaryMinutes) ?: return false
+        return runCatching {
             am.cancel(pi)
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTrigger, pi)
+            alarmSyncedOnce = true
             module.log(
                 Log.INFO,
                 TAG,
                 "Scheduled bypass alarm (${boundaryMinutes.size} boundaries) in ${(nextTrigger - now) / 1000L}s",
             )
+            true
         }.onFailure { err ->
-            runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTrigger, pi) }
-            module.log(Log.WARN, TAG, "Exact alarm fallback: ${err.message}")
-        }
+            val fallbackOk = runCatching {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTrigger, pi)
+                alarmSyncedOnce = true
+                true
+            }.getOrDefault(false)
+            module.log(Log.WARN, TAG, "Exact alarm fallback (ok=$fallbackOk): ${err.message}")
+        }.getOrDefault(alarmSyncedOnce)
     }
 
     @SuppressLint("PrivateApi")
@@ -411,9 +537,18 @@ class AutoBypassChargeHook(
     }
 
     private fun evaluateBypassState(level: Int, plugged: Boolean) {
+        // Always refresh from RemotePreferences (in-memory map) so targetPercent / rules
+        // can never stay stale if an IPC preference-change callback is missed after Hot Reload.
+        reloadConfig()
+        if (enabled && !alarmSyncedOnce && scheduleRules.any { it.enabled && it.startMinute != it.endMinute }) {
+            mainHandler.post { if (!tornDown && !alarmSyncedOnce) syncScheduleAlarm() }
+        }
         lastObservedLevel = level
         lastObservedPlugged = plugged
         publishNodeAccessState()
+        if (!nativeSwitchObserverRegistered) {
+            ensureNativeSwitchObserver()
+        }
 
         val policy = resolveActivePolicy()
         val target = policy.targetPercent.coerceIn(20, 100)
@@ -422,9 +557,102 @@ class AutoBypassChargeHook(
         val currentRuleKey = policy.matchedRule ?: "default"
         val isInputSuspendActive = activeCutoffMode == HookPreferences.BYPASS_MODE_INPUT_SUSPEND
 
-        // Always restore normal charging if disabled, at critical battery floor (<= 15%),
-        // or if the active policy is Normal Charging (no limit).
-        if (!enabled || level <= 15 || desired == HookPreferences.BYPASS_MODE_NORMAL) {
+        // Always restore normal charging if disabled or at critical battery floor (<= 15%).
+        if (!enabled || level <= 15) {
+            if (activeCutoffMode != null || activeFromNativeSwitch || readNodeInt(NODE_DISABLE_CHARGE) == 1 || isInputSuspendNodeActive()) {
+                clearAllCutoffNodes()
+                activeCutoffMode = null
+                activeFromNativeSwitch = false
+                lastNativeTarget = -1
+                module.log(
+                    Log.INFO,
+                    TAG,
+                    "Cutoff OFF (enabled=$enabled level=$level% mode=$desired rule=$currentRuleKey)",
+                )
+            }
+            lastAppliedRuleKey = currentRuleKey
+            lastAppliedTarget = target
+            return
+        }
+
+        // Native OriginOS "Sạc nhánh" switch hook (Quick Settings tile & GameCube sidebar):
+        // When ON + plugged (> 15%), charge up to nativeSwitchTargetPercent (50-80%) then hold via
+        // hardware Direct Drive (disable_charge=1), overriding stock iqoo.powersaving and auto-pausing Charge Boost.
+        val nativeSwitchOn = linkNativeSwitch && isNativeDirectChargeSwitchOn()
+        if (nativeSwitchOn && plugged) {
+            val nativeTarget = nativeSwitchTargetPercent.coerceIn(50, 80)
+            val nativeResumeAt = (nativeTarget - policy.resumeDelta.coerceIn(1, 10)).coerceAtLeast(15)
+
+            // If user raised nativeTarget above current level while already active, release to charge up
+            if (activeFromNativeSwitch && lastNativeTarget in 50..80 && nativeTarget > lastNativeTarget && level < nativeTarget) {
+                clearAllCutoffNodes()
+                activeCutoffMode = null
+                activeFromNativeSwitch = false
+                module.log(
+                    Log.INFO,
+                    TAG,
+                    "Native Sạc nhánh target raised ($lastNativeTarget% -> $nativeTarget%) at $level% -> resuming charge",
+                )
+            }
+            lastNativeTarget = nativeTarget
+
+            if (level >= nativeTarget) {
+                val needsReapply = activeCutoffMode != HookPreferences.BYPASS_MODE_DIRECT_DRIVE ||
+                    !activeFromNativeSwitch ||
+                    readNodeInt(NODE_DISABLE_CHARGE) != 1 ||
+                    isInputSuspendNodeActive()
+                if (needsReapply) {
+                    writeInputSuspendNode(false)
+                    if (writeNode(NODE_DISABLE_CHARGE, "1")) {
+                        activeCutoffMode = HookPreferences.BYPASS_MODE_DIRECT_DRIVE
+                        activeFromNativeSwitch = true
+                        module.log(
+                            Log.INFO,
+                            TAG,
+                            "Direct Drive ON via native Sạc nhánh switch at $level% (target=$nativeTarget%)",
+                        )
+                    }
+                }
+            } else if (!activeFromNativeSwitch || level <= nativeResumeAt) {
+                // Below target: keep charging enabled until reaching nativeTarget (overrides stock iqoo.powersaving)
+                if (activeCutoffMode != null || activeFromNativeSwitch || readNodeInt(NODE_DISABLE_CHARGE) == 1 || isInputSuspendNodeActive()) {
+                    clearAllCutoffNodes()
+                    activeCutoffMode = null
+                    activeFromNativeSwitch = false
+                    module.log(
+                        Log.INFO,
+                        TAG,
+                        "Native Sạc nhánh charging $level% -> $nativeTarget% (resumeAt=$nativeResumeAt%)",
+                    )
+                }
+            } else {
+                // Hysteresis band (nativeResumeAt < level < nativeTarget): maintain Direct Drive
+                if (readNodeInt(NODE_DISABLE_CHARGE) != 1 || isInputSuspendNodeActive()) {
+                    writeInputSuspendNode(false)
+                    writeNode(NODE_DISABLE_CHARGE, "1")
+                }
+            }
+            lastAppliedRuleKey = currentRuleKey
+            lastAppliedTarget = target
+            return
+        } else if (activeFromNativeSwitch || lastNativeTarget != -1) {
+            // Native switch was just turned OFF (or unplugged) -> release manual override immediately
+            // if current battery is below the auto-bypass target or in Normal Charging mode.
+            val wasNativeActive = activeFromNativeSwitch
+            activeFromNativeSwitch = false
+            lastNativeTarget = -1
+            if (wasNativeActive && (!plugged || desired == HookPreferences.BYPASS_MODE_NORMAL || level < target)) {
+                clearAllCutoffNodes()
+                activeCutoffMode = null
+                module.log(
+                    Log.INFO,
+                    TAG,
+                    "Native Sạc nhánh OFF at $level% (plugged=$plugged target=$target%) -> released",
+                )
+            }
+        }
+
+        if (desired == HookPreferences.BYPASS_MODE_NORMAL) {
             if (activeCutoffMode != null || readNodeInt(NODE_DISABLE_CHARGE) == 1 || isInputSuspendNodeActive()) {
                 clearAllCutoffNodes()
                 activeCutoffMode = null
@@ -578,6 +806,8 @@ class AutoBypassChargeHook(
             }
             true
         }.onFailure { err ->
+            lastPublishedNodeState = null
+            publishNodeAccessState()
             module.log(Log.WARN, TAG, "Cannot write $path (grant su permission in OriginHooks UI): ${err.message}")
         }.getOrDefault(false)
     }
@@ -596,6 +826,9 @@ class AutoBypassChargeHook(
         private const val TAG = "OriginHooks/AutoBypass"
         private const val ACTION_SCHEDULE_TICK = "io.github.doctor1911.originhooks.ACTION_BYPASS_SCHEDULE_TICK"
         private const val SCHEDULE_ALARM_REQ_CODE = 3106
+        private const val SETTING_VIVO_DIRECT_CHARGE = "settings_battery_charge_director"
+        private const val PROP_VIVO_GAME_BYPASS_FLAG = "persist.vivo.game_bypass_charge_flag"
+        private val BOOTSTRAP_RETRY_DELAYS_MS = longArrayOf(20_000L, 40_000L, 60_000L)
         const val SETTING_NODE_STATE = "originhooks_bypass_node_state"
         const val STATE_READY = "ready"
         const val STATE_PARTIAL = "partial"

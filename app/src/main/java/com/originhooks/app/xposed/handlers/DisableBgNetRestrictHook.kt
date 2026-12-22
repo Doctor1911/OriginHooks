@@ -8,7 +8,6 @@ import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Method
 
 /**
@@ -17,7 +16,7 @@ import java.lang.reflect.Method
  * replacing the old overlayfs ZIP module with instant live ON/OFF toggling.
  */
 class DisableBgNetRestrictHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(

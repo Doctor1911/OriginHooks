@@ -15,7 +15,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.SparseArray
 import android.view.SurfaceControl
-import io.github.libxposed.api.XposedModule
+import io.github.libxposed.api.XposedInterface
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -49,7 +49,7 @@ internal object WorkbenchDesktopEntry {
     private val main = Handler(Looper.getMainLooper())
 
     fun install(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -96,7 +96,7 @@ internal object WorkbenchDesktopEntry {
     }
 
     private fun hookApplicationLifecycle(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -337,7 +337,7 @@ internal object WorkbenchLauncherEntryHook {
     private const val SYSTEMUI_PKG = "com.android.systemui"
 
     fun install(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {

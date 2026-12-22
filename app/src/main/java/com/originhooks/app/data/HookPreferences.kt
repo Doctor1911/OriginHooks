@@ -31,6 +31,7 @@ object HookPreferences {
     const val KEY_OTA_BLOCK_SPACE_NOTIF = "ota_block_space_notif"
     const val KEY_OTA_BLOCK_DEVICE_NOTIF = "ota_block_device_notif"
     const val KEY_FORCE_STOP_REQUEST = "force_stop_request"
+    const val KEY_DIAG_PROBE_REQUEST = "diag_probe_request"
     const val KEY_WIFI_FLOW_SHOW_WIFI = "wifi_flow_show_wifi"
     const val KEY_WIFI_FLOW_SHOW_MOBILE = "wifi_flow_show_mobile"
     const val KEY_WIFI_FLOW_PERIOD_MODE = "wifi_flow_period_mode"
@@ -169,6 +170,9 @@ object HookPreferences {
     const val KEY_BYPASS_SCHEDULE_MODE = "bypass_schedule_mode"
     const val KEY_BYPASS_SCHEDULE_RULES = "bypass_schedule_rules_json"
     const val KEY_BYPASS_NODE_RECHECK_TS = "bypass_node_recheck_ts"
+    const val KEY_BYPASS_LINK_NATIVE_SWITCH = "bypass_link_native_switch"
+    const val KEY_BYPASS_LINK_NATIVE_TARGET = "bypass_link_native_target"
+    const val KEY_EXTRA_KSU_HIDE_JAILBREAK = "extra_ksu_hide_jailbreak"
     const val BYPASS_MODE_DIRECT_DRIVE = "direct_drive"
     const val BYPASS_MODE_INPUT_SUSPEND = "input_suspend"
     const val BYPASS_MODE_NORMAL = "normal"
@@ -204,6 +208,19 @@ object HookPreferences {
     const val KEY_SB_LOCK_LEFT_TEXT_SP = "sb_lock_left_text_sp"
     const val KEY_SB_LOCK_LEFT_OFFSET_Y_DP = "sb_lock_left_offset_y_dp"
     const val KEY_SB_LOCK_LEFT_OFFSET_X_DP = "sb_lock_left_offset_x_dp"
+    const val KEY_SB_MARQUEE_ENABLED = "sb_marquee_enabled"
+    const val KEY_SB_MARQUEE_TEXT = "sb_marquee_text"
+    const val KEY_SB_MARQUEE_DIRECTION = "sb_marquee_direction"
+    const val KEY_SB_MARQUEE_SPEED_DP = "sb_marquee_speed_dp"
+    const val KEY_SB_MARQUEE_TEXT_SP = "sb_marquee_text_sp"
+    const val KEY_SB_MARQUEE_FONT_WEIGHT = "sb_marquee_font_weight"
+    const val KEY_SB_MARQUEE_OFFSET_Y_DP = "sb_marquee_offset_y_dp"
+    const val KEY_SB_MARQUEE_ALPHA_PCT = "sb_marquee_alpha_pct"
+    const val KEY_SB_MARQUEE_COLOR_HEX = "sb_marquee_color_hex"
+    const val KEY_SB_MARQUEE_RGB_MODE = "sb_marquee_rgb_mode"
+    const val KEY_SB_MARQUEE_RGB_SPEED = "sb_marquee_rgb_speed"
+    const val SB_MARQUEE_DIR_RTL = "rtl"
+    const val SB_MARQUEE_DIR_LTR = "ltr"
     const val SB_CONTENT_NONE = "none"
     const val SB_CONTENT_SOLAR = "solar"
     const val SB_CONTENT_LUNAR = "lunar"
@@ -256,6 +273,24 @@ object HookPreferences {
     const val KEY_RANDOM_PIN_SHUFFLE_ON_WRONG = "random_pin_shuffle_on_wrong"
     const val KEY_RANDOM_PIN_AUTO_SHUFFLE = "random_pin_auto_shuffle"
     const val KEY_RANDOM_PIN_AUTO_SHUFFLE_MS = "random_pin_auto_shuffle_ms"
+
+    // Feature #37: Status Bar Double-Tap Gestures (Left / Right)
+    const val KEY_SB_DT_LEFT_ACTION = "sb_dt_left_action"
+    const val KEY_SB_DT_RIGHT_ACTION = "sb_dt_right_action"
+    const val KEY_SB_DT_LEFT_TARGET = "sb_dt_left_target"
+    const val KEY_SB_DT_RIGHT_TARGET = "sb_dt_right_target"
+    const val KEY_SB_DT_HAPTIC = "sb_dt_haptic"
+
+    const val SB_DT_ACTION_NONE = "none"
+    const val SB_DT_ACTION_SLEEP = "sleep"
+    const val SB_DT_ACTION_SCREENSHOT = "screenshot"
+    const val SB_DT_ACTION_SCREEN_RECORD = "screen_record"
+    const val SB_DT_ACTION_FLASHLIGHT = "flashlight"
+    const val SB_DT_ACTION_LAUNCH_ACTIVITY = "launch_activity"
+
+    // Feature #38: Clean Stock PackageInstaller (com.android.packageinstaller)
+    const val KEY_PKG_INST_USE_AOSP = "pkg_inst_use_aosp"
+    const val KEY_PKG_INST_BLOCK_SUPER_GUARD = "pkg_inst_block_super_guard"
 
     fun featureEnabledKey(featureId: String): String = "feature_$featureId"
 
@@ -324,6 +359,11 @@ object HookPreferences {
     fun isGameCubeScopeGranted(service: XposedService?): Boolean {
         if (service == null) return false
         return getGrantedScopes(service).contains(FeatureRegistry.PKG_VIVO_GAMECUBE)
+    }
+
+    fun isPackageInstallerScopeGranted(service: XposedService?): Boolean {
+        if (service == null) return false
+        return getGrantedScopes(service).contains(FeatureRegistry.PKG_PACKAGE_INSTALLER)
     }
 
     fun isBbkLauncherScopeGranted(service: XposedService?): Boolean {
@@ -555,6 +595,59 @@ object HookPreferences {
             KEY_RANDOM_PIN_AUTO_SHUFFLE_MS,
             ((ms + 250) / 500 * 500).coerceIn(1000, 3000),
         )
+
+    private fun sanitizeSbDoubleTapAction(raw: String): String = when (raw) {
+        SB_DT_ACTION_NONE,
+        SB_DT_ACTION_SLEEP,
+        SB_DT_ACTION_SCREENSHOT,
+        SB_DT_ACTION_SCREEN_RECORD,
+        SB_DT_ACTION_FLASHLIGHT,
+        SB_DT_ACTION_LAUNCH_ACTIVITY,
+        -> raw
+        else -> SB_DT_ACTION_NONE
+    }
+
+    fun getSbDoubleTapLeftAction(context: Context, service: XposedService?): String =
+        sanitizeSbDoubleTapAction(readStringPref(context, service, KEY_SB_DT_LEFT_ACTION, SB_DT_ACTION_SLEEP))
+
+    fun setSbDoubleTapLeftAction(context: Context, service: XposedService?, action: String) =
+        writeStringPref(context, service, KEY_SB_DT_LEFT_ACTION, sanitizeSbDoubleTapAction(action))
+
+    fun getSbDoubleTapRightAction(context: Context, service: XposedService?): String =
+        sanitizeSbDoubleTapAction(readStringPref(context, service, KEY_SB_DT_RIGHT_ACTION, SB_DT_ACTION_SCREENSHOT))
+
+    fun setSbDoubleTapRightAction(context: Context, service: XposedService?, action: String) =
+        writeStringPref(context, service, KEY_SB_DT_RIGHT_ACTION, sanitizeSbDoubleTapAction(action))
+
+    fun getSbDoubleTapLeftTarget(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_SB_DT_LEFT_TARGET, "")
+
+    fun setSbDoubleTapLeftTarget(context: Context, service: XposedService?, target: String) =
+        writeStringPref(context, service, KEY_SB_DT_LEFT_TARGET, target)
+
+    fun getSbDoubleTapRightTarget(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_SB_DT_RIGHT_TARGET, "")
+
+    fun setSbDoubleTapRightTarget(context: Context, service: XposedService?, target: String) =
+        writeStringPref(context, service, KEY_SB_DT_RIGHT_TARGET, target)
+
+    fun isSbDoubleTapHaptic(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SB_DT_HAPTIC, true)
+
+    fun setSbDoubleTapHaptic(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SB_DT_HAPTIC, enabled)
+
+    fun isPkgInstUseAosp(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_PKG_INST_USE_AOSP, true)
+
+    fun setPkgInstUseAosp(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_PKG_INST_USE_AOSP, enabled)
+
+    fun isPkgInstBlockSuperGuard(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_PKG_INST_BLOCK_SUPER_GUARD, true)
+
+    fun setPkgInstBlockSuperGuard(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_PKG_INST_BLOCK_SUPER_GUARD, enabled)
 
     fun requestPrivacyAction(service: XposedService?, groupId: String, disable: Boolean): Boolean {
         val remote = getRemotePrefs(service)
@@ -1366,6 +1459,98 @@ object HookPreferences {
         writeStringPref(context, service, KEY_BYPASS_NODE_RECHECK_TS, System.currentTimeMillis().toString())
     }
 
+    fun isBypassLinkNativeSwitch(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_BYPASS_LINK_NATIVE_SWITCH, true)
+
+    fun setBypassLinkNativeSwitch(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_BYPASS_LINK_NATIVE_SWITCH, enabled)
+
+    fun getBypassLinkNativeTarget(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_BYPASS_LINK_NATIVE_TARGET, 60).coerceIn(50, 80)
+
+    fun setBypassLinkNativeTarget(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_BYPASS_LINK_NATIVE_TARGET, pct.coerceIn(50, 80))
+
+    fun isExtraKsuHideJailbreakEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_EXTRA_KSU_HIDE_JAILBREAK, false)
+
+    fun setExtraKsuHideJailbreakEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_EXTRA_KSU_HIDE_JAILBREAK, enabled)
+
+    fun isSbMarqueeEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_SB_MARQUEE_ENABLED, false)
+
+    fun setSbMarqueeEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_SB_MARQUEE_ENABLED, enabled)
+
+    fun getSbMarqueeText(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_SB_MARQUEE_TEXT, "")
+
+    fun setSbMarqueeText(context: Context, service: XposedService?, text: String) =
+        writeStringPref(context, service, KEY_SB_MARQUEE_TEXT, text.take(600))
+
+    fun getSbMarqueeDirection(context: Context, service: XposedService?): String {
+        val raw = readStringPref(context, service, KEY_SB_MARQUEE_DIRECTION, SB_MARQUEE_DIR_RTL)
+        return if (raw == SB_MARQUEE_DIR_LTR) SB_MARQUEE_DIR_LTR else SB_MARQUEE_DIR_RTL
+    }
+
+    fun setSbMarqueeDirection(context: Context, service: XposedService?, dir: String) {
+        val clean = if (dir == SB_MARQUEE_DIR_LTR) SB_MARQUEE_DIR_LTR else SB_MARQUEE_DIR_RTL
+        writeStringPref(context, service, KEY_SB_MARQUEE_DIRECTION, clean)
+    }
+
+    fun getSbMarqueeSpeedDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_MARQUEE_SPEED_DP, 35).coerceIn(5, 150)
+
+    fun setSbMarqueeSpeedDp(context: Context, service: XposedService?, speedDp: Int) =
+        writeIntPref(context, service, KEY_SB_MARQUEE_SPEED_DP, speedDp.coerceIn(5, 150))
+
+    fun getSbMarqueeTextSp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_MARQUEE_TEXT_SP, 11).coerceIn(8, 18)
+
+    fun setSbMarqueeTextSp(context: Context, service: XposedService?, sp: Int) =
+        writeIntPref(context, service, KEY_SB_MARQUEE_TEXT_SP, sp.coerceIn(8, 18))
+
+    fun getSbMarqueeFontWeight(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_MARQUEE_FONT_WEIGHT, 600).coerceIn(200, 900)
+
+    fun setSbMarqueeFontWeight(context: Context, service: XposedService?, weight: Int) =
+        writeIntPref(context, service, KEY_SB_MARQUEE_FONT_WEIGHT, weight.coerceIn(200, 900))
+
+    fun getSbMarqueeOffsetYDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_MARQUEE_OFFSET_Y_DP, 0).coerceIn(-16, 40)
+
+    fun setSbMarqueeOffsetYDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_SB_MARQUEE_OFFSET_Y_DP, dp.coerceIn(-16, 40))
+
+    fun getSbMarqueeAlphaPct(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_MARQUEE_ALPHA_PCT, 95).coerceIn(30, 100)
+
+    fun setSbMarqueeAlphaPct(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_SB_MARQUEE_ALPHA_PCT, pct.coerceIn(30, 100))
+
+    fun getSbMarqueeColorHex(context: Context, service: XposedService?): String =
+        normalizeColorHex(readStringPref(context, service, KEY_SB_MARQUEE_COLOR_HEX, ""))
+
+    fun setSbMarqueeColorHex(context: Context, service: XposedService?, hex: String) =
+        writeStringPref(context, service, KEY_SB_MARQUEE_COLOR_HEX, normalizeColorHex(hex))
+
+    fun getSbMarqueeRgbMode(context: Context, service: XposedService?): String {
+        val raw = readStringPref(context, service, KEY_SB_MARQUEE_RGB_MODE, SB_RGB_OFF)
+        return if (raw == SB_RGB_AUTO) SB_RGB_AUTO else SB_RGB_OFF
+    }
+
+    fun setSbMarqueeRgbMode(context: Context, service: XposedService?, mode: String) {
+        val clean = if (mode == SB_RGB_AUTO) SB_RGB_AUTO else SB_RGB_OFF
+        writeStringPref(context, service, KEY_SB_MARQUEE_RGB_MODE, clean)
+    }
+
+    fun getSbMarqueeRgbSpeed(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_SB_MARQUEE_RGB_SPEED, 5).coerceIn(1, 10)
+
+    fun setSbMarqueeRgbSpeed(context: Context, service: XposedService?, speed: Int) =
+        writeIntPref(context, service, KEY_SB_MARQUEE_RGB_SPEED, speed.coerceIn(1, 10))
+
     fun getSbLeftTextSp(context: Context, service: XposedService?): Int {
         val remote = getRemotePrefs(service)
         val local = getLocalMirrorPrefs(context)
@@ -1674,6 +1859,31 @@ object HookPreferences {
         val token = "${clean.joinToString(",")}|${System.currentTimeMillis()}"
         return runCatching {
             remote.edit().putString(KEY_FORCE_STOP_REQUEST, token).commit()
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Broadcasts a one-time diagnostic probe nonce via RemotePreferences so all active hooked
+     * processes report their runtime hook health back to [DiagnosticsProvider].
+     */
+    fun dispatchDiagnosticProbe(
+        service: XposedService?,
+        nonce: String,
+        inspectFeatureIds: Set<String> = emptySet(),
+    ): Boolean {
+        val remote = getRemotePrefs(service) ?: return false
+        val inspectPart = inspectFeatureIds
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .sorted()
+            .joinToString(",")
+        val token = if (inspectPart.isNotEmpty()) {
+            "$nonce|${System.currentTimeMillis()}|$inspectPart"
+        } else {
+            "$nonce|${System.currentTimeMillis()}"
+        }
+        return runCatching {
+            remote.edit().putString(KEY_DIAG_PROBE_REQUEST, token).commit()
         }.getOrDefault(false)
     }
 

@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import android.view.MotionEvent
-import io.github.libxposed.api.XposedModule
+import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Field
 import java.util.Locale
 
@@ -22,7 +22,7 @@ internal object WorkbenchEnterAngleRelaxer {
     private const val TAG = "OriginHooks.WB.Angle"
 
     fun install(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -64,7 +64,7 @@ internal object WorkbenchFoldStateForcer {
     private const val COORDINATOR = "com.android.wm.shell.vivomultitask.VivoMultiTaskCoordinator"
 
     fun install(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -75,7 +75,7 @@ internal object WorkbenchFoldStateForcer {
     }
 
     private fun hookCoordinator(
-        module: XposedModule,
+        module: XposedInterface,
         cls: Class<*>,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
@@ -167,7 +167,7 @@ internal object WorkbenchGestureEnterFallback {
     private const val HELPER = "com.android.wm.shell.vivomultitask.VivoMultiTaskGestureHelper"
 
     fun install(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -180,7 +180,7 @@ internal object WorkbenchGestureEnterFallback {
     }
 
     private fun hookHelper(
-        module: XposedModule,
+        module: XposedInterface,
         cls: Class<*>,
         prefsProvider: () -> SharedPreferences?,
     ) {

@@ -25,7 +25,9 @@ import android.graphics.drawable.Drawable
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.IBinder
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
@@ -40,9 +42,9 @@ import android.widget.Toast
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.io.BufferedReader
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileReader
 import java.io.InputStreamReader
 import java.lang.ref.WeakReference
@@ -51,6 +53,8 @@ import java.lang.reflect.Method
 import java.util.Collections
 import java.util.Locale
 import java.util.WeakHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -72,7 +76,7 @@ import kotlin.math.roundToInt
  * - Pauses 100% when hidden, when screen turns off, or when leaving a game.
  */
 class RogRealtimeHudHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_ROG_REALTIME_HUD)
@@ -146,6 +150,8 @@ class RogRealtimeHudHook(
     private var cachedSurfaceLayerPkg: String = ""
     private var lastLayerScanMs: Long = 0L
     private var lastFrameVsyncNs: Long = 0L
+    @Volatile private var sfBinderCache: IBinder? = null
+    @Volatile private var sfDumpExecutor: ExecutorService? = null
     private var cachedCpuThermalPath: String? = null
     private var thermalScanned: Boolean = false
     private var cachedCpuMaxFreqs: IntArray? = null
@@ -503,12 +509,17 @@ class RogRealtimeHudHook(
             val fpsCls = Class.forName("com.vivo.gameassistant.framedisplay.FpsManager", false, cl)
             for (method in fpsCls.declaredMethods) {
                 val params = method.parameterTypes
-                if (params.size == 1 && params[0] == String::class.java && method.returnType == Void.TYPE) {
+                if (params.size == 1 &&
+                    params[0] == String::class.java &&
+                    (method.returnType == Void.TYPE || method.returnType == Float::class.javaPrimitiveType)
+                ) {
                     module.hook(method)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
                             val pkg = chain.getArg(0) as? String
                             if (!pkg.isNullOrEmpty() &&
+                                pkg.contains('.') &&
+                                !pkg.contains(' ') &&
                                 pkg != FeatureRegistry.PKG_VIVO_GAMECUBE &&
                                 !isNonGameSystemPackage(pkg)
                             ) {
@@ -1469,83 +1480,113 @@ class RogRealtimeHudHook(
 
     private fun measureRealFps(ctx: Context): Float {
         val now = SystemClock.elapsedRealtime()
-        val pkg = currentGamePkg
+        val pkg = resolveForegroundGamePkg(ctx)
         if (cachedSurfaceLayer.isEmpty() ||
             cachedSurfaceLayerPkg != pkg ||
-            now - lastLayerScanMs > 6_000L
+            now - lastLayerScanMs > 5_000L
         ) {
             val found = discoverActiveGameLayer(pkg)
             if (found.isNotEmpty()) {
                 cachedSurfaceLayer = found
                 cachedSurfaceLayerPkg = pkg
                 lastLayerScanMs = now
+            } else {
+                cachedSurfaceLayer = ""
+                cachedSurfaceLayerPkg = pkg
+                lastLayerScanMs = now
             }
         }
 
-        if (cachedSurfaceLayer.isEmpty()) {
-            return readDisplayRefreshFallback(ctx)
+        if (cachedSurfaceLayer.isNotEmpty()) {
+            val latencyOut = querySurfaceFlinger(arrayOf("--latency", cachedSurfaceLayer))
+            if (latencyOut.isNotBlank()) {
+                val timestamps = ArrayList<Long>(128)
+                for (line in latencyOut.lineSequence()) {
+                    val trimmed = line.trim()
+                    if (trimmed.isEmpty() || trimmed.startsWith("--")) continue
+                    val parts = trimmed.split('\t')
+                    if (parts.size == 3) {
+                        val t0 = parts[0].toLongOrNull() ?: continue
+                        val t1 = parts[1].toLongOrNull() ?: continue
+                        if (t0 > 0L && t1 > 0L && t1 != Long.MAX_VALUE) {
+                            timestamps.add(t1)
+                        }
+                    }
+                }
+                if (timestamps.isNotEmpty()) {
+                    val nowNs = System.nanoTime()
+                    val latest = timestamps.last()
+                    if (nowNs - latest > 1_200_000_000L) {
+                        lastLayerScanMs = 0L
+                        return 0f
+                    }
+                    lastFrameVsyncNs = latest
+                    val cutoff = nowNs - 1_000_000_000L
+                    var count = 0
+                    var earliestInWindow = latest
+                    for (i in timestamps.lastIndex downTo 0) {
+                        val t = timestamps[i]
+                        if (t < cutoff) break
+                        count++
+                        earliestInWindow = t
+                    }
+                    val maxRefresh = readDisplayRefreshFallback(ctx)
+                    if (count <= 1) return count.toFloat()
+                    val spanNs = (latest - earliestInWindow).coerceAtLeast(1L)
+                    val rawFps = if (
+                        timestamps.size >= 115 ||
+                        (earliestInWindow > nowNs - 900_000_000L && nowNs - latest < 120_000_000L && spanNs >= 150_000_000L)
+                    ) {
+                        ((count - 1).toDouble() * 1_000_000_000.0 / spanNs.toDouble()).toFloat()
+                    } else {
+                        count.toFloat()
+                    }
+                    return rawFps.coerceIn(0f, maxRefresh + 2f)
+                } else {
+                    cachedSurfaceLayer = ""
+                    lastLayerScanMs = 0L
+                }
+            } else {
+                cachedSurfaceLayer = ""
+                lastLayerScanMs = 0L
+            }
         }
 
-        val latencyOut = execQuickCommand("dumpsys SurfaceFlinger --latency \"$cachedSurfaceLayer\"")
-        if (latencyOut.isBlank()) {
-            cachedSurfaceLayer = ""
-            return readDisplayRefreshFallback(ctx)
-        }
+        // Fallback 1: kernel sysfs measured FPS (Snapdragon sde-crtc / MediaTek fpsgo / Vivo RSC)
+        val sysfsFps = readKernelMeasuredFps(ctx)
+        if (sysfsFps >= 0f) return sysfsFps
 
-        val timestamps = ArrayList<Long>(128)
-        for (line in latencyOut.lineSequence()) {
-            val trimmed = line.trim()
-            if (trimmed.isEmpty() || trimmed.startsWith("--")) continue
-            val parts = trimmed.split('\t')
-            if (parts.size == 3) {
-                val t0 = parts[0].toLongOrNull() ?: continue
-                val t1 = parts[1].toLongOrNull() ?: continue
-                if (t0 > 0L && t1 > 0L && t1 != Long.MAX_VALUE) {
-                    timestamps.add(t1)
+        // Fallback 2: display refresh rate if every real FPS source is unavailable
+        return readDisplayRefreshFallback(ctx)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun resolveForegroundGamePkg(ctx: Context): String {
+        val known = currentGamePkg.ifEmpty { activeGamePkg }
+        if (known.isNotEmpty() && !isNonGameSystemPackage(known)) return known
+        return runCatching {
+            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@runCatching ""
+            val tasks = am.getRunningTasks(4)
+            for (t in tasks) {
+                val p = t.topActivity?.packageName.orEmpty()
+                if (p.isNotEmpty() && p != FeatureRegistry.PKG_VIVO_GAMECUBE && !isNonGameSystemPackage(p)) {
+                    return@runCatching p
                 }
             }
-        }
-        if (timestamps.size < 2) {
-            cachedSurfaceLayer = ""
-            return readDisplayRefreshFallback(ctx)
-        }
-
-        val latest = timestamps.last()
-        if (latest == lastFrameVsyncNs) {
-            // Static frame or layer paused; allow brief re-scan on next tick
-            lastLayerScanMs = 0L
-            return 0f
-        }
-        lastFrameVsyncNs = latest
-
-        val windowNs = 1_000_000_000L
-        val cutoff = latest - windowNs
-        var count = 0
-        var earliestInWindow = latest
-        for (i in timestamps.lastIndex downTo 0) {
-            val t = timestamps[i]
-            if (t < cutoff) break
-            count++
-            earliestInWindow = t
-        }
-        val spanNs = (latest - earliestInWindow).coerceAtLeast(1L)
-        val rawFps = if (count >= 2 && spanNs > 100_000_000L) {
-            ((count - 1).toDouble() * 1_000_000_000.0 / spanNs.toDouble()).toFloat()
-        } else {
-            count.toFloat()
-        }
-
-        val maxRefresh = readDisplayRefreshFallback(ctx)
-        return rawFps.coerceIn(0f, maxRefresh + 2f)
+            ""
+        }.getOrDefault("")
     }
 
     private fun discoverActiveGameLayer(targetPkg: String): String {
-        val listOut = execQuickCommand("dumpsys SurfaceFlinger --list")
+        val listOut = querySurfaceFlinger(arrayOf("--list"))
         if (listOut.isBlank()) return ""
 
-        val candidates = ArrayList<String>()
-        for (rawLine in listOut.lineSequence()) {
-            val line = rawLine.trim()
+        val pkgCandidates = ArrayList<String>()
+        val genericCandidates = ArrayList<String>()
+        // Reverse so newest foreground layers (at the bottom of --list) are probed first
+        val lines = listOut.lines()
+        for (i in lines.lastIndex downTo 0) {
+            val line = lines[i].trim()
             if (line.isEmpty()) continue
             if (line.contains(HUD_WINDOW_TITLE) ||
                 line.contains("StatusBar") ||
@@ -1554,7 +1595,8 @@ class RogRealtimeHudHook(
                 line.contains("InputMethod") ||
                 line.contains("Wallpaper") ||
                 line.contains("ScreenDecor") ||
-                line.contains("NotificationShade")
+                line.contains("NotificationShade") ||
+                line.contains("OriginHooks")
             ) {
                 continue
             }
@@ -1565,16 +1607,21 @@ class RogRealtimeHudHook(
             } else {
                 line
             }
-            if (targetPkg.isNotEmpty()) {
-                if (cleaned.contains(targetPkg)) {
-                    candidates.add(cleaned)
-                }
-            } else if (cleaned.startsWith("SurfaceView[") || cleaned.contains("SurfaceView - ")) {
-                candidates.add(cleaned)
+            if (targetPkg.isNotEmpty() && cleaned.contains(targetPkg)) {
+                pkgCandidates.add(cleaned)
+            } else if (
+                cleaned.startsWith("SurfaceView[") ||
+                cleaned.contains("SurfaceView - ") ||
+                cleaned.contains("BLAST")
+            ) {
+                genericCandidates.add(cleaned)
             }
         }
 
-        // Prefer SurfaceView layers (games render on SurfaceView / BLASTBufferQueue)
+        val candidates = if (pkgCandidates.isNotEmpty()) pkgCandidates else genericCandidates
+        if (candidates.isEmpty()) return ""
+
+        // Prefer SurfaceView/BLAST layers (games render on SurfaceView / BLASTBufferQueue)
         val prioritized = candidates.sortedByDescending { name ->
             when {
                 name.contains("SurfaceView") && name.contains("BLAST") -> 4
@@ -1586,8 +1633,8 @@ class RogRealtimeHudHook(
 
         var bestLayer = ""
         var bestLatest = 0L
-        for (layer in prioritized.take(5)) {
-            val out = execQuickCommand("dumpsys SurfaceFlinger --latency \"$layer\"")
+        for (layer in prioritized.take(8)) {
+            val out = querySurfaceFlinger(arrayOf("--latency", layer))
             if (out.isBlank()) continue
             var validCount = 0
             var latestTs = 0L
@@ -1597,16 +1644,116 @@ class RogRealtimeHudHook(
                     val t1 = parts[1].toLongOrNull() ?: continue
                     if (t1 > 0L && t1 != Long.MAX_VALUE) {
                         validCount++
-                        latestTs = t1
+                        if (t1 > latestTs) latestTs = t1
                     }
                 }
             }
-            if (validCount >= 5 && latestTs > bestLatest) {
+            if (validCount >= 2 && latestTs > bestLatest) {
                 bestLatest = latestTs
                 bestLayer = layer
             }
         }
-        return bestLayer
+        return bestLayer.ifEmpty { prioritized.firstOrNull().orEmpty() }
+    }
+
+    private fun querySurfaceFlinger(args: Array<String>): String {
+        val viaBinder = dumpSurfaceFlingerBinder(args)
+        if (viaBinder.isNotBlank()) return viaBinder
+        return execDumpsysSurfaceFlingerDirect(args)
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun dumpSurfaceFlingerBinder(args: Array<String>): String {
+        val sf = sfBinderCache ?: runCatching {
+            val sm = Class.forName("android.os.ServiceManager")
+            val getService = sm.getDeclaredMethod("getService", String::class.java)
+            (getService.invoke(null, "SurfaceFlinger") as? IBinder)?.also { sfBinderCache = it }
+        }.getOrNull() ?: return ""
+
+        val exec = sfDumpExecutor ?: synchronized(this) {
+            sfDumpExecutor ?: Executors.newSingleThreadExecutor { r ->
+                Thread(r, "OriginHooks-RogSfDump").apply { isDaemon = true }
+            }.also { sfDumpExecutor = it }
+        }
+
+        val pipe = runCatching { ParcelFileDescriptor.createPipe() }.getOrNull() ?: return ""
+        val readPfd = pipe[0]
+        val writePfd = pipe[1]
+        return try {
+            val future = exec.submit {
+                try {
+                    sf.dump(writePfd.fileDescriptor, args)
+                } catch (_: Throwable) {
+                } finally {
+                    runCatching { writePfd.close() }
+                }
+            }
+            val sb = StringBuilder(4096)
+            BufferedReader(InputStreamReader(FileInputStream(readPfd.fileDescriptor))).use { br ->
+                var line: String?
+                while (br.readLine().also { line = it } != null) {
+                    sb.append(line).append('\n')
+                    if (sb.length > 262_144) break
+                }
+            }
+            runCatching { future.get() }
+            sb.toString()
+        } catch (_: Throwable) {
+            ""
+        } finally {
+            runCatching { readPfd.close() }
+            runCatching { writePfd.close() }
+        }
+    }
+
+    private fun execDumpsysSurfaceFlingerDirect(args: Array<String>): String {
+        return runCatching {
+            val cmd = ArrayList<String>(args.size + 2).apply {
+                add("/system/bin/dumpsys")
+                add("SurfaceFlinger")
+                addAll(args)
+            }
+            val proc = ProcessBuilder(cmd)
+                .redirectErrorStream(false)
+                .start()
+            val sb = StringBuilder(4096)
+            BufferedReader(InputStreamReader(proc.inputStream)).use { br ->
+                var line = br.readLine()
+                while (line != null && sb.length <= 262_144) {
+                    sb.append(line).append('\n')
+                    line = br.readLine()
+                }
+            }
+            proc.destroy()
+            sb.toString()
+        }.getOrDefault("")
+    }
+
+    private fun readKernelMeasuredFps(ctx: Context): Float {
+        val maxRefresh = readDisplayRefreshFallback(ctx)
+        // Qualcomm Snapdragon DRM measured_fps (e.g. "fps: 119.8 duration:1001.2ms frame_count:120")
+        val qcomNodes = arrayOf(
+            "/sys/class/drm/sde-crtc-0/measured_fps",
+            "/sys/class/drm/sde-crtc-1/measured_fps",
+            "/sys/class/graphics/fb0/measured_fps",
+        )
+        for (path in qcomNodes) {
+            val line = readFirstLine(path) ?: continue
+            val m = Regex("fps\\s*[:=]\\s*([0-9]+(?:\\.[0-9]+)?)", RegexOption.IGNORE_CASE).find(line)
+                ?: Regex("^([0-9]+(?:\\.[0-9]+)?)").find(line)
+            val v = m?.groupValues?.getOrNull(1)?.toFloatOrNull()
+            if (v != null && v >= 0f) {
+                return v.coerceIn(0f, maxRefresh + 2f)
+            }
+        }
+        // Vivo RSC FAS / MediaTek FPSGO fallback
+        val fasFps = readFirstLine("/sys/rsc/fas/fps")?.let {
+            Regex("([0-9]+(?:\\.[0-9]+)?)").find(it)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+        }
+        if (fasFps != null && fasFps > 0f) {
+            return fasFps.coerceIn(0f, maxRefresh + 2f)
+        }
+        return -1f
     }
 
     private fun readDisplayRefreshFallback(ctx: Context): Float {
@@ -1615,26 +1762,6 @@ class RogRealtimeHudHook(
             @Suppress("DEPRECATION")
             wm?.defaultDisplay?.refreshRate ?: 60f
         }.getOrDefault(60f).coerceIn(30f, 165f)
-    }
-
-    private fun execQuickCommand(cmd: String): String {
-        return runCatching {
-            val proc = ProcessBuilder("/system/bin/sh", "-c", cmd)
-                .redirectErrorStream(false)
-                .start()
-            val sb = StringBuilder(2048)
-            BufferedReader(InputStreamReader(proc.inputStream)).use { br ->
-                var line = br.readLine()
-                var count = 0
-                while (line != null && count < 320) {
-                    sb.append(line).append('\n')
-                    line = br.readLine()
-                    count++
-                }
-            }
-            proc.destroy()
-            sb.toString()
-        }.getOrDefault("")
     }
 
     private fun readCpuMetrics(): Pair<Int, Float> {

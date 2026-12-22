@@ -43,7 +43,6 @@ import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.util.VietnameseLunarCalendar
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.io.BufferedReader
 import java.io.FileInputStream
 import java.io.InputStreamReader
@@ -79,7 +78,7 @@ import kotlin.math.roundToInt
  *    row upward slightly when active, syncing dark/light tint directly from the top `Clock`.
  */
 class CustomStatusBarHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_CUSTOM_STATUS_BAR)
@@ -161,6 +160,14 @@ class CustomStatusBarHook(
     @Volatile private var defaultClockTextSizePx: Float = 0f
     @Volatile private var lastClockTintColor: Int = Color.WHITE
     private val inClockScaleApply = ThreadLocal<Boolean>()
+    private val marqueeOverlay = StatusBarMarqueeOverlay(
+        module = module,
+        statusBarHeightProvider = {
+            val psbv = phoneStatusBarRef?.get()
+            if (psbv != null && psbv.visibility == View.VISIBLE && psbv.height > 0) psbv.height else 0
+        },
+        tintColorProvider = { lastClockTintColor },
+    )
 
     // Live decimal battery (.xx%) tracking across status bar & keyguard BatteryMeterView instances
     private val batteryMeterRefs = ArrayList<WeakReference<View>>()
@@ -373,6 +380,7 @@ class CustomStatusBarHook(
      */
     fun cleanupForHotReload() {
         tornDown = true
+        marqueeOverlay.cleanupForHotReload()
         stopFpsWorker()
         synchronized(fpsWorkerLock) {
             runCatching { fpsWorkerThread?.quitSafely() }
@@ -419,6 +427,7 @@ class CustomStatusBarHook(
             if (!tornDown) {
                 syncBatteryReceiverState()
                 refreshAllUiLive()
+                marqueeOverlay.attachOrUpdate(appContext)
             }
         }
     }
@@ -469,7 +478,8 @@ class CustomStatusBarHook(
             key == HookPreferences.KEY_SB_LOCK_LEFT_COLOR_HEX ||
             key == HookPreferences.KEY_SB_LOCK_LEFT_TEXT_SP ||
             key == HookPreferences.KEY_SB_LOCK_LEFT_OFFSET_Y_DP ||
-            key == HookPreferences.KEY_SB_LOCK_LEFT_OFFSET_X_DP
+            key == HookPreferences.KEY_SB_LOCK_LEFT_OFFSET_X_DP ||
+            marqueeOverlay.isMarqueePrefKey(key)
         ) {
             reloadConfig()
         if (key == HookPreferences.KEY_SB_BATTERY_UNIT ||
@@ -483,6 +493,7 @@ class CustomStatusBarHook(
             syncBatteryReceiverState()
             refreshStatusBarHeightLive()
             refreshAllUiLive()
+            marqueeOverlay.attachOrUpdate(appContext)
         }
         }
     }
@@ -491,6 +502,7 @@ class CustomStatusBarHook(
         val prefs = prefsProvider()
         if (prefs == null) {
             enabled = false
+            marqueeOverlay.reloadConfig(null, false)
             return
         }
         enabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
@@ -651,6 +663,7 @@ class CustomStatusBarHook(
         lockLeftOffsetXDp = runCatching {
             prefs.getInt(HookPreferences.KEY_SB_LOCK_LEFT_OFFSET_X_DP, 0)
         }.getOrDefault(0).coerceIn(-16, 32)
+        marqueeOverlay.reloadConfig(prefs, enabled)
     }
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
@@ -885,7 +898,11 @@ class CustomStatusBarHook(
                                     initialHeightSynced = true
                                     mainHandler.postDelayed({ refreshStatusBarHeightLive() }, 350L)
                                 }
-                                psbv.post { updateAllSubLineOverlays(psbv) }
+                                psbv.post {
+                                    updateAllSubLineOverlays(psbv)
+                                    marqueeOverlay.attachOrUpdate(psbv.context)
+                                    marqueeOverlay.onStatusBarLayoutChanged()
+                                }
                             }
                             res
                         }
@@ -1100,6 +1117,7 @@ class CustomStatusBarHook(
                                 if (tint != lastClockTintColor) {
                                     lastClockTintColor = tint
                                     applySubTextColors(tint)
+                                    marqueeOverlay.onTintUpdated(tint)
                                 }
                                 applyClockRgbWave(clock)
                             }
@@ -3150,7 +3168,10 @@ class CustomStatusBarHook(
         }
         keyguardStatusBarRef?.get()?.let { ksbv ->
             updateLockscreenLeftOverlay(ksbv)
+            marqueeOverlay.onKeyguardStatusBarVisible(ksbv.visibility == View.VISIBLE)
         }
+        marqueeOverlay.attachOrUpdate(appContext)
+        marqueeOverlay.onStatusBarLayoutChanged()
         if (needsDecimalBattery()) {
             applyDecimalBatteryToAllViews()
         } else {

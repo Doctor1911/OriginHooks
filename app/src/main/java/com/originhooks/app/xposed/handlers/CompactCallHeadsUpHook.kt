@@ -16,7 +16,6 @@ import android.widget.ImageView
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.Collections
@@ -39,7 +38,7 @@ import java.util.function.Consumer
  *     matches Vivo's subtle expand arrow on all other notifications.
  */
 class CompactCallHeadsUpHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_COMPACT_CALL_BANNER)

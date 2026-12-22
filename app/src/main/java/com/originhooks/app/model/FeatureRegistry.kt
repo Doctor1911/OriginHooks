@@ -43,6 +43,8 @@ object FeatureRegistry {
     const val FEATURE_KEEP_ACCESSIBILITY = "keep_accessibility"
     const val FEATURE_DISABLE_HDR_BOOST = "disable_hdr_boost"
     const val FEATURE_RANDOM_PIN_PAD = "random_pin_pad"
+    const val FEATURE_STATUS_BAR_DOUBLE_TAP = "status_bar_double_tap"
+    const val FEATURE_CLEAN_PACKAGE_INSTALLER = "clean_package_installer"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -60,6 +62,7 @@ object FeatureRegistry {
     const val PKG_VIVO_SPS = "com.vivo.sps"
     const val PKG_VIVO_MUSIC_WIDGET = "com.vivo.musicwidgetmix"
     const val PKG_VIVO_GAMECUBE = "com.vivo.gamecube"
+    const val PKG_PACKAGE_INSTALLER = "com.android.packageinstaller"
 
     val features: List<HookFeature> = listOf(
         HookFeature(
@@ -237,7 +240,6 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featWbTitle },
             descriptionProvider = { it.featWbDesc },
@@ -274,7 +276,6 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featMultiFfTitle },
             descriptionProvider = { it.featMultiFfDesc },
@@ -348,6 +349,7 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
+            badge = FeatureBadge.FIX,
             titleProvider = { it.featIslandAllAppsTitle },
             descriptionProvider = { it.featIslandAllAppsDesc },
             lsposedInstructionProvider = { it.featIslandAllAppsLsposedHint },
@@ -407,7 +409,6 @@ object FeatureRegistry {
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featCustomSbTitle },
             descriptionProvider = { it.featCustomSbDesc },
@@ -458,7 +459,7 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.NEW,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featKeepA11yTitle },
             descriptionProvider = { it.featKeepA11yDesc },
@@ -471,7 +472,6 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = false,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featDisableHdrBoostTitle },
             descriptionProvider = { it.featDisableHdrBoostDesc },
@@ -484,11 +484,36 @@ object FeatureRegistry {
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featRandomPinTitle },
             descriptionProvider = { it.featRandomPinDesc },
             lsposedInstructionProvider = { it.featRandomPinLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_STATUS_BAR_DOUBLE_TAP,
+            category = FeatureCategory.GESTURES_AI,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featSbDtTitle },
+            descriptionProvider = { it.featSbDtDesc },
+            lsposedInstructionProvider = { it.featSbDtLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_CLEAN_PACKAGE_INSTALLER,
+            category = FeatureCategory.CN_RESTRICTIONS,
+            targetPackage = PKG_PACKAGE_INSTALLER,
+            targetAppLabel = "Package Installer",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featPkgInstTitle },
+            descriptionProvider = { it.featPkgInstDesc },
+            lsposedInstructionProvider = { it.featPkgInstLsposedHint },
         ),
     )
 

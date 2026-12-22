@@ -8,7 +8,6 @@ import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 
@@ -21,7 +20,7 @@ import java.lang.reflect.Field
  * Verified compatible on both OriginOS 5 (Android 15) and OriginOS 6 (Android 16).
  */
 class PerAppHeadsUpBlockHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_PER_APP_HEADSUP_BLOCK)

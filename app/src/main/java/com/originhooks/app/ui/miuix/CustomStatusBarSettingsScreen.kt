@@ -1879,6 +1879,11 @@ fun CustomStatusBarSettingsScreen(
                 }
             }
 
+            // 5e. Below-Status-Bar Scrolling Marquee Strip (no height expansion)
+            item {
+                StatusBarMarqueeSection()
+            }
+
             // 6. Notes Card
             item {
                 SmallTitle(text = strings.otaNoteSection)

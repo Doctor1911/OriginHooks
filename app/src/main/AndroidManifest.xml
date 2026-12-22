@@ -53,6 +53,21 @@
             </intent-filter>
         </service>
 
+        <provider
+            android:name=".diagnostics.DiagnosticsProvider"
+            android:authorities="io.github.doctor1911.originhooks.diagnostics"
+            android:exported="true" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="io.github.doctor1911.originhooks.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
     </application>
 
 </manifest>

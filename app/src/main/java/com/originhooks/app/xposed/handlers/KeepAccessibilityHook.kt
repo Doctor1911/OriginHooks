@@ -2,15 +2,18 @@ package com.originhooks.app.xposed.handlers
 
 import android.annotation.SuppressLint
 import android.content.ComponentName
+import android.content.Context
 import android.content.SharedPreferences
+import android.database.ContentObserver
+import android.os.Binder
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 
@@ -32,7 +35,7 @@ import java.util.concurrent.ConcurrentHashMap
  *    and calling `onUserStateChangedLocked`) with loop protection so services stay live.
  */
 class KeepAccessibilityHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_KEEP_ACCESSIBILITY)
@@ -43,6 +46,23 @@ class KeepAccessibilityHook(
     @Volatile private var targetPackages: Set<String> = emptySet()
 
     @Volatile private var amsInstanceRef: WeakReference<Any>? = null
+    @Volatile private var configLoaded: Boolean = false
+    @Volatile private var bootRestoreCompleted: Boolean = false
+    @Volatile private var tornDown: Boolean = false
+    @Volatile private var settingsObserverRegistered: Boolean = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val settingsObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean) {
+            if (!tornDown && bootRestoreCompleted && enabled) {
+                mainHandler.postDelayed({
+                    if (!tornDown && bootRestoreCompleted && enabled) {
+                        saveProtectedSnapshotFromCurrentSettings()
+                    }
+                }, 400L)
+            }
+        }
+    }
 
     // Per-package rebind throttle: pkg -> (windowStartMs, attemptCount)
     private val rebindThrottle = ConcurrentHashMap<String, Pair<Long, Int>>()
@@ -50,6 +70,8 @@ class KeepAccessibilityHook(
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     fun install(classLoader: ClassLoader) {
+        tornDown = false
+        bootRestoreCompleted = false
         reloadConfig()
         val amsCls = runCatching { Class.forName(CLS_AMS, false, classLoader) }.getOrNull()
         val connCls = runCatching { Class.forName(CLS_CONN, false, classLoader) }.getOrNull()
@@ -64,6 +86,19 @@ class KeepAccessibilityHook(
         if (connCls != null) {
             hookServiceBinderDied(connCls)
         }
+
+        scheduleBootSnapshotRestore(attempt = 0, delayMs = 12_000L)
+    }
+
+    fun cleanupForHotReload() {
+        tornDown = true
+        mainHandler.removeCallbacksAndMessages(null)
+        if (settingsObserverRegistered) {
+            runCatching {
+                getSystemContext()?.contentResolver?.unregisterContentObserver(settingsObserver)
+            }
+            settingsObserverRegistered = false
+        }
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -74,15 +109,21 @@ class KeepAccessibilityHook(
             key == HookPreferences.KEY_KEEP_A11Y_AUTO_REBIND
         ) {
             reloadConfig()
+            if (!tornDown && bootRestoreCompleted && enabled) {
+                mainHandler.post { saveProtectedSnapshotFromCurrentSettings() }
+            }
         }
     }
 
     private fun reloadConfig() {
         val prefs = prefsProvider()
         if (prefs == null) {
+            configLoaded = false
             enabled = false
             return
         }
+        val hasKeys = runCatching { prefs.all.isNotEmpty() || prefs.contains(enabledKey) }.getOrDefault(false)
+        if (hasKeys) configLoaded = true
         enabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
         allAppsMode = runCatching {
             prefs.getBoolean(HookPreferences.KEY_KEEP_A11Y_ALL_APPS, true)
@@ -97,6 +138,140 @@ class KeepAccessibilityHook(
             .filter { it.isNotEmpty() }
             .toSet()
     }
+
+    /**
+     * After Cold Reboot (unrooted) -> TempRoot -> Soft Reboot:
+     * Restores any protected & still-installed Accessibility services that OriginOS wiped while
+     * the device was temporarily unrooted, then starts observing Settings.Secure so manual user
+     * toggles ON/OFF while rooted are always respected.
+     */
+    private fun scheduleBootSnapshotRestore(attempt: Int, delayMs: Long) {
+        mainHandler.postDelayed({
+            if (tornDown || bootRestoreCompleted) return@postDelayed
+            reloadConfig()
+            val ctx = getSystemContext()
+            if (ctx == null || !configLoaded) {
+                if (attempt < BOOT_RESTORE_RETRY_DELAYS_MS.size) {
+                    scheduleBootSnapshotRestore(attempt + 1, BOOT_RESTORE_RETRY_DELAYS_MS[attempt])
+                }
+                return@postDelayed
+            }
+            if (enabled) {
+                restoreLostServicesFromSnapshot(ctx)
+            }
+            bootRestoreCompleted = true
+            registerSettingsObserver(ctx)
+            if (enabled) {
+                saveProtectedSnapshotFromCurrentSettings(ctx)
+            }
+        }, delayMs)
+    }
+
+    private fun registerSettingsObserver(ctx: Context) {
+        if (settingsObserverRegistered) return
+        val ok = runCatching {
+            val uri = Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ctx.contentResolver.registerContentObserver(uri, false, settingsObserver)
+            true
+        }.getOrDefault(false)
+        if (ok) settingsObserverRegistered = true
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun restoreLostServicesFromSnapshot(ctx: Context) {
+        val token = Binder.clearCallingIdentity()
+        try {
+            val cr = ctx.contentResolver
+            val snapshotRaw = Settings.Global.getString(cr, SETTING_A11Y_SNAPSHOT).orEmpty()
+            if (snapshotRaw.isBlank()) return
+
+            val currentRaw = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+            val currentList = parseComponentList(currentRaw)
+            val currentSet = currentList.toMutableSet()
+            val toRestore = ArrayList<ComponentName>()
+
+            for (comp in parseComponentList(snapshotRaw)) {
+                if (!shouldProtect(comp.packageName)) continue
+                if (comp in currentSet) continue
+                // Skip uninstalled packages or removed services
+                val installed = runCatching {
+                    @Suppress("DEPRECATION")
+                    ctx.packageManager.getServiceInfo(comp, 0) != null
+                }.getOrDefault(false)
+                if (!installed) continue
+                currentSet.add(comp)
+                toRestore.add(comp)
+            }
+
+            if (toRestore.isEmpty()) return
+
+            // Clear FLAG_STOPPED so AccessibilityManagerService can bind freshly after unrooted kill
+            runCatching {
+                val appGlobals = Class.forName("android.app.AppGlobals")
+                val ipm = appGlobals.getMethod("getPackageManager").invoke(null)
+                val setStopped = ipm?.javaClass?.getMethod(
+                    "setPackageStoppedState",
+                    String::class.java,
+                    Boolean::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                )
+                for (pkg in toRestore.map { it.packageName }.distinct()) {
+                    runCatching { setStopped?.invoke(ipm, pkg, false, 0) }
+                }
+            }
+
+            val merged = currentSet.joinToString(":") { it.flattenToShortString() }
+            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, merged)
+            Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            module.log(
+                Log.INFO,
+                TAG,
+                "Restored ${toRestore.size} accessibility service(s) lost while unrooted: ${toRestore.map { it.flattenToShortString() }}",
+            )
+        } catch (err: Throwable) {
+            module.log(Log.WARN, TAG, "Boot accessibility restore skipped: ${err.message}")
+        } finally {
+            Binder.restoreCallingIdentity(token)
+        }
+    }
+
+    private fun saveProtectedSnapshotFromCurrentSettings(providedCtx: Context? = null) {
+        val ctx = providedCtx ?: getSystemContext() ?: return
+        val token = Binder.clearCallingIdentity()
+        try {
+            val cr = ctx.contentResolver
+            val currentRaw = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+            val protectedNow = parseComponentList(currentRaw)
+                .filter { shouldProtect(it.packageName) }
+                .distinct()
+                .joinToString(":") { it.flattenToShortString() }
+            val prev = Settings.Global.getString(cr, SETTING_A11Y_SNAPSHOT).orEmpty()
+            if (protectedNow != prev) {
+                Settings.Global.putString(cr, SETTING_A11Y_SNAPSHOT, protectedNow)
+            }
+        } catch (_: Throwable) {
+            // ignore transient early-boot SettingsProvider failures
+        } finally {
+            Binder.restoreCallingIdentity(token)
+        }
+    }
+
+    private fun parseComponentList(raw: String): List<ComponentName> {
+        if (raw.isBlank()) return emptyList()
+        return raw.split(':')
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .mapNotNull { ComponentName.unflattenFromString(it) }
+            .toList()
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun getSystemContext(): Context? = runCatching {
+        val atCls = Class.forName("android.app.ActivityThread")
+        val cur = atCls.getDeclaredMethod("currentActivityThread").invoke(null)
+        atCls.getDeclaredMethod("getSystemContext").invoke(cur) as? Context
+    }.getOrNull()
 
     private fun shouldProtect(packageName: String?): Boolean {
         if (!enabled || packageName.isNullOrEmpty()) return false
@@ -343,6 +518,8 @@ class KeepAccessibilityHook(
         private const val TAG = "OriginHooks/KeepA11y"
         private const val CLS_AMS = "com.android.server.accessibility.AccessibilityManagerService"
         private const val CLS_CONN = "com.android.server.accessibility.AccessibilityServiceConnection"
+        private const val SETTING_A11Y_SNAPSHOT = "originhooks_keep_a11y_snapshot"
+        private val BOOT_RESTORE_RETRY_DELAYS_MS = longArrayOf(15_000L, 30_000L)
         private const val REBIND_DELAY_MS = 1500L
         private const val THROTTLE_WINDOW_MS = 60_000L
         private const val MAX_REBINDS_PER_WINDOW = 5

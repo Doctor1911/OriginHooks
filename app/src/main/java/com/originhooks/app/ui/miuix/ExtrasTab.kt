@@ -3,6 +3,7 @@ package com.originhooks.app.ui.miuix
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -29,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,13 +52,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.originhooks.app.OriginHooksApplication
 import com.originhooks.app.R
+import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.AppStrings
 import com.originhooks.app.ui.LocalAppStrings
+import com.originhooks.app.xposed.handlers.KsuHideJailbreakHook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -65,15 +71,19 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+
+internal const val EXTRA_HOOK_KSU_HIDE_JAILBREAK = "extra_hook_ksu_hide_jailbreak"
 
 internal enum class ExtraKind { APK, MODULE }
 
@@ -142,9 +152,24 @@ internal val EXTRA_CATALOG_ITEMS: List<ExtraCatalogItem> = listOf(
         noteProvider = { it.tempRootModV4aNote },
     ),
     ExtraCatalogItem(
+        id = "ViPER4Android-RE",
+        kind = ExtraKind.MODULE,
+        version = "v2.1.2",
+        fileName = "ViPER4Android-RE-HIDL-v2.1.2-vivo-fix-vi.zip",
+        drawableIconRes = R.drawable.ic_ext_viper4android,
+        assetPath = "temproot_modules/viper4android_hidl_v2.1.2_vivo_fix_vi.zip",
+        companionApkFileName = "ViPER4Android-2.1.2.apk",
+        companionApkRawUrl = "https://github.com/likelikeslike/ViPER4Android/releases/download/2.1.2/ViPER4Android-2.1.2.apk",
+        companionApkPageUrl = "https://github.com/likelikeslike/ViPER4Android/releases/tag/2.1.2",
+        titleProvider = { it.tempRootModV4aHidlTitle },
+        subtitleProvider = { it.tempRootModV4aHidlDesc },
+        descProvider = { it.tempRootModV4aHidlDesc },
+        noteProvider = { it.tempRootModV4aHidlNote },
+    ),
+    ExtraCatalogItem(
         id = "v2463a_charge_boost",
         kind = ExtraKind.MODULE,
-        version = "v3579",
+        version = "v3581",
         fileName = "v2463a_iqoo_neo_10_pro_plus_charge_boost_vi.zip",
         vectorIcon = AppIcons.Bolt,
         iconTint = Color(0xFFD97706),
@@ -157,11 +182,11 @@ internal val EXTRA_CATALOG_ITEMS: List<ExtraCatalogItem> = listOf(
     ExtraCatalogItem(
         id = "vivo_iqoo_thermal_killer",
         kind = ExtraKind.MODULE,
-        version = "v2.9.4-unlock",
-        fileName = "vivo_iqoo_thermal_killer_v2.9.4_unlock_vi.zip",
+        version = "v2.9.6-unlock",
+        fileName = "vivo_iqoo_thermal_killer_v2.9.6_unlock_vi.zip",
         vectorIcon = AppIcons.Flame,
         iconTint = Color(0xFFEA580C),
-        assetPath = "temproot_modules/vivo_iqoo_thermal_killer_v2.9.4_unlock_vi.zip",
+        assetPath = "temproot_modules/vivo_iqoo_thermal_killer_v2.9.6_unlock_vi.zip",
         titleProvider = { it.tempRootModThermalTitle },
         subtitleProvider = { it.tempRootModThermalDesc },
         descProvider = { it.tempRootModThermalDesc },
@@ -189,7 +214,12 @@ fun MiuixExtrasTab(
     onOpenItem: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val service = OriginHooksApplication.currentService
+    var ksuHideEnabled by remember {
+        mutableStateOf(HookPreferences.isExtraKsuHideJailbreakEnabled(context, service))
+    }
     val apkItems = remember { EXTRA_CATALOG_ITEMS.filter { it.kind == ExtraKind.APK } }
     val moduleItems = remember { EXTRA_CATALOG_ITEMS.filter { it.kind == ExtraKind.MODULE } }
 
@@ -204,6 +234,84 @@ fun MiuixExtrasTab(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item(key = "extras_hooks_section") {
+            SmallTitle(text = strings.extrasHooksSection)
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenItem(EXTRA_HOOK_KSU_HIDE_JAILBREAK) }
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color(0xFF4F46E5).copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Shield,
+                            contentDescription = null,
+                            tint = Color(0xFF4F46E5),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(13.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = strings.extrasKsuHideTitle,
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Color(0xFF16A34A).copy(alpha = 0.16f))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = strings.badgeNew,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF16A34A),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = strings.extrasKsuHideSubtitle,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = ksuHideEnabled,
+                        onCheckedChange = { checked ->
+                            ksuHideEnabled = checked
+                            HookPreferences.setExtraKsuHideJailbreakEnabled(
+                                context,
+                                OriginHooksApplication.currentService,
+                                checked,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
         if (apkItems.isNotEmpty()) {
             item(key = "extras_apps_section") {
                 SmallTitle(text = strings.extrasAppsSection)
@@ -352,6 +460,10 @@ fun ExtraItemDetailScreen(
     itemId: String,
     onBack: () -> Unit,
 ) {
+    if (itemId == EXTRA_HOOK_KSU_HIDE_JAILBREAK) {
+        ExtraKsuHideJailbreakDetailScreen(onBack = onBack)
+        return
+    }
     val item = remember(itemId) { EXTRA_CATALOG_ITEMS.firstOrNull { it.id == itemId } }
     if (item == null) {
         onBack()
@@ -1007,4 +1119,270 @@ private fun deployBundledModule(
         cachedZip.delete()
         DeployResult(success = false, log = err.message ?: "Unknown deployment error")
     }
+}
+
+private data class DetectedKsuManager(
+    val packageName: String,
+    val label: String,
+    val inScope: Boolean,
+)
+
+@Composable
+private fun ExtraKsuHideJailbreakDetailScreen(
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val service = OriginHooksApplication.currentService
+    val scope = rememberCoroutineScope()
+    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+
+    var enabled by remember {
+        mutableStateOf(HookPreferences.isExtraKsuHideJailbreakEnabled(context, service))
+    }
+    var detectedManagers by remember { mutableStateOf<List<DetectedKsuManager>>(emptyList()) }
+    var scanning by remember { mutableStateOf(true) }
+    var forceStopping by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        detectedManagers = withContext(Dispatchers.IO) {
+            detectInstalledKsuManagers(context)
+        }
+        scanning = false
+    }
+
+    BackHandler(onBack = onBack)
+
+    val activeGreen = Color(0xFF2E9E5B)
+    val warnAmber = Color(0xFFD97706)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = strings.extrasKsuHideTitle,
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = AppIcons.Back,
+                            contentDescription = strings.back,
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 12.dp,
+                bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                start = 12.dp,
+                end = 12.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = strings.extrasKsuHideToggleTitle,
+                        summary = strings.extrasKsuHideToggleDesc,
+                        checked = enabled,
+                        onCheckedChange = { checked ->
+                            enabled = checked
+                            HookPreferences.setExtraKsuHideJailbreakEnabled(
+                                context,
+                                OriginHooksApplication.currentService,
+                                checked,
+                            )
+                        },
+                    )
+                }
+            }
+
+            item {
+                val warnRed = Color(0xFFDC2626)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(warnRed.copy(alpha = 0.10f))
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Text(
+                            text = "⚠ ${strings.extrasKsuHideWarningTitle}",
+                            style = MiuixTheme.textStyles.body1,
+                            fontWeight = FontWeight.Bold,
+                            color = warnRed,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = strings.extrasKsuHideWarningBody,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.extrasKsuHideDetectedSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    if (scanning) {
+                        BasicComponent {
+                            Text(
+                                text = strings.sbDtLoadingApps,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    } else if (detectedManagers.isEmpty()) {
+                        BasicComponent {
+                            Text(
+                                text = strings.extrasKsuHideNoManagerFound,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    } else {
+                        detectedManagers.forEachIndexed { idx, mgr ->
+                            if (idx > 0) {
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = mgr.label,
+                                        style = MiuixTheme.textStyles.body1,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = mgr.packageName,
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (mgr.inScope) {
+                                        strings.extrasKsuHideScopeGranted
+                                    } else {
+                                        strings.extrasKsuHideScopeMissing
+                                    },
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (mgr.inScope) activeGreen else warnAmber,
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Box(modifier = Modifier.padding(14.dp)) {
+                            TextButton(
+                                text = strings.extrasKsuHideForceStopBtn,
+                                enabled = !forceStopping,
+                                onClick = {
+                                    forceStopping = true
+                                    val pkgs = detectedManagers.map { it.packageName }
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            for (pkg in pkgs) {
+                                                runCatching {
+                                                    val proc = ProcessBuilder("su", "-c", "am force-stop $pkg")
+                                                        .redirectErrorStream(true)
+                                                        .start()
+                                                    proc.waitFor()
+                                                }
+                                            }
+                                        }
+                                        forceStopping = false
+                                        Toast.makeText(
+                                            context,
+                                            strings.extrasKsuHideForceStopDone,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.extrasPurposeSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Text(
+                            text = strings.extrasKsuHideDesc,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = strings.extrasKsuHideNote,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun detectInstalledKsuManagers(context: Context): List<DetectedKsuManager> {
+    val pm = context.packageManager
+    val grantedScopes = runCatching {
+        OriginHooksApplication.currentService?.scope?.toSet().orEmpty()
+    }.getOrDefault(emptySet())
+    val knownSet = KsuHideJailbreakHook.KNOWN_MANAGER_PACKAGES.toHashSet()
+    val found = LinkedHashMap<String, DetectedKsuManager>()
+
+    runCatching {
+        pm.getInstalledApplications(PackageManager.MATCH_ALL)
+    }.getOrDefault(emptyList()).forEach { ai ->
+        val pkg = ai.packageName ?: return@forEach
+        val isKnown = pkg in knownSet
+        val hasKsuLib = if (!isKnown && !ai.nativeLibraryDir.isNullOrBlank()) {
+            runCatching { File(ai.nativeLibraryDir, "libkernelsu.so").exists() }.getOrDefault(false)
+        } else {
+            false
+        }
+        if (isKnown || hasKsuLib) {
+            val label = runCatching { pm.getApplicationLabel(ai).toString() }.getOrDefault(pkg).ifBlank { pkg }
+            found[pkg] = DetectedKsuManager(
+                packageName = pkg,
+                label = label,
+                inScope = pkg in grantedScopes,
+            )
+        }
+    }
+    return found.values.sortedWith(
+        compareByDescending<DetectedKsuManager> { it.inScope }
+            .thenBy { it.label.lowercase() },
+    )
 }

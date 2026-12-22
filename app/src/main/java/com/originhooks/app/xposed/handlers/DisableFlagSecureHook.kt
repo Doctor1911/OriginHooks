@@ -9,7 +9,6 @@ import android.view.WindowManager
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.Collections
@@ -21,7 +20,7 @@ import java.util.Collections
  * and optionally blocks Android 14/15/16 screenshot & screen-recording detection callbacks.
  */
 class DisableFlagSecureHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_DISABLE_FLAG_SECURE)

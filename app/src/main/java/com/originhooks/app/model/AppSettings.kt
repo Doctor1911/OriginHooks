@@ -15,8 +15,16 @@ enum class AppLanguage(val key: String) {
     SYSTEM("system"),
     VI("vi"),
     EN("en"),
+    ZH("zh"),
+    ZH_TW("zh_tw"),
     RU("ru"),
-    ZH("zh");
+    UK("uk"),
+    ID("id"),
+    TH("th"),
+    ES("es"),
+    PT("pt"),
+    JA("ja"),
+    KO("ko");
 
     companion object {
         fun fromKey(key: String?): AppLanguage =

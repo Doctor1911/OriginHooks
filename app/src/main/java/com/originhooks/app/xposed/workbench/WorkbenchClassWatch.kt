@@ -1,7 +1,7 @@
 package com.originhooks.app.xposed.workbench
 
 import android.util.Log
-import io.github.libxposed.api.XposedModule
+import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Field
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -12,14 +12,14 @@ internal object WorkbenchClassWatch {
     @Volatile
     private var hookInstalled = false
 
-    private val actions = ConcurrentHashMap<String, MutableList<(XposedModule, Class<*>) -> Unit>>()
+    private val actions = ConcurrentHashMap<String, MutableList<(XposedInterface, Class<*>) -> Unit>>()
     private val firedActions: MutableSet<Any> = Collections.newSetFromMap(ConcurrentHashMap())
 
     fun watch(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         className: String,
-        action: (XposedModule, Class<*>) -> Unit,
+        action: (XposedInterface, Class<*>) -> Unit,
     ) {
         val list = actions.computeIfAbsent(className) { Collections.synchronizedList(ArrayList()) }
         list.add(action)
@@ -34,7 +34,7 @@ internal object WorkbenchClassWatch {
         }
     }
 
-    private fun installLoadClassHook(module: XposedModule) {
+    private fun installLoadClassHook(module: XposedInterface) {
         if (hookInstalled) return
         synchronized(this) {
             if (hookInstalled) return
@@ -65,7 +65,7 @@ internal object WorkbenchClassWatch {
         }
     }
 
-    private fun fire(module: XposedModule, className: String, cls: Class<*>) {
+    private fun fire(module: XposedInterface, className: String, cls: Class<*>) {
         val list = actions[className] ?: return
         val snapshot = synchronized(list) { list.toList() }
         for (action in snapshot) {
@@ -76,10 +76,10 @@ internal object WorkbenchClassWatch {
     }
 
     private fun runAction(
-        module: XposedModule,
+        module: XposedInterface,
         className: String,
         cls: Class<*>,
-        action: (XposedModule, Class<*>) -> Unit,
+        action: (XposedInterface, Class<*>) -> Unit,
     ) {
         runCatching {
             action(module, cls)
@@ -93,7 +93,7 @@ internal object WorkbenchFlagForcer {
     private const val TAG = "OriginHooks.WB.Flag"
 
     fun forceIfLoaded(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         className: String,
         fieldName: String,
@@ -102,7 +102,7 @@ internal object WorkbenchFlagForcer {
         return forceOn(module, cls, fieldName)
     }
 
-    fun forceOn(module: XposedModule, cls: Class<*>, fieldName: String): Boolean {
+    fun forceOn(module: XposedInterface, cls: Class<*>, fieldName: String): Boolean {
         return runCatching {
             val field = cls.getDeclaredField(fieldName)
             field.isAccessible = true

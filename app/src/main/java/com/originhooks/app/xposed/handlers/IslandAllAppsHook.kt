@@ -24,7 +24,8 @@ import android.widget.Toast
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
+import java.lang.ref.WeakReference
+import java.lang.reflect.Method
 import java.util.Collections
 import java.util.Locale
 import java.util.UUID
@@ -52,7 +53,7 @@ import java.util.regex.Pattern
  *   - `rightTemplate = 5` (native VoIP call waveform on BOTH OS 5 and OS 6)
  */
 class IslandAllAppsHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_ISLAND_ALL_APPS)
@@ -76,12 +77,15 @@ class IslandAllAppsHook(
     private val callRecords: ConcurrentHashMap<String, CallRecord> = ConcurrentHashMap()
     private val loadClassHookInstalled = AtomicBoolean(false)
     private val mediaDedupeHookInstalled = AtomicBoolean(false)
+    private val os5MixWhitelistHookInstalled = AtomicBoolean(false)
     private val notifListenerWithPluginsHookInstalled = AtomicBoolean(false)
     private val otpReceiverRegistered = AtomicBoolean(false)
     private val otpReqCounter = AtomicInteger(9100)
     private val nodeSeq = AtomicInteger(1)
     private val otpSessionNonce = UUID.randomUUID().toString()
     private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var mediaFilterRef: WeakReference<Any>? = null
+    @Volatile private var invalidateListMethod: Method? = null
     @Volatile var onPluginClassLoaderDiscovered: ((ClassLoader) -> Unit)? = null
 
     private class CallRecord(val startTime: Long, @Volatile var lastSeen: Long)
@@ -91,6 +95,20 @@ class IslandAllAppsHook(
         tryHookClassesIn(classLoader)
         installMediaDedupeHook(classLoader)
         installNotificationListenerWithPluginsHook(classLoader)
+    }
+
+    fun exportState(out: MutableMap<String, Any>) {
+        mediaFilterRef?.get()?.let { out["island_media_filter"] = it }
+    }
+
+    fun restoreState(saved: Map<*, *>) {
+        saved["island_media_filter"]?.let { filter ->
+            mediaFilterRef = WeakReference(filter)
+            if (invalidateListMethod == null) {
+                invalidateListMethod = findInvalidateListMethod(filter.javaClass)
+            }
+            mainHandler.post { invalidateMediaFilter("originhooks_hot_reload") }
+        }
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -104,7 +122,28 @@ class IslandAllAppsHook(
             key == HookPreferences.KEY_ISLAND_OTP_ENABLED
         ) {
             reloadConfig()
+            mainHandler.post { invalidateMediaFilter("originhooks_prefs_changed") }
         }
+    }
+
+    private fun findInvalidateListMethod(cls: Class<*>): Method? {
+        var cur: Class<*>? = cls
+        while (cur != null) {
+            val m = runCatching {
+                cur.getDeclaredMethod("invalidateList", String::class.java).apply { isAccessible = true }
+            }.getOrNull()
+            if (m != null) return m
+            cur = cur.superclass
+        }
+        return null
+    }
+
+    private fun invalidateMediaFilter(reason: String) {
+        val filter = mediaFilterRef?.get() ?: return
+        val inv = invalidateListMethod ?: findInvalidateListMethod(filter.javaClass)?.also {
+            invalidateListMethod = it
+        } ?: return
+        runCatching { inv.invoke(filter, reason) }
     }
 
     private fun reloadConfig() {
@@ -147,28 +186,72 @@ class IslandAllAppsHook(
 
     /**
      * Prevents duplicate MediaStyle notifications below OriginOS's top native Music Widget card
-     * when third-party music players (e.g. YouTube Morphe, Spotify, YT Music) are playing.
+     * when third-party music players (e.g. Metrolist, YouTube Morphe, Spotify, YT Music) are playing.
      *
      * Verified on BOTH OriginOS 5 and OriginOS 6:
-     * - OS 6: `MediaCoordinator$1.shouldFilterOut` checks `VivoMixMusicPluginManager.supportPkgList`.
-     *   Adding the active media package to `supportPkgList` before `proceed()` lets Vivo's own
-     *   native filter hide the duplicate notification cleanly while preserving statusbar icons
-     *   and respecting Vivo's Music Center switch.
-     * - OS 5: `MediaCoordinator$1.shouldFilterOut` directly returns `true` for media notifications;
-     *   if `proceed()` returns `false` on any OS 5 variant, we filter it out directly.
+     * - OS 6: `MediaCoordinator$1.shouldFilterOut` checks `VivoMixMusicPluginManager.supportPkgList`
+     *   obtained via `Dependency.sDependency.getDependencyInner(Object)` (parameter type is `Object`,
+     *   NOT `Class`!). Injecting the active media package into `supportPkgList` before `proceed()`
+     *   lets Vivo's native filter hide the duplicate notification cleanly while preserving statusbar
+     *   icons and respecting Vivo's `mEnableDisplayMusic` switch.
+     * - OS 5: R8 merges `MediaCoordinator$1` with other `NotifFilter`s (`this$0` is `MediaCoordinator`
+     *   only for `$r8$classId == 0`) and checks `VivoNotiMixMusicController.inMixMusicWhitelist(int, String)`.
+     *   We both guard `this$0` on `MediaCoordinator$1` and hook `inMixMusicWhitelist` directly.
      */
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     private fun installMediaDedupeHook(cl: ClassLoader) {
+        // OS 5 native whitelist hook: VivoNotiMixMusicController.inMixMusicWhitelist(int, String)
+        val os5MixCtrlCls = runCatching {
+            Class.forName(CLASS_VIVO_NOTI_MIX_MUSIC_CTRL, false, cl)
+        }.getOrNull()
+        if (os5MixCtrlCls != null && os5MixWhitelistHookInstalled.compareAndSet(false, true)) {
+            var os5Hooked = 0
+            for (m in os5MixCtrlCls.declaredMethods) {
+                if (m.name == "inMixMusicWhitelist" &&
+                    m.returnType == Boolean::class.javaPrimitiveType &&
+                    m.parameterTypes.any { it == String::class.java }
+                ) {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val orig = (chain.proceed() as? Boolean) ?: false
+                            if (orig || !enabled || !musicEnabled) return@intercept orig
+                            val pkg = chain.args.firstOrNull { it is String } as? String
+                            if (!pkg.isNullOrEmpty() && pkg != FeatureRegistry.PKG_VIVO_MUSIC_WIDGET) {
+                                return@intercept true
+                            }
+                            false
+                        }
+                    os5Hooked++
+                }
+            }
+            if (os5Hooked > 0) {
+                module.log(Log.INFO, TAG, "Hooked VivoNotiMixMusicController.inMixMusicWhitelist ($os5Hooked hooks, OS 5)")
+            }
+        }
+
         val filterCls = runCatching {
             Class.forName(CLASS_MEDIA_COORDINATOR_FILTER, false, cl)
         }.getOrNull() ?: return
         if (!mediaDedupeHookInstalled.compareAndSet(false, true)) return
+
+        val mediaCoordCls = runCatching {
+            Class.forName(CLASS_MEDIA_COORDINATOR, false, cl)
+        }.getOrNull()
+        val filterThis0Field = runCatching {
+            filterCls.getDeclaredField("this\$0").apply { isAccessible = true }
+        }.getOrNull()
+        invalidateListMethod = findInvalidateListMethod(filterCls)
 
         val entryCls = runCatching {
             Class.forName("com.android.systemui.statusbar.notification.collection.NotificationEntry", false, cl)
         }.getOrNull()
         val entrySbnField = entryCls?.let { cls ->
             runCatching { cls.getDeclaredField("mSbn").apply { isAccessible = true } }.getOrNull()
+        }
+        val entryIsMediaField = entryCls?.let { cls ->
+            runCatching { cls.getDeclaredField("mIsMedia").apply { isAccessible = true } }.getOrNull()
         }
         val entryGetSbnMethod = entryCls?.let { cls ->
             runCatching { cls.getMethod("getSbn") }.getOrNull()
@@ -186,8 +269,11 @@ class IslandAllAppsHook(
         val depStaticField = depCls?.let { cls ->
             runCatching { cls.getDeclaredField("sDependency").apply { isAccessible = true } }.getOrNull()
         }
+        // CRITICAL: AOSP/OriginOS Dependency.getDependencyInner takes java.lang.Object, NOT Class!
         val depGetInnerMethod = depCls?.let { cls ->
-            runCatching { cls.getMethod("getDependencyInner", Class::class.java) }.getOrNull()
+            runCatching { cls.getMethod("getDependencyInner", Any::class.java) }.getOrNull()
+                ?: runCatching { cls.getDeclaredMethod("getDependencyInner", Any::class.java).apply { isAccessible = true } }.getOrNull()
+                ?: runCatching { cls.getMethod("getDependencyInner", Class::class.java) }.getOrNull()
                 ?: runCatching { cls.getDeclaredMethod("getDependencyInner", Class::class.java).apply { isAccessible = true } }.getOrNull()
         }
         val supportPkgListField = mixMgrCls?.let { cls ->
@@ -202,39 +288,52 @@ class IslandAllAppsHook(
                 module.hook(m)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
+                        val thisObj = chain.thisObject
+                        // On OS 5 R8 merges MediaCoordinator$1 with other NotifFilters; skip non-MediaCoordinator owners
+                        val owner = runCatching { thisObj?.let { filterThis0Field?.get(it) } }.getOrNull()
+                        if (mediaCoordCls != null && owner != null && !mediaCoordCls.isInstance(owner)) {
+                            return@intercept chain.proceed()
+                        }
+                        if (thisObj != null) {
+                            mediaFilterRef = WeakReference(thisObj)
+                        }
+
                         var isThirdPartyMedia = false
+                        var injectedSupportList = false
                         if (enabled && musicEnabled) {
                             val entry = chain.getArg(0)
                             val sbn = runCatching {
                                 (entry?.let { entrySbnField?.get(it) as? StatusBarNotification })
                                     ?: (entry?.let { entryGetSbnMethod?.invoke(it) as? StatusBarNotification })
                             }.getOrNull()
+                            val entryIsMedia = runCatching {
+                                entry != null && entryIsMediaField?.getBoolean(entry) == true
+                            }.getOrDefault(false)
                             val pkg = sbn?.packageName
                             val notif = sbn?.notification
                             if (!pkg.isNullOrEmpty() &&
                                 pkg != FeatureRegistry.PKG_VIVO_MUSIC_WIDGET &&
-                                notif != null &&
-                                isMediaNotification(pkg, notif, notif.extras ?: Bundle.EMPTY)
+                                (entryIsMedia || (notif != null && isMediaNotification(pkg, notif, notif.extras ?: Bundle.EMPTY)))
                             ) {
                                 isThirdPartyMedia = true
                                 // On OS 6, inject pkg into VivoMixMusicPluginManager.supportPkgList
-                                // so MediaCoordinator's native code path filters it cleanly!
+                                // so MediaCoordinator's native code path filters it cleanly and keeps statusbar icons!
                                 if (mixMgrCls != null && depStaticField != null && depGetInnerMethod != null && supportPkgListField != null) {
-                                    runCatching {
-                                        val depInst = depStaticField.get(null)
-                                        val mgr = depInst?.let { depGetInnerMethod.invoke(it, mixMgrCls) }
-                                        val list = mgr?.let { supportPkgListField.get(it) as? MutableList<*> }
-                                        if (list != null && !list.contains(pkg)) {
+                                    injectedSupportList = runCatching {
+                                        val depInst = depStaticField.get(null) ?: return@runCatching false
+                                        val mgr = depGetInnerMethod.invoke(depInst, mixMgrCls) ?: return@runCatching false
+                                        val list = supportPkgListField.get(mgr) as? MutableList<*> ?: return@runCatching false
+                                        if (!list.contains(pkg)) {
                                             @Suppress("UNCHECKED_CAST")
                                             (list as MutableList<String>).add(pkg)
                                         }
-                                    }
+                                        true
+                                    }.getOrDefault(false)
                                 }
                             }
                         }
                         val filtered = (chain.proceed() as? Boolean) ?: false
-                        if (!filtered && isThirdPartyMedia && mixMgrCls == null) {
-                            // OS 5 fallback if MediaCoordinator didn't filter it
+                        if (!filtered && isThirdPartyMedia && !injectedSupportList && os5MixCtrlCls == null) {
                             return@intercept true
                         }
                         filtered
@@ -243,7 +342,11 @@ class IslandAllAppsHook(
             }
         }
         if (hooked > 0) {
-            module.log(Log.INFO, TAG, "Hooked MediaCoordinator duplicate music filter ($hooked hooks)")
+            module.log(
+                Log.INFO,
+                TAG,
+                "Hooked MediaCoordinator duplicate music filter ($hooked hooks, os6Mgr=${mixMgrCls != null}, depGet=${depGetInnerMethod != null})",
+            )
         }
     }
 
@@ -1061,10 +1164,14 @@ class IslandAllAppsHook(
             "com.vivo.island.bean.IslandDataBean"
         private const val CLASS_NOTIFICATION_LISTENER_WITH_PLUGINS =
             "com.android.systemui.statusbar.phone.NotificationListenerWithPlugins"
+        private const val CLASS_MEDIA_COORDINATOR =
+            "com.android.systemui.statusbar.notification.collection.coordinator.MediaCoordinator"
         private const val CLASS_MEDIA_COORDINATOR_FILTER =
             "com.android.systemui.statusbar.notification.collection.coordinator.MediaCoordinator\$1"
         private const val CLASS_VIVO_MIX_MUSIC_PLUGIN_MGR =
             "com.vivo.systemui.plugin.VivoMixMusicPluginManager"
+        private const val CLASS_VIVO_NOTI_MIX_MUSIC_CTRL =
+            "com.vivo.systemui.plugin.notification.VivoNotiMixMusicController"
 
         private const val KEY_SUPERX_ISLAND = "notification.superx.island"
         private const val KEY_SUPERX_DISPLAYS = "notification.superx.displays"

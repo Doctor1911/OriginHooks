@@ -12,7 +12,7 @@ import android.view.View
 import android.widget.AdapterView
 import android.widget.TextView
 import android.widget.Toast
-import io.github.libxposed.api.XposedModule
+import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -61,7 +61,7 @@ internal object WorkbenchPhoneLayoutHook {
     }
 
     fun install(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -72,7 +72,7 @@ internal object WorkbenchPhoneLayoutHook {
     }
 
     private fun installLocationHooks(
-        module: XposedModule,
+        module: XposedInterface,
         locCls: Class<*>,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -309,7 +309,7 @@ internal object WorkbenchPhoneLayoutHook {
     }
 
     private fun installUiScopes(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         getBound: Method,
         prefsProvider: () -> SharedPreferences?,
@@ -392,7 +392,7 @@ internal object WorkbenchPhoneLayoutHook {
     }
 
     private fun installTopBottomStatePositionReapply(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         getBound: Method,
         prefsProvider: () -> SharedPreferences?,
@@ -435,7 +435,7 @@ internal object WorkbenchPhoneLayoutHook {
      * still has `pointInfo == null`, causing `VivoMultiTaskPointInfo.convertToFloatArray()` NPE.
      */
     private fun installNullPointInfoGuard(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         getBound: Method,
         prefsProvider: () -> SharedPreferences?,
@@ -572,7 +572,7 @@ internal object WorkbenchPhoneLayoutHook {
     }
 
     private fun installLayoutStateLock(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -644,7 +644,7 @@ internal object WorkbenchPhoneLayoutHook {
     }
 
     private fun installStripSynchronization(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -714,7 +714,7 @@ internal object WorkbenchPhoneLayoutHook {
     }
 
     private fun installExitButtonRelocation(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
@@ -794,7 +794,7 @@ internal object WorkbenchPhoneLayoutHook {
     }
 
     private fun installLayoutMenu(
-        module: XposedModule,
+        module: XposedInterface,
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {

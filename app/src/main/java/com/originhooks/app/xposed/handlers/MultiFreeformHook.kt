@@ -12,7 +12,6 @@ import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
 import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
@@ -32,7 +31,7 @@ import kotlin.math.abs
  *   methods never fail silently, and protecting already-visible mini windows from jumping on drag).
  */
 class MultiFreeformHook(
-    private val module: XposedModule,
+    private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_MULTI_FREEFORM)
