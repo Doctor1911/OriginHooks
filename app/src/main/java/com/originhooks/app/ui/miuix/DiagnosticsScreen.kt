@@ -132,6 +132,8 @@ fun DiagnosticsScreen(
     }
 
     fun needsReflectionRefresh(): Boolean {
+        val cur = report ?: return true
+        if (includeRootLogs != cur.rootLogs.requested) return true
         if (markedBrokenIds.isEmpty()) return false
         return markedBrokenIds.any { it !in inspectedFeatureIds }
     }
@@ -427,9 +429,10 @@ fun DiagnosticsScreen(
                         userReportedFeatureIds = markedBrokenIds,
                         userNote = userNote.trim(),
                     )
-                    val totalInspectedClasses = curReport.processSnapshots.sumOf { snap ->
-                        snap.inspections.values.sumOf { it.size }
-                    }
+                    val totalInspectedClasses = DiagnosticsEngine
+                        .collectRelevantInspections(effectiveReport)
+                        .values
+                        .sumOf { it.size }
                     SmallTitle(text = strings.diagExportSection)
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(

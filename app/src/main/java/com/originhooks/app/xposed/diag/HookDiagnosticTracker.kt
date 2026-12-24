@@ -32,7 +32,7 @@ object HookDiagnosticTracker {
     private const val MAX_PROCESS_EVENTS = 20
     private const val MAX_INSPECT_METHODS = 45
     private const val MAX_INSPECT_FIELDS = 25
-    private const val MAX_INSPECT_CLASSES_PER_PROCESS = 16
+    private const val MAX_INSPECT_CLASSES_PER_PROCESS = 24
 
     class FeatureRecord(val featureId: String) {
         @Volatile
@@ -138,7 +138,7 @@ object HookDiagnosticTracker {
 
     fun registerClassLoader(cl: ClassLoader?) {
         if (cl == null) return
-        if (!classLoaders.contains(cl) && classLoaders.size < 8) {
+        if (!classLoaders.contains(cl) && classLoaders.size < 16) {
             classLoaders.add(cl)
         }
     }

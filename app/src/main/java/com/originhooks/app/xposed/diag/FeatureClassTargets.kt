@@ -24,9 +24,18 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_ISLAND_ALL_APPS -> listOf(
             "com.android.systemui.statusbar.notification.collection.coordinator.MediaCoordinator",
             "com.android.systemui.Dependency",
-            "com.vivo.systemui.mixmusic.VivoMixMusicPluginManager",
-            "com.vivo.systemui.statusbar.notification.VivoNotiMixMusicController",
+            "com.vivo.systemui.plugin.VivoMixMusicPluginManager",
+            "com.vivo.systemui.plugin.notification.VivoNotiMixMusicController",
             "com.android.systemui.statusbar.NotificationListener",
+            "com.vivo.systemuiplugin.superx.statusbar.SuperXCapsuleDataController",
+            "com.vivo.island.widget.IslandTextView",
+            "com.vivo.island.widget.music.IslandMusicWaveView",
+            "com.vivo.island.data.AtomIslandsBean",
+        )
+        FeatureRegistry.FEATURE_ATOM_WORKBENCH -> listOf(
+            "com.vivo.multitask.VivoMultiTaskCoordinator",
+            "com.android.wm.shell.vivomultitask.VivoMultiTaskPolicyManager",
+            "com.android.wm.shell.vivomultitask.VivoMultiTaskState",
         )
         FeatureRegistry.FEATURE_CUSTOM_STATUS_BAR -> listOf(
             "com.android.systemui.statusbar.phone.PhoneStatusBarView",

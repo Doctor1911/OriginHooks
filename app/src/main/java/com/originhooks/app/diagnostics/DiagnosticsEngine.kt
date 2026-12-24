@@ -547,8 +547,9 @@ object DiagnosticsEngine {
             }
         }
         val totalHits = featureRecs.sumOf { it.totalHits }
-        val classInspections = matchingSnaps.flatMap { it.inspections[featureId].orEmpty() }
-            .distinctBy { it.className }
+        val classInspections = mergeClassInspections(
+            matchingSnaps.flatMap { it.inspections[featureId].orEmpty() },
+        )
         val warnings = mutableListOf<String>()
         val errors = mutableListOf<String>()
         val infos = mutableListOf<String>()
@@ -949,29 +950,16 @@ object DiagnosticsEngine {
         }
         appendLine()
 
-        val allInspections = LinkedHashMap<String, MutableList<ClassInspectionDump>>()
-        for (snap in report.processSnapshots) {
-            for ((fid, dumps) in snap.inspections) {
-                val list = allInspections.getOrPut(fid) { mutableListOf() }
-                for (d in dumps) {
-                    val existingIdx = list.indexOfFirst { it.className == d.className }
-                    if (existingIdx < 0) {
-                        list.add(d)
-                    } else if (!list[existingIdx].found && d.found) {
-                        // Prefer the owning process's [FOUND] dump over another process's [NOT_FOUND]
-                        list[existingIdx] = d
-                    }
-                }
-            }
-        }
+        val allInspections = collectRelevantInspections(report)
         if (allInspections.isNotEmpty()) {
             appendLine("--- [8] CLASS REFLECTION INSPECTOR (CROSS-ROM / OS5 SIGNATURES) ---")
-            for ((fid, dumps) in allInspections) {
-                appendLine("## Feature: $fid (${dumps.size} classes inspected)")
-                for (d in dumps) {
+            for ((fid, entries) in allInspections) {
+                appendLine("## Feature: $fid (${entries.size} classes inspected)")
+                for ((d, checkedProcs) in entries) {
                     if (!d.found) {
                         val outerHint = d.outerFound?.let { " (outerFound=$it)" }.orEmpty()
-                        appendLine("  [NOT_FOUND] ${d.className}$outerHint")
+                        val procHint = if (checkedProcs.isNotEmpty()) " [checked in: ${checkedProcs.sorted().joinToString(", ")}]" else ""
+                        appendLine("  [NOT_FOUND] ${d.className}$outerHint$procHint")
                     } else {
                         appendLine("  [FOUND] ${d.className} extends ${d.superClass} (methods=${d.totalMethods}, fields=${d.totalFields})")
                         if (d.methods.isNotEmpty()) {
@@ -988,6 +976,64 @@ object DiagnosticsEngine {
             appendLine()
         }
         appendLine("============================================================")
+    }
+
+    /**
+     * Merges Reflection dumps across processes, always preferring `[FOUND]` over `[NOT_FOUND]`
+     * and keeping the richer signature dump if found in multiple ClassLoaders.
+     */
+    private fun mergeClassInspections(dumps: List<ClassInspectionDump>): List<ClassInspectionDump> {
+        val merged = LinkedHashMap<String, ClassInspectionDump>()
+        for (d in dumps) {
+            val prev = merged[d.className]
+            if (prev == null ||
+                (!prev.found && d.found) ||
+                (prev.found && d.found && (d.totalMethods + d.totalFields) > (prev.totalMethods + prev.totalFields))
+            ) {
+                merged[d.className] = d
+            }
+        }
+        return merged.values.toList()
+    }
+
+    /**
+     * Collects deduplicated Reflection inspections ONLY for features explicitly marked by the user
+     * or whose aggregated cross-process status is not `PASS` (`FAIL` / `WARN` / `IDLE`).
+     * This prevents secondary processes of a healthy `PASS` feature from polluting section [8]
+     * with misleading `[NOT_FOUND]` entries for classes that live in another process.
+     */
+    fun collectRelevantInspections(
+        report: DiagnosticsReport,
+    ): Map<String, List<Pair<ClassInspectionDump, Set<String>>>> {
+        val severityByFeature = report.featureItems.associate { it.featureId to it.severity }
+        val relevant = LinkedHashMap<String, LinkedHashMap<String, Pair<ClassInspectionDump, MutableSet<String>>>>()
+
+        for (snap in report.processSnapshots) {
+            val procLabel = if (snap.isSystemServer) "system_server" else snap.processName
+            for ((fid, dumps) in snap.inspections) {
+                val isMarked = fid in report.userReportedFeatureIds
+                val sev = severityByFeature[fid]
+                val isGloballyHealthy = sev == DiagSeverity.PASS
+                if (!isMarked && isGloballyHealthy) continue
+
+                val byClass = relevant.getOrPut(fid) { LinkedHashMap() }
+                for (d in dumps) {
+                    val existing = byClass[d.className]
+                    if (existing == null) {
+                        byClass[d.className] = d to linkedSetOf(procLabel)
+                    } else {
+                        val (prev, procs) = existing
+                        procs.add(procLabel)
+                        if ((!prev.found && d.found) ||
+                            (prev.found && d.found && (d.totalMethods + d.totalFields) > (prev.totalMethods + prev.totalFields))
+                        ) {
+                            byClass[d.className] = d to procs
+                        }
+                    }
+                }
+            }
+        }
+        return relevant.mapValues { (_, byClass) -> byClass.values.toList() }
     }
 
     fun writeShareableReportUri(context: Context, report: DiagnosticsReport): Result<Uri> = runCatching {

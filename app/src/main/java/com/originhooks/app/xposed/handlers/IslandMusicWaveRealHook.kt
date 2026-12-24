@@ -52,9 +52,16 @@ class IslandMusicWaveRealHook(
     private val freqsKey = HookPreferences.KEY_MUSIC_WAVE_BAR_FREQS
     private val colorKey = HookPreferences.KEY_MUSIC_WAVE_BAR_COLOR
     @Volatile private var enabled: Boolean = false
-    @Volatile private var hooksInstalled: Boolean = false
     @Volatile private var manualBarColor: Int? = null
-    private var loader: ClassLoader? = null
+    @Volatile private var loader: ClassLoader? = null
+    @Volatile private var pluginLoader: ClassLoader? = null
+
+    private val hookedCollapsedClasses: MutableSet<Class<*>> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val hookedColorClasses: MutableSet<Class<*>> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val hookedExpandedClasses: MutableSet<Class<*>> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
 
     private val controllers: MutableMap<View, WaveController> = Collections.synchronizedMap(WeakHashMap())
     private val feed = MusicWaveCapture.feed()
@@ -75,7 +82,9 @@ class IslandMusicWaveRealHook(
         if (key != null && key != enabledKey && key != barCountKey && key != freqsKey && key != colorKey) return
         val was = enabled
         reloadConfig()
-        if (enabled && !was) loader?.let { installHooks(it) }
+        if (enabled && !was) {
+            (pluginLoader ?: loader)?.let { installHooks(it) }
+        }
         if (!enabled) {
             synchronized(controllers) {
                 controllers.values.forEach { it.stop() }
@@ -121,12 +130,38 @@ class IslandMusicWaveRealHook(
         MusicWaveCapture.currentBarCount() != MusicWaveTuning.DEFAULT_BARS || manualBarColor != null
 
     private fun installHooks(cl: ClassLoader) {
-        if (hooksInstalled) return
-        hooksInstalled = true
-        hookCollapsed(cl)
-        hookColorSource(cl)
-        hookExpanded(cl)
-        module.log(Log.INFO, TAG, "hooks installed")
+        val waveCls = runCatching {
+            Class.forName("com.vivo.island.widget.music.IslandMusicWaveView", false, cl)
+        }.getOrNull()
+        val beanCls = runCatching {
+            Class.forName("com.vivo.island.data.AtomIslandsBean", false, cl)
+        }.getOrNull()
+        val remoteCls = runCatching {
+            Class.forName("com.vivo.island.music.RemoteMusicManager", false, cl)
+        }.getOrNull()
+
+        // Base com.android.systemui ClassLoader does not host com.vivo.island.* classes
+        // (they live in com.vivo.systemuiplugin / dynamically loaded plugin ClassLoader).
+        // Skip silently so we neither emit false warnings nor lock out the real plugin ClassLoader!
+        if (waveCls == null && beanCls == null && remoteCls == null) return
+        pluginLoader = cl
+
+        var installedAny = false
+        if (waveCls != null && hookedCollapsedClasses.add(waveCls)) {
+            hookCollapsed(waveCls)
+            installedAny = true
+        }
+        if (beanCls != null && hookedColorClasses.add(beanCls)) {
+            hookColorSource(beanCls)
+            installedAny = true
+        }
+        if (remoteCls != null && hookedExpandedClasses.add(remoteCls)) {
+            hookExpanded(remoteCls)
+            installedAny = true
+        }
+        if (installedAny) {
+            module.log(Log.INFO, TAG, "hooks installed")
+        }
     }
 
     /**
@@ -136,13 +171,7 @@ class IslandMusicWaveRealHook(
      * which fires for every new waveColor bundle (album palette from musicwidgetmix). Mirror the
      * 5-step gradient into WaveColorBus so the expanded bars recolor immediately.
      */
-    private fun hookColorSource(classLoader: ClassLoader) {
-        val cls = runCatching {
-            Class.forName("com.vivo.island.data.AtomIslandsBean", false, classLoader)
-        }.getOrNull() ?: run {
-            module.log(Log.WARN, TAG, "AtomIslandsBean not found (color updates fallback to prepareColors)")
-            return
-        }
+    private fun hookColorSource(cls: Class<*>) {
         val m = cls.declaredMethods.firstOrNull {
             it.name == "setWaveColor" && it.parameterTypes.size == 1
         } ?: run {
@@ -175,14 +204,7 @@ class IslandMusicWaveRealHook(
 
     // ---------------------------------------------------------------- collapsed wave
 
-    private fun hookCollapsed(classLoader: ClassLoader) {
-        val cls = runCatching {
-            Class.forName("com.vivo.island.widget.music.IslandMusicWaveView", false, classLoader)
-        }.getOrNull() ?: run {
-            module.log(Log.WARN, TAG, "IslandMusicWaveView not found")
-            return
-        }
-
+    private fun hookCollapsed(cls: Class<*>) {
         val startMethod = cls.declaredMethods.firstOrNull {
             it.name == "startMusicRhythmAnim" && it.parameterTypes.size == 1
         }
@@ -600,10 +622,7 @@ class IslandMusicWaveRealHook(
 
     // ---------------------------------------------------------------- expanded widget
 
-    private fun hookExpanded(classLoader: ClassLoader) {
-        val cls = runCatching {
-            Class.forName("com.vivo.island.music.RemoteMusicManager", false, classLoader)
-        }.getOrNull() ?: return
+    private fun hookExpanded(cls: Class<*>) {
         val m = cls.declaredMethods.firstOrNull {
             it.name == "getIslandMusicWidget" && it.parameterTypes.isEmpty()
         } ?: run {

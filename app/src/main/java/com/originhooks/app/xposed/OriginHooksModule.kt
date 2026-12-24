@@ -764,6 +764,7 @@ class OriginHooksModule : XposedModule() {
                     val islHook = IslandAllAppsHook(m) { ensureRemotePrefs() }
                     islandAllAppsHook = islHook
                     islHook.onPluginClassLoaderDiscovered = { pluginCl ->
+                        HookDiagnosticTracker.registerClassLoader(pluginCl)
                         aiToHistoryHook?.tryHookPluginClassLoader(pluginCl)
                         sysNotifUnlockUiHook?.installSystemUiPlugin(pluginCl)
                         islandSpringAnimHook?.install(pluginCl)
