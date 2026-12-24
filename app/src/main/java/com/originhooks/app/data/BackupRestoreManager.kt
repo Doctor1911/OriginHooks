@@ -48,6 +48,7 @@ object BackupRestoreManager {
         HookPreferences.KEY_FCM_RECONNECT_REQUEST,
         HookPreferences.KEY_PRIVACY_ACTION_REQUEST,
         HookPreferences.KEY_FLASH_NOTIF_TEST_REQUEST,
+        HookPreferences.KEY_SF_APPLY_REQUEST,
     )
 
     private val UI_KEYS_TO_BACKUP = setOf(
@@ -56,6 +57,26 @@ object BackupRestoreManager {
         "language",
         "ui_scale_percent",
         "auto_check_update",
+        "theme_ui_style",
+        "theme_key_color",
+        "theme_text_color",
+        "theme_pure_black",
+        "theme_palette_style",
+        "theme_color_spec",
+        "theme_extract_bg_color",
+        "theme_dynamic_bg_muted",
+        "theme_dynamic_bg_speed",
+        "theme_video_engine",
+        "theme_bg_blur",
+        "theme_bg_scrim",
+        "theme_card_alpha",
+        "theme_hero_scrim",
+        "theme_custom_home_title",
+        "theme_hide_home_subtitle",
+        "theme_hide_home_decor",
+        "theme_floating_bottom_bar",
+        "theme_show_new_fix_badges",
+        "theme_features_grid_layout",
     )
 
     fun defaultBackupFileName(): String {

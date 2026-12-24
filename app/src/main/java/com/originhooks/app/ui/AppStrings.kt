@@ -1111,6 +1111,277 @@ interface AppStrings {
     val diagInspectClassesBtn: String
     val diagInspectedReadyPrefix: String
     val diagUserNoteLabel: String
+
+    // Feature #39: System Font Manager & Customizer
+    val featSysFontTitle: String
+    val featSysFontDesc: String
+    val featSysFontLsposedHint: String
+    val sfScreenTitle: String
+    val sfStatusSection: String
+    val sfActiveFontLabel: String
+    val sfRestoreDefaultBtn: String
+    val sfPreviewSection: String
+    val sfPreviewHint: String
+    val sfPreviewPatching: String
+    val sfImportBtn: String
+    val sfLibrarySection: String
+    val sfLibraryEmpty: String
+    val sfBuiltinSection: String
+    val sfSelectedTag: String
+    val sfApplyThisBtn: String
+    val sfDeleteBtn: String
+    val sfInspectVnOk: String
+    val sfInspectNfdMissing: String
+    val sfInspectNfdFixed: String
+    val sfInspectPunctWide: String
+    val sfInspectPunctFixed: String
+    val sfInspectVariable: String
+    val sfInspectStatic: String
+    val sfPatchSection: String
+    val sfFixVnNfdTitle: String
+    val sfFixVnNfdDesc: String
+    val sfFixCjkPunctTitle: String
+    val sfFixCjkPunctDesc: String
+    val sfSpaceWidthLabel: String
+    val sfLineHeightLabel: String
+    val sfFontScaleLabel: String
+    val sfVarWeightLabel: String
+    val sfApplySystemBtn: String
+    val sfResetPatchBtn: String
+    val sfTypographySection: String
+    val sfSysFontScaleLabel: String
+    val sfSysWeightAdjLabel: String
+    val sfVivoWeightLabel: String
+    val sfVivoWeightOnlyNote: String
+
+    // Category: Games + GameCube Unlock/Temps/PerfStats + CRT Screen-Off
+    val catGames: String
+    val featGameCubeUnlockTitle: String
+    val featGameCubeUnlockDesc: String
+    val featGameCubeUnlockLsposedHint: String
+    val featPanelTempsTitle: String
+    val featPanelTempsDesc: String
+    val featPanelTempsLsposedHint: String
+    val featPerfStatsTitle: String
+    val featPerfStatsDesc: String
+    val featPerfStatsLsposedHint: String
+    val featCrtScreenOffTitle: String
+    val featCrtScreenOffDesc: String
+    val featCrtScreenOffLsposedHint: String
+    val crtStyleSection: String
+    val crtStyleTitle: String
+    val crtStylePreviewSection: String
+    val crtStyleBeamTitle: String
+    val crtStyleBeamDesc: String
+    val crtStyleLinesTitle: String
+    val crtStyleLinesDesc: String
+    val crtStyleNote: String
+    val crtSpeedSection: String
+    val crtSpeedTitle: String
+    val crtSpeedDesc: String
+    val crtSpeedSlow: String
+    val crtSpeedFast: String
+    val featPowerMenuTitle: String
+    val featPowerMenuDesc: String
+    val featPowerMenuLsposedHint: String
+    val powerMenuOptionsSection: String
+    val powerMenuSliderTitle: String
+    val powerMenuSliderDesc: String
+    val powerMenuSliderTextTitle: String
+    val powerMenuBelowRebootTitle: String
+    val powerMenuBelowRebootDesc: String
+    val powerMenuSpacingTitle: String
+    val powerMenuSpacingDesc: String
+    val powerMenuLongPressTitle: String
+    val powerMenuLongPressDesc: String
+    val powerMenuHideSosTitle: String
+    val powerMenuHideSosDesc: String
+    val powerMenuNote: String
+    val featLsposedIslandTitle: String
+    val featLsposedIslandDesc: String
+    val featLsposedIslandLsposedHint: String
+    val featNotifGapFixTitle: String
+    val featNotifGapFixDesc: String
+    val featNotifGapFixLsposedHint: String
+    val featMusicCoverFlipTitle: String
+    val featMusicCoverFlipDesc: String
+    val featMusicCoverFlipLsposedHint: String
+    val featSettingsHomeEntryTitle: String
+    val featSettingsHomeEntryDesc: String
+    val featSettingsHomeEntryLsposedHint: String
+    val featSignalStackTitle: String
+    val featSignalStackDesc: String
+    val featSignalStackLsposedHint: String
+    val signalStackOptionsSection: String
+    val signalStackHideTypeTitle: String
+    val signalStackHideTypeDesc: String
+    val signalStackScaleTitle: String
+    val signalStackScaleDesc: String
+    val signalStackNote: String
+    val sfApplyTypoBtn: String
+    val sfResetTypoBtn: String
+    val sfStatusBarFontSection: String
+    val sfSbFontEnableTitle: String
+    val sfSbFontEnableDesc: String
+    val sfSbFontActivePrefix: String
+    val sfSbFontApplySelectedBtn: String
+    val sfNote: String
+    val sfToastImported: String
+    val sfToastImportFailed: String
+    val sfToastAppliedLive: String
+    val sfToastAppliedRoot: String
+    val sfToastFailedPrefix: String
+    val sfToastRestored: String
+    val sfToastTypoApplied: String
+    val sfToastSbFontApplied: String
+    val sfToastSbFontDisabled: String
+    val sfToastPickFirst: String
+    // Theme Studio (SukiSU Nova Hybrid A+B)
+    val themeStudioTitle: String
+    val themeStudioDesc: String
+    val themeStudioOpenBtn: String
+    val themeStudioResetBtn: String
+    val themeStudioResetConfirmTitle: String
+    val themeStudioResetConfirmMsg: String
+    val themeStudioResetDoneToast: String
+    val tsTabColors: String
+    val tsTabBackground: String
+    val tsTabHomeCard: String
+    val tsTabLayout: String
+    val tsTabPackage: String
+    val tsPreviewBadge: String
+    val tsPreviewCardTitle: String
+    val tsPreviewCardSubtitle: String
+    val tsPreviewAccentBtn: String
+    val tsPreviewStickerHint: String
+    val tsPureBlackTitle: String
+    val tsPureBlackDesc: String
+    val tsKeyColorSection: String
+    val tsKeyColorAuto: String
+    val tsKeyColorCustomBtn: String
+    val tsExtractBgColorTitle: String
+    val tsExtractBgColorDesc: String
+    val tsExtractedSwatchesLabel: String
+    val tsExtractNowBtn: String
+    val tsPaletteStyleSection: String
+    val tsColorSpecSection: String
+    val tsColorSpec2025: String
+    val tsColorSpec2021: String
+    val tsBgMediaSection: String
+    val tsPickStaticBgBtn: String
+    val tsPickDynamicBgBtn: String
+    val tsClearBgBtn: String
+    val tsBgActivePhoto: String
+    val tsBgActiveDynamic: String
+    val tsBgNone: String
+    val tsVideoEngineTitle: String
+    val tsVideoEngineExo: String
+    val tsVideoEngineNative: String
+    val tsDynamicMuteTitle: String
+    val tsDynamicMuteDesc: String
+    val tsDynamicSpeedLabel: String
+    val tsBgBlurLabel: String
+    val tsBgScrimLabel: String
+    val tsCardAlphaLabel: String
+    val tsHeroMediaSection: String
+    val tsPickHeroBannerBtn: String
+    val tsPickHeroDynamicBtn: String
+    val tsClearHeroBtn: String
+    val tsHeroScrimLabel: String
+    val tsHeroTextSection: String
+    val tsCustomHomeTitleLabel: String
+    val tsCustomHomeTitleHint: String
+    val tsHideHomeSubtitleTitle: String
+    val tsHideHomeSubtitleDesc: String
+    val tsHideHomeDecorTitle: String
+    val tsHideHomeDecorDesc: String
+    val tsStickersSection: String
+    val tsAddStickerBtn: String
+    val tsStickersEmpty: String
+    val tsStickerSizeLabel: String
+    val tsStickerRotationLabel: String
+    val tsStickerOpacityLabel: String
+    val tsStickerCenterBtn: String
+    val tsStickerDeleteBtn: String
+    val tsFloatingBarTitle: String
+    val tsFloatingBarDesc: String
+    val tsShowBadgesTitle: String
+    val tsShowBadgesDesc: String
+    val tsPackageSection: String
+    val tsPackageDesc: String
+    val tsIncludeVideoTitle: String
+    val tsIncludeVideoDesc: String
+    val tsExportThemeBtn: String
+    val tsImportThemeBtn: String
+    val tsExportSuccessFmt: String
+    val tsImportSuccessFmt: String
+    val tsMediaPickedToast: String
+    val tsMediaErrorPrefix: String
+    val featMusicIslandVisualizerTitle: String
+    val featMusicIslandVisualizerDesc: String
+    val featMusicIslandVisualizerLsposedHint: String
+    val musicWaveSettingsTitle: String
+    val musicWaveSettingsDesc: String
+    val musicWaveBarsTitle: String
+    val musicWaveBarsDesc: String
+    val musicWaveFrequenciesTitle: String
+    val musicWaveFrequenciesDesc: String
+    val musicWaveBarLabelFmt: String
+    val musicWaveBandSummaryFmt: String
+    val musicWaveFreqValueFmt: String
+    val musicWaveFreqDialogTitleFmt: String
+    val musicWaveFreqDialogHint: String
+    val musicWaveFreqApply: String
+    val musicWaveResetTitle: String
+    val musicWaveResetDesc: String
+    val musicWaveDetailNote: String
+    val musicWaveColorTitle: String
+    val musicWaveColorDesc: String
+    val musicWaveColorAuto: String
+    val musicWaveColorPickerTitle: String
+    val musicWaveColorOpacity: String
+    val featIslandPlayPanelTitle: String
+    val featIslandPlayPanelDesc: String
+    val featIslandPlayPanelLsposedHint: String
+    val featSafeMediaVolumeTitle: String
+    val featSafeMediaVolumeDesc: String
+    val featSafeMediaVolumeLsposedHint: String
+    val featuresSwitchToGridDesc: String
+    val featuresSwitchToListDesc: String
+    val tsFeaturesGridTitle: String
+    val tsFeaturesGridDesc: String
+    val uiStyleTitle: String
+    val uiStyleDesc: String
+    val uiStyleMiuix: String
+    val uiStyleMaterial: String
+    val tsPureMiuixChip: String
+    val tsTextColorSection: String
+    val tsTextColorDesc: String
+    val tsTextColorCustomBtn: String
+    val tsBgCropBtn: String
+    val tsHeroCropBtn: String
+    val tsCropDialogTitleBg: String
+    val tsCropDialogTitleHero: String
+    val tsCropHint: String
+    val tsCropZoomLabel: String
+    val tsCropPosXLabel: String
+    val tsCropPosYLabel: String
+    val tsCropPresetLeft: String
+    val tsCropPresetCenter: String
+    val tsCropPresetRight: String
+    val tsCropPresetTop: String
+    val tsCropPresetBottom: String
+    val tsStickerRemoveBgBtn: String
+    val tsStickerRestoreBgBtn: String
+    val sbMarqueeShowLandscapeTitle: String
+    val sbMarqueeShowLandscapeDesc: String
+    val sbMarqueeShowInGameTitle: String
+    val sbMarqueeShowInGameDesc: String
+    val sbTempRefreshTitle: String
+    val sbPowerRefreshTitle: String
+    val sbCpuRefreshTitle: String
+    val sbCpuFreqRefreshTitle: String
+    val sbGpuRefreshTitle: String
 }
 
 object VietnameseStrings : AppStrings {
@@ -1607,7 +1878,7 @@ object VietnameseStrings : AppStrings {
     override val tdBgUndoSeed = "Hoàn tác"
     override val tdPickFailedToast = "Không thể đọc tệp ảnh/GIF đã chọn"
 
-    override val appearanceSection = "Giao diện Miuix"
+    override val appearanceSection = "Giao diện"
     override val themeModeTitle = "Chế độ màu"
     override val themeSystem = "Theo hệ thống"
     override val themeLight = "Sáng"
@@ -1655,7 +1926,7 @@ object VietnameseStrings : AppStrings {
     override val updateDownloadBtn = "Tải về"
     override val creditsSection = "Cảm ơn & Ghi công"
     override val creditsIntro = "Xin cảm ơn các dự án mã nguồn mở, module và cộng đồng đã truyền cảm hứng & đóng góp kỹ thuật cho OriginHooks:"
-    override val creditsList = "• OriginCTS (bonelag) — Circle to Search & Live Translate\n• MiCTS — Kích hoạt CTS & giả lập Pixel\n• FCMFix — Khắc phục thông báo đẩy FCM\n• FuckWB — Mở khóa Bàn làm việc Origin\n• NeOrigin (nefanizzz) — Đảo Nguyên Tử SuperX & Trình phát nhạc bên thứ 3\n• Vivo Tool & Mooga — Đa cửa sổ nổi, chặn thông báo & kiểm soát quyền riêng tư\n• Miuix (YuKongA), DexKit (LuckyPray), libxposed API 102"
+    override val creditsList = "• OriginCTS (bonelag) — Circle to Search & Live Translate\n• MiCTS — Kích hoạt CTS & giả lập Pixel\n• FCMFix — Khắc phục thông báo đẩy FCM\n• FuckWB — Mở khóa Bàn làm việc Origin\n• NeOrigin (nefanizzz) — Đảo Nguyên Tử SuperX & Trình phát nhạc bên thứ 3\n• OriginHooks-Fork (Vaccinator424) — Menu nguồn mở rộng, gộp cột sóng 2 SIM, lật bìa nhạc 3D, vá khoảng trống thông báo & thông báo LSPosed trên Đảo\n• SukiSU Nova (SukiSU-Nova) — Cảm hứng giao diện Material 3 Expressive, Studio Giao diện, hình nền động & sticker\n• DynamicAperture, Vivo Tool & Mooga — Đa cửa sổ nổi, chặn thông báo & kiểm soát quyền riêng tư\n• ViPER4Android / ViPERFX_RE (likelikeslike) — Module âm thanh AIDL & HIDL tối ưu cho Vivo/iQOO\n• vivo-iqoo-thermal-killer (huyzxr) — Cải tiến mở khóa nhiệt độ & xung nhịp Vivo/iQOO\n• Miuix (YuKongA), DexKit (LuckyPray), Coil, libxposed API 102 (LSPosed)"
     override val tempRootSection = "TempRoot"
     override val tempRootEntryTitle = "Module TempRoot"
     override val tempRootEntryDesc = "Triển khai các module bổ sung vào /data/adb/modules (yêu cầu quyền su)"
@@ -1881,8 +2152,8 @@ object VietnameseStrings : AppStrings {
     override val sbOptLunar = "Ngày âm lịch Việt Nam (07/11 ÂL)"
     override val sbOptSolarLunar = "Dương + Âm lịch (15/12 • 07/11)"
     override val sbOptCustom = "Tên / Chữ tùy chỉnh"
-    override val sbOptBattery = "Nhiệt độ pin, công suất & FPS"
-    override val sbBatteryItemsHint = "Chọn 1, 2 hoặc cả 3 thông số hiển thị:"
+    override val sbOptBattery = "Pin, công suất, CPU/GPU & FPS"
+    override val sbBatteryItemsHint = "Chọn các thông số hiển thị:"
     override val sbBatteryItemTemp = "Nhiệt độ"
     override val sbBatteryItemPower = "Công suất"
     override val sbBatteryItemFps = "FPS"
@@ -2177,6 +2448,274 @@ object VietnameseStrings : AppStrings {
     override val diagInspectClassesBtn = "Soi chữ ký Class (Reflection)"
     override val diagInspectedReadyPrefix = "Đã thu thập chữ ký Reflection sẵn trong báo cáo"
     override val diagUserNoteLabel = "Mô tả lỗi bạn gặp (tùy chọn, VD: OS 5 không chạy...)"
+
+    override val featSysFontTitle = "Quản lý & Tùy chỉnh Font hệ thống"
+    override val featSysFontDesc = "Đổi font toàn hệ thống từ file .ttf/.otf không cần khởi động lại (bền qua reboot mất TempRoot), tự vá lỗi Tiếng Việt tổ hợp NFD (ộ, ứ, ữ...) & dấu °/–, chỉnh khoảng trắng, giãn dòng, UPM, độ đậm và font riêng cho Thanh trạng thái."
+    override val featSysFontLsposedHint = "Yêu cầu LSPosed • Phạm vi: System Framework (system) • Tự chọn thêm System UI nếu dùng font riêng cho Thanh trạng thái."
+    override val sfScreenTitle = "Font hệ thống & Chữ"
+    override val sfStatusSection = "Font đang áp dụng"
+    override val sfActiveFontLabel = "Font hệ thống hiện tại"
+    override val sfRestoreDefaultBtn = "Khôi phục vivo Sans gốc (1 chạm)"
+    override val sfPreviewSection = "Xem trước trực tiếp (gồm mẫu NFD)"
+    override val sfPreviewHint = "Nhập một file .ttf hoặc .otf để xem trước trực tiếp (hỗ trợ kiểm tra Tiếng Việt NFD/NFC và dấu °/– ngay tại đây)."
+    override val sfPreviewPatching = "Đang áp dụng bản vá xem trước..."
+    override val sfImportBtn = "Nhập file Font (.ttf / .otf)"
+    override val sfLibrarySection = "Thư viện Font đã lưu"
+    override val sfLibraryEmpty = "Chưa có font nào. Bấm \"Nhập file Font\" ở trên để thêm font vào thư viện."
+    override val sfBuiltinSection = "Font gốc có sẵn trong ROM"
+    override val sfSelectedTag = "Đang chọn"
+    override val sfApplyThisBtn = "Áp dụng"
+    override val sfDeleteBtn = "Xóa"
+    override val sfInspectVnOk = "Tiếng Việt"
+    override val sfInspectNfdMissing = "Thiếu dấu tổ hợp NFD"
+    override val sfInspectNfdFixed = "Đã tự vá NFD → NFC"
+    override val sfInspectPunctWide = "Dấu ° / – bị hở"
+    override val sfInspectPunctFixed = "Đã tự vá dấu ° / –"
+    override val sfInspectVariable = "Variable Font"
+    override val sfInspectStatic = "Font tĩnh"
+    override val sfPatchSection = "Bộ vá & Tinh chỉnh file Font (trên bản sao)"
+    override val sfFixVnNfdTitle = "Tự vá lỗi Tiếng Việt tổ hợp (NFD → NFC)"
+    override val sfFixVnNfdDesc = "Tự bổ sung 8 dấu tổ hợp (U+0300..U+0323) & bảng OpenType GSUB ccmp — sửa dứt điểm lỗi chữ ộ, ứ, ữ, ệ, ì bị thu nhỏ lệch về Roboto trong Cài đặt & GameCube."
+    override val sfFixCjkPunctTitle = "Tự vá khoảng trắng ký tự CJK (° , –)"
+    override val sfFixCjkPunctDesc = "Tự thu gọn khoảng trắng thừa bên phải dấu độ ° (32.4° C → 32.4°C) và dấu gạch nối – trên các font Trung Quốc / Genshin."
+    override val sfSpaceWidthLabel = "Độ rộng dấu cách (Space Width)"
+    override val sfLineHeightLabel = "Giãn dòng (Line Height)"
+    override val sfFontScaleLabel = "Cân cỡ riêng của file Font (UPM Scale)"
+    override val sfVarWeightLabel = "Độ dày mặc định Variable Font (wght)"
+    override val sfApplySystemBtn = "Áp dụng toàn hệ thống"
+    override val sfResetPatchBtn = "Mặc định"
+    override val sfTypographySection = "Tinh chỉnh chữ toàn hệ thống"
+    override val sfSysFontScaleLabel = "Cỡ chữ hệ thống siêu mịn"
+    override val sfSysWeightAdjLabel = "Độ đậm chữ hệ thống (Weight Adj)"
+    override val sfVivoWeightLabel = "Độ dày vivo Sans (persist.vivo.fontsize)"
+    override val sfVivoWeightOnlyNote = "Độ dày vivo Sans (persist.vivo.fontsize) chỉ có tác dụng khi dùng font gốc vivo Sans. Với Variable Font tùy chỉnh, hãy chỉnh mục Độ dày mặc định Variable Font (wght) ở trên."
+
+    override val catGames = "Trò chơi"
+    override val featGameCubeUnlockTitle = "Mở khóa GameCube (mọi game)"
+    override val featGameCubeUnlockDesc = "Mở khóa Nội suy khung hình (FI) & Siêu phân giải (SR) cho mọi game trong Chế độ siêu trò chơi, kèm hàng tùy chỉnh tay FPS nội suy (30/60/90/120 → 60/90/120/144) và SR Extreme ngay trong menu GameCube. Tương thích OriginOS 5 & 6."
+    override val featGameCubeUnlockLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.vivo.gamecube"
+    override val featPanelTempsTitle = "Nhiệt độ trong bảng GameCube"
+    override val featPanelTempsDesc = "Hiển thị chip nhiệt độ CPU và Pin (°C) trực tiếp ngay trong bảng hiệu năng GameCube cạnh thanh chế độ hiệu năng. Tương thích OriginOS 5 & 6."
+    override val featPanelTempsLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.vivo.gamecube"
+    override val featPerfStatsTitle = "Thống kê hiệu năng GameCube"
+    override val featPerfStatsDesc = "Chèn khối thống kê live ngay trong bảng hiệu năng GameCube: biểu đồ FPS (Avg / Min / 1% Low), Ping + Jitter, dòng pin + dự đoán thời lượng chơi còn lại và RAM game/trống."
+    override val featPerfStatsLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.vivo.gamecube"
+    override val featCrtScreenOffTitle = "Hiệu ứng tắt màn hình CRT"
+    override val featCrtScreenOffDesc = "Hiệu ứng tắt nguồn kiểu tivi CRT cổ điển (ElectronBeam / Hai đường trắng) bằng shader GLSL riêng, hoạt động ngay khi bấm nút nguồn trên OriginOS 5 & 6."
+    override val featCrtScreenOffLsposedHint = "Yêu cầu LSPosed • Phạm vi: system"
+    override val crtStyleSection = "Kiểu hiệu ứng"
+    override val crtStyleTitle = "Hiệu ứng CRT"
+    override val crtStylePreviewSection = "Mô tả hiệu ứng"
+    override val crtStyleBeamTitle = "Tia điện tử (Electron Beam)"
+    override val crtStyleBeamDesc = "Toàn bộ màn hình thu dọc thành một dải sáng có lệch màu RGB rồi co gọn về tâm."
+    override val crtStyleLinesTitle = "Hai đường trắng"
+    override val crtStyleLinesDesc = "Dải sáng trắng thu gọn vào giữa màn hình rồi tắt dần."
+    override val crtStyleNote = "Kiểu và tốc độ đã chọn có hiệu lực ngay ở lần tắt hoặc bật màn hình tiếp theo."
+    override val crtSpeedSection = "Tốc độ"
+    override val crtSpeedTitle = "Tốc độ hiệu ứng"
+    override val crtSpeedDesc = "Điều chỉnh tốc độ thu màn hình khi tắt và bật nguồn (50% chậm – 200% nhanh)."
+    override val crtSpeedSlow = "Chậm"
+    override val crtSpeedFast = "Nhanh"
+    override val featPowerMenuTitle = "Menu nguồn nâng cao (Soft Reboot)"
+    override val featPowerMenuDesc = "Thêm thanh trượt Khởi động lại mềm (giữ nguyên kernel & Temp Root) vào menu nguồn gốc, hỗ trợ giữ lâu nút Khởi động lại và ẩn nút SOS."
+    override val featPowerMenuLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system) & Giao diện hệ thống (com.android.systemui / com.vivo.systemuiplugin)"
+    override val powerMenuOptionsSection = "Tùy chọn Menu nguồn"
+    override val powerMenuSliderTitle = "Thanh trượt Khởi động lại mềm"
+    override val powerMenuSliderDesc = "Tái sử dụng thanh trượt cập nhật gốc thành thanh trượt Khởi động lại mềm (Soft Reboot)."
+    override val powerMenuSliderTextTitle = "Nhãn thanh trượt"
+    override val powerMenuBelowRebootTitle = "Đặt thanh trượt dưới nút Khởi động lại"
+    override val powerMenuBelowRebootDesc = "Di chuyển thanh trượt Khởi động lại mềm xuống bên dưới nút Khởi động lại."
+    override val powerMenuSpacingTitle = "Cân bằng khoảng cách"
+    override val powerMenuSpacingDesc = "Tự cân đều khoảng cách giữa Khởi động lại mềm, Tắt nguồn và Khởi động lại."
+    override val powerMenuLongPressTitle = "Giữ lâu nút Khởi động lại"
+    override val powerMenuLongPressDesc = "Nhấn giữ biểu tượng Khởi động lại để kích hoạt Khởi động lại mềm nhanh."
+    override val powerMenuHideSosTitle = "Ẩn nút SOS & chữ gợi ý"
+    override val powerMenuHideSosDesc = "Ẩn nút gọi khẩn cấp SOS và dòng hướng dẫn ép khởi động lại phía dưới."
+    override val powerMenuNote = "Khởi động lại mềm chỉ khởi động lại không gian người dùng (system_server / zygote) mà không khởi động lại kernel — rất an toàn cho máy dùng Temp Root. Hỗ trợ cả OriginOS 5 & 6."
+    override val featLsposedIslandTitle = "Thông báo LSPosed trên Đảo"
+    override val featLsposedIslandDesc = "Chuyển thông báo cài đặt / cập nhật mô-đun của LSPosed lên Đảo Nguyên Tử dạng viên thuốc gọn gàng, tự ẩn khi đang phát nhạc."
+    override val featLsposedIslandLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system) & Giao diện hệ thống (com.android.systemui)"
+    override val featNotifGapFixTitle = "Vá khoảng trống Trung tâm thông báo"
+    override val featNotifGapFixDesc = "Sửa lỗi khoảng trắng thừa bên dưới thẻ tiện ích 4×2 / media trong Trung tâm thông báo."
+    override val featNotifGapFixLsposedHint = "Yêu cầu LSPosed • Phạm vi: Giao diện hệ thống (com.android.systemui)"
+    override val featMusicCoverFlipTitle = "Lật bìa nhạc 3D trên Đảo"
+    override val featMusicCoverFlipDesc = "Thêm hiệu ứng lật thẻ 3D trục Y kèm bật nảy nhẹ cho bìa album khi chuyển bài trên Đảo Nguyên Tử mở rộng."
+    override val featMusicCoverFlipLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.vivo.musicwidgetmix (tùy chọn thêm com.vivo.sps)"
+    override val featSettingsHomeEntryTitle = "Lối tắt OriginHooks trong Cài đặt"
+    override val featSettingsHomeEntryDesc = "Chèn mục lối tắt OriginHooks ngay đầu trang chủ ứng dụng Cài đặt hệ thống (hỗ trợ cả OriginOS 5, 6 & 7)."
+    override val featSettingsHomeEntryLsposedHint = "Yêu cầu LSPosed • Phạm vi: Cài đặt (com.android.settings)"
+    override val featSignalStackTitle = "Xếp chồng sóng 2 SIM"
+    override val featSignalStackDesc = "Gộp 2 cột sóng di động thành 1 biểu tượng xếp chồng 2 tầng kiểu native kèm nhãn 5G/4G sắc nét, tự thu gọn khi Đảo Nguyên Tử mở rộng."
+    override val featSignalStackLsposedHint = "Yêu cầu LSPosed • Phạm vi: Giao diện hệ thống (com.android.systemui)"
+    override val signalStackOptionsSection = "Tùy chọn xếp chồng sóng"
+    override val signalStackHideTypeTitle = "Ẩn nhãn mạng (5G / 4G)"
+    override val signalStackHideTypeDesc = "Ẩn chữ loại mạng bên cạnh biểu tượng sóng, chỉ giữ lại 2 tầng vạch sóng."
+    override val signalStackScaleTitle = "Cỡ chữ nhãn mạng"
+    override val signalStackScaleDesc = "Điều chỉnh tỷ lệ hiển thị của nhãn 5G / 4G / LTE bên cạnh cột sóng."
+    override val signalStackNote = "Tự động kích hoạt khi lắp và bật 2 SIM (áp dụng cho cả thanh trạng thái và màn hình khóa). Nếu chỉ có 1 SIM hoạt động, hệ thống tự giữ biểu tượng gốc. Hỗ trợ OriginOS 5 & 6."
+    override val sfApplyTypoBtn = "Áp dụng chữ hệ thống"
+    override val sfResetTypoBtn = "Mặc định"
+    override val sfStatusBarFontSection = "Font riêng cho Thanh trạng thái & Chữ chạy"
+    override val sfSbFontEnableTitle = "Bật font riêng cho Thanh trạng thái & Marquee"
+    override val sfSbFontEnableDesc = "Dùng riêng một file font cho đồng hồ, thông số phụ và chữ chạy dưới thanh trạng thái mà không cần đổi font toàn hệ thống (không cần Root, áp dụng tức thì)."
+    override val sfSbFontActivePrefix = "Font Thanh trạng thái đang dùng"
+    override val sfSbFontApplySelectedBtn = "Áp dụng font đang chọn cho Thanh trạng thái"
+    override val sfNote = "• Tương thích OriginOS 5 (Android 15) & OriginOS 6 (Android 16), áp dụng nóng không cần khởi động lại và không cần mount /system.\n• Font lưu tại /data/vfonts/ nên vẫn giữ nguyên kể cả khi khởi động lại mất TempRoot.\n• Không bao giờ sửa file font gốc của bạn; nếu muốn về zin chỉ cần bấm Khôi phục vivo Sans gốc."
+    override val sfToastImported = "Đã nhập font"
+    override val sfToastImportFailed = "Nhập font thất bại"
+    override val sfToastAppliedLive = "Đã áp dụng font hệ thống tức thì!"
+    override val sfToastAppliedRoot = "Đã áp dụng font hệ thống (qua Root)!"
+    override val sfToastFailedPrefix = "Áp dụng thất bại"
+    override val sfToastRestored = "Đã khôi phục vivo Sans mặc định"
+    override val sfToastTypoApplied = "Đã áp dụng tinh chỉnh chữ hệ thống"
+    override val sfToastSbFontApplied = "Đã áp dụng font riêng cho Thanh trạng thái"
+    override val sfToastSbFontDisabled = "Đã tắt font riêng Thanh trạng thái"
+    override val sfToastPickFirst = "Hãy nhập và chọn một font trong thư viện trước"
+    override val themeStudioTitle = "Studio Giao diện"
+    override val themeStudioDesc = "Tùy chỉnh màu sắc, nền ảnh/video, thẻ Trang chủ, Sticker, thanh nổi & gói .ohtheme"
+    override val themeStudioOpenBtn = "Mở Studio"
+    override val themeStudioResetBtn = "Đặt lại"
+    override val themeStudioResetConfirmTitle = "Đặt lại giao diện?"
+    override val themeStudioResetConfirmMsg = "Toàn bộ màu tùy chỉnh, ảnh/video nền, ảnh thẻ Home, Sticker và thanh nổi sẽ trở về mặc định."
+    override val themeStudioResetDoneToast = "Đã đặt lại giao diện mặc định"
+    override val tsTabColors = "Màu sắc"
+    override val tsTabBackground = "Hình nền"
+    override val tsTabHomeCard = "Thẻ Home"
+    override val tsTabLayout = "Bố cục"
+    override val tsTabPackage = "Gói Theme"
+    override val tsPreviewBadge = "Xem trước trực tiếp"
+    override val tsPreviewCardTitle = "Thẻ kính mẫu"
+    override val tsPreviewCardSubtitle = "Áp dụng toàn bộ 30+ màn hình"
+    override val tsPreviewAccentBtn = "Điểm nhấn"
+    override val tsPreviewStickerHint = "Chạm & kéo / 2 ngón phóng to xoay Sticker trực tiếp trên thẻ"
+    override val tsPureBlackTitle = "Nền đen tuyệt đối (AMOLED)"
+    override val tsPureBlackDesc = "Đặt nền và bề mặt thành đen #000000 ở chế độ tối."
+    override val tsKeyColorSection = "Màu chủ đạo (Key Color)"
+    override val tsKeyColorAuto = "Tự động"
+    override val tsKeyColorCustomBtn = "Tự chọn HSV"
+    override val tsExtractBgColorTitle = "Tự lấy màu từ hình nền"
+    override val tsExtractBgColorDesc = "Tự động trích màu nổi bật khi đổi ảnh hoặc video nền."
+    override val tsExtractedSwatchesLabel = "Màu trích từ hình nền (Palette)"
+    override val tsExtractNowBtn = "Trích màu ngay"
+    override val tsPaletteStyleSection = "Phong cách bảng màu (10 kiểu)"
+    override val tsColorSpecSection = "Chuẩn thuật toán màu"
+    override val tsColorSpec2025 = "Spec 2025 (Mới)"
+    override val tsColorSpec2021 = "Spec 2021 (Cổ điển)"
+    override val tsBgMediaSection = "Ảnh nền & Hình nền động toàn app"
+    override val tsPickStaticBgBtn = "Chọn ảnh nền"
+    override val tsPickDynamicBgBtn = "Chọn Video / GIF"
+    override val tsClearBgBtn = "Xóa nền"
+    override val tsBgActivePhoto = "Đang dùng ảnh tĩnh"
+    override val tsBgActiveDynamic = "Đang dùng nền động"
+    override val tsBgNone = "Chưa đặt hình nền tùy chỉnh"
+    override val tsVideoEngineTitle = "Engine phát Video nền"
+    override val tsVideoEngineExo = "ExoPlayer (Mượt)"
+    override val tsVideoEngineNative = "Native (Nhẹ pin)"
+    override val tsDynamicMuteTitle = "Tắt tiếng video nền"
+    override val tsDynamicMuteDesc = "Khuyên bật để không ảnh hưởng âm thanh nhạc hoặc game."
+    override val tsDynamicSpeedLabel = "Tốc độ phát video"
+    override val tsBgBlurLabel = "Độ mờ nền (Blur)"
+    override val tsBgScrimLabel = "Lớp phủ tối / sáng (Scrim)"
+    override val tsCardAlphaLabel = "Độ đậm thẻ kính (Card Alpha)"
+    override val tsHeroMediaSection = "Ảnh nền / Nền động thẻ Trang chủ"
+    override val tsPickHeroBannerBtn = "Chọn ảnh thẻ"
+    override val tsPickHeroDynamicBtn = "Chọn Video / GIF"
+    override val tsClearHeroBtn = "Xóa ảnh thẻ"
+    override val tsHeroScrimLabel = "Lớp phủ đọc chữ thẻ Home"
+    override val tsHeroTextSection = "Nội dung & Trang trí thẻ Home"
+    override val tsCustomHomeTitleLabel = "Tiêu đề tùy chỉnh (để trống = mặc định)"
+    override val tsCustomHomeTitleHint = "VD: iQOO Neo 10 Pro+ • OriginHooks"
+    override val tsHideHomeSubtitleTitle = "Ẩn dòng trạng thái phụ"
+    override val tsHideHomeSubtitleDesc = "Giữ thẻ Trang chủ tối giản, tập trung vào ảnh banner & Sticker."
+    override val tsHideHomeDecorTitle = "Ẩn vòng tròn trạng thái góc phải"
+    override val tsHideHomeDecorDesc = "Ẩn biểu tượng vòng tròn tích xanh/cảnh báo ở góc dưới phải."
+    override val tsStickersSection = "Nhãn dán (Stickers — PNG / WebP / GIF)"
+    override val tsAddStickerBtn = "Thêm Sticker"
+    override val tsStickersEmpty = "Chưa có Sticker nào. Thêm ảnh PNG trong suốt hoặc GIF động rồi kéo thả ngay trên khung xem trước."
+    override val tsStickerSizeLabel = "Kích thước Sticker"
+    override val tsStickerRotationLabel = "Góc xoay"
+    override val tsStickerOpacityLabel = "Độ mờ đục"
+    override val tsStickerCenterBtn = "Căn giữa"
+    override val tsStickerDeleteBtn = "Xóa Sticker"
+    override val tsFloatingBarTitle = "Thanh điều hướng nổi (Floating Bar)"
+    override val tsFloatingBarDesc = "Chuyển thanh tab dưới đáy thành dạng viên thuốc nổi bo tròn kiểu Miuix."
+    override val tsShowBadgesTitle = "Hiển thị nhãn Mới / Fix"
+    override val tsShowBadgesDesc = "Hiện chấm báo và nhãn tính năng mới hoặc vừa sửa lỗi trên danh sách."
+    override val tsPackageSection = "Xuất & Nhập gói chủ đề (.ohtheme)"
+    override val tsPackageDesc = "Đóng gói toàn bộ màu sắc, ảnh nền, banner thẻ Home và Sticker thành 1 tệp .ohtheme để sao lưu hoặc chia sẻ."
+    override val tsIncludeVideoTitle = "Đính kèm video nền động"
+    override val tsIncludeVideoDesc = "Bao gồm tệp MP4/WebM khi xuất gói (tệp xuất sẽ nặng hơn)."
+    override val tsExportThemeBtn = "Xuất gói .ohtheme"
+    override val tsImportThemeBtn = "Nhập gói .ohtheme"
+    override val tsExportSuccessFmt = "Đã xuất gói Theme (%d tệp • %s)"
+    override val tsImportSuccessFmt = "Đã áp dụng gói Theme (%d tài nguyên)"
+    override val tsMediaPickedToast = "Đã cập nhật hình ảnh / video"
+    override val tsMediaErrorPrefix = "Không thể nạp tệp"
+    override val featMusicIslandVisualizerTitle = "Visualizer nhạc trên Đảo"
+    override val featMusicIslandVisualizerDesc = "Hiển thị thanh visualizer động trong Origin Island khi đang phát nhạc."
+    override val featMusicIslandVisualizerLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.vivo.systemuiplugin"
+    override val musicWaveSettingsTitle = "Cài đặt visualizer"
+    override val musicWaveSettingsDesc = "Chọn số thanh, tần số và màu sắc của visualizer."
+    override val musicWaveBarsTitle = "Số thanh"
+    override val musicWaveBarsDesc = "Số thanh visualizer hiển thị (1–12). Mặc định là 5. Đổi số thanh sẽ đặt lại tần số về mặc định."
+    override val musicWaveFrequenciesTitle = "Tần số các thanh"
+    override val musicWaveFrequenciesDesc = "Chạm vào một thanh để đặt tần số phản ứng. Tần số lân cận tự động chia dải phổ."
+    override val musicWaveBarLabelFmt = "Thanh %1\$d"
+    override val musicWaveBandSummaryFmt = "Dải: %1\$d–%2\$d Hz"
+    override val musicWaveFreqValueFmt = "%1\$d Hz"
+    override val musicWaveFreqDialogTitleFmt = "Tần số thanh %1\$d"
+    override val musicWaveFreqDialogHint = "Tần số, Hz"
+    override val musicWaveFreqApply = "Áp dụng"
+    override val musicWaveResetTitle = "Đặt lại tần số"
+    override val musicWaveResetDesc = "Khôi phục phân bố tần số mặc định theo số thanh hiện tại."
+    override val musicWaveDetailNote = "Mỗi thanh phản ứng với dải tần giữa trung điểm các thanh lân cận. Ví dụ 60 Hz cho âm trầm, 2000 Hz cho trung cao và cao. Thay đổi áp dụng ngay trên Đảo."
+    override val musicWaveColorTitle = "Màu các thanh"
+    override val musicWaveColorDesc = "Tự động lấy màu từ bìa nhạc hoặc chọn một màu cố định cho tất cả các thanh."
+    override val musicWaveColorAuto = "Tự động"
+    override val musicWaveColorPickerTitle = "Màu các thanh"
+    override val musicWaveColorOpacity = "Độ trong suốt"
+    override val featIslandPlayPanelTitle = "Bảng phát nhạc mở rộng cho app bên thứ 3"
+    override val featIslandPlayPanelDesc = "Hiển thị tên bài hát, ca sĩ, ảnh bìa, nút điều khiển và thanh tiến trình thật trong bảng nhạc mở rộng."
+    override val featIslandPlayPanelLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.vivo.musicwidgetmix"
+    override val featSafeMediaVolumeTitle = "Bỏ giới hạn âm lượng an toàn (Safe Media Volume)"
+    override val featSafeMediaVolumeDesc = "Tắt cảnh báo âm lượng lớn, tự động hạ âm lượng tai nghe Bluetooth/có dây và hộp thoại an toàn thính giác (CSD) khi nghe nhạc bằng tai nghe."
+    override val featSafeMediaVolumeLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system)"
+    override val featuresSwitchToGridDesc = "Đổi sang dạng lưới 2 cột"
+    override val featuresSwitchToListDesc = "Đổi về dạng danh sách thu gọn"
+    override val tsFeaturesGridTitle = "Tab Tính năng dạng lưới 2 cột"
+    override val tsFeaturesGridDesc = "Chuyển tab Tính năng giữa danh sách thu gọn ban đầu và lưới ô danh mục 2 cột."
+    override val uiStyleTitle = "Phong cách giao diện"
+    override val uiStyleDesc = "Chuyển giữa Miuix gốc và Material 3 Expressive (kiểu SukiSU Nova)."
+    override val uiStyleMiuix = "Miuix"
+    override val uiStyleMaterial = "Material"
+    override val tsPureMiuixChip = "Thuần Miuix"
+    override val tsTextColorSection = "Màu chữ tùy chỉnh"
+    override val tsTextColorDesc = "Chọn màu chữ nổi bật hơn nếu chữ bị trùng màu với hình nền tùy chỉnh."
+    override val tsTextColorCustomBtn = "Chọn màu chữ tùy chỉnh (HSV)"
+    override val tsBgCropBtn = "Cắt & Chỉnh vị trí"
+    override val tsHeroCropBtn = "Cắt & Chỉnh vị trí"
+    override val tsCropDialogTitleBg = "Chỉnh khung hình nền"
+    override val tsCropDialogTitleHero = "Chỉnh khung ảnh thẻ"
+    override val tsCropHint = "Kéo bằng 1 ngón để chọn vùng hiển thị, chụm 2 ngón để thu phóng."
+    override val tsCropZoomLabel = "Thu phóng"
+    override val tsCropPosXLabel = "Vị trí ngang (Trái / Phải)"
+    override val tsCropPosYLabel = "Vị trí dọc (Trên / Dưới)"
+    override val tsCropPresetLeft = "Trái"
+    override val tsCropPresetCenter = "Giữa"
+    override val tsCropPresetRight = "Phải"
+    override val tsCropPresetTop = "Trên"
+    override val tsCropPresetBottom = "Dưới"
+    override val tsStickerRemoveBgBtn = "Xóa nền sticker"
+    override val tsStickerRestoreBgBtn = "Khôi phục ảnh gốc"
+    override val sbMarqueeShowLandscapeTitle = "Hiển thị khi xoay ngang"
+    override val sbMarqueeShowLandscapeDesc = "Tắt để tự động ẩn dải chữ chạy khi màn hình xoay ngang."
+    override val sbMarqueeShowInGameTitle = "Hiển thị khi chơi game"
+    override val sbMarqueeShowInGameDesc = "Tắt để tự động ẩn dải chữ chạy khi đang vào game (Chế độ trò chơi)."
+    override val sbTempRefreshTitle = "Chu kỳ cập nhật nhiệt độ"
+    override val sbPowerRefreshTitle = "Chu kỳ cập nhật công suất"
+    override val sbCpuRefreshTitle = "Chu kỳ cập nhật CPU %"
+    override val sbCpuFreqRefreshTitle = "Chu kỳ cập nhật CPU GHz"
+    override val sbGpuRefreshTitle = "Chu kỳ cập nhật GPU %"
 }
 
 object EnglishStrings : AppStrings {
@@ -2673,7 +3212,7 @@ object EnglishStrings : AppStrings {
     override val tdBgUndoSeed = "Undo"
     override val tdPickFailedToast = "Failed to decode selected image/GIF"
 
-    override val appearanceSection = "Miuix Appearance"
+    override val appearanceSection = "Appearance"
     override val themeModeTitle = "Color Mode"
     override val themeSystem = "Follow System"
     override val themeLight = "Light"
@@ -2721,7 +3260,7 @@ object EnglishStrings : AppStrings {
     override val updateDownloadBtn = "Download"
     override val creditsSection = "Credits & Acknowledgments"
     override val creditsIntro = "Special thanks to the open-source projects, modules, and authors ported or referenced in OriginHooks:"
-    override val creditsList = "• OriginCTS (bonelag) — Circle to Search & Live Translate\n• MiCTS — CTS launch & Pixel spoof\n• FCMFix — FCM push delivery hooks\n• FuckWB — Origin Workbench unlock\n• NeOrigin (nefanizzz) — Native SuperX Atomic Island & 3rd-party Music Island\n• Vivo Tool & Mooga — Multi-freeform, notification & privacy tools\n• Miuix (YuKongA), DexKit (LuckyPray), libxposed API 102"
+    override val creditsList = "• OriginCTS (bonelag) — Circle to Search & Live Translate\n• MiCTS — CTS launch & Pixel spoof\n• FCMFix — FCM push delivery hooks\n• FuckWB — Origin Workbench unlock\n• NeOrigin (nefanizzz) — Native SuperX Atomic Island & 3rd-party Music Island\n• OriginHooks-Fork (Vaccinator424) — Power Menu Plus, Dual SIM signal stack, 3D album flip, notification gap patch & LSPosed Island alerts\n• SukiSU Nova (SukiSU-Nova) — Material 3 Expressive UI, Theme Studio, dynamic wallpaper & sticker inspiration\n• DynamicAperture, Vivo Tool & Mooga — Multi-freeform, notification & privacy tools\n• ViPER4Android / ViPERFX_RE (likelikeslike) — AIDL & HIDL audio modules tuned for Vivo/iQOO\n• vivo-iqoo-thermal-killer (huyzxr) — Vivo/iQOO thermal & clock unlock improvements\n• Miuix (YuKongA), DexKit (LuckyPray), Coil, libxposed API 102 (LSPosed)"
     override val tempRootSection = "TempRoot"
     override val tempRootEntryTitle = "TempRoot Modules"
     override val tempRootEntryDesc = "Deploy helper modules into /data/adb/modules (requires su)"
@@ -2947,8 +3486,8 @@ object EnglishStrings : AppStrings {
     override val sbOptLunar = "Vietnamese lunar date (07/11 ÂL)"
     override val sbOptSolarLunar = "Solar + Lunar date (15/12 • 07/11)"
     override val sbOptCustom = "Custom text / name"
-    override val sbOptBattery = "Battery temp, power & FPS"
-    override val sbBatteryItemsHint = "Pick any 1, 2, or all 3 items to show:"
+    override val sbOptBattery = "Battery, power, CPU/GPU & FPS"
+    override val sbBatteryItemsHint = "Pick the metrics to display:"
     override val sbBatteryItemTemp = "Temp"
     override val sbBatteryItemPower = "Power"
     override val sbBatteryItemFps = "FPS"
@@ -3243,6 +3782,274 @@ object EnglishStrings : AppStrings {
     override val diagInspectClassesBtn = "Inspect Class Signatures (Reflection)"
     override val diagInspectedReadyPrefix = "Reflection signatures captured in report"
     override val diagUserNoteLabel = "Describe the issue (optional, e.g. OS 5 hook not firing...)"
+
+    override val featSysFontTitle = "System Font Manager & Customizer"
+    override val featSysFontDesc = "Change system-wide font from any .ttf/.otf live without reboot (persists across TempRoot reboots), auto-fix Vietnamese NFD combining marks & CJK °/– spacing, tune space/line-height/UPM/weight, and set a separate Status Bar font."
+    override val featSysFontLsposedHint = "Requires LSPosed • Scope: System Framework (system) • Optional: System UI for independent Status Bar font."
+    override val sfScreenTitle = "System Font & Typography"
+    override val sfStatusSection = "Active System Font"
+    override val sfActiveFontLabel = "Current System Font"
+    override val sfRestoreDefaultBtn = "Restore Default vivo Sans (1-Tap)"
+    override val sfPreviewSection = "Live Preview (incl. NFD Test)"
+    override val sfPreviewHint = "Import a .ttf or .otf file to inspect coverage and preview live patched rendering right here."
+    override val sfPreviewPatching = "Patching live preview..."
+    override val sfImportBtn = "Import Font File (.ttf / .otf)"
+    override val sfLibrarySection = "Saved Font Library"
+    override val sfLibraryEmpty = "No custom fonts saved yet. Tap \"Import Font File\" above to add one."
+    override val sfBuiltinSection = "Built-in ROM Stock Fonts"
+    override val sfSelectedTag = "Selected"
+    override val sfApplyThisBtn = "Apply"
+    override val sfDeleteBtn = "Delete"
+    override val sfInspectVnOk = "Vietnamese"
+    override val sfInspectNfdMissing = "Missing NFD Marks"
+    override val sfInspectNfdFixed = "NFD → NFC Auto-Fixed"
+    override val sfInspectPunctWide = "Wide ° / – Gap"
+    override val sfInspectPunctFixed = "° / – Tightened"
+    override val sfInspectVariable = "Variable Font"
+    override val sfInspectStatic = "Static Font"
+    override val sfPatchSection = "Binary Font Patcher (Copy Only)"
+    override val sfFixVnNfdTitle = "Auto-Fix Vietnamese NFD → NFC (ccmp)"
+    override val sfFixVnNfdDesc = "Injects missing combining diacritics (U+0300..U+0323) and an OpenType GSUB ccmp table so OriginOS NFD strings (ộ, ứ, ữ, ệ, ì...) never shrink or fall back to Roboto."
+    override val sfFixCjkPunctTitle = "Tighten CJK Punctuation Spacing (° , –)"
+    override val sfFixCjkPunctDesc = "Trims excessive full-width trailing whitespace on ° (32.4° C → 32.4°C) and en-dash – in CJK / game fonts."
+    override val sfSpaceWidthLabel = "Space Width"
+    override val sfLineHeightLabel = "Line Height"
+    override val sfFontScaleLabel = "Per-Font Glyph Scale (UPM)"
+    override val sfVarWeightLabel = "Variable Font Default Weight (wght)"
+    override val sfApplySystemBtn = "Apply System-Wide"
+    override val sfResetPatchBtn = "Reset"
+    override val sfTypographySection = "System Typography Tuning"
+    override val sfSysFontScaleLabel = "Fine System Font Scale"
+    override val sfSysWeightAdjLabel = "System Font Weight Adjustment"
+    override val sfVivoWeightLabel = "vivo Sans Weight (persist.vivo.fontsize)"
+    override val sfVivoWeightOnlyNote = "vivo Sans Weight (persist.vivo.fontsize) only applies when stock vivo Sans is active. For custom Variable Fonts, use the Variable Font Weight (wght) slider above."
+
+    override val catGames = "Games"
+    override val featGameCubeUnlockTitle = "GameCube Unlock (All Games)"
+    override val featGameCubeUnlockDesc = "Unlocks Frame Interpolation (FI) and Super Resolution (SR) for all games in Ultra Game Mode, plus manual Custom FPS interpolation (30/60/90/120 → 60/90/120/144) and Custom SR Extreme rows inside GameCube. Supports OriginOS 5 & 6."
+    override val featGameCubeUnlockLsposedHint = "Requires LSPosed • Scope: com.vivo.gamecube"
+    override val featPanelTempsTitle = "GameCube Panel Temperatures"
+    override val featPanelTempsDesc = "Displays live CPU and Battery temperature chips (°C) inside the GameCube performance panel right below the power-mode bar. Supports OriginOS 5 & 6."
+    override val featPanelTempsLsposedHint = "Requires LSPosed • Scope: com.vivo.gamecube"
+    override val featPerfStatsTitle = "GameCube Performance Stats"
+    override val featPerfStatsDesc = "Adds a live session stats block inside the GameCube performance panel: real-time FPS graph (Avg / Min / 1% Low), network Ping & Jitter, battery current with playtime estimate, and game/free RAM."
+    override val featPerfStatsLsposedHint = "Requires LSPosed • Scope: com.vivo.gamecube"
+    override val featCrtScreenOffTitle = "CRT Screen-Off Animation"
+    override val featCrtScreenOffDesc = "Classic Evolution X–style CRT TV screen-off animation (Electron Beam / Two White Lines) powered by a custom GLSL shader when pressing the power button on OriginOS 5 & 6."
+    override val featCrtScreenOffLsposedHint = "Requires LSPosed • Scope: system"
+    override val crtStyleSection = "Effect Style"
+    override val crtStyleTitle = "CRT Effect"
+    override val crtStylePreviewSection = "Effect Description"
+    override val crtStyleBeamTitle = "Electron Beam"
+    override val crtStyleBeamDesc = "Collapses the live screen vertically with RGB chromatic split into a bright horizontal line that shrinks to the center."
+    override val crtStyleLinesTitle = "Two White Lines"
+    override val crtStyleLinesDesc = "A bright white band collapses smoothly toward the center and fades out."
+    override val crtStyleNote = "Selected style and speed take effect on the very next screen-off / screen-on transition."
+    override val crtSpeedSection = "Speed"
+    override val crtSpeedTitle = "Animation Speed"
+    override val crtSpeedDesc = "Controls how fast the CRT animation plays on screen off and on (50% slow – 200% fast)."
+    override val crtSpeedSlow = "Slow"
+    override val crtSpeedFast = "Fast"
+    override val featPowerMenuTitle = "Power Menu+ (Soft Reboot)"
+    override val featPowerMenuDesc = "Adds a Soft Reboot slider (preserves kernel & Temp Root) to the native power menu, with long-press Reboot shortcut and optional Hide SOS."
+    override val featPowerMenuLsposedHint = "Requires LSPosed • Scope: System Framework (system) & System UI (com.android.systemui / com.vivo.systemuiplugin)"
+    override val powerMenuOptionsSection = "Power Menu options"
+    override val powerMenuSliderTitle = "Soft Reboot slider"
+    override val powerMenuSliderDesc = "Repurposes the built-in update slider into a Soft Reboot slider."
+    override val powerMenuSliderTextTitle = "Slider label"
+    override val powerMenuBelowRebootTitle = "Place slider below Reboot"
+    override val powerMenuBelowRebootDesc = "Moves the Soft Reboot slider beneath the Reboot action."
+    override val powerMenuSpacingTitle = "Balance spacing"
+    override val powerMenuSpacingDesc = "Evenly spaces Soft Reboot, Power Off, and Reboot sliders."
+    override val powerMenuLongPressTitle = "Long-press Reboot icon"
+    override val powerMenuLongPressDesc = "Long-pressing the Reboot icon triggers a quick Soft Reboot."
+    override val powerMenuHideSosTitle = "Hide SOS & bottom hints"
+    override val powerMenuHideSosDesc = "Hides the SOS emergency button and forced-restart hint text."
+    override val powerMenuNote = "Soft Reboot restarts userspace (system_server / zygote) without rebooting the kernel — ideal for Temp Root devices. Supports both OriginOS 5 & 6."
+    override val featLsposedIslandTitle = "LSPosed Notifications on Island"
+    override val featLsposedIslandDesc = "Routes LSPosed module install/update alerts into a clean Origin Island capsule and automatically yields while music is playing."
+    override val featLsposedIslandLsposedHint = "Requires LSPosed • Scope: System Framework (system) & System UI (com.android.systemui)"
+    override val featNotifGapFixTitle = "Notification Shade Gap Fix"
+    override val featNotifGapFixDesc = "Fixes excessive blank vertical spacing below the 4×2 widget / media card in the Notification Center."
+    override val featNotifGapFixLsposedHint = "Requires LSPosed • Scope: System UI (com.android.systemui)"
+    override val featMusicCoverFlipTitle = "3D Music Cover Flip on Island"
+    override val featMusicCoverFlipDesc = "Adds a smooth Y-axis 3D card flip with spring wobble when switching tracks in the expanded Origin Island music card."
+    override val featMusicCoverFlipLsposedHint = "Requires LSPosed • Scope: com.vivo.musicwidgetmix (optionally com.vivo.sps)"
+    override val featSettingsHomeEntryTitle = "OriginHooks Entry in Settings"
+    override val featSettingsHomeEntryDesc = "Injects an OriginHooks shortcut card at the top of the native System Settings home screen (OriginOS 5, 6 & 7)."
+    override val featSettingsHomeEntryLsposedHint = "Requires LSPosed • Scope: Settings (com.android.settings)"
+    override val featSignalStackTitle = "Dual-SIM Stacked Signal Bars"
+    override val featSignalStackDesc = "Combines two SIM signal indicators into a compact native-style stacked icon with crisp 5G/4G badges that auto-hide when Island expands."
+    override val featSignalStackLsposedHint = "Requires LSPosed • Scope: System UI (com.android.systemui)"
+    override val signalStackOptionsSection = "Signal Stack options"
+    override val signalStackHideTypeTitle = "Hide network label (5G / 4G)"
+    override val signalStackHideTypeDesc = "Hides the 5G/4G/LTE badge next to the stacked signal bars."
+    override val signalStackScaleTitle = "Network label scale"
+    override val signalStackScaleDesc = "Adjusts the size of the 5G / 4G / LTE badge beside the stacked signal."
+    override val signalStackNote = "Activates automatically when 2 SIMs are active (status bar & lockscreen). Single-SIM mode keeps stock icons untouched. Supports OriginOS 5 & 6."
+    override val sfApplyTypoBtn = "Apply Typography"
+    override val sfResetTypoBtn = "Default"
+    override val sfStatusBarFontSection = "Independent Status Bar & Marquee Font"
+    override val sfSbFontEnableTitle = "Use Custom Font for Status Bar & Marquee"
+    override val sfSbFontEnableDesc = "Apply a dedicated font to the status bar clock, sublines, and scrolling marquee without changing the global system font (zero root, live reload)."
+    override val sfSbFontActivePrefix = "Active Status Bar Font"
+    override val sfSbFontApplySelectedBtn = "Apply Selected Font to Status Bar"
+    override val sfNote = "• Supports OriginOS 5 (Android 15) & OriginOS 6 (Android 16) with live no-reboot reload and zero /system mount.\n• Stored in /data/vfonts/ so your custom font survives full reboots even after losing TempRoot.\n• Original files are never modified; restore stock vivo Sans in 1 tap anytime."
+    override val sfToastImported = "Font imported"
+    override val sfToastImportFailed = "Font import failed"
+    override val sfToastAppliedLive = "System font applied live!"
+    override val sfToastAppliedRoot = "System font applied (via Root)!"
+    override val sfToastFailedPrefix = "Failed"
+    override val sfToastRestored = "Restored default vivo Sans"
+    override val sfToastTypoApplied = "System typography applied"
+    override val sfToastSbFontApplied = "Status Bar custom font applied"
+    override val sfToastSbFontDisabled = "Status Bar custom font disabled"
+    override val sfToastPickFirst = "Import and select a font from the library first"
+    override val themeStudioTitle = "Theme Studio"
+    override val themeStudioDesc = "Customize colors, photo/video wallpaper, Home card, stickers, floating bar & .ohtheme packages"
+    override val themeStudioOpenBtn = "Open Studio"
+    override val themeStudioResetBtn = "Reset"
+    override val themeStudioResetConfirmTitle = "Reset Appearance?"
+    override val themeStudioResetConfirmMsg = "All custom colors, wallpaper/video, Home banner, stickers, and floating bar will be restored to defaults."
+    override val themeStudioResetDoneToast = "Restored default appearance"
+    override val tsTabColors = "Colors"
+    override val tsTabBackground = "Wallpaper"
+    override val tsTabHomeCard = "Home Card"
+    override val tsTabLayout = "Layout"
+    override val tsTabPackage = "Theme Pack"
+    override val tsPreviewBadge = "Live Preview"
+    override val tsPreviewCardTitle = "Sample Glass Card"
+    override val tsPreviewCardSubtitle = "Applies across all 30+ screens"
+    override val tsPreviewAccentBtn = "Accent"
+    override val tsPreviewStickerHint = "Tap & drag / pinch-rotate stickers directly on the card"
+    override val tsPureBlackTitle = "AMOLED Pure Black"
+    override val tsPureBlackDesc = "Uses true #000000 background and surface in dark mode."
+    override val tsKeyColorSection = "Seed Color (Key Color)"
+    override val tsKeyColorAuto = "Auto"
+    override val tsKeyColorCustomBtn = "HSV Picker"
+    override val tsExtractBgColorTitle = "Auto-extract color from wallpaper"
+    override val tsExtractBgColorDesc = "Automatically picks a vibrant seed color whenever wallpaper changes."
+    override val tsExtractedSwatchesLabel = "Extracted from wallpaper (Palette)"
+    override val tsExtractNowBtn = "Extract Now"
+    override val tsPaletteStyleSection = "Palette Style (10 styles)"
+    override val tsColorSpecSection = "Color Spec"
+    override val tsColorSpec2025 = "Spec 2025 (New)"
+    override val tsColorSpec2021 = "Spec 2021 (Classic)"
+    override val tsBgMediaSection = "App-Wide Photo & Dynamic Wallpaper"
+    override val tsPickStaticBgBtn = "Pick Photo"
+    override val tsPickDynamicBgBtn = "Pick Video / GIF"
+    override val tsClearBgBtn = "Clear"
+    override val tsBgActivePhoto = "Static photo active"
+    override val tsBgActiveDynamic = "Dynamic media active"
+    override val tsBgNone = "No custom wallpaper set"
+    override val tsVideoEngineTitle = "Dynamic Video Engine"
+    override val tsVideoEngineExo = "ExoPlayer (Smooth)"
+    override val tsVideoEngineNative = "Native (Low Power)"
+    override val tsDynamicMuteTitle = "Mute background video"
+    override val tsDynamicMuteDesc = "Recommended so background video never interrupts music or games."
+    override val tsDynamicSpeedLabel = "Playback Speed"
+    override val tsBgBlurLabel = "Background Blur"
+    override val tsBgScrimLabel = "Dark / Light Scrim"
+    override val tsCardAlphaLabel = "Glass Card Opacity"
+    override val tsHeroMediaSection = "Hero Card Photo / Dynamic Banner"
+    override val tsPickHeroBannerBtn = "Pick Banner"
+    override val tsPickHeroDynamicBtn = "Pick Video / GIF"
+    override val tsClearHeroBtn = "Clear Banner"
+    override val tsHeroScrimLabel = "Hero Card Readability Scrim"
+    override val tsHeroTextSection = "Hero Card Text & Decoration"
+    override val tsCustomHomeTitleLabel = "Custom title (blank = default)"
+    override val tsCustomHomeTitleHint = "e.g. iQOO Neo 10 Pro+ • OriginHooks"
+    override val tsHideHomeSubtitleTitle = "Hide status subtitle lines"
+    override val tsHideHomeSubtitleDesc = "Keeps the Home card clean to showcase your banner & stickers."
+    override val tsHideHomeDecorTitle = "Hide corner emblem ring"
+    override val tsHideHomeDecorDesc = "Hides the check/warning ring emblem in the bottom-right corner."
+    override val tsStickersSection = "Stickers (PNG / WebP / GIF)"
+    override val tsAddStickerBtn = "Add Sticker"
+    override val tsStickersEmpty = "No stickers yet. Add transparent PNG, WebP, or animated GIF stickers and drag them directly on the live preview."
+    override val tsStickerSizeLabel = "Sticker Size"
+    override val tsStickerRotationLabel = "Rotation"
+    override val tsStickerOpacityLabel = "Opacity"
+    override val tsStickerCenterBtn = "Center"
+    override val tsStickerDeleteBtn = "Delete Sticker"
+    override val tsFloatingBarTitle = "Floating Navigation Bar"
+    override val tsFloatingBarDesc = "Switches the bottom tab bar into a rounded Miuix floating pill."
+    override val tsShowBadgesTitle = "Show New / Fix Badges"
+    override val tsShowBadgesDesc = "Shows indicator dots and New/Fix pills on updated features."
+    override val tsPackageSection = "Theme Package Export & Import (.ohtheme)"
+    override val tsPackageDesc = "Bundles all colors, wallpaper, Home banner, and stickers into one portable .ohtheme archive."
+    override val tsIncludeVideoTitle = "Include dynamic video files"
+    override val tsIncludeVideoDesc = "Bundles MP4/WebM files inside the archive (increases file size)."
+    override val tsExportThemeBtn = "Export .ohtheme"
+    override val tsImportThemeBtn = "Import .ohtheme"
+    override val tsExportSuccessFmt = "Exported Theme Pack (%d files • %s)"
+    override val tsImportSuccessFmt = "Applied Theme Pack (%d assets)"
+    override val tsMediaPickedToast = "Media updated"
+    override val tsMediaErrorPrefix = "Failed to load media"
+    override val featMusicIslandVisualizerTitle = "Music Island Visualizer"
+    override val featMusicIslandVisualizerDesc = "Shows an audio visualizer in Origin Island while music is playing."
+    override val featMusicIslandVisualizerLsposedHint = "Requires LSPosed • Scopes: com.vivo.systemuiplugin"
+    override val musicWaveSettingsTitle = "Visualizer settings"
+    override val musicWaveSettingsDesc = "Choose the number of bars, frequencies and color of the visualizer."
+    override val musicWaveBarsTitle = "Number of bars"
+    override val musicWaveBarsDesc = "How many visualizer bars to show (1–12). Default is 5. Changing the count resets bar frequencies."
+    override val musicWaveFrequenciesTitle = "Bar frequencies"
+    override val musicWaveFrequenciesDesc = "Tap a bar to set the frequency it reacts to. Neighboring frequencies split the spectrum automatically."
+    override val musicWaveBarLabelFmt = "Bar %1\$d"
+    override val musicWaveBandSummaryFmt = "Range: %1\$d–%2\$d Hz"
+    override val musicWaveFreqValueFmt = "%1\$d Hz"
+    override val musicWaveFreqDialogTitleFmt = "Bar %1\$d frequency"
+    override val musicWaveFreqDialogHint = "Frequency, Hz"
+    override val musicWaveFreqApply = "Apply"
+    override val musicWaveResetTitle = "Reset frequencies"
+    override val musicWaveResetDesc = "Restore log-spaced default frequencies for the current bar count."
+    override val musicWaveDetailNote = "A bar reacts to the frequency range between the midpoints to its neighboring bars. For example, 60 Hz covers bass while 2000 Hz covers the upper mids and highs. Changes apply to the island immediately."
+    override val musicWaveColorTitle = "Bar color"
+    override val musicWaveColorDesc = "Take colors from the track artwork automatically, or pick one fixed color for all bars."
+    override val musicWaveColorAuto = "Auto"
+    override val musicWaveColorPickerTitle = "Bar color"
+    override val musicWaveColorOpacity = "Opacity"
+    override val featIslandPlayPanelTitle = "Expanded Music Panel for Third-Party Apps"
+    override val featIslandPlayPanelDesc = "Shows real track title, artist, album art, playback controls and progress bar in the expanded music panel."
+    override val featIslandPlayPanelLsposedHint = "Requires LSPosed • Scope: com.vivo.musicwidgetmix"
+    override val featSafeMediaVolumeTitle = "Unlock Safe Media Volume"
+    override val featSafeMediaVolumeDesc = "Removes loud-volume warnings, automatic headphone volume lowering and hearing-safety (CSD) dialogs when listening via Bluetooth or wired headphones."
+    override val featSafeMediaVolumeLsposedHint = "Requires LSPosed • Scope: System Framework (system)"
+    override val featuresSwitchToGridDesc = "Switch to 2-column category grid"
+    override val featuresSwitchToListDesc = "Switch to collapsible category list"
+    override val tsFeaturesGridTitle = "2-Column Category Grid (Features)"
+    override val tsFeaturesGridDesc = "Switches the Features tab between the classic collapsible list and 2-column category tiles."
+    override val uiStyleTitle = "UI Style"
+    override val uiStyleDesc = "Switch between stock Miuix and SukiSU Nova-style Material 3 Expressive."
+    override val uiStyleMiuix = "Miuix"
+    override val uiStyleMaterial = "Material"
+    override val tsPureMiuixChip = "Pure Miuix"
+    override val tsTextColorSection = "Custom Text Color"
+    override val tsTextColorDesc = "Pick a higher-contrast text color when text blends into your custom wallpaper."
+    override val tsTextColorCustomBtn = "Pick Custom Text Color (HSV)"
+    override val tsBgCropBtn = "Crop & Position"
+    override val tsHeroCropBtn = "Crop & Position"
+    override val tsCropDialogTitleBg = "Frame Wallpaper"
+    override val tsCropDialogTitleHero = "Frame Card Media"
+    override val tsCropHint = "Drag with 1 finger to pan the visible area, pinch with 2 fingers to zoom."
+    override val tsCropZoomLabel = "Zoom"
+    override val tsCropPosXLabel = "Horizontal position (Left / Right)"
+    override val tsCropPosYLabel = "Vertical position (Top / Bottom)"
+    override val tsCropPresetLeft = "Left"
+    override val tsCropPresetCenter = "Center"
+    override val tsCropPresetRight = "Right"
+    override val tsCropPresetTop = "Top"
+    override val tsCropPresetBottom = "Bottom"
+    override val tsStickerRemoveBgBtn = "Remove Sticker Background"
+    override val tsStickerRestoreBgBtn = "Restore Original"
+    override val sbMarqueeShowLandscapeTitle = "Show in Landscape"
+    override val sbMarqueeShowLandscapeDesc = "Turn off to automatically hide the marquee strip in landscape mode."
+    override val sbMarqueeShowInGameTitle = "Show While Gaming"
+    override val sbMarqueeShowInGameDesc = "Turn off to automatically hide the marquee strip while Game Mode is active."
+    override val sbTempRefreshTitle = "Temperature refresh interval"
+    override val sbPowerRefreshTitle = "Power refresh interval"
+    override val sbCpuRefreshTitle = "CPU % refresh interval"
+    override val sbCpuFreqRefreshTitle = "CPU GHz refresh interval"
+    override val sbGpuRefreshTitle = "GPU % refresh interval"
 }
 
 val LocalAppStrings = staticCompositionLocalOf<AppStrings> { VietnameseStrings }

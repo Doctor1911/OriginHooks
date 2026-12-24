@@ -49,7 +49,10 @@ object FeatureClassTargets {
             "com.android.systemui.statusbar.notification.collection.coordinator.KeyguardCoordinator",
         )
         FeatureRegistry.FEATURE_COMPACT_CALL_BANNER -> listOf(
+            "com.android.systemui.statusbar.notification.interruption.VisualInterruptionDecisionProviderImpl",
+            "com.android.systemui.statusbar.notification.interruption.FullScreenIntentDecisionProvider",
             "com.android.systemui.statusbar.notification.interruption.NotificationInterruptStateProviderImpl",
+            "com.android.systemui.statusbar.notification.headsup.HeadsUpManagerImpl",
             "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow",
             "com.android.systemui.statusbar.notification.row.wrapper.NotificationCallTemplateViewWrapper",
         )
@@ -78,8 +81,57 @@ object FeatureClassTargets {
             "com.vivo.gamecube.assistantui.AssistantView",
             "com.vivo.gamecube.service.GameAssistantService",
         )
+        FeatureRegistry.FEATURE_GAMECUBE_UNLOCK -> listOf(
+            "com.vivo.gameassistant.utils.e0",
+            "com.vivo.gameassistant.utils.z0",
+            "com.vivo.gameassistant.frameinterpolation.frameinterstrategy.FrameInterViewV3",
+            "com.vivo.gameassistant.superresolution.SuperResolutionView",
+            "com.vivo.common.frameintersupportlist.entity.a",
+        )
+        FeatureRegistry.FEATURE_GAMECUBE_PANEL_TEMPS,
+        FeatureRegistry.FEATURE_GAMECUBE_PERF_STATS -> listOf(
+            "com.vivo.gameassistant.homegui.sideslide.panels.performance.common.panel.PerformancePanelPanelView",
+        )
+        FeatureRegistry.FEATURE_CRT_SCREEN_OFF -> listOf(
+            "com.android.server.display.DisplayPowerController",
+            "com.android.server.display.ColorFade",
+            "com.android.server.display.VivoColorFadeImpl",
+            "com.android.server.display.VivoDisplayPowerControllerImpl",
+        )
+        FeatureRegistry.FEATURE_POWER_MENU_PLUS -> listOf(
+            "com.vivo.systemuiplugin.systemui.statusbar.globalactions.VivoShutdownActionDialog",
+            "com.android.server.am.ActivityManagerService",
+            "com.android.server.policy.PhoneWindowManager",
+        )
+        FeatureRegistry.FEATURE_ISLAND_LSPOSED_NOTIF -> listOf(
+            "com.android.server.notification.NotificationManagerService",
+        )
+        FeatureRegistry.FEATURE_NOTIF_GAP_FIX -> listOf(
+            "com.vivo.systemui.statusbar.notification.stack.VivoStackScrollAlgorithm",
+            "com.android.systemui.statusbar.notification.stack.StackScrollAlgorithm",
+            "com.android.systemui.statusbar.notification.stack.MediaContainerView",
+        )
+        FeatureRegistry.FEATURE_MUSIC_COVER_FLIP -> listOf(
+            "com.vivo.musicwidgetmix.view.steep.island.IslandMusicWidget",
+            "com.vivo.musicwidgetmix.view.steep.MusicControlPanelView",
+        )
+        FeatureRegistry.FEATURE_SETTINGS_HOME_ENTRY -> listOf(
+            "com.vivo.settings.settingslib.drawer.Tile",
+            "com.vivo.settings.dashboard.DashboardRecyclerAdapter",
+            "com.vivo.settings.dashboard.DashboardData",
+        )
+        FeatureRegistry.FEATURE_DUAL_SIM_SIGNAL_STACK -> listOf(
+            "com.android.systemui.statusbar.phone.StatusIconContainer",
+            "com.android.systemui.statusbar.pipeline.mobile.ui.view.ModernStatusBarMobileView",
+            "com.vivo.systemui.statusbar.network.VivoMobileSignal",
+        )
         FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE -> listOf(
             "com.android.server.BatteryService",
+        )
+        FeatureRegistry.FEATURE_SYSTEM_FONT -> listOf(
+            "com.android.server.am.ActivityManagerService",
+            "android.graphics.Typeface",
+            "android.app.ConfigurationController",
         )
         FeatureRegistry.FEATURE_KEEP_ACCESSIBILITY -> listOf(
             "com.android.server.accessibility.AccessibilityManagerService",
@@ -158,6 +210,7 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_CIRCLE_TO_SEARCH -> listOf(
             "com.android.server.policy.PhoneWindowManager",
             "com.android.systemui.navigationbar.views.NavigationBar",
+            "com.android.systemui.navigationbar.views.buttons.KeyButtonView",
         )
         FeatureRegistry.FEATURE_BLOCK_SILENT_REBOOT -> listOf(
             "com.android.server.power.PowerManagerService\$BinderService",
@@ -165,6 +218,11 @@ object FeatureClassTargets {
         )
         FeatureRegistry.FEATURE_UNLOCK_CN_GMS -> listOf(
             "com.android.server.SystemConfig",
+        )
+        FeatureRegistry.FEATURE_SAFE_MEDIA_VOLUME_UNLOCK -> listOf(
+            "com.android.server.audio.AudioService",
+            "com.android.server.audio.VivoAudioServiceExtension",
+            "com.android.server.audio.SoundDoseHelper",
         )
         FeatureRegistry.FEATURE_VIVO_PRIVACY_CONTROL -> listOf(
             "com.android.server.pm.PackageManagerService",

@@ -2,6 +2,7 @@ package com.originhooks.app.ui.miuix
 
 import android.annotation.SuppressLint
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,6 +15,9 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,12 +28,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +65,7 @@ import com.originhooks.app.BuildConfig
 import com.originhooks.app.data.ReleaseInfo
 import com.originhooks.app.data.UpdateChecker
 import com.originhooks.app.model.AppLanguage
+import com.originhooks.app.model.AppUiStyle
 import com.originhooks.app.model.FeatureBadge
 import com.originhooks.app.model.FeatureCategory
 import com.originhooks.app.model.FeatureRegistry
@@ -63,10 +75,22 @@ import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
 import com.originhooks.app.ui.OriginHooksActions
 import com.originhooks.app.ui.OriginHooksUiState
+import com.originhooks.app.ui.material.MaterialMainShell
+import com.originhooks.app.ui.theme.AppBackgroundLayer
+import com.originhooks.app.ui.theme.AppThemeWrapper
+import com.originhooks.app.ui.theme.HomeCardStickerLayer
+import com.originhooks.app.ui.theme.LocalCardAlpha
+import com.originhooks.app.ui.theme.LocalHasCustomBackground
+import com.originhooks.app.ui.theme.LocalIsDarkTheme
+import com.originhooks.app.ui.theme.MediaSurfaceLayer
+import com.originhooks.app.ui.theme.originTopBarGradientBrush
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.DropdownDefaults
+import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
+import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -79,14 +103,13 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import com.originhooks.app.ui.theme.originTopBarColor
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeController
 
 @Composable
 fun MiuixShell(
@@ -94,40 +117,132 @@ fun MiuixShell(
     actions: OriginHooksActions,
 ) {
     val strings = LocalAppStrings.current
-    val schemeMode = when (state.settings.themeMode) {
-        ThemeMode.SYSTEM -> if (state.settings.useMonet) ColorSchemeMode.MonetSystem else ColorSchemeMode.System
-        ThemeMode.LIGHT -> if (state.settings.useMonet) ColorSchemeMode.MonetLight else ColorSchemeMode.Light
-        ThemeMode.DARK -> if (state.settings.useMonet) ColorSchemeMode.MonetDark else ColorSchemeMode.Dark
-    }
-    val themeController = remember(schemeMode) { ThemeController(schemeMode) }
 
     // Hoisted scroll & filter states so returning from any feature detail screen preserves exact position!
     val homeListState = rememberLazyListState()
     val featuresListState = rememberLazyListState()
+    val featuresGridState = rememberLazyGridState()
+    val categoryListStates = remember { mutableMapOf<FeatureCategory, LazyListState>() }
     val extrasListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
     var openExtraItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var openDiagnosticsScreen by rememberSaveable { mutableStateOf(false) }
-    var collapsedCategories by remember { mutableStateOf(FeatureCategory.entries.toSet()) }
+    var openThemeStudio by rememberSaveable { mutableStateOf(false) }
+    var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    var collapsedCategoryNamesCsv by rememberSaveable {
+        mutableStateOf(FeatureCategory.entries.joinToString(",") { it.name })
+    }
+    val collapsedCategories = remember(collapsedCategoryNamesCsv) {
+        collapsedCategoryNamesCsv.split(',')
+            .mapNotNull { name -> FeatureCategory.entries.firstOrNull { it.name == name } }
+            .toSet()
+    }
+    val selectedCategory = selectedCategoryName?.let { name ->
+        FeatureCategory.entries.firstOrNull { it.name == name }
+    }
 
-    MiuixTheme(controller = themeController) {
-        if (openDiagnosticsScreen) {
-            DiagnosticsScreen(
-                onForceStopPackages = actions.onForceStopPackages,
-                onOpenUrl = actions.onOpenUrl,
-                onBack = { openDiagnosticsScreen = false },
+    AppThemeWrapper(settings = state.settings) {
+        if (openThemeStudio) {
+            ThemeStudioScreen(
+                settings = state.settings,
+                isLsposedActive = state.isLsposedActive,
+                enabledFeatureCount = state.features.count { it.isEnabled },
+                totalFeatureCount = state.features.size,
+                onUpdateSettings = actions.onUpdateUiSettings,
+                onPickStaticBg = actions.onPickStaticBg,
+                onPickDynamicBg = actions.onPickDynamicBg,
+                onClearGlobalBg = actions.onClearGlobalBg,
+                onPickHeroBanner = actions.onPickHeroBanner,
+                onPickHeroDynamic = actions.onPickHeroDynamic,
+                onClearHeroBg = actions.onClearHeroBg,
+                onAddSticker = actions.onAddSticker,
+                onDeleteSticker = actions.onDeleteSticker,
+                onExportThemePackage = actions.onExportThemePackage,
+                onImportThemePackage = actions.onImportThemePackage,
+                onResetTheme = actions.onResetTheme,
+                onBack = { openThemeStudio = false },
             )
-            return@MiuixTheme
+            return@AppThemeWrapper
         }
 
-        val activeExtraId = openExtraItemId
-        if (activeExtraId != null) {
-            ExtraItemDetailScreen(
-                itemId = activeExtraId,
-                onBack = { openExtraItemId = null },
+        Box(modifier = Modifier.fillMaxSize()) {
+            AppBackgroundLayer(
+                settings = state.settings,
+                modifier = Modifier.matchParentSize(),
             )
-            return@MiuixTheme
+            MiuixShellContent(
+                state = state,
+                actions = actions,
+                homeListState = homeListState,
+                featuresListState = featuresListState,
+                featuresGridState = featuresGridState,
+                categoryListStates = categoryListStates,
+                collapsedCategories = collapsedCategories,
+                onToggleCategoryCollapse = { cat ->
+                    val next = if (cat in collapsedCategories) {
+                        collapsedCategories - cat
+                    } else {
+                        collapsedCategories + cat
+                    }
+                    collapsedCategoryNamesCsv = next.joinToString(",") { it.name }
+                },
+                selectedCategory = selectedCategory,
+                onSelectCategory = { selectedCategoryName = it.name },
+                onClearCategory = {
+                    selectedCategory?.let { categoryListStates.remove(it) }
+                    selectedCategoryName = null
+                },
+                extrasListState = extrasListState,
+                settingsListState = settingsListState,
+                openExtraItemId = openExtraItemId,
+                onOpenExtraItem = { openExtraItemId = it },
+                openDiagnosticsScreen = openDiagnosticsScreen,
+                onOpenDiagnosticsScreen = { openDiagnosticsScreen = it },
+                onOpenThemeStudio = { openThemeStudio = true },
+            )
         }
+    }
+}
+
+@Composable
+private fun MiuixShellContent(
+    state: OriginHooksUiState,
+    actions: OriginHooksActions,
+    homeListState: LazyListState,
+    featuresListState: LazyListState,
+    featuresGridState: LazyGridState,
+    categoryListStates: MutableMap<FeatureCategory, LazyListState>,
+    collapsedCategories: Set<FeatureCategory>,
+    onToggleCategoryCollapse: (FeatureCategory) -> Unit,
+    selectedCategory: FeatureCategory?,
+    onSelectCategory: (FeatureCategory) -> Unit,
+    onClearCategory: () -> Unit,
+    extrasListState: LazyListState,
+    settingsListState: LazyListState,
+    openExtraItemId: String?,
+    onOpenExtraItem: (String?) -> Unit,
+    openDiagnosticsScreen: Boolean,
+    onOpenDiagnosticsScreen: (Boolean) -> Unit,
+    onOpenThemeStudio: () -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    if (openDiagnosticsScreen) {
+        DiagnosticsScreen(
+            onForceStopPackages = actions.onForceStopPackages,
+            onOpenUrl = actions.onOpenUrl,
+            onBack = { onOpenDiagnosticsScreen(false) },
+        )
+        return
+    }
+
+    val activeExtraId = openExtraItemId
+    if (activeExtraId != null) {
+        ExtraItemDetailScreen(
+            itemId = activeExtraId,
+            onBack = { onOpenExtraItem(null) },
+        )
+        return
+    }
 
         // Dedicated feature sub-screens (opened by tapping the left text area of a feature row)
         when (state.openFeatureSettingsId) {
@@ -140,12 +255,12 @@ fun MiuixShell(
                     onForceStop = { actions.onForceStopPackages(listOf(FeatureRegistry.PKG_VIVO_SMARTSHOT)) },
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_TOUCHDOT_CUSTOM_POINTER -> {
                 TouchDotSettingsScreen(onBack = actions.onCloseFeatureSettings)
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_DISABLE_BG_NET_RESTRICT -> {
@@ -157,12 +272,12 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_UNLOCK_CN_GMS -> {
                 CnGmsSettingsScreen(onBack = actions.onCloseFeatureSettings)
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_BLOCK_VIVO_OTA -> {
@@ -175,7 +290,7 @@ fun MiuixShell(
                     onForceStop = actions.onForceStopPackages,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_SYSTEMUI_AI_TO_HISTORY -> {
@@ -187,7 +302,7 @@ fun MiuixShell(
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_SYSTEMUI_WIFI_FLOW -> {
@@ -200,7 +315,7 @@ fun MiuixShell(
                     onChangePeriodMode = actions.onChangeWifiFlowPeriodMode,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_HIDE_DEV_MODE_NOTIF -> {
@@ -212,7 +327,7 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_CIRCLE_TO_SEARCH -> {
@@ -236,7 +351,7 @@ fun MiuixShell(
                     onTriggerCtsNow = actions.onTriggerCtsNow,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_FCM_FIX -> {
@@ -260,7 +375,7 @@ fun MiuixShell(
                     onReconnectFcmNow = actions.onReconnectFcmNow,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_CLIPBOARD_OVERLAY -> {
@@ -272,7 +387,7 @@ fun MiuixShell(
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_UNLOCK_THIRD_PARTY_LAUNCHER -> {
@@ -284,7 +399,7 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_BLOCK_DOMESTIC_PROMPTS -> {
@@ -299,7 +414,7 @@ fun MiuixShell(
                     onToggleSkipAppListWarn = actions.onToggleDomesticSkipAppListWarn,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_COMPACT_CALL_BANNER -> {
@@ -313,7 +428,7 @@ fun MiuixShell(
                     onToggleIncludeAllCallApps = actions.onToggleCallBannerAllApps,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_ATOM_WORKBENCH -> {
@@ -329,7 +444,7 @@ fun MiuixShell(
                     onPinShortcut = actions.onPinWorkbenchShortcut,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_DISABLE_FLAG_SECURE -> {
@@ -343,7 +458,7 @@ fun MiuixShell(
                     onToggleBlockDetection = actions.onToggleDisableSecureBlockDetect,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_BLOCK_SILENT_REBOOT -> {
@@ -358,7 +473,7 @@ fun MiuixShell(
                     onToggleBlockInactivity = actions.onToggleSilentRebootBlockInactivity,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_MULTI_FREEFORM -> {
@@ -370,7 +485,7 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_VIVO_PRIVACY_CONTROL -> {
@@ -382,7 +497,7 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_PER_APP_HEADSUP_BLOCK -> {
@@ -394,7 +509,7 @@ fun MiuixShell(
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT -> {
@@ -406,7 +521,7 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_FORCE_FREEFORM_ALL -> {
@@ -418,7 +533,7 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_RECENTS_STEALTH -> {
@@ -430,7 +545,7 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_ISLAND_ALL_APPS -> {
@@ -445,7 +560,7 @@ fun MiuixShell(
                     onForceStop = actions.onForceStopPackages,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_UNIVERSAL_BADGE -> {
@@ -457,7 +572,7 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_CHAT_BUBBLES -> {
@@ -470,7 +585,7 @@ fun MiuixShell(
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_MULTI_AUDIO_FOCUS -> {
@@ -482,7 +597,7 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_KEEP_LOCKSCREEN_NOTIF -> {
@@ -494,7 +609,7 @@ fun MiuixShell(
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_CUSTOM_STATUS_BAR -> {
@@ -507,7 +622,7 @@ fun MiuixShell(
                     onForceStop = actions.onForceStopPackages,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_FLASH_NOTIF -> {
@@ -519,7 +634,7 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_ROG_REALTIME_HUD -> {
@@ -531,7 +646,7 @@ fun MiuixShell(
                     isGameCubeScopeGranted = state.isGameCubeScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE -> {
@@ -543,7 +658,7 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_KEEP_ACCESSIBILITY -> {
@@ -555,7 +670,7 @@ fun MiuixShell(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_RANDOM_PIN_PAD -> {
@@ -567,7 +682,7 @@ fun MiuixShell(
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_STATUS_BAR_DOUBLE_TAP -> {
@@ -579,7 +694,7 @@ fun MiuixShell(
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
 
             FeatureRegistry.FEATURE_CLEAN_PACKAGE_INSTALLER -> {
@@ -591,19 +706,146 @@ fun MiuixShell(
                     isPackageInstallerScopeGranted = state.isPackageInstallerScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
                 )
-                return@MiuixTheme
+                return
             }
+
+            FeatureRegistry.FEATURE_SYSTEM_FONT -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_SYSTEM_FONT }
+                    ?.isEnabled == true
+                SystemFontSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    onEnableFeature = { actions.onToggleFeature(FeatureRegistry.FEATURE_SYSTEM_FONT, true) },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_CRT_SCREEN_OFF -> {
+                CrtSettingsScreen(
+                    effectStyle = state.crtEffectStyle,
+                    effectSpeed = state.crtEffectSpeed,
+                    onChangeEffectStyle = actions.onChangeCrtEffectStyle,
+                    onChangeEffectSpeed = actions.onChangeCrtEffectSpeed,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_POWER_MENU_PLUS -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_POWER_MENU_PLUS }
+                    ?.isEnabled == true
+                PowerMenuSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    isSystemUiPluginScopeGranted = state.isSystemUiPluginScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_DUAL_SIM_SIGNAL_STACK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_DUAL_SIM_SIGNAL_STACK }
+                    ?.isEnabled == true
+                DualSimSignalStackSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+        }
+
+        val activeCategory = if (state.selectedTab == 1 && state.settings.featuresGridLayout) selectedCategory else null
+        val exitCategory = onClearCategory
+
+        if (state.settings.uiStyle == AppUiStyle.MATERIAL) {
+            MaterialMainShell(
+                state = state,
+                actions = actions,
+                homeListState = homeListState,
+                featuresListState = featuresListState,
+                featuresGridState = featuresGridState,
+                categoryListStates = categoryListStates,
+                collapsedCategories = collapsedCategories,
+                onToggleCategoryCollapse = onToggleCategoryCollapse,
+                activeCategory = activeCategory,
+                onSelectCategory = onSelectCategory,
+                onExitCategory = exitCategory,
+                extrasListState = extrasListState,
+                settingsListState = settingsListState,
+                onOpenExtraItem = { onOpenExtraItem(it) },
+                onOpenDiagnostics = { onOpenDiagnosticsScreen(true) },
+                onOpenThemeStudio = onOpenThemeStudio,
+            )
+            return
         }
 
         val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
         val titles = listOf(strings.tabHome, strings.tabFeatures, strings.tabExtras, strings.tabSettings)
         val icons = listOf(AppIcons.Home, AppIcons.Extension, AppIcons.CubeBox, AppIcons.Settings)
 
+        LaunchedEffect(state.selectedTab, activeCategory, state.settings.featuresGridLayout) {
+            scrollBehavior.state.heightOffset = 0f
+        }
+
+        val hasGlobalBg = state.settings.hasGlobalBackground
+        val topBarGradient = originTopBarGradientBrush()
+        val cardAlpha = LocalCardAlpha.current
+
         Scaffold(
             topBar = {
+                Box(
+                    modifier = if (hasGlobalBg) {
+                        Modifier.background(topBarGradient)
+                    } else {
+                        Modifier
+                    },
+                ) {
                 TopAppBar(
-                    title = if (state.selectedTab == 0) strings.appName else titles[state.selectedTab],
+                    color = if (hasGlobalBg) Color.Transparent else originTopBarColor(),
+                    title = when {
+                        activeCategory != null -> categoryTitle(strings, activeCategory)
+                        state.selectedTab == 0 -> strings.appName
+                        else -> titles[state.selectedTab]
+                    },
+                    navigationIcon = {
+                        if (activeCategory != null) {
+                            IconButton(onClick = exitCategory) {
+                                Icon(
+                                    imageVector = AppIcons.Back,
+                                    contentDescription = strings.back,
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    },
                     actions = {
+                        if (state.selectedTab == 1 && activeCategory == null) {
+                            val isGrid = state.settings.featuresGridLayout
+                            IconButton(
+                                onClick = {
+                                    exitCategory()
+                                    actions.onUpdateUiSettings(
+                                        state.settings.copy(featuresGridLayout = !isGrid),
+                                    )
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (isGrid) AppIcons.ViewList else AppIcons.ViewGrid,
+                                    contentDescription = if (isGrid) {
+                                        strings.featuresSwitchToListDesc
+                                    } else {
+                                        strings.featuresSwitchToGridDesc
+                                    },
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                         if (state.selectedTab == 0 || state.selectedTab == 1) {
                             IconButton(onClick = actions.onRefresh) {
                                 Icon(
@@ -616,22 +858,78 @@ fun MiuixShell(
                     },
                     scrollBehavior = scrollBehavior,
                 )
+                }
             },
             bottomBar = {
-                NavigationBar {
-                    titles.forEachIndexed { index, label ->
-                        NavigationBarItem(
-                            selected = state.selectedTab == index,
-                            onClick = { actions.onSelectTab(index) },
-                            icon = icons[index],
-                            label = label,
-                        )
+                val navAlpha = (cardAlpha + 0.18f).coerceIn(0.74f, 0.90f)
+                val navBarColor = if (hasGlobalBg) {
+                    MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = navAlpha)
+                } else {
+                    MiuixTheme.colorScheme.surface
+                }
+                if (state.settings.floatingBottomBar) {
+                    FloatingNavigationBar(
+                        color = if (hasGlobalBg) {
+                            MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = navAlpha)
+                        } else {
+                            MiuixTheme.colorScheme.surfaceContainer
+                        },
+                    ) {
+                        titles.forEachIndexed { index, label ->
+                            FloatingNavigationBarItem(
+                                selected = state.selectedTab == index,
+                                onClick = {
+                                    if (index == 1 && state.selectedTab == 1) {
+                                        exitCategory()
+                                    }
+                                    actions.onSelectTab(index)
+                                },
+                                icon = icons[index],
+                                label = label,
+                            )
+                        }
+                    }
+                } else {
+                    NavigationBar(
+                        color = navBarColor,
+                    ) {
+                        titles.forEachIndexed { index, label ->
+                            NavigationBarItem(
+                                selected = state.selectedTab == index,
+                                onClick = {
+                                    if (index == 1 && state.selectedTab == 1) {
+                                        exitCategory()
+                                    }
+                                    actions.onSelectTab(index)
+                                },
+                                icon = icons[index],
+                                label = label,
+                            )
+                        }
                     }
                 }
             },
         ) { innerPadding ->
+            val layoutDir = LocalLayoutDirection.current
+            val effectivePadding = if (hasGlobalBg) {
+                PaddingValues(
+                    start = innerPadding.calculateStartPadding(layoutDir),
+                    top = 0.dp,
+                    end = innerPadding.calculateEndPadding(layoutDir),
+                    bottom = innerPadding.calculateBottomPadding(),
+                )
+            } else {
+                innerPadding
+            }
             val listModifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (hasGlobalBg) {
+                        Modifier.padding(top = innerPadding.calculateTopPadding())
+                    } else {
+                        Modifier
+                    },
+                )
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
 
             when (state.selectedTab) {
@@ -639,41 +937,40 @@ fun MiuixShell(
                     state = state,
                     actions = actions,
                     listState = homeListState,
-                    contentPadding = innerPadding,
+                    contentPadding = effectivePadding,
                     modifier = listModifier,
                 )
                 1 -> MiuixFeaturesTab(
                     state = state,
                     actions = actions,
                     listState = featuresListState,
+                    gridState = featuresGridState,
+                    categoryListStates = categoryListStates,
                     collapsedCategories = collapsedCategories,
-                    onToggleCategoryCollapse = { cat ->
-                        collapsedCategories = if (cat in collapsedCategories) {
-                            collapsedCategories - cat
-                        } else {
-                            collapsedCategories + cat
-                        }
-                    },
-                    contentPadding = innerPadding,
+                    onToggleCategoryCollapse = onToggleCategoryCollapse,
+                    selectedCategory = activeCategory,
+                    onSelectCategory = onSelectCategory,
+                    onBackToCategories = exitCategory,
+                    contentPadding = effectivePadding,
                     modifier = listModifier,
                 )
                 2 -> MiuixExtrasTab(
                     listState = extrasListState,
-                    contentPadding = innerPadding,
-                    onOpenItem = { openExtraItemId = it },
+                    contentPadding = effectivePadding,
+                    onOpenItem = { onOpenExtraItem(it) },
                     modifier = listModifier,
                 )
                 else -> MiuixSettingsTab(
                     state = state,
                     actions = actions,
                     listState = settingsListState,
-                    contentPadding = innerPadding,
-                    onOpenDiagnostics = { openDiagnosticsScreen = true },
+                    contentPadding = effectivePadding,
+                    onOpenDiagnostics = { onOpenDiagnosticsScreen(true) },
+                    onOpenThemeStudio = onOpenThemeStudio,
                     modifier = listModifier,
                 )
             }
         }
-    }
 }
 
 @Composable
@@ -685,31 +982,45 @@ private fun MiuixHomeTab(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
+    val cardAlpha = LocalCardAlpha.current
+    val hasGlobalBg = state.settings.hasGlobalBackground
     val hookedCount = state.features.count { it.isHookConfirmed }
     val enabledCount = state.features.count { it.isEnabled }
     val totalCount = state.features.size
     val isHealthy = state.isLsposedActive && hookedCount > 0
 
-    val heroBg = when {
+    val hasHeroMedia = state.settings.hasHeroBackground
+    val rawHeroBg = when {
         isHealthy && isDark -> Color(0xFF172E22)
         isHealthy -> Color(0xFFE3F5EB)
         isDark -> Color(0xFF3E3219)
         else -> Color(0xFFFEF3C7)
     }
-    val heroTitleColor = when {
+    val heroBg = if (!hasHeroMedia && hasGlobalBg) {
+        rawHeroBg.copy(alpha = (cardAlpha + 0.12f).coerceIn(0.48f, 0.90f))
+    } else {
+        rawHeroBg
+    }
+    val heroTitleColor = if (hasHeroMedia) {
+        Color.White
+    } else when {
         isHealthy && isDark -> Color(0xFFD6F5E3)
         isHealthy -> Color(0xFF12452B)
         isDark -> Color(0xFFF6DFB0)
         else -> Color(0xFF6B4707)
     }
-    val heroBodyColor = when {
+    val heroBodyColor = if (hasHeroMedia) {
+        Color.White.copy(alpha = 0.88f)
+    } else when {
         isHealthy && isDark -> Color(0xFFA7D9BD)
         isHealthy -> Color(0xFF286344)
         isDark -> Color(0xFFD6C29A)
         else -> Color(0xFF8A5D12)
     }
-    val heroRingColor = when {
+    val heroRingColor = if (hasHeroMedia) {
+        Color.White.copy(alpha = 0.55f)
+    } else when {
         isHealthy && isDark -> Color(0xFF3CC97F).copy(alpha = 0.72f)
         isHealthy -> Color(0xFF22A05D).copy(alpha = 0.55f)
         isDark -> Color(0xFFE5B962)
@@ -717,16 +1028,16 @@ private fun MiuixHomeTab(
     }
 
     val originOsVersion = remember {
-        readSystemProp("ro.vivo.os.build.display.id")
+        readOriginSystemProp("ro.vivo.os.build.display.id")
             .ifBlank {
-                val osName = readSystemProp("ro.vivo.os.name")
-                val osVer = readSystemProp("ro.vivo.os.version")
+                val osName = readOriginSystemProp("ro.vivo.os.name")
+                val osVer = readOriginSystemProp("ro.vivo.os.version")
                 listOf(osName, osVer).filter { it.isNotBlank() }.joinToString(" ")
             }
             .ifBlank { "OriginOS" }
     }
     val systemBuild = remember {
-        readSystemProp("ro.build.display.id").ifBlank { Build.DISPLAY }
+        readOriginSystemProp("ro.build.display.id").ifBlank { Build.DISPLAY }
     }
 
     LazyColumn(
@@ -740,98 +1051,143 @@ private fun MiuixHomeTab(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 1. Hero Module Status Banner (with semi-cropped bottom-right ring emblem)
+        // 1. Hero Module Status Banner (customizable banner/video, title, subtitle, decor & Stickers)
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(heroBg),
+                    .background(heroBg)
+                    .then(
+                        if (hasGlobalBg) {
+                            Modifier.border(
+                                width = 0.85.dp,
+                                color = Color.White.copy(alpha = if (isDark) 0.14f else 0.55f),
+                                shape = RoundedCornerShape(20.dp),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
-                Canvas(
-                    modifier = Modifier
-                        .size(116.dp)
-                        .align(Alignment.BottomEnd)
-                        .offset(x = 14.dp, y = 18.dp),
-                ) {
-                    val strokeW = 9.dp.toPx()
-                    val radius = (size.minDimension - strokeW) / 2f
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    drawCircle(
-                        color = heroRingColor,
-                        radius = radius,
-                        center = center,
-                        style = Stroke(width = strokeW),
+                if (hasHeroMedia) {
+                    MediaSurfaceLayer(
+                        imagePath = state.settings.heroBannerPath,
+                        dynamicPath = state.settings.heroDynamicPath,
+                        blurPercent = 0,
+                        scrimPercent = state.settings.heroScrimPercent,
+                        muted = true,
+                        speedPercent = state.settings.dynamicBgSpeedPercent,
+                        videoEngine = state.settings.videoEngine,
+                        updatedAt = state.settings.bgUpdatedAt,
+                        focusX = state.settings.heroFocusX,
+                        focusY = state.settings.heroFocusY,
+                        zoomPercent = state.settings.heroZoomPercent,
+                        modifier = Modifier.matchParentSize(),
                     )
-                    if (isHealthy) {
-                        val path = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(center.x - radius * 0.38f, center.y + radius * 0.02f)
-                            lineTo(center.x - radius * 0.08f, center.y + radius * 0.32f)
-                            lineTo(center.x + radius * 0.42f, center.y - radius * 0.26f)
-                        }
-                        drawPath(
-                            path = path,
-                            color = heroRingColor,
-                            style = Stroke(
-                                width = strokeW,
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round,
-                            ),
-                        )
-                    } else {
-                        drawLine(
-                            color = heroRingColor,
-                            start = Offset(center.x, center.y - radius * 0.42f),
-                            end = Offset(center.x, center.y + radius * 0.14f),
-                            strokeWidth = strokeW,
-                            cap = StrokeCap.Round,
-                        )
+                }
+
+                if (!state.settings.hideHomeDecor) {
+                    Canvas(
+                        modifier = Modifier
+                            .size(116.dp)
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 14.dp, y = 18.dp),
+                    ) {
+                        val strokeW = 9.dp.toPx()
+                        val radius = (size.minDimension - strokeW) / 2f
+                        val center = Offset(size.width / 2f, size.height / 2f)
                         drawCircle(
                             color = heroRingColor,
-                            radius = strokeW * 0.56f,
-                            center = Offset(center.x, center.y + radius * 0.42f),
+                            radius = radius,
+                            center = center,
+                            style = Stroke(width = strokeW),
                         )
+                        if (isHealthy) {
+                            val path = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(center.x - radius * 0.38f, center.y + radius * 0.02f)
+                                lineTo(center.x - radius * 0.08f, center.y + radius * 0.32f)
+                                lineTo(center.x + radius * 0.42f, center.y - radius * 0.26f)
+                            }
+                            drawPath(
+                                path = path,
+                                color = heroRingColor,
+                                style = Stroke(
+                                    width = strokeW,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round,
+                                ),
+                            )
+                        } else {
+                            drawLine(
+                                color = heroRingColor,
+                                start = Offset(center.x, center.y - radius * 0.42f),
+                                end = Offset(center.x, center.y + radius * 0.14f),
+                                strokeWidth = strokeW,
+                                cap = StrokeCap.Round,
+                            )
+                            drawCircle(
+                                color = heroRingColor,
+                                radius = strokeW * 0.56f,
+                                center = Offset(center.x, center.y + radius * 0.42f),
+                            )
+                        }
                     }
                 }
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 96.dp, top = 20.dp, bottom = 20.dp),
+                        .padding(
+                            start = 20.dp,
+                            end = if (state.settings.hideHomeDecor) 20.dp else 96.dp,
+                            top = 20.dp,
+                            bottom = 20.dp,
+                        ),
                 ) {
                     Text(
-                        text = if (state.isLsposedActive) {
-                            strings.homeModuleEnabledTitle
-                        } else {
-                            strings.homeModuleDisabledTitle
+                        text = state.settings.customHomeTitle.ifBlank {
+                            if (state.isLsposedActive) {
+                                strings.homeModuleEnabledTitle
+                            } else {
+                                strings.homeModuleDisabledTitle
+                            }
                         },
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
                         color = heroTitleColor,
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = String.format(strings.homeFeaturesActiveFmt, enabledCount, totalCount),
-                        style = MiuixTheme.textStyles.body2,
-                        fontWeight = FontWeight.Medium,
-                        color = heroBodyColor,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = if (state.isLsposedActive) {
-                            String.format(
-                                strings.homeHooksReadyFmt,
-                                hookedCount,
-                                totalCount,
-                                state.frameworkBanner.ifEmpty { "LSPosed" },
-                            )
-                        } else {
-                            strings.statusLsposedInactiveDesc
-                        },
-                        style = MiuixTheme.textStyles.body2,
-                        color = heroBodyColor.copy(alpha = 0.92f),
-                    )
+                    if (!state.settings.hideHomeSubtitle) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = String.format(strings.homeFeaturesActiveFmt, enabledCount, totalCount),
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.Medium,
+                            color = heroBodyColor,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (state.isLsposedActive) {
+                                String.format(
+                                    strings.homeHooksReadyFmt,
+                                    hookedCount,
+                                    totalCount,
+                                    state.frameworkBanner.ifEmpty { "LSPosed" },
+                                )
+                            } else {
+                                strings.statusLsposedInactiveDesc
+                            },
+                            style = MiuixTheme.textStyles.body2,
+                            color = heroBodyColor.copy(alpha = 0.92f),
+                        )
+                    }
                 }
+
+                HomeCardStickerLayer(
+                    stickers = state.settings.homeStickers,
+                    editable = false,
+                    modifier = Modifier.matchParentSize(),
+                )
             }
         }
 
@@ -936,7 +1292,7 @@ private fun MiuixHomeTab(
 
         // 4. Module Activation Guide Card
         item {
-            SmallTitle(text = strings.quickGuideSection)
+            MiuixSectionTitle(text = strings.quickGuideSection)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
@@ -1145,11 +1501,83 @@ private fun HomeIconInfoRow(
 }
 
 @SuppressLint("PrivateApi")
-private fun readSystemProp(key: String): String = runCatching {
+internal fun readOriginSystemProp(key: String): String = runCatching {
     val cls = Class.forName("android.os.SystemProperties")
     val get = cls.getMethod("get", String::class.java, String::class.java)
     (get.invoke(null, key, "") as? String).orEmpty().trim()
 }.getOrDefault("")
+
+@Composable
+private fun MiuixSectionTitle(text: String) {
+    val hasGlobalBg = LocalHasCustomBackground.current
+    val isDark = LocalIsDarkTheme.current
+    val cardAlpha = LocalCardAlpha.current
+    if (hasGlobalBg) {
+        Box(
+            modifier = Modifier
+                .padding(start = 4.dp, top = 4.dp, bottom = 8.dp)
+                .clip(CircleShape)
+                .background(
+                    MiuixTheme.colorScheme.surfaceContainer.copy(
+                        alpha = (cardAlpha + 0.12f).coerceIn(0.62f, 0.88f),
+                    ),
+                )
+                .border(
+                    width = 0.75.dp,
+                    color = Color.White.copy(alpha = if (isDark) 0.12f else 0.52f),
+                    shape = CircleShape,
+                )
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = text,
+                style = MiuixTheme.textStyles.footnote1,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+        }
+    } else {
+        SmallTitle(text = text)
+    }
+}
+
+@Composable
+private fun MiuixFooterHint(text: String) {
+    val hasGlobalBg = LocalHasCustomBackground.current
+    val isDark = LocalIsDarkTheme.current
+    val cardAlpha = LocalCardAlpha.current
+    if (hasGlobalBg) {
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .clip(CircleShape)
+                .background(
+                    MiuixTheme.colorScheme.surfaceContainer.copy(
+                        alpha = (cardAlpha + 0.12f).coerceIn(0.62f, 0.88f),
+                    ),
+                )
+                .border(
+                    width = 0.75.dp,
+                    color = Color.White.copy(alpha = if (isDark) 0.12f else 0.52f),
+                    shape = CircleShape,
+                )
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = text,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+        }
+    } else {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
 
 @Composable
 private fun MiuixInfoRow(label: String, value: String) {
@@ -1165,13 +1593,143 @@ private fun MiuixInfoRow(label: String, value: String) {
     }
 }
 
+internal fun categoryTitle(strings: com.originhooks.app.ui.AppStrings, category: FeatureCategory): String = when (category) {
+    FeatureCategory.UI_STATUSBAR -> strings.catUiStatusBar
+    FeatureCategory.GAMES -> strings.catGames
+    FeatureCategory.SYSTEM_NETWORK -> strings.catSystemNetwork
+    FeatureCategory.CN_RESTRICTIONS -> strings.catCnRestrictions
+    FeatureCategory.GESTURES_AI -> strings.catGesturesAi
+    FeatureCategory.CHARGING -> strings.catCharging
+}
+
+internal fun categoryIcon(category: FeatureCategory): ImageVector = when (category) {
+    FeatureCategory.UI_STATUSBAR -> AppIcons.Smartphone
+    FeatureCategory.GAMES -> AppIcons.Gamepad
+    FeatureCategory.SYSTEM_NETWORK -> AppIcons.Globe
+    FeatureCategory.CN_RESTRICTIONS -> AppIcons.LockOpen
+    FeatureCategory.GESTURES_AI -> AppIcons.Sparkles
+    FeatureCategory.CHARGING -> AppIcons.Bolt
+}
+
+internal fun categoryAccent(category: FeatureCategory): Color = when (category) {
+    FeatureCategory.UI_STATUSBAR -> Color(0xFF60A5FA)
+    FeatureCategory.GAMES -> Color(0xFFA78BFA)
+    FeatureCategory.SYSTEM_NETWORK -> Color(0xFF22D3EE)
+    FeatureCategory.CN_RESTRICTIONS -> Color(0xFFFBBF24)
+    FeatureCategory.GESTURES_AI -> Color(0xFFF472B6)
+    FeatureCategory.CHARGING -> Color(0xFF34D399)
+}
+
+@Composable
+private fun FeatureCategoryTile(
+    title: String,
+    enabledCount: Int,
+    totalCount: Int,
+    hasUnseenBadge: Boolean,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(onClick = onClick)
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(accent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                if (hasUnseenBadge) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.primary),
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.body2,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 3,
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+            ) {
+                if (totalCount > 0 && enabledCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(enabledCount.toFloat() / totalCount.toFloat())
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(accent),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "$enabledCount/$totalCount",
+                    style = MiuixTheme.textStyles.footnote2,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accent,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = AppIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun MiuixFeaturesTab(
     state: OriginHooksUiState,
     actions: OriginHooksActions,
     listState: LazyListState,
+    gridState: LazyGridState,
+    categoryListStates: MutableMap<FeatureCategory, LazyListState>,
     collapsedCategories: Set<FeatureCategory>,
     onToggleCategoryCollapse: (FeatureCategory) -> Unit,
+    selectedCategory: FeatureCategory?,
+    onSelectCategory: (FeatureCategory) -> Unit,
+    onBackToCategories: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -1186,31 +1744,28 @@ private fun MiuixFeaturesTab(
         }
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier,
-        contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 20.dp,
-            start = 12.dp,
-            end = 12.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        groupedFeatures.forEach { (category, items) ->
-            val isCollapsed = category in collapsedCategories
-            val catEnabledCount = items.count { it.isEnabled }
-            val catTitle = when (category) {
-                FeatureCategory.UI_STATUSBAR -> strings.catUiStatusBar
-                FeatureCategory.SYSTEM_NETWORK -> strings.catSystemNetwork
-                FeatureCategory.CN_RESTRICTIONS -> strings.catCnRestrictions
-                FeatureCategory.GESTURES_AI -> strings.catGesturesAi
-                FeatureCategory.CHARGING -> strings.catCharging
-            }
-
-                item(key = "cat_${category.name}") {
+    if (!state.settings.featuresGridLayout) {
+        // Original default layout: Collapsible Category Cards List
+        LazyColumn(
+            state = listState,
+            modifier = modifier,
+            contentPadding = PaddingValues(
+                top = contentPadding.calculateTopPadding() + 8.dp,
+                bottom = contentPadding.calculateBottomPadding() + 20.dp,
+                start = 12.dp,
+                end = 12.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            groupedFeatures.forEach { (category, items) ->
+                val isCollapsed = category in collapsedCategories
+                val catEnabledCount = items.count { it.isEnabled }
+                val hasUnseen = state.settings.showNewFixBadges && items.any {
+                    it.feature.badge != FeatureBadge.NONE && it.feature.id !in state.seenBadgeFeatureIds
+                }
+                val accent = categoryAccent(category)
+                item(key = "cat_list_${category.name}") {
                     Card(modifier = Modifier.fillMaxWidth()) {
-                        // Collapsible Category Header
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1218,13 +1773,37 @@ private fun MiuixFeaturesTab(
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(accent.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = categoryIcon(category),
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
                             Text(
-                                text = catTitle,
+                                text = categoryTitle(strings, category),
                                 style = MiuixTheme.textStyles.body2,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MiuixTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f),
                             )
+                            if (hasUnseen && isCollapsed) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(MiuixTheme.colorScheme.primary),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
@@ -1252,7 +1831,8 @@ private fun MiuixFeaturesTab(
                             items.forEachIndexed { idx, item ->
                                 SplitFeatureRow(
                                     item = item,
-                                    showBadge = item.feature.badge != FeatureBadge.NONE &&
+                                    showBadge = state.settings.showNewFixBadges &&
+                                        item.feature.badge != FeatureBadge.NONE &&
                                         item.feature.id !in state.seenBadgeFeatureIds,
                                     onOpenSettings = {
                                         if (item.feature.hasSettings) {
@@ -1276,14 +1856,95 @@ private fun MiuixFeaturesTab(
                     }
                 }
             }
-
-        item(key = "feature_footer") {
-            Text(
-                text = strings.futureExtensibleNote,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            )
+            item(key = "feature_footer") {
+                MiuixFooterHint(text = strings.futureExtensibleNote)
+            }
+        }
+    } else if (selectedCategory == null) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            state = gridState,
+            modifier = modifier,
+            contentPadding = PaddingValues(
+                top = contentPadding.calculateTopPadding() + 8.dp,
+                bottom = contentPadding.calculateBottomPadding() + 20.dp,
+                start = 12.dp,
+                end = 12.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            groupedFeatures.forEach { (category, items) ->
+                val catEnabledCount = items.count { it.isEnabled }
+                val hasUnseen = state.settings.showNewFixBadges && items.any {
+                    it.feature.badge != FeatureBadge.NONE && it.feature.id !in state.seenBadgeFeatureIds
+                }
+                item(key = "cat_${category.name}") {
+                    FeatureCategoryTile(
+                        title = categoryTitle(strings, category),
+                        enabledCount = catEnabledCount,
+                        totalCount = items.size,
+                        hasUnseenBadge = hasUnseen,
+                        icon = categoryIcon(category),
+                        accent = categoryAccent(category),
+                        onClick = { onSelectCategory(category) },
+                    )
+                }
+            }
+            item(key = "feature_footer", span = { GridItemSpan(2) }) {
+                MiuixFooterHint(text = strings.futureExtensibleNote)
+            }
+        }
+    } else {
+        val categoryItems = remember(state.features, selectedCategory) {
+            state.features.filter { it.feature.category == selectedCategory }
+        }
+        val detailListState = remember(selectedCategory) {
+            categoryListStates.getOrPut(selectedCategory) { LazyListState() }
+        }
+        BackHandler(enabled = infoDialogFeature == null && !pendingStrongAuthEnable, onBack = onBackToCategories)
+        LazyColumn(
+            state = detailListState,
+            modifier = modifier,
+            contentPadding = PaddingValues(
+                top = contentPadding.calculateTopPadding() + 8.dp,
+                bottom = contentPadding.calculateBottomPadding() + 20.dp,
+                start = 12.dp,
+                end = 12.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "cat_card_${selectedCategory.name}") {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    categoryItems.forEachIndexed { idx, item ->
+                        SplitFeatureRow(
+                            item = item,
+                            showBadge = state.settings.showNewFixBadges &&
+                                item.feature.badge != FeatureBadge.NONE &&
+                                item.feature.id !in state.seenBadgeFeatureIds,
+                            onOpenSettings = {
+                                if (item.feature.hasSettings) {
+                                    actions.onOpenFeatureSettings(item.feature.id)
+                                }
+                            },
+                            onOpenInfo = { infoDialogFeature = item },
+                            onToggle = { checked ->
+                                if (checked && item.feature.id == FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT) {
+                                    pendingStrongAuthEnable = true
+                                } else {
+                                    actions.onToggleFeature(item.feature.id, checked)
+                                }
+                            },
+                        )
+                        if (idx < categoryItems.lastIndex) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        }
+                    }
+                }
+            }
+            item(key = "feature_footer") {
+                MiuixFooterHint(text = strings.futureExtensibleNote)
+            }
         }
     }
 
@@ -1476,6 +2137,7 @@ private fun MiuixSettingsTab(
     listState: LazyListState,
     contentPadding: PaddingValues,
     onOpenDiagnostics: () -> Unit,
+    onOpenThemeStudio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
@@ -1510,8 +2172,33 @@ private fun MiuixSettingsTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            SmallTitle(text = strings.appearanceSection)
+            MiuixSectionTitle(text = strings.appearanceSection)
             Card(modifier = Modifier.fillMaxWidth()) {
+                AppPickerEntryRow(
+                    title = strings.themeStudioTitle,
+                    summary = strings.themeStudioDesc,
+                    valueText = strings.themeStudioOpenBtn,
+                    onClick = onOpenThemeStudio,
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                val solidDropdownColors = if (state.settings.hasGlobalBackground) {
+                    DropdownDefaults.dropdownColors(
+                        containerColor = MiuixTheme.colorScheme.background,
+                    )
+                } else {
+                    DropdownDefaults.dropdownColors()
+                }
+                OverlayDropdownPreference(
+                    title = strings.uiStyleTitle,
+                    items = listOf(strings.uiStyleMiuix, strings.uiStyleMaterial),
+                    selectedIndex = if (state.settings.uiStyle == AppUiStyle.MATERIAL) 1 else 0,
+                    dropdownColors = solidDropdownColors,
+                    onSelectedIndexChange = { idx ->
+                        val nextStyle = if (idx == 1) AppUiStyle.MATERIAL else AppUiStyle.MIUIX
+                        actions.onUpdateUiSettings(state.settings.copy(uiStyle = nextStyle))
+                    },
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 OverlayDropdownPreference(
                     title = strings.themeModeTitle,
                     items = themeOptions,
@@ -1520,6 +2207,7 @@ private fun MiuixSettingsTab(
                         ThemeMode.LIGHT -> 1
                         ThemeMode.DARK -> 2
                     },
+                    dropdownColors = solidDropdownColors,
                     onSelectedIndexChange = { idx ->
                         val mode = when (idx) {
                             1 -> ThemeMode.LIGHT
@@ -1536,69 +2224,11 @@ private fun MiuixSettingsTab(
                     checked = state.settings.useMonet,
                     onCheckedChange = actions.onChangeUseMonet,
                 )
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = strings.uiScaleTitle,
-                            style = MiuixTheme.textStyles.body1,
-                            fontWeight = FontWeight.Medium,
-                            color = MiuixTheme.colorScheme.onSurface,
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "${state.settings.uiScalePercent}%",
-                                style = MiuixTheme.textStyles.body2,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MiuixTheme.colorScheme.primary,
-                            )
-                            if (state.settings.uiScalePercent != 100) {
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = strings.uiScaleReset,
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MiuixTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                        .clickable { actions.onChangeUiScalePercent(100) }
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = strings.uiScaleDesc,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Slider(
-                        value = state.settings.uiScalePercent.toFloat().coerceIn(75f, 125f),
-                        onValueChange = { raw ->
-                            val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(75, 125)
-                            if (snapped != state.settings.uiScalePercent) {
-                                actions.onChangeUiScalePercent(snapped)
-                            }
-                        },
-                        valueRange = 75f..125f,
-                    )
-                }
             }
         }
 
         item {
-            SmallTitle(text = strings.backupRestoreSection)
+            MiuixSectionTitle(text = strings.backupRestoreSection)
             Card(modifier = Modifier.fillMaxWidth()) {
                 AppPickerEntryRow(
                     title = strings.backupExportTitle,
@@ -1617,7 +2247,7 @@ private fun MiuixSettingsTab(
         }
 
         item {
-            SmallTitle(text = strings.diagSectionTitle)
+            MiuixSectionTitle(text = strings.diagSectionTitle)
             Card(modifier = Modifier.fillMaxWidth()) {
                 AppPickerEntryRow(
                     title = strings.diagEntryTitle,
@@ -1629,12 +2259,19 @@ private fun MiuixSettingsTab(
         }
 
         item {
-            SmallTitle(text = strings.languageSection)
+            MiuixSectionTitle(text = strings.languageSection)
             Card(modifier = Modifier.fillMaxWidth()) {
                 OverlayDropdownPreference(
                     title = strings.languageTitle,
                     items = languageOptions,
                     selectedIndex = languageEntries.indexOfFirst { it.first == state.settings.language }.coerceAtLeast(0),
+                    dropdownColors = if (state.settings.hasGlobalBackground) {
+                        DropdownDefaults.dropdownColors(
+                            containerColor = MiuixTheme.colorScheme.background,
+                        )
+                    } else {
+                        DropdownDefaults.dropdownColors()
+                    },
                     onSelectedIndexChange = { idx ->
                         val lang = languageEntries.getOrNull(idx)?.first ?: AppLanguage.SYSTEM
                         actions.onChangeLanguage(lang)
@@ -1644,7 +2281,7 @@ private fun MiuixSettingsTab(
         }
 
         item {
-            SmallTitle(text = strings.authorSection)
+            MiuixSectionTitle(text = strings.authorSection)
             Card(modifier = Modifier.fillMaxWidth()) {
                 MiuixInfoRow(strings.authorLabel, "Đoctor")
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -1660,7 +2297,7 @@ private fun MiuixSettingsTab(
         }
 
         item {
-            SmallTitle(text = strings.aboutSection)
+            MiuixSectionTitle(text = strings.aboutSection)
             Card(modifier = Modifier.fillMaxWidth()) {
                 MiuixInfoRow(strings.versionTitle, "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -1697,7 +2334,7 @@ private fun MiuixSettingsTab(
         }
 
         item {
-            SmallTitle(text = strings.creditsSection)
+            MiuixSectionTitle(text = strings.creditsSection)
             Card(modifier = Modifier.fillMaxWidth()) {
                 BasicComponent {
                     Text(

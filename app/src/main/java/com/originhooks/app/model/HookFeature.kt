@@ -4,6 +4,7 @@ import com.originhooks.app.ui.AppStrings
 
 enum class FeatureCategory {
     UI_STATUSBAR,
+    GAMES,
     SYSTEM_NETWORK,
     CN_RESTRICTIONS,
     GESTURES_AI,

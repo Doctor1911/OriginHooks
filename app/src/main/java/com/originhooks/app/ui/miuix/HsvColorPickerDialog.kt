@@ -42,6 +42,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.originhooks.app.data.HookPreferences
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -101,6 +102,7 @@ fun HsvColorPickerDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
             cornerRadius = 22.dp,
+            colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.background),
         ) {
             Column(
                 modifier = Modifier

@@ -246,6 +246,19 @@ object FeatureScopeCatalog {
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEM),
             optionalScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
         )
+        FeatureRegistry.FEATURE_SYSTEM_FONT -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_SYSTEM),
+            optionalScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
+        )
+        FeatureRegistry.FEATURE_POWER_MENU_PLUS,
+        FeatureRegistry.FEATURE_ISLAND_LSPOSED_NOTIF -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_SYSTEM, FeatureRegistry.PKG_SYSTEMUI),
+            optionalScopes = listOf(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN),
+        )
+        FeatureRegistry.FEATURE_MUSIC_COVER_FLIP -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_VIVO_MUSIC_WIDGET),
+            optionalScopes = listOf(FeatureRegistry.PKG_VIVO_SPS),
+        )
         HookPreferences.KEY_EXTRA_KSU_HIDE_JAILBREAK -> FeatureScopeSpec(
             requiredScopes = emptyList(),
             optionalScopes = KSU_MANAGER_PACKAGES,
@@ -257,7 +270,18 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_SMARTSHOT_KEEP_SHOW_TOUCHES -> listOf("OriginHooks/SmartShot")
         FeatureRegistry.FEATURE_BLOCK_VIVO_OTA -> listOf("OriginHooks/BlockOta")
         FeatureRegistry.FEATURE_CLEAN_PACKAGE_INSTALLER -> listOf("OriginHooks/CleanPkgInst")
+        FeatureRegistry.FEATURE_SYSTEM_FONT -> listOf("OriginHooks/SystemFont")
+        FeatureRegistry.FEATURE_CRT_SCREEN_OFF -> listOf("OriginHooks/CrtScreenOff")
         FeatureRegistry.FEATURE_ROG_REALTIME_HUD -> listOf("OriginHooks/RogHud")
+        FeatureRegistry.FEATURE_GAMECUBE_UNLOCK -> listOf("OriginHooks/GameCubeUnlock", "OriginHooks/FiCustom", "OriginHooks/SrCustom")
+        FeatureRegistry.FEATURE_GAMECUBE_PANEL_TEMPS -> listOf("OriginHooks/GameCubeTemps")
+        FeatureRegistry.FEATURE_GAMECUBE_PERF_STATS -> listOf("OriginHooks/GameCubePerfStats")
+        FeatureRegistry.FEATURE_POWER_MENU_PLUS -> listOf("OriginHooks/PowerMenu")
+        FeatureRegistry.FEATURE_ISLAND_LSPOSED_NOTIF -> listOf("OriginHooks/LsposedIsland")
+        FeatureRegistry.FEATURE_NOTIF_GAP_FIX -> listOf("OriginHooks/NotifGapFix")
+        FeatureRegistry.FEATURE_MUSIC_COVER_FLIP -> listOf("OriginHooks/MusicCoverFlip")
+        FeatureRegistry.FEATURE_SETTINGS_HOME_ENTRY -> listOf("OriginHooks/SettingsEntry")
+        FeatureRegistry.FEATURE_DUAL_SIM_SIGNAL_STACK -> listOf("OriginHooks/SignalStack")
         HookPreferences.KEY_EXTRA_KSU_HIDE_JAILBREAK -> listOf("OriginHooks/KsuHideJailbreak")
         FeatureRegistry.FEATURE_ISLAND_ALL_APPS -> listOf("OriginHooks/IslandAllApps", "OriginHooks/MusicIsland", "OriginHooks/IslandSpring")
         FeatureRegistry.FEATURE_CIRCLE_TO_SEARCH -> listOf("OriginHooks/CtsFramework", "OriginHooks/CtsSystemUiHome", "OriginHooks/CtsVivoGesture", "OriginHooks/CtsGoogle")

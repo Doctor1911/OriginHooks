@@ -91,11 +91,31 @@ class CustomStatusBarHook(
     @Volatile private var landscapeAdapt: Boolean = true
     @Volatile private var landscapeExtraHeightDp: Int = 6
     @Volatile private var batteryUnit: String = HookPreferences.SB_BATTERY_UNIT_W
-    @Volatile private var batteryRefreshSec: Int = 3
+    @Volatile private var batteryRefreshMs: Int = 3000
+    @Volatile private var tempRefreshMs: Int = 3000
+    @Volatile private var cpuRefreshMs: Int = 2000
+    @Volatile private var cpuFreqRefreshMs: Int = 2000
+    @Volatile private var gpuRefreshMs: Int = 2000
     @Volatile private var showBatteryTemp: Boolean = true
     @Volatile private var showBatteryPower: Boolean = true
+    @Volatile private var showCpuUsage: Boolean = false
+    @Volatile private var showCpuFreq: Boolean = false
+    @Volatile private var showGpuUsage: Boolean = false
     @Volatile private var showCurrentFps: Boolean = false
     @Volatile private var fpsRefreshMs: Int = 1000
+    @Volatile private var cachedTempStr: String = ""
+    @Volatile private var lastTempSampleMs: Long = 0L
+    @Volatile private var cachedPowerStr: String = ""
+    @Volatile private var lastPowerSampleMs: Long = 0L
+    @Volatile private var cachedCpuPct: Int = -1
+    @Volatile private var lastCpuPctSampleMs: Long = 0L
+    @Volatile private var cachedCpuGhz: Float = -1f
+    @Volatile private var lastCpuFreqSampleMs: Long = 0L
+    @Volatile private var cachedGpuPct: Int = -1
+    @Volatile private var lastGpuSampleMs: Long = 0L
+    @Volatile private var prevCpuTotal: Long = 0L
+    @Volatile private var prevCpuIdle: Long = 0L
+    @Volatile private var cachedCpuMaxFreqs: IntArray? = null
     private val fpsWorkerLock = Any()
     @Volatile private var fpsWorkerThread: HandlerThread? = null
     @Volatile private var fpsWorkerHandler: Handler? = null
@@ -158,6 +178,11 @@ class CustomStatusBarHook(
     @Volatile private var clockUpdateMethod: Method? = null
     @Volatile private var secondsForcedByUs: Boolean = false
     @Volatile private var defaultClockTextSizePx: Float = 0f
+    @Volatile private var defaultClockTypeface: Typeface? = null
+    @Volatile private var sbCustomFontEnabled: Boolean = false
+    @Volatile private var sbCustomFontToken: Long = 0L
+    @Volatile private var loadedSbFontToken: Long = -1L
+    @Volatile private var sbCustomTypeface: Typeface? = null
     @Volatile private var lastClockTintColor: Int = Color.WHITE
     private val inClockScaleApply = ThreadLocal<Boolean>()
     private val marqueeOverlay = StatusBarMarqueeOverlay(
@@ -167,6 +192,7 @@ class CustomStatusBarHook(
             if (psbv != null && psbv.visibility == View.VISIBLE && psbv.height > 0) psbv.height else 0
         },
         tintColorProvider = { lastClockTintColor },
+        customTypefaceProvider = { resolveCustomSbTypeface(appContext) },
     )
 
     // Live decimal battery (.xx%) tracking across status bar & keyguard BatteryMeterView instances
@@ -241,16 +267,21 @@ class CustomStatusBarHook(
             if (tornDown || !batteryReceiverRegistered || !isScreenInteractive || !needsBatteryData()) return
             val ctx = appContext ?: return
             val prev = latestBatteryText
-            queryBatterySnapshotOnce()
-            if (latestBatteryText == prev) {
-                recomputeBatteryText(ctx)
+            val nowMs = SystemClock.elapsedRealtime()
+            val needStickyRefresh = (showBatteryTemp && isMetricDue(lastTempSampleMs, tempRefreshMs.toLong(), nowMs)) ||
+                (showBatteryPower && isMetricDue(lastPowerSampleMs, batteryRefreshMs.toLong(), nowMs))
+            if (needStickyRefresh) {
+                // Fetch fresh sticky temp/voltage metadata without forcing unrelated metrics to sample early
+                queryBatterySnapshotOnce(forceSample = false)
+            } else {
+                recomputeBatteryText(ctx, forceSample = false)
             }
             if (latestBatteryText != prev) {
                 phoneStatusBarRef?.get()?.let { updateAllSubLineOverlays(it) }
                 keyguardStatusBarRef?.get()?.let { updateLockscreenLeftOverlay(it) }
             }
             if (!tornDown) {
-                mainHandler.postDelayed(this, batteryRefreshSec * 1000L)
+                scheduleBatteryPoll()
             }
         }
     }
@@ -324,7 +355,7 @@ class CustomStatusBarHook(
                     isScreenInteractive = true
                     val ctx = context ?: appContext
                     if (ctx != null && needsBatteryData()) {
-                        recomputeBatteryText(ctx)
+                        recomputeBatteryText(ctx, forceSample = true)
                         mainHandler.post { refreshAllUiLive() }
                         scheduleBatteryPoll()
                     }
@@ -443,8 +474,15 @@ class CustomStatusBarHook(
             key == HookPreferences.KEY_SB_LANDSCAPE_EXTRA_HEIGHT_DP ||
             key == HookPreferences.KEY_SB_BATTERY_UNIT ||
             key == HookPreferences.KEY_SB_BATTERY_REFRESH_SEC ||
+            key == HookPreferences.KEY_SB_TEMP_REFRESH_SEC ||
+            key == HookPreferences.KEY_SB_CPU_REFRESH_SEC ||
+            key == HookPreferences.KEY_SB_CPU_FREQ_REFRESH_SEC ||
+            key == HookPreferences.KEY_SB_GPU_REFRESH_SEC ||
             key == HookPreferences.KEY_SB_SHOW_TEMP ||
             key == HookPreferences.KEY_SB_SHOW_POWER ||
+            key == HookPreferences.KEY_SB_SHOW_CPU ||
+            key == HookPreferences.KEY_SB_SHOW_CPU_FREQ ||
+            key == HookPreferences.KEY_SB_SHOW_GPU ||
             key == HookPreferences.KEY_SB_SHOW_FPS ||
             key == HookPreferences.KEY_SB_FPS_REFRESH_MS ||
             key == HookPreferences.KEY_SB_SUB_TEXT_SP ||
@@ -479,15 +517,25 @@ class CustomStatusBarHook(
             key == HookPreferences.KEY_SB_LOCK_LEFT_TEXT_SP ||
             key == HookPreferences.KEY_SB_LOCK_LEFT_OFFSET_Y_DP ||
             key == HookPreferences.KEY_SB_LOCK_LEFT_OFFSET_X_DP ||
+            key == HookPreferences.KEY_SF_SB_FONT_ENABLED ||
+            key == HookPreferences.KEY_SF_SB_FONT_TOKEN ||
             marqueeOverlay.isMarqueePrefKey(key)
         ) {
             reloadConfig()
         if (key == HookPreferences.KEY_SB_BATTERY_UNIT ||
+            key == HookPreferences.KEY_SB_BATTERY_REFRESH_SEC ||
+            key == HookPreferences.KEY_SB_TEMP_REFRESH_SEC ||
+            key == HookPreferences.KEY_SB_CPU_REFRESH_SEC ||
+            key == HookPreferences.KEY_SB_CPU_FREQ_REFRESH_SEC ||
+            key == HookPreferences.KEY_SB_GPU_REFRESH_SEC ||
             key == HookPreferences.KEY_SB_SHOW_TEMP ||
             key == HookPreferences.KEY_SB_SHOW_POWER ||
+            key == HookPreferences.KEY_SB_SHOW_CPU ||
+            key == HookPreferences.KEY_SB_SHOW_CPU_FREQ ||
+            key == HookPreferences.KEY_SB_SHOW_GPU ||
             key == HookPreferences.KEY_SB_SHOW_FPS
         ) {
-            appContext?.let { recomputeBatteryText(it) }
+            appContext?.let { recomputeBatteryText(it, forceSample = true) }
         }
         mainHandler.post {
             syncBatteryReceiverState()
@@ -532,23 +580,49 @@ class CustomStatusBarHook(
                 HookPreferences.SB_BATTERY_UNIT_W
             }
         }.getOrDefault(HookPreferences.SB_BATTERY_UNIT_W)
-        batteryRefreshSec = runCatching {
-            prefs.getInt(HookPreferences.KEY_SB_BATTERY_REFRESH_SEC, 3)
-        }.getOrDefault(3).coerceIn(1, 30)
+        batteryRefreshMs = HookPreferences.decodeSbMetricRefreshMs(
+            runCatching { prefs.getInt(HookPreferences.KEY_SB_BATTERY_REFRESH_SEC, 3000) }.getOrDefault(3000),
+            3000,
+        )
+        tempRefreshMs = HookPreferences.decodeSbMetricRefreshMs(
+            runCatching { prefs.getInt(HookPreferences.KEY_SB_TEMP_REFRESH_SEC, batteryRefreshMs) }.getOrDefault(batteryRefreshMs),
+            batteryRefreshMs,
+        )
+        cpuRefreshMs = HookPreferences.decodeSbMetricRefreshMs(
+            runCatching { prefs.getInt(HookPreferences.KEY_SB_CPU_REFRESH_SEC, 2000) }.getOrDefault(2000),
+            2000,
+        )
+        cpuFreqRefreshMs = HookPreferences.decodeSbMetricRefreshMs(
+            runCatching { prefs.getInt(HookPreferences.KEY_SB_CPU_FREQ_REFRESH_SEC, 2000) }.getOrDefault(2000),
+            2000,
+        )
+        gpuRefreshMs = HookPreferences.decodeSbMetricRefreshMs(
+            runCatching { prefs.getInt(HookPreferences.KEY_SB_GPU_REFRESH_SEC, 2000) }.getOrDefault(2000),
+            2000,
+        )
         showBatteryTemp = runCatching {
             prefs.getBoolean(HookPreferences.KEY_SB_SHOW_TEMP, true)
         }.getOrDefault(true)
         showBatteryPower = runCatching {
             prefs.getBoolean(HookPreferences.KEY_SB_SHOW_POWER, true)
         }.getOrDefault(true)
+        showCpuUsage = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_SB_SHOW_CPU, false)
+        }.getOrDefault(false)
+        showCpuFreq = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_SB_SHOW_CPU_FREQ, false)
+        }.getOrDefault(false)
+        showGpuUsage = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_SB_SHOW_GPU, false)
+        }.getOrDefault(false)
         showCurrentFps = runCatching {
             prefs.getBoolean(HookPreferences.KEY_SB_SHOW_FPS, false)
         }.getOrDefault(false)
         fpsRefreshMs = runCatching {
             val raw = prefs.getInt(HookPreferences.KEY_SB_FPS_REFRESH_MS, 1000)
-            ((raw + 50) / 100 * 100).coerceIn(200, 3000)
+            ((raw + 50) / 100 * 100).coerceIn(500, 10000)
         }.getOrDefault(1000)
-        if (!showBatteryTemp && !showBatteryPower && !showCurrentFps) {
+        if (!showBatteryTemp && !showBatteryPower && !showCpuUsage && !showCpuFreq && !showGpuUsage && !showCurrentFps) {
             showBatteryTemp = true
         }
         val legacySp = runCatching {
@@ -663,6 +737,18 @@ class CustomStatusBarHook(
         lockLeftOffsetXDp = runCatching {
             prefs.getInt(HookPreferences.KEY_SB_LOCK_LEFT_OFFSET_X_DP, 0)
         }.getOrDefault(0).coerceIn(-16, 32)
+        sbCustomFontEnabled = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_SF_SB_FONT_ENABLED, false)
+        }.getOrDefault(false)
+        sbCustomFontToken = runCatching {
+            prefs.getLong(HookPreferences.KEY_SF_SB_FONT_TOKEN, 0L)
+        }.getOrDefault(0L)
+        if (!sbCustomFontEnabled) {
+            sbCustomTypeface = null
+            loadedSbFontToken = -1L
+        } else {
+            resolveCustomSbTypeface(appContext)
+        }
         marqueeOverlay.reloadConfig(prefs, enabled)
     }
 
@@ -1054,6 +1140,7 @@ class CustomStatusBarHook(
                         if (!enabled) {
                             restoreClockSecondsIfNeeded(clock)
                             applyClockScale(clock)
+                                applyClockCustomTypeface(clock)
                             phoneStatusBarRef?.get()?.let { psbv ->
                                 updateAllSubLineOverlays(psbv)
                             }
@@ -1061,6 +1148,7 @@ class CustomStatusBarHook(
                         }
 
                         applyClockScale(clock)
+                                applyClockCustomTypeface(clock)
 
                         if (showSeconds) {
                             runCatching {
@@ -1134,6 +1222,7 @@ class CustomStatusBarHook(
                             if (clock != null && isTopStatusBarClock(clock)) {
                                 topClockRef = WeakReference(clock)
                                 applyClockScale(clock)
+                                applyClockCustomTypeface(clock)
                                 applyClockRgbWave(clock)
                             }
                             res
@@ -1152,6 +1241,7 @@ class CustomStatusBarHook(
                             if (clock != null && isTopStatusBarClock(clock)) {
                                 topClockRef = WeakReference(clock)
                                 applyClockScale(clock)
+                                applyClockCustomTypeface(clock)
                                 applyClockRgbWave(clock)
                             }
                             res
@@ -1833,12 +1923,71 @@ class CustomStatusBarHook(
         }
     }
 
-    private fun createWeightTypeface(weight: Int): Typeface =
-        runCatching {
+    private fun resolveCustomSbTypeface(ctx: Context?): Typeface? {
+        if (!sbCustomFontEnabled) return null
+        val curToken = sbCustomFontToken
+        val cached = sbCustomTypeface
+        if (cached != null && loadedSbFontToken == curToken) return cached
+        val targetCtx = ctx ?: return cached
+        val loaded = runCatching {
+            val cacheFile = java.io.File(targetCtx.cacheDir, "oh_sb_font_$curToken.ttf")
+            if (!cacheFile.isFile || cacheFile.length() < 1024L) {
+                targetCtx.cacheDir.listFiles()?.forEach { f ->
+                    if (f.name.startsWith("oh_sb_font_") && f.name != cacheFile.name) {
+                        runCatching { f.delete() }
+                    }
+                }
+                val pfd = module.openRemoteFile(SystemFontHook.REMOTE_STATUSBAR_FONT_FILE)
+                pfd.use { fd ->
+                    java.io.FileInputStream(fd.fileDescriptor).use { input ->
+                        java.io.FileOutputStream(cacheFile).use { out ->
+                            input.copyTo(out)
+                            out.flush()
+                        }
+                    }
+                }
+            }
+            if (cacheFile.isFile && cacheFile.length() >= 1024L) {
+                Typeface.createFromFile(cacheFile)
+            } else {
+                null
+            }
+        }.getOrNull()
+        if (loaded != null) {
+            sbCustomTypeface = loaded
+            loadedSbFontToken = curToken
+        }
+        return loaded ?: cached
+    }
+
+    private fun applyClockCustomTypeface(clock: TextView) {
+        if (defaultClockTypeface == null) {
+            defaultClockTypeface = clock.typeface
+        }
+        val custom = if (sbCustomFontEnabled) resolveCustomSbTypeface(clock.context) else null
+        if (custom != null) {
+            if (clock.typeface !== custom) clock.typeface = custom
+        } else {
+            val orig = defaultClockTypeface
+            if (orig != null && clock.typeface !== orig) {
+                clock.typeface = orig
+            }
+        }
+    }
+
+    private fun createWeightTypeface(weight: Int): Typeface {
+        val custom = if (sbCustomFontEnabled) resolveCustomSbTypeface(appContext) else null
+        if (custom != null) {
+            return runCatching {
+                Typeface.create(custom, weight.coerceIn(200, 900), false)
+            }.getOrDefault(custom)
+        }
+        return runCatching {
             Typeface.create(Typeface.DEFAULT, weight.coerceIn(200, 900), false)
         }.getOrElse {
             Typeface.create("sans-serif-medium", if (weight >= 650) Typeface.BOLD else Typeface.NORMAL)
         }
+    }
 
     private fun parseOptionalColor(hex: String): Int? {
         val clean = HookPreferences.normalizeColorHex(hex)
@@ -2037,10 +2186,44 @@ class CustomStatusBarHook(
                 lockLeftContent == HookPreferences.SB_CONTENT_BATTERY
             )
 
+    private fun isMetricDue(lastSampleMs: Long, intervalMs: Long, nowMs: Long): Boolean {
+        if (lastSampleMs == 0L) return true
+        val guardMs = (intervalMs - 60L).coerceAtLeast(150L)
+        return (nowMs - lastSampleMs) >= guardMs
+    }
+
+    private fun remainingMetricDelayMs(lastSampleMs: Long, intervalMs: Long, nowMs: Long): Long {
+        if (lastSampleMs == 0L) return 100L
+        val elapsed = (nowMs - lastSampleMs).coerceAtLeast(0L)
+        return if (elapsed >= intervalMs) 100L else (intervalMs - elapsed)
+    }
+
+    private fun nextMetricPollDelayMs(nowMs: Long): Long {
+        var minDelay = Long.MAX_VALUE
+        if (showBatteryTemp) {
+            minDelay = minOf(minDelay, remainingMetricDelayMs(lastTempSampleMs, tempRefreshMs.toLong(), nowMs))
+        }
+        if (showBatteryPower) {
+            minDelay = minOf(minDelay, remainingMetricDelayMs(lastPowerSampleMs, batteryRefreshMs.toLong(), nowMs))
+        }
+        if (showCpuUsage) {
+            minDelay = minOf(minDelay, remainingMetricDelayMs(lastCpuPctSampleMs, cpuRefreshMs.toLong(), nowMs))
+        }
+        if (showCpuFreq) {
+            minDelay = minOf(minDelay, remainingMetricDelayMs(lastCpuFreqSampleMs, cpuFreqRefreshMs.toLong(), nowMs))
+        }
+        if (showGpuUsage) {
+            minDelay = minOf(minDelay, remainingMetricDelayMs(lastGpuSampleMs, gpuRefreshMs.toLong(), nowMs))
+        }
+        return if (minDelay == Long.MAX_VALUE) 10_000L else minDelay.coerceIn(100L, 10_000L)
+    }
+
     private fun scheduleBatteryPoll() {
         mainHandler.removeCallbacks(batteryPollRunnable)
-        if (batteryReceiverRegistered && isScreenInteractive && needsBatteryData()) {
-            mainHandler.postDelayed(batteryPollRunnable, batteryRefreshSec * 1000L)
+        val anyPolledMetric = showBatteryTemp || showBatteryPower || showCpuUsage || showCpuFreq || showGpuUsage
+        if (batteryReceiverRegistered && isScreenInteractive && needsBatteryData() && anyPolledMetric) {
+            val delayMs = nextMetricPollDelayMs(SystemClock.elapsedRealtime())
+            mainHandler.postDelayed(batteryPollRunnable, delayMs)
         }
     }
 
@@ -2129,7 +2312,7 @@ class CustomStatusBarHook(
                 } else {
                     stopFpsWorker()
                 }
-                recomputeBatteryText(ctx)
+                recomputeBatteryText(ctx, forceSample = true)
                 scheduleBatteryPoll()
             } else {
                 stopFpsWorker()
@@ -2155,15 +2338,26 @@ class CustomStatusBarHook(
         }
     }
 
-    private fun queryBatterySnapshotOnce() {
+    private fun queryBatterySnapshotOnce(forceSample: Boolean = false) {
         val ctx = appContext ?: return
+        var handled = false
         runCatching {
             val sticky = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            if (sticky != null) updateBatterySnapshot(ctx, sticky)
+            if (sticky != null) {
+                updateBatterySnapshot(ctx, sticky, forceSample = forceSample)
+                handled = true
+            }
+        }
+        if (!handled) {
+            recomputeBatteryText(ctx, forceSample = forceSample)
         }
     }
 
-    private fun updateBatterySnapshot(ctx: Context?, intent: Intent) {
+    private fun updateBatterySnapshot(
+        ctx: Context?,
+        intent: Intent,
+        forceSample: Boolean = false,
+    ) {
         val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
@@ -2172,6 +2366,7 @@ class CustomStatusBarHook(
         val rawScale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
         val nativeSocDecimal = intent.getIntExtra("soc_decimal", 0)
         val prevStatus = lastBatteryStatus
+        val prevPlugged = lastBatteryPlugged
         if (tempTenths > 0) lastTempTenths = tempTenths
         if (voltageMv > 0) lastVoltageMv = voltageMv
         if (status != -1) lastBatteryStatus = status
@@ -2213,7 +2408,8 @@ class CustomStatusBarHook(
                 decimalFraction = 0.50
             }
         }
-        recomputeBatteryText(ctx)
+        val plugOrStatusChanged = (prevPlugged != plugged) || (prevStatus != -1 && status != -1 && prevStatus != status)
+        recomputeBatteryText(ctx, forceSample = forceSample || plugOrStatusChanged)
     }
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
@@ -2702,73 +2898,116 @@ class CustomStatusBarHook(
         }
     }
 
-    private fun recomputeBatteryText(ctx: Context?) {
-        val tempStr = if (lastTempTenths > 0) {
-            String.format(Locale.US, "%.1f°C", lastTempTenths / 10f)
-        } else {
-            ""
+    private fun recomputeBatteryText(ctx: Context?, forceSample: Boolean = false) {
+        val nowMs = SystemClock.elapsedRealtime()
+
+        // 1. Battery temperature (independent `tempRefreshMs` interval)
+        if (showBatteryTemp && (forceSample || isMetricDue(lastTempSampleMs, tempRefreshMs.toLong(), nowMs))) {
+            lastTempSampleMs = nowMs
+            cachedTempStr = if (lastTempTenths > 0) {
+                String.format(Locale.US, "%.1f°C", lastTempTenths / 10f)
+            } else {
+                ""
+            }
         }
 
-        val isCharging = lastBatteryStatus == BatteryManager.BATTERY_STATUS_CHARGING
-        val isFull = lastBatteryStatus == BatteryManager.BATTERY_STATUS_FULL
-        val isPlugged = lastBatteryPlugged != 0
-        var powerStr = ""
-        if (ctx != null) {
-            runCatching {
-                val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-                val rawCurr = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
-                // Auto-calibrate kernel current sign polarity from unambiguous states so
-                // 100% trickle charge shows ⚡ while 100%/bypass discharge shows - (matching AIDA64).
-                if (rawCurr != 0 && rawCurr != Int.MIN_VALUE) {
-                    if (!isPlugged && lastBatteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING) {
-                        chargingSignPositive = rawCurr < 0
-                    } else if (chargingSignPositive == null && isCharging && isPlugged && abs(rawCurr) > 150) {
-                        chargingSignPositive = rawCurr > 0
+        // 2. Battery charge/discharge power (independent `batteryRefreshMs` interval)
+        if (showBatteryPower && (forceSample || isMetricDue(lastPowerSampleMs, batteryRefreshMs.toLong(), nowMs))) {
+            lastPowerSampleMs = nowMs
+            val isCharging = lastBatteryStatus == BatteryManager.BATTERY_STATUS_CHARGING
+            val isFull = lastBatteryStatus == BatteryManager.BATTERY_STATUS_FULL
+            val isPlugged = lastBatteryPlugged != 0
+            var powerStr = ""
+            if (ctx != null) {
+                runCatching {
+                    val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+                    val rawCurr = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+                    // Auto-calibrate kernel current sign polarity from unambiguous states so
+                    // 100% trickle charge shows ⚡ while 100%/bypass discharge shows - (matching AIDA64).
+                    if (rawCurr != 0 && rawCurr != Int.MIN_VALUE) {
+                        if (!isPlugged && lastBatteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING) {
+                            chargingSignPositive = rawCurr < 0
+                        } else if (chargingSignPositive == null && isCharging && isPlugged && abs(rawCurr) > 150) {
+                            chargingSignPositive = rawCurr > 0
+                        }
                     }
-                }
-                val posMeansCharging = chargingSignPositive ?: true
-                val isReceivingCharge = when {
-                    !isPlugged -> false
-                    rawCurr != 0 && rawCurr != Int.MIN_VALUE ->
-                        if (posMeansCharging) rawCurr > 0 else rawCurr < 0
-                    else -> isCharging
-                }
-                val ma = parseCurrentNowMa(rawCurr, isReceivingCharge)
-                if (ma > 0.5) {
-                    val maInt = ma.roundToInt()
-                    val volts = when {
-                        lastVoltageMv > 1000 -> lastVoltageMv / 1000.0
-                        lastVoltageMv > 0 -> lastVoltageMv.toDouble()
-                        else -> 4.0
+                    val posMeansCharging = chargingSignPositive ?: true
+                    val isReceivingCharge = when {
+                        !isPlugged -> false
+                        rawCurr != 0 && rawCurr != Int.MIN_VALUE ->
+                            if (posMeansCharging) rawCurr > 0 else rawCurr < 0
+                        else -> isCharging
                     }
-                    val watts = (ma / 1000.0) * volts
-                    val stoppedTrickle = isFull && isPlugged && ma < 5.0
-                    if (!stoppedTrickle) {
-                        if (batteryUnit == HookPreferences.SB_BATTERY_UNIT_MA) {
-                            if (maInt in 1..30_000) {
-                                powerStr = if (isReceivingCharge) "⚡${maInt}mA" else "-${maInt}mA"
-                            }
-                        } else {
-                            if (watts in 0.05..250.0) {
-                                val wFormatted = if (watts >= 10.0) {
-                                    "${watts.roundToInt()}W"
-                                } else {
-                                    String.format(Locale.US, "%.1fW", watts)
+                    val ma = parseCurrentNowMa(rawCurr, isReceivingCharge)
+                    if (ma > 0.5) {
+                        val maInt = ma.roundToInt()
+                        val volts = when {
+                            lastVoltageMv > 1000 -> lastVoltageMv / 1000.0
+                            lastVoltageMv > 0 -> lastVoltageMv.toDouble()
+                            else -> 4.0
+                        }
+                        val watts = (ma / 1000.0) * volts
+                        val stoppedTrickle = isFull && isPlugged && ma < 5.0
+                        if (!stoppedTrickle) {
+                            if (batteryUnit == HookPreferences.SB_BATTERY_UNIT_MA) {
+                                if (maInt in 1..30_000) {
+                                    powerStr = if (isReceivingCharge) "⚡${maInt}mA" else "-${maInt}mA"
                                 }
-                                powerStr = if (isReceivingCharge) "⚡$wFormatted" else "-$wFormatted"
+                            } else {
+                                if (watts in 0.05..250.0) {
+                                    val wFormatted = if (watts >= 10.0) {
+                                        "${watts.roundToInt()}W"
+                                    } else {
+                                        String.format(Locale.US, "%.1fW", watts)
+                                    }
+                                    powerStr = if (isReceivingCharge) "⚡$wFormatted" else "-$wFormatted"
+                                }
                             }
                         }
                     }
                 }
             }
+            cachedPowerStr = powerStr
         }
 
-        val parts = ArrayList<String>(3)
-        if (showBatteryTemp && tempStr.isNotEmpty()) {
-            parts.add(tempStr)
+        // 3. CPU %, CPU GHz, GPU % (each governed by its own independent refresh interval, sampled off-main-thread!)
+        val sampleCpuPct = showCpuUsage && (forceSample || isMetricDue(lastCpuPctSampleMs, cpuRefreshMs.toLong(), nowMs))
+        val sampleCpuFreq = showCpuFreq && (forceSample || isMetricDue(lastCpuFreqSampleMs, cpuFreqRefreshMs.toLong(), nowMs))
+        val sampleGpuPct = showGpuUsage && (forceSample || isMetricDue(lastGpuSampleMs, gpuRefreshMs.toLong(), nowMs))
+        if (sampleCpuPct) lastCpuPctSampleMs = nowMs
+        if (sampleCpuFreq) lastCpuFreqSampleMs = nowMs
+        if (sampleGpuPct) lastGpuSampleMs = nowMs
+        if (sampleCpuPct || sampleCpuFreq || sampleGpuPct) {
+            scheduleCpuGpuSampleAsync(
+                sampleCpuPct = sampleCpuPct,
+                sampleCpuFreq = sampleCpuFreq,
+                sampleGpuPct = sampleGpuPct,
+            )
         }
-        if (showBatteryPower && powerStr.isNotEmpty()) {
-            parts.add(powerStr)
+
+        assembleBatteryTelemetryText(ctx)
+    }
+
+    /**
+     * Pure in-memory formatter: combines cached Temp / Power / CPU % / CPU GHz / GPU % with live FPS
+     * WITHOUT re-querying BatteryManager or sysfs — so each metric strictly honors its own refresh interval!
+     */
+    private fun assembleBatteryTelemetryText(ctx: Context?) {
+        val parts = ArrayList<String>(6)
+        if (showBatteryTemp && cachedTempStr.isNotEmpty()) {
+            parts.add(cachedTempStr)
+        }
+        if (showBatteryPower && cachedPowerStr.isNotEmpty()) {
+            parts.add(cachedPowerStr)
+        }
+        if (showCpuUsage && cachedCpuPct >= 0) {
+            parts.add("CPU${cachedCpuPct}%")
+        }
+        if (showCpuFreq && cachedCpuGhz > 0.05f) {
+            parts.add(String.format(Locale.US, "%.2fGHz", cachedCpuGhz))
+        }
+        if (showGpuUsage && cachedGpuPct >= 0) {
+            parts.add("GPU${cachedGpuPct}%")
         }
         if (showCurrentFps) {
             val fpsVal = readLiveFps(ctx)
@@ -2778,6 +3017,153 @@ class CustomStatusBarHook(
         }
         latestBatteryText = parts.joinToString(" ")
     }
+
+    private fun ensureWorkerHandlerLocked(): Handler {
+        val existing = fpsWorkerHandler
+        if (existing != null && fpsWorkerThread?.isAlive == true) return existing
+        val t = HandlerThread("OriginHooks-StatusBarTelemetry").apply { start() }
+        fpsWorkerThread = t
+        val h = Handler(t.looper)
+        fpsWorkerHandler = h
+        return h
+    }
+
+    private fun scheduleCpuGpuSampleAsync(
+        sampleCpuPct: Boolean,
+        sampleCpuFreq: Boolean,
+        sampleGpuPct: Boolean,
+    ) {
+        if (tornDown || !isScreenInteractive || !needsBatteryData()) return
+        val handler = synchronized(fpsWorkerLock) { ensureWorkerHandlerLocked() }
+        handler.post {
+            if (tornDown || !isScreenInteractive || !needsBatteryData()) return@post
+            var changed = false
+            if (sampleCpuPct) {
+                val newCpu = readStatusBarCpuPercent()
+                if (newCpu != cachedCpuPct) changed = true
+                cachedCpuPct = newCpu
+            }
+            if (sampleCpuFreq) {
+                val newGhz = readStatusBarCpuGhz()
+                if (kotlin.math.abs(newGhz - cachedCpuGhz) >= 0.005f) changed = true
+                cachedCpuGhz = newGhz
+            }
+            if (sampleGpuPct) {
+                val newGpu = readStatusBarGpuPercent()
+                if (newGpu != cachedGpuPct) changed = true
+                cachedGpuPct = newGpu
+            }
+            if (changed) {
+                mainHandler.post {
+                    if (tornDown || !isScreenInteractive || !needsBatteryData()) return@post
+                    val prevText = latestBatteryText
+                    assembleBatteryTelemetryText(appContext)
+                    if (latestBatteryText != prevText) {
+                        phoneStatusBarRef?.get()?.let { updateAllSubLineOverlays(it) }
+                        keyguardStatusBarRef?.get()?.let { updateLockscreenLeftOverlay(it) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun readStatusBarCpuGhz(): Float {
+        val coreCount = Runtime.getRuntime().availableProcessors().coerceIn(1, 16)
+        var maxCurKhz = 0
+        for (i in 0 until coreCount) {
+            val cur = readSysfsFirstLineInt("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq")
+            if (cur > maxCurKhz) maxCurKhz = cur
+        }
+        return if (maxCurKhz > 0) maxCurKhz / 1_000_000f else -1f
+    }
+
+    private fun readStatusBarCpuPercent(): Int {
+        // 1. Primary: real /proc/stat delta CPU usage
+        val statPct = readProcStatCpuPercent()
+        if (statPct >= 0) return statPct
+
+        // 2. Fallback (first tick before delta exists, or SELinux-restricted /proc/stat):
+        //    weighted ratio of per-core scaling_cur_freq / cpuinfo_max_freq
+        val coreCount = Runtime.getRuntime().availableProcessors().coerceIn(1, 16)
+        if (cachedCpuMaxFreqs == null || cachedCpuMaxFreqs!!.size != coreCount) {
+            cachedCpuMaxFreqs = IntArray(coreCount) { i ->
+                readSysfsFirstLineInt("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq")
+                    .takeIf { it > 0 }
+                    ?: readSysfsFirstLineInt("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_max_freq")
+            }
+        }
+        val maxArr = cachedCpuMaxFreqs!!
+        var curSum = 0L
+        var maxSum = 0L
+        for (i in 0 until coreCount) {
+            val cur = readSysfsFirstLineInt("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq")
+            if (cur > 0) {
+                val mx = maxArr[i].coerceAtLeast(cur)
+                curSum += cur
+                maxSum += mx
+            }
+        }
+        return if (maxSum > 0L) ((curSum * 100f) / maxSum).roundToInt().coerceIn(0, 100) else 0
+    }
+
+    private fun readProcStatCpuPercent(): Int {
+        val line = readSysfsFirstLine("/proc/stat") ?: return -1
+        if (!line.startsWith("cpu ")) return -1
+        val parts = line.substring(4).trim().split(Regex("\\s+"))
+        if (parts.size < 7) return -1
+        val idle = parts[3].toLongOrNull() ?: return -1
+        var total = 0L
+        for (i in 0..6) {
+            total += parts[i].toLongOrNull() ?: return -1
+        }
+        val prevT = prevCpuTotal
+        val prevI = prevCpuIdle
+        prevCpuTotal = total
+        prevCpuIdle = idle
+        if (prevT <= 0L || total <= prevT) return -1
+        val dTotal = (total - prevT).toFloat()
+        val dIdle = (idle - prevI).coerceAtLeast(0L).toFloat()
+        return (((dTotal - dIdle) / dTotal) * 100f).roundToInt().coerceIn(0, 100)
+    }
+
+    private fun readStatusBarGpuPercent(): Int {
+        // 1. Qualcomm Adreno (kgsl-3d0)
+        val qcomBusy = readSysfsFirstLine("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage")
+        if (!qcomBusy.isNullOrEmpty()) {
+            return qcomBusy.replace("%", "").trim().toFloatOrNull()?.roundToInt()?.coerceIn(0, 100) ?: 0
+        }
+        val qcomRatio = readSysfsFirstLine("/sys/class/kgsl/kgsl-3d0/gpubusy")
+        if (!qcomRatio.isNullOrEmpty()) {
+            val toks = qcomRatio.trim().split(Regex("\\s+"))
+            val busy = toks.getOrNull(0)?.toLongOrNull() ?: 0L
+            val total = toks.getOrNull(1)?.toLongOrNull() ?: 0L
+            if (total > 0L) return ((busy * 100f) / total).roundToInt().coerceIn(0, 100)
+            return 0
+        }
+        // 2. MediaTek Dimensity (GED / Mali)
+        val mtkGed = readSysfsFirstLine("/sys/kernel/ged/hal/gpu_utilization")
+        if (!mtkGed.isNullOrEmpty()) {
+            val first = mtkGed.trim().split(' ').firstOrNull()?.toFloatOrNull()
+            if (first != null) return first.roundToInt().coerceIn(0, 100)
+        }
+        val mtkMali = readSysfsFirstLine("/proc/mtk_mali/utilization")
+            ?: readSysfsFirstLine("/proc/mtk_mali/gpu_utilization")
+            ?: readSysfsFirstLine("/proc/mali/utilization")
+        if (!mtkMali.isNullOrEmpty()) {
+            val num = Regex("\\d+").find(mtkMali)?.value?.toIntOrNull()
+            if (num != null) return num.coerceIn(0, 100)
+        }
+        return -1
+    }
+
+    private fun readSysfsFirstLine(path: String): String? = runCatching {
+        val f = java.io.File(path)
+        if (!f.canRead()) return@runCatching null
+        BufferedReader(InputStreamReader(FileInputStream(f))).use { it.readLine()?.trim() }
+    }.getOrNull()
+
+    private fun readSysfsFirstLineInt(path: String): Int =
+        readSysfsFirstLine(path)?.toIntOrNull() ?: 0
 
     private fun readLiveFps(ctx: Context?): Int {
         if (ctx != null && showCurrentFps && isScreenInteractive) {
@@ -2811,7 +3197,7 @@ class CustomStatusBarHook(
                             val c = appContext ?: return@post
                             if (!isScreenInteractive || !showCurrentFps || !needsBatteryData()) return@post
                             val prevText = latestBatteryText
-                            recomputeBatteryText(c)
+                            assembleBatteryTelemetryText(c)
                             if (latestBatteryText != prevText) {
                                 phoneStatusBarRef?.get()?.let { updateAllSubLineOverlays(it) }
                                 keyguardStatusBarRef?.get()?.let { updateLockscreenLeftOverlay(it) }
@@ -2820,7 +3206,7 @@ class CustomStatusBarHook(
                     }
                 }
             }
-            val delayMs = fpsRefreshMs.toLong().coerceIn(200L, 3_000L)
+            val delayMs = fpsRefreshMs.toLong().coerceIn(500L, 10_000L)
             synchronized(fpsWorkerLock) {
                 if (isScreenInteractive && showCurrentFps && needsBatteryData()) {
                     fpsWorkerHandler?.postDelayed(this, delayMs)
@@ -2834,18 +3220,14 @@ class CustomStatusBarHook(
     private fun startFpsWorkerIfNeeded() {
         synchronized(fpsWorkerLock) {
             if (tornDown || !isScreenInteractive || !showCurrentFps || !needsBatteryData()) return
-            if (fpsWorkerThread == null) {
-                val t = HandlerThread("OriginHooks-StatusBarFps").apply { start() }
-                fpsWorkerThread = t
-                fpsWorkerHandler = Handler(t.looper)
-            }
+            val h = ensureWorkerHandlerLocked()
             if (fpsDumpExecutor == null) {
                 fpsDumpExecutor = Executors.newSingleThreadExecutor()
             }
             if (!fpsPollScheduled) {
                 fpsPollScheduled = true
-                fpsWorkerHandler?.removeCallbacks(fpsWorkerRunnable)
-                fpsWorkerHandler?.post(fpsWorkerRunnable)
+                h.removeCallbacks(fpsWorkerRunnable)
+                h.post(fpsWorkerRunnable)
             }
         }
     }
@@ -3145,6 +3527,7 @@ class CustomStatusBarHook(
         if (clock != null) {
             runCatching {
                 applyClockScale(clock)
+                                applyClockCustomTypeface(clock)
                 if (enabled && showSeconds) {
                     clockShowSecondsField?.setBoolean(clock, true)
                     secondsForcedByUs = true

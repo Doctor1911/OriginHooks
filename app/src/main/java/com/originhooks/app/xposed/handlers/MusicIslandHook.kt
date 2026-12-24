@@ -365,26 +365,47 @@ class MusicIslandHook(
                 toDeoptimize.addAll(installVivoToolWhitelistGraph(bridge, cl))
 
                 // 1. Whitelist Singleton (t3.v on OS 5 / t4.m0 on OS 6)
-                val singletonClsData = bridge.findClass(
-                    FindClass.create().matcher(
-                        ClassMatcher.create().usingStrings(
-                            listOf("com.android.bbkmusic", "com.tencent.qqmusic", "com.netease.cloudmusic", "com.vivo.carlauncher"),
+                val singletonCandidates = (
+                    bridge.findClass(
+                        FindClass.create().matcher(
+                            ClassMatcher.create().usingStrings(
+                                listOf("com.android.bbkmusic", "com.tencent.qqmusic", "com.netease.cloudmusic", "com.vivo.carlauncher"),
+                            ),
                         ),
-                    ),
-                ).firstOrNull { cd ->
-                    !cd.name.startsWith("com.vivo.musicwidgetmix.")
-                } ?: bridge.findClass(
-                    FindClass.create().matcher(
-                        ClassMatcher.create().usingStrings(
-                            listOf("com.android.bbkmusic", "com.tencent.qqmusic", "com.netease.cloudmusic"),
+                    ) + bridge.findClass(
+                        FindClass.create().matcher(
+                            ClassMatcher.create().usingStrings(
+                                listOf("com.android.bbkmusic", "com.tencent.qqmusic", "com.netease.cloudmusic"),
+                            ),
                         ),
-                    ),
-                ).firstOrNull { cd ->
-                    !cd.name.contains("MainApplication") &&
-                        !cd.name.contains("Service") &&
-                        !cd.name.contains("controller.") &&
-                        !cd.name.contains("utils.")
-                }
+                    )
+                    ).distinctBy { it.name }
+                // Prefer the candidate whose singleton instance actually holds a music whitelist
+                // list; DexKit string matches alone can pick an unrelated View class referencing the same strings.
+                val singletonClsData = singletonCandidates.firstOrNull { cd ->
+                    runCatching {
+                        val candCls = Class.forName(cd.name, false, cl)
+                        val getter = candCls.declaredMethods.firstOrNull {
+                            Modifier.isStatic(it.modifiers) &&
+                                it.parameterCount == 0 &&
+                                it.returnType == candCls
+                        } ?: return@runCatching false
+                        getter.isAccessible = true
+                        val inst = getter.invoke(null) ?: return@runCatching false
+                        collectAllFields(candCls).any { f ->
+                            !Modifier.isStatic(f.modifiers) &&
+                                List::class.java.isAssignableFrom(f.type) &&
+                                runCatching {
+                                    f.isAccessible = true
+                                    (f.get(inst) as? List<*>)?.let { isMusicWhitelist(it) } == true
+                                }.getOrDefault(false)
+                        }
+                    }.getOrDefault(false)
+                } ?: singletonCandidates.firstOrNull { cd ->
+                    !cd.name.startsWith("com.vivo.musicwidgetmix.") &&
+                        !cd.name.contains("MainApplication") &&
+                        !cd.name.contains("Service")
+                } ?: singletonCandidates.firstOrNull()
                 if (singletonClsData != null) {
                     runCatching {
                         val cls = Class.forName(singletonClsData.name, false, cl)
@@ -584,6 +605,9 @@ class MusicIslandHook(
                                     for (pkg in currentInjectPackages()) {
                                         map[pkg] = java.lang.Boolean.TRUE
                                     }
+                                    // The builder may return a copy while callers read
+                                    // MainApplication's static map directly — inject there too.
+                                    mainAppClass?.let { injectIntoMainApplicationLists(it) }
                                 }
                                 res
                             }

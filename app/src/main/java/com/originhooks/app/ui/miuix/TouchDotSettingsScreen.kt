@@ -66,20 +66,21 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import com.originhooks.app.ui.adaptive.Card
+import com.originhooks.app.ui.adaptive.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.originhooks.app.ui.adaptive.Scaffold
+import com.originhooks.app.ui.adaptive.Slider
+import com.originhooks.app.ui.adaptive.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.originhooks.app.ui.adaptive.TextButton
+import com.originhooks.app.ui.theme.originTopBarColor
+import com.originhooks.app.ui.adaptive.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import com.originhooks.app.ui.adaptive.OverlayDialog
+import com.originhooks.app.ui.adaptive.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -212,6 +213,7 @@ fun TouchDotSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                color = originTopBarColor(),
                 title = strings.tdEditorTitle,
                 navigationIcon = {
                     IconButton(onClick = onBack) {

@@ -954,7 +954,13 @@ object DiagnosticsEngine {
             for ((fid, dumps) in snap.inspections) {
                 val list = allInspections.getOrPut(fid) { mutableListOf() }
                 for (d in dumps) {
-                    if (list.none { it.className == d.className }) list.add(d)
+                    val existingIdx = list.indexOfFirst { it.className == d.className }
+                    if (existingIdx < 0) {
+                        list.add(d)
+                    } else if (!list[existingIdx].found && d.found) {
+                        // Prefer the owning process's [FOUND] dump over another process's [NOT_FOUND]
+                        list[existingIdx] = d
+                    }
                 }
             }
         }

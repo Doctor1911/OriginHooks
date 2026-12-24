@@ -12,14 +12,19 @@ import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.service.notification.StatusBarNotification
+import android.text.TextUtils
 import android.util.Log
+import android.view.View
+import android.widget.TextView
 import android.widget.Toast
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
@@ -50,7 +55,8 @@ import java.util.regex.Pattern
  *   - `leftTemplate = 1` (icon-only -> auto-maps to `3` on OS 5 and `101` on OS 6)
  *   - `rightTemplate = 4` (text-only -> auto-maps to `7` on OS 5 and `102` on OS 6)
  *   - `rightTemplate = 2` (native circular download progress ring on BOTH OS 5 and OS 6)
- *   - `rightTemplate = 5` (native VoIP call waveform on BOTH OS 5 and OS 6)
+ *   - `rightTemplate = 1` (native animated waveform `IslandMusicWaveView` on BOTH OS 5 and OS 6;
+ *     note: `rightTemplate = 5` is Image+Text, NOT waveform!)
  */
 class IslandAllAppsHook(
     private val module: XposedInterface,
@@ -72,9 +78,13 @@ class IslandAllAppsHook(
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     private val hookedCapsuleClasses: MutableSet<Class<*>> =
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val hookedIslandTextViewClasses: MutableSet<Class<*>> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     private val ongoingLiveTrackers: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val syntheticKeys: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val callRecords: ConcurrentHashMap<String, CallRecord> = ConcurrentHashMap()
+    private val appIconBitmapCache: ConcurrentHashMap<String, Bitmap> = ConcurrentHashMap()
+    private val appLabelCache: ConcurrentHashMap<String, String> = ConcurrentHashMap()
     private val loadClassHookInstalled = AtomicBoolean(false)
     private val mediaDedupeHookInstalled = AtomicBoolean(false)
     private val os5MixWhitelistHookInstalled = AtomicBoolean(false)
@@ -181,6 +191,10 @@ class IslandAllAppsHook(
         runCatching {
             val capsuleCls = Class.forName(CLASS_SUPERX_CAPSULE_CONTROLLER, false, cl)
             hookSuperXCapsuleController(capsuleCls)
+        }
+        runCatching {
+            val islandTvCls = Class.forName(CLASS_ISLAND_TEXT_VIEW, false, cl)
+            hookIslandTextViewMarquee(islandTvCls)
         }
     }
 
@@ -542,6 +556,93 @@ class IslandAllAppsHook(
         module.log(Log.INFO, TAG, "Hooked SuperXCapsuleDataController.addAtomIslandElementToShow")
     }
 
+    /**
+     * Enables continuous smooth marquee scrolling on `com.vivo.island.widget.IslandTextView`
+     * (verified identical class & `marqueeIfNecessary(int)` signature on both OriginOS 5 & OriginOS 6).
+     *
+     * Vivo's stock `marqueeIfNecessary` sets `marqueeRepeatLimit = 1` and (on OS 6) locks
+     * `mMarqueeCount = 1` after 1000ms, causing long notifications to stop scrolling with a hard
+     * faded cutoff (`OriginHo`). This hook keeps marquee scrolling cleanly while visible without
+     * affecting short text or live ticking chronometers.
+     */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookIslandTextViewMarquee(islandTvCls: Class<*>) {
+        if (!hookedIslandTextViewClasses.add(islandTvCls)) return
+
+        val enableMarqueeField = runCatching {
+            islandTvCls.getDeclaredField("mEnableMarquee").apply { isAccessible = true }
+        }.getOrNull()
+        val marqueeCountField = runCatching {
+            islandTvCls.getDeclaredField("mMarqueeCount").apply { isAccessible = true }
+        }.getOrNull()
+        val isLeftIslandField = runCatching {
+            islandTvCls.getDeclaredField("mIsLeftIsland").apply { isAccessible = true }
+        }.getOrNull()
+        val chronoRunningField = runCatching {
+            var c: Class<*>? = islandTvCls.superclass
+            var found: java.lang.reflect.Field? = null
+            while (c != null && found == null) {
+                found = runCatching { c.getDeclaredField("mRunning").apply { isAccessible = true } }.getOrNull()
+                c = c.superclass
+            }
+            found
+        }.getOrNull()
+
+        var hooked = 0
+        for (method in islandTvCls.declaredMethods) {
+            if (method.name == "marqueeIfNecessary" &&
+                method.parameterCount == 1 &&
+                method.parameterTypes[0] == Int::class.javaPrimitiveType
+            ) {
+                runCatching {
+                    method.isAccessible = true
+                    module.hook(method)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val visibility = (chain.getArg(0) as? Int) ?: View.GONE
+                            val tv = chain.thisObject as? TextView
+                            if (enabled && tv != null && visibility == View.VISIBLE) {
+                                // Reset OS 6 one-shot counter before stock marqueeIfNecessary runs
+                                runCatching { marqueeCountField?.setInt(tv, 0) }
+                            }
+                            val res = chain.proceed()
+                            if (enabled && tv != null && visibility == View.VISIBLE) {
+                                val text = tv.text
+                                val isChronoRunning = runCatching {
+                                    chronoRunningField?.getBoolean(tv) == true
+                                }.getOrDefault(false)
+                                val isLeft = runCatching {
+                                    isLeftIslandField?.getBoolean(tv) == true
+                                }.getOrDefault(false)
+                                val enableFlag = runCatching {
+                                    enableMarqueeField?.getBoolean(tv) == true
+                                }.getOrDefault(false)
+                                if (!isChronoRunning && !text.isNullOrEmpty() && (enableFlag || (!isLeft && text.length > 8))) {
+                                    runCatching { marqueeCountField?.setInt(tv, 0) }
+                                    if (tv.ellipsize != TextUtils.TruncateAt.MARQUEE) {
+                                        tv.ellipsize = TextUtils.TruncateAt.MARQUEE
+                                    }
+                                    if (tv.marqueeRepeatLimit != -1) {
+                                        tv.marqueeRepeatLimit = -1
+                                    }
+                                    tv.isHorizontalFadingEdgeEnabled = true
+                                    tv.setFadingEdgeLength(18)
+                                    if (!tv.isSelected) {
+                                        tv.isSelected = true
+                                    }
+                                }
+                            }
+                            res
+                        }
+                    hooked++
+                }
+            }
+        }
+        if (hooked > 0) {
+            module.log(Log.INFO, TAG, "Hooked IslandTextView.marqueeIfNecessary ($hooked hooks) for continuous marquee")
+        }
+    }
+
     private fun handleNotificationPosted(sbn: StatusBarNotification, cl: ClassLoader?) {
         val pkg = sbn.packageName ?: return
         if (pkg.isEmpty()) return
@@ -628,12 +729,7 @@ class IslandAllAppsHook(
 
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-        val summary = when {
-            title.isNotEmpty() && text.isNotEmpty() -> "$title: $text"
-            title.isNotEmpty() -> title
-            text.isNotEmpty() -> text
-            else -> return
-        }.let { if (it.length > 26) it.substring(0, 25) + "…" else it }
+        val summary = formatCompactIslandSummary(ctx, pkg, title, text) ?: return
 
         val icon = resolveNotificationIcon(ctx, pkg, notif, extras) ?: return
 
@@ -901,6 +997,7 @@ class IslandAllAppsHook(
         extras.putParcelable(KEY_SUPERX_ISLAND, islandBundle)
         extras.putInt(KEY_SUPERX_DISPLAYS, DISPLAYS_ISLAND_AND_STATUSBAR)
         extras.putString("notification.superx.scene", "DOWNLOAD")
+        extras.putInt("notification.superx.newNode", nodeSeq.incrementAndGet())
         extras.putBoolean(KEY_SYNTHETIC_ISLAND, true)
         return true
     }
@@ -914,7 +1011,9 @@ class IslandAllAppsHook(
     ): Boolean {
         val pkg = sbn.packageName ?: return false
         val isCallCat = Notification.CATEGORY_CALL == notif.category
-        if (!isCallCat || !sbn.isOngoing) return false
+        val template = extras.getString(Notification.EXTRA_TEMPLATE)
+        val isCallStyle = template != null && template.contains("CallStyle", ignoreCase = true)
+        if ((!isCallCat && !isCallStyle) || !sbn.isOngoing) return false
 
         val icon = resolveNotificationIcon(ctx, pkg, notif, extras) ?: return false
         val now = System.currentTimeMillis()
@@ -937,8 +1036,11 @@ class IslandAllAppsHook(
             putInt("island.superx.rightInfo.waveState", 1)
         }
         val islandBundle = Bundle().apply {
+            // Verified in both OS 5 (15.0.5.230) & OS 6 SystemUIPlugin:
+            // rightTemplate = 1 -> IslandMusicWaveView (animated waveform consuming waveColor + waveState).
+            // (rightTemplate = 5 is Image+Text and does NOT show a waveform, causing stale text bleed-through.)
             putInt("island.superx.leftTemplate", 1)
-            putInt("island.superx.rightTemplate", 5)
+            putInt("island.superx.rightTemplate", 1)
             putParcelable("island.superx.leftInfo", leftInfo)
             putParcelable("island.superx.rightInfo", rightInfo)
             if (notif.contentIntent != null) {
@@ -947,11 +1049,13 @@ class IslandAllAppsHook(
             }
             putBoolean("island.superx.permanent", true)
             putBoolean("island.superx.forceShow", true)
+            putInt("island.superx.islandType", 0)
             putString("island.superx.business", "VOIP_CALL")
         }
 
         extras.putParcelable(KEY_SUPERX_ISLAND, islandBundle)
         extras.putInt(KEY_SUPERX_DISPLAYS, DISPLAYS_ISLAND_AND_STATUSBAR)
+        extras.putInt("notification.superx.newNode", nodeSeq.incrementAndGet())
         extras.putBoolean(KEY_SYNTHETIC_ISLAND, true)
         if (key != null) {
             ongoingLiveTrackers.add(key)
@@ -969,16 +1073,22 @@ class IslandAllAppsHook(
     ): Boolean {
         val pkg = sbn.packageName ?: return false
         val isClockPkg = pkg.contains("clock") || pkg.contains("timer")
-        val isAlarmCat = Notification.CATEGORY_ALARM == notif.category ||
-            Notification.CATEGORY_STOPWATCH == notif.category
+        val isStopwatchCat = Notification.CATEGORY_STOPWATCH == notif.category
+        val isAlarmCat = Notification.CATEGORY_ALARM == notif.category
         val hasChrono = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
-        if (!isClockPkg && !isAlarmCat && !hasChrono) return false
+        if (!isClockPkg && !isStopwatchCat && !isAlarmCat && !hasChrono) return false
 
+        // Non-ongoing alarm reminders (e.g. "Upcoming alarm" / "Báo thức") without a live
+        // chronometer or countdown time should NOT become permanent live TIMER islands;
+        // let them fall through to short pop-over general notifications instead.
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
         val raw = text.ifEmpty { title }.ifEmpty { return false }
         val matcher = TIME_PATTERN.matcher(raw)
-        val displayTime = (if (matcher.find()) matcher.group(1) ?: raw else raw).take(12)
+        val hasExplicitTime = matcher.find()
+        if (!sbn.isOngoing && !hasChrono) return false
+        if (!hasChrono && !hasExplicitTime) return false
+        val displayTime = (if (hasExplicitTime) matcher.group(1) ?: raw else raw).take(10)
 
         val icon = resolveNotificationIcon(ctx, pkg, notif, extras) ?: return false
         val leftInfo = Bundle().apply {
@@ -997,11 +1107,13 @@ class IslandAllAppsHook(
                 putInt("island.superx.islandClick", 1)
             }
             putBoolean("island.superx.permanent", true)
+            putInt("island.superx.islandType", 0)
             putString("island.superx.business", "TIMER")
         }
 
         extras.putParcelable(KEY_SUPERX_ISLAND, islandBundle)
         extras.putInt(KEY_SUPERX_DISPLAYS, DISPLAYS_ISLAND_AND_STATUSBAR)
+        extras.putInt("notification.superx.newNode", nodeSeq.incrementAndGet())
         extras.putBoolean(KEY_SYNTHETIC_ISLAND, true)
         if (key != null) {
             ongoingLiveTrackers.add(key)
@@ -1128,6 +1240,59 @@ class IslandAllAppsHook(
         }.getOrDefault(false)
     }
 
+    /**
+     * Formats notification text for Atomic Island's right marquee `IslandTextView`:
+     * - Strips redundant app-name prefix (since the app icon is already displayed on the left).
+     * - Preserves full title & content (up to 64 chars, trimmed cleanly at word boundaries) so
+     *   continuous marquee scrolling lets the user read the entire notification smoothly.
+     */
+    private fun formatCompactIslandSummary(
+        ctx: Context?,
+        pkg: String,
+        rawTitle: String,
+        rawText: String,
+    ): String? {
+        val title = rawTitle.replace(WHITESPACE_REGEX, " ").trim()
+        val text = rawText.replace(WHITESPACE_REGEX, " ").trim()
+        if (title.isEmpty() && text.isEmpty()) return null
+
+        val appLabel = resolveAppLabel(ctx, pkg)
+        val titleIsAppName = appLabel.isNotEmpty() && title.equals(appLabel, ignoreCase = true)
+
+        val chosen = when {
+            titleIsAppName && text.isNotEmpty() -> text
+            title.isNotEmpty() && text.isNotEmpty() -> "$title: $text"
+            title.isNotEmpty() -> title
+            else -> text
+        }
+        return truncateAtWordBoundary(chosen, MAX_RIGHT_SUMMARY_CHARS)
+    }
+
+    private fun truncateAtWordBoundary(input: String, maxChars: Int): String {
+        if (input.length <= maxChars) return input
+        val limit = (maxChars - 1).coerceAtLeast(1)
+        val rawSlice = input.substring(0, limit)
+        val lastSpace = rawSlice.lastIndexOf(' ')
+        val cut = if (lastSpace >= limit / 2) rawSlice.substring(0, lastSpace) else rawSlice
+        val cleaned = cut.trimEnd(' ', ':', '-', '·', ',', '.')
+        return if (cleaned.isEmpty()) "$rawSlice…" else "$cleaned…"
+    }
+
+    private fun resolveAppLabel(ctx: Context?, pkg: String): String {
+        appLabelCache[pkg]?.let { return it }
+        if (ctx == null) return ""
+        val label = runCatching {
+            val pm = ctx.packageManager
+            val ai = pm.getApplicationInfo(pkg, 0)
+            pm.getApplicationLabel(ai).toString().trim()
+        }.getOrDefault("")
+        if (label.isNotEmpty()) {
+            if (appLabelCache.size > 96) appLabelCache.clear()
+            appLabelCache[pkg] = label
+        }
+        return label
+    }
+
     @Suppress("DEPRECATION")
     private fun resolveNotificationIcon(
         ctx: Context?,
@@ -1135,13 +1300,20 @@ class IslandAllAppsHook(
         notif: Notification,
         extras: Bundle,
     ): Icon? {
-        notif.getLargeIcon()?.let { return it }
+        notif.getLargeIcon()?.let { icon ->
+            normalizeIconToBitmap(ctx, icon)?.let { return it }
+            return icon
+        }
         val extraLarge = extras.get(Notification.EXTRA_LARGE_ICON)
-        if (extraLarge is Icon) return extraLarge
+        if (extraLarge is Icon) {
+            normalizeIconToBitmap(ctx, extraLarge)?.let { return it }
+            return extraLarge
+        }
         if (extraLarge is Bitmap) {
             runCatching { return Icon.createWithBitmap(extraLarge) }
         }
         if (ctx != null) {
+            resolveAppBitmapIcon(ctx, pkg)?.let { return it }
             runCatching {
                 val ai = ctx.packageManager.getApplicationInfo(pkg, 0)
                 if (ai.icon != 0) {
@@ -1150,6 +1322,47 @@ class IslandAllAppsHook(
             }
         }
         return notif.smallIcon
+    }
+
+    private fun normalizeIconToBitmap(ctx: Context?, icon: Icon): Icon? {
+        val type = runCatching { icon.type }.getOrDefault(-1)
+        if (type == Icon.TYPE_BITMAP || type == Icon.TYPE_ADAPTIVE_BITMAP) return icon
+        if (ctx == null) return null
+        return runCatching {
+            val drawable = icon.loadDrawable(ctx) ?: return@runCatching null
+            val bmp = drawableToSquareBitmap(drawable, ICON_BITMAP_SIZE_PX)
+            Icon.createWithBitmap(bmp)
+        }.getOrNull()
+    }
+
+    private fun resolveAppBitmapIcon(ctx: Context, pkg: String): Icon? {
+        appIconBitmapCache[pkg]?.let { cached ->
+            if (!cached.isRecycled) return Icon.createWithBitmap(cached)
+            appIconBitmapCache.remove(pkg)
+        }
+        return runCatching {
+            val drawable = ctx.packageManager.getApplicationIcon(pkg)
+            val bmp = drawableToSquareBitmap(drawable, ICON_BITMAP_SIZE_PX)
+            if (appIconBitmapCache.size >= 64) {
+                appIconBitmapCache.clear()
+            }
+            appIconBitmapCache[pkg] = bmp
+            Icon.createWithBitmap(bmp)
+        }.getOrNull()
+    }
+
+    private fun drawableToSquareBitmap(drawable: android.graphics.drawable.Drawable, sizePx: Int): Bitmap {
+        if (drawable is BitmapDrawable) {
+            val src = drawable.bitmap
+            if (src != null && !src.isRecycled && src.width == sizePx && src.height == sizePx) {
+                return src
+            }
+        }
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, sizePx, sizePx)
+        drawable.draw(canvas)
+        return bmp
     }
 
     companion object {
@@ -1162,6 +1375,8 @@ class IslandAllAppsHook(
             "com.vivo.systemuiplugin.systemui.islands.IslandServiceProxy"
         private const val CLASS_ISLAND_DATA_BEAN =
             "com.vivo.island.bean.IslandDataBean"
+        private const val CLASS_ISLAND_TEXT_VIEW =
+            "com.vivo.island.widget.IslandTextView"
         private const val CLASS_NOTIFICATION_LISTENER_WITH_PLUGINS =
             "com.android.systemui.statusbar.phone.NotificationListenerWithPlugins"
         private const val CLASS_MEDIA_COORDINATOR =
@@ -1184,7 +1399,10 @@ class IslandAllAppsHook(
         private const val DISPLAYS_ISLAND_AND_STATUSBAR = 272 // 0x110 = Island (256) | StatusBar (16)
         private const val COLOR_PROGRESS_BG = 0x33FFFFFF
         private const val PKG_DOWNLOAD_PROVIDER = "com.android.providers.downloads"
+        private const val ICON_BITMAP_SIZE_PX = 96
+        private const val MAX_RIGHT_SUMMARY_CHARS = 64
 
+        private val WHITESPACE_REGEX = Regex("\\s+")
         private val PERCENT_PATTERN = Pattern.compile("(\\d{1,3})\\s*[%％]")
         private val TIME_PATTERN = Pattern.compile("(\\d{1,2}:\\d{2}(?::\\d{2})?)")
         private val OTP_GROUPED_PATTERN = Pattern.compile("(?<![\\dA-Za-z])(\\d{3})[-\\s](\\d{3})(?![\\dA-Za-z])")

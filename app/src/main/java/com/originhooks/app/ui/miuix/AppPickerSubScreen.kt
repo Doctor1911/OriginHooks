@@ -43,22 +43,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import com.originhooks.app.model.AppUiStyle
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
+import com.originhooks.app.ui.theme.LocalUiStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import com.originhooks.app.ui.adaptive.Card
+import com.originhooks.app.ui.adaptive.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Switch
+import com.originhooks.app.ui.adaptive.Scaffold
+import com.originhooks.app.ui.adaptive.Switch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.originhooks.app.ui.theme.originTopBarColor
+import com.originhooks.app.ui.adaptive.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import com.originhooks.app.ui.adaptive.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 data class PickerAppItem(
@@ -81,19 +86,20 @@ fun AppPickerEntryRow(
     valueText: String? = null,
     onClick: () -> Unit,
 ) {
+    val isMaterial = LocalUiStyle.current == AppUiStyle.MATERIAL
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = if (isMaterial) 18.dp else 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MiuixTheme.textStyles.body1,
+                style = if (isMaterial) MaterialTheme.typography.bodyLarge else MiuixTheme.textStyles.body1,
                 fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onSurface,
+                color = if (isMaterial) MaterialTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -101,8 +107,8 @@ fun AppPickerEntryRow(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = summary,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = if (isMaterial) MaterialTheme.typography.bodySmall else MiuixTheme.textStyles.footnote1,
+                    color = if (isMaterial) MaterialTheme.colorScheme.onSurfaceVariant else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -110,20 +116,37 @@ fun AppPickerEntryRow(
         }
         if (!valueText.isNullOrBlank()) {
             Spacer(Modifier.width(8.dp))
-            Text(
-                text = valueText,
-                style = MiuixTheme.textStyles.body2,
-                fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (isMaterial) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Text(
+                        text = valueText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            } else {
+                Text(
+                    text = valueText,
+                    style = MiuixTheme.textStyles.body2,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Spacer(Modifier.width(6.dp))
         Icon(
             imageVector = AppIcons.ChevronRight,
             contentDescription = null,
-            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            tint = if (isMaterial) MaterialTheme.colorScheme.onSurfaceVariant else MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -184,6 +207,7 @@ fun MultiAppPickerSubScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                color = originTopBarColor(),
                 title = "$title (${selectedPackages.size})",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -360,6 +384,7 @@ fun SingleAppPickerSubScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                color = originTopBarColor(),
                 title = title,
                 navigationIcon = {
                     IconButton(onClick = onBack) {

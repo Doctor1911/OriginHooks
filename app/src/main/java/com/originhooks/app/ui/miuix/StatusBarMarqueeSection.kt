@@ -48,13 +48,13 @@ import com.originhooks.app.OriginHooksApplication
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.ui.LocalAppStrings
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.originhooks.app.ui.adaptive.Card
+import com.originhooks.app.ui.adaptive.HorizontalDivider
+import com.originhooks.app.ui.adaptive.Slider
+import com.originhooks.app.ui.adaptive.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import com.originhooks.app.ui.adaptive.TextButton
+import com.originhooks.app.ui.adaptive.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
@@ -99,6 +99,8 @@ internal fun StatusBarMarqueeSection() {
     var hexInput by remember { mutableStateOf(colorHex) }
     var rgbMode by remember { mutableStateOf(HookPreferences.getSbMarqueeRgbMode(context, service)) }
     var rgbSpeed by remember { mutableIntStateOf(HookPreferences.getSbMarqueeRgbSpeed(context, service)) }
+    var showLandscape by remember { mutableStateOf(HookPreferences.isSbMarqueeShowLandscape(context, service)) }
+    var showInGame by remember { mutableStateOf(HookPreferences.isSbMarqueeShowInGame(context, service)) }
 
     SmallTitle(text = strings.sbMarqueeSection)
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -454,6 +456,38 @@ internal fun StatusBarMarqueeSection() {
                     valueRange = 30f..100f,
                 )
             }
+
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+
+            SwitchPreference(
+                title = strings.sbMarqueeShowLandscapeTitle,
+                summary = strings.sbMarqueeShowLandscapeDesc,
+                checked = showLandscape,
+                onCheckedChange = { checked ->
+                    showLandscape = checked
+                    HookPreferences.setSbMarqueeShowLandscape(
+                        context,
+                        OriginHooksApplication.currentService,
+                        checked,
+                    )
+                },
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+
+            SwitchPreference(
+                title = strings.sbMarqueeShowInGameTitle,
+                summary = strings.sbMarqueeShowInGameDesc,
+                checked = showInGame,
+                onCheckedChange = { checked ->
+                    showInGame = checked
+                    HookPreferences.setSbMarqueeShowInGame(
+                        context,
+                        OriginHooksApplication.currentService,
+                        checked,
+                    )
+                },
+            )
 
             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
 

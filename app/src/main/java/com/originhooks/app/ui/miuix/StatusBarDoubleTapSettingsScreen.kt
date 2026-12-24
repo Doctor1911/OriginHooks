@@ -58,19 +58,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import com.originhooks.app.ui.adaptive.Card
+import com.originhooks.app.ui.adaptive.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.originhooks.app.ui.adaptive.Scaffold
+import com.originhooks.app.ui.adaptive.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.originhooks.app.ui.adaptive.TextButton
+import com.originhooks.app.ui.adaptive.TextField
+import com.originhooks.app.ui.theme.originTopBarColor
+import com.originhooks.app.ui.adaptive.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import com.originhooks.app.ui.adaptive.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private data class SimpleAppEntry(
@@ -144,6 +145,7 @@ fun StatusBarDoubleTapSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                color = originTopBarColor(),
                 title = strings.sbDtEditorTitle,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -489,6 +491,7 @@ internal fun AppAndActivityPickerSubScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                color = originTopBarColor(),
                 title = selectedApp?.label ?: strings.sbDtPickAppTitle,
                 navigationIcon = {
                     IconButton(

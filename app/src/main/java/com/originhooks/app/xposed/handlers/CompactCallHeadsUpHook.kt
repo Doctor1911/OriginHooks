@@ -16,6 +16,7 @@ import android.widget.ImageView
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
+import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.Collections
@@ -27,15 +28,13 @@ import java.util.function.Consumer
  * Telegram, WhatsApp, etc.) to appear as a compact top Heads-Up call banner instead of taking over
  * full-screen whenever the screen is awake and unlocked — matching Global / Pixel Android behavior.
  *
- * Also fixes 4 OriginOS-specific UX quirks on incoming call notifications:
- *  1. Pulling down & closing Notification Shade preserves the floating call banner (re-pins it if
- *     the call is still active and wasn't dismissed by the user).
- *  2. Swiping horizontally on the floating call banner only hides the popup while keeping the
- *     ongoing call notification safely inside the Notification Shade.
- *  3. Disables OriginOS Freeform / Small Window drag-launch on incoming call banners so dragging
- *     down expands the call notification normally instead of opening a mini-window.
- *  4. Removes the jarring solid white circle behind CallStyle's expand chevron so it visually
- *     matches Vivo's subtle expand arrow on all other notifications.
+ * Supports OriginOS 5 (Android 15), OriginOS 6 (Android 16), and OriginOS 7 (Android 17):
+ *  - Legacy pipeline (OS 5/6): NotificationInterruptStateProviderImpl
+ *  - Modern pipeline (OS 6/7 / Android 17): VisualInterruptionDecisionProviderImpl + FullScreenIntentDecisionProvider
+ *  - HeadsUp persistence: HeadsUpManagerImpl (OS 6 0-arg unpinAll & OS 7 1-arg unpinAll + onShadeOrQsExpanded)
+ *    with BaseHeadsUpManager / HeadsUpManagerPhone fallback (OS 5)
+ *  - Swipe-to-hide HUN without deleting notification: NotificationSwipeHelper + SwipeHelper hierarchy lookup
+ *  - Freeform drag block & CallStyle expand chevron styling
  */
 class CompactCallHeadsUpHook(
     private val module: XposedInterface,
@@ -46,15 +45,16 @@ class CompactCallHeadsUpHook(
     @Volatile private var enabled: Boolean = false
     @Volatile private var includeAllCallApps: Boolean = true
 
-    @Volatile private var powerManagerField: Field? = null
-    @Volatile private var statusBarStateCtrlField: Field? = null
+    private val providerFieldsCache = ConcurrentHashMap<Class<*>, Pair<Field?, Field?>>()
     @Volatile private var isDreamingMethod: Method? = null
     @Volatile private var isDozingMethod: Method? = null
     @Volatile private var getStateMethod: Method? = null
     @Volatile private var entrySbnField: Field? = null
     @Volatile private var entryKeyField: Field? = null
     @Volatile private var entryRowField: Field? = null
-    @Volatile private var noFsiExpectedToHun: Any? = null
+    @Volatile private var noFsiExpectedToHunLegacy: Any? = null
+    @Volatile private var noFsiExpectedToHunModern: Any? = null
+    @Volatile private var vidpDecisionImplCtor: Constructor<*>? = null
 
     @Volatile private var headsUpManagerInstance: Any? = null
     @Volatile private var hunEntryMapField: Field? = null
@@ -76,6 +76,7 @@ class CompactCallHeadsUpHook(
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     fun install(classLoader: ClassLoader) {
         reloadConfig()
+        initNotificationEntryFields(classLoader)
         hookInterruptStateProvider(classLoader)
         hookHeadsUpManager(classLoader)
         hookExpandableNotificationRow(classLoader)
@@ -105,15 +106,42 @@ class CompactCallHeadsUpHook(
     }
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
-    private fun hookInterruptStateProvider(classLoader: ClassLoader) {
-        runCatching {
-            val providerCls = Class.forName(
-                "com.android.systemui.statusbar.notification.interruption.NotificationInterruptStateProviderImpl",
+    private fun initNotificationEntryFields(classLoader: ClassLoader) {
+        val entryCls = runCatching {
+            Class.forName(
+                "com.android.systemui.statusbar.notification.collection.NotificationEntry",
                 false,
                 classLoader,
             )
-            val entryCls = Class.forName(
+        }.getOrNull() ?: return
+        entrySbnField = findFieldInHierarchy(entryCls, "mSbn")
+        entryKeyField = findFieldInHierarchy(entryCls, "mKey")
+        entryRowField = findFieldInHierarchy(entryCls, "row")
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hookInterruptStateProvider(classLoader: ClassLoader) {
+        val entryCls = runCatching {
+            Class.forName(
                 "com.android.systemui.statusbar.notification.collection.NotificationEntry",
+                false,
+                classLoader,
+            )
+        }.getOrNull()
+        if (entryCls == null) {
+            module.log(Log.ERROR, TAG, "NotificationEntry class not found")
+            return
+        }
+
+        var legacyHooked = 0
+        var modernHooked = 0
+        var legacyErr: Throwable? = null
+        var modernErr: Throwable? = null
+
+        // Layer 1: Legacy NotificationInterruptStateProviderImpl (OriginOS 5 & 6)
+        runCatching {
+            val providerCls = Class.forName(
+                "com.android.systemui.statusbar.notification.interruption.NotificationInterruptStateProviderImpl",
                 false,
                 classLoader,
             )
@@ -122,68 +150,169 @@ class CompactCallHeadsUpHook(
                 false,
                 classLoader,
             )
-
-            powerManagerField = providerCls.getDeclaredField("mPowerManager").apply { isAccessible = true }
-            statusBarStateCtrlField = providerCls.getDeclaredField("mStatusBarStateController").apply { isAccessible = true }
-            entrySbnField = runCatching {
-                entryCls.getDeclaredField("mSbn").apply { isAccessible = true }
-            }.getOrNull()
-            entryKeyField = runCatching {
-                entryCls.getDeclaredField("mKey").apply { isAccessible = true }
-            }.getOrNull()
-            entryRowField = runCatching {
-                entryCls.getDeclaredField("row").apply { isAccessible = true }
-            }.getOrNull()
-
-            noFsiExpectedToHun = decisionEnumCls.enumConstants?.firstOrNull { c ->
+            noFsiExpectedToHunLegacy = decisionEnumCls.enumConstants?.firstOrNull { c ->
                 (c as? Enum<*>)?.name == "NO_FSI_EXPECTED_TO_HUN"
             }
 
-            if (noFsiExpectedToHun == null) {
-                module.log(Log.WARN, TAG, "NO_FSI_EXPECTED_TO_HUN enum constant not found")
-                return
+            if (noFsiExpectedToHunLegacy != null) {
+                runCatching {
+                    val checkHeadsUpMethod = providerCls.getDeclaredMethod(
+                        "checkHeadsUp",
+                        entryCls,
+                        Boolean::class.javaPrimitiveType,
+                    )
+                    module.hook(checkHeadsUpMethod)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (enabled) {
+                                val entry = chain.getArg(0)
+                                if (isDeviceAwakeAndUnlocked(chain.thisObject) && isIncomingCallNotification(entry)) {
+                                    return@intercept true
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    legacyHooked++
+                }
+
+                runCatching {
+                    val getFsiDecisionMethod = providerCls.getDeclaredMethod(
+                        "getFullScreenIntentDecision",
+                        entryCls,
+                    )
+                    module.hook(getFsiDecisionMethod)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (enabled) {
+                                val entry = chain.getArg(0)
+                                val hunDecision = noFsiExpectedToHunLegacy
+                                if (hunDecision != null &&
+                                    isDeviceAwakeAndUnlocked(chain.thisObject) &&
+                                    isIncomingCallNotification(entry)
+                                ) {
+                                    return@intercept hunDecision
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    legacyHooked++
+                }
+            }
+            if (legacyHooked > 0) {
+                module.log(Log.INFO, TAG, "Hooked NotificationInterruptStateProviderImpl ($legacyHooked methods, OS 5/6)")
+            }
+        }.onFailure { legacyErr = it }
+
+        // Layer 2: Modern VisualInterruptionDecisionProviderImpl + FullScreenIntentDecisionProvider (Android 16/17 / OriginOS 7)
+        runCatching {
+            val vidpCls = Class.forName(
+                "com.android.systemui.statusbar.notification.interruption.VisualInterruptionDecisionProviderImpl",
+                false,
+                classLoader,
+            )
+            val decCls = runCatching {
+                Class.forName(
+                    "com.android.systemui.statusbar.notification.interruption.VisualInterruptionDecisionProviderImpl\$DecisionImpl",
+                    false,
+                    classLoader,
+                )
+            }.getOrNull()
+            vidpDecisionImplCtor = decCls?.declaredConstructors?.firstOrNull { c ->
+                c.parameterCount == 2 &&
+                    c.parameterTypes[0] == Boolean::class.javaPrimitiveType &&
+                    c.parameterTypes[1] == String::class.java
+            }?.apply { isAccessible = true }
+
+            if (vidpDecisionImplCtor != null) {
+                for (m in vidpCls.declaredMethods) {
+                    if ((m.name == "makeUnloggedHeadsUpDecision" || m.name == "makeAndLogHeadsUpDecision") &&
+                        m.parameterCount >= 1 &&
+                        m.parameterTypes[0].isAssignableFrom(entryCls)
+                    ) {
+                        module.hook(m)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                if (enabled) {
+                                    val entry = chain.getArg(0)
+                                    val ctor = vidpDecisionImplCtor
+                                    if (ctor != null &&
+                                        isDeviceAwakeAndUnlocked(chain.thisObject) &&
+                                        isIncomingCallNotification(entry)
+                                    ) {
+                                        val allowHun = runCatching {
+                                            ctor.newInstance(true, "originhooks_call_banner")
+                                        }.getOrNull()
+                                        if (allowHun != null) return@intercept allowHun
+                                    }
+                                }
+                                chain.proceed()
+                            }
+                        modernHooked++
+                    }
+                }
             }
 
-            val checkHeadsUpMethod = providerCls.getDeclaredMethod(
-                "checkHeadsUp",
-                entryCls,
-                Boolean::class.javaPrimitiveType,
-            )
-            module.hook(checkHeadsUpMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    if (enabled) {
-                        val entry = chain.getArg(0)
-                        if (isDeviceAwakeAndUnlocked(chain.thisObject) && isIncomingCallNotification(entry)) {
-                            return@intercept true
-                        }
-                    }
-                    chain.proceed()
+            // Hook FullScreenIntentDecisionProvider.makeFullScreenIntentDecision (Android 16/17)
+            runCatching {
+                val fsiProviderCls = Class.forName(
+                    "com.android.systemui.statusbar.notification.interruption.FullScreenIntentDecisionProvider",
+                    false,
+                    classLoader,
+                )
+                val fsiDecisionEnumCls = Class.forName(
+                    "com.android.systemui.statusbar.notification.interruption.FullScreenIntentDecisionProvider\$DecisionImpl",
+                    false,
+                    classLoader,
+                )
+                noFsiExpectedToHunModern = fsiDecisionEnumCls.enumConstants?.firstOrNull { c ->
+                    (c as? Enum<*>)?.name == "NO_FSI_EXPECTED_TO_HUN"
+                } ?: fsiDecisionEnumCls.enumConstants?.firstOrNull { c ->
+                    (c as? Enum<*>)?.name == "NO_FSI_SHOW_STICKY_HUN"
                 }
 
-            val getFsiDecisionMethod = providerCls.getDeclaredMethod(
-                "getFullScreenIntentDecision",
-                entryCls,
-            )
-            module.hook(getFsiDecisionMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    if (enabled) {
-                        val entry = chain.getArg(0)
-                        val hunDecision = noFsiExpectedToHun
-                        if (hunDecision != null &&
-                            isDeviceAwakeAndUnlocked(chain.thisObject) &&
-                            isIncomingCallNotification(entry)
+                if (noFsiExpectedToHunModern != null) {
+                    for (m in fsiProviderCls.declaredMethods) {
+                        if (m.name == "makeFullScreenIntentDecision" &&
+                            m.parameterCount >= 1 &&
+                            m.parameterTypes[0].isAssignableFrom(entryCls)
                         ) {
-                            return@intercept hunDecision
+                            module.hook(m)
+                                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept { chain ->
+                                    if (enabled) {
+                                        val entry = chain.getArg(0)
+                                        val hunDecision = noFsiExpectedToHunModern
+                                        if (hunDecision != null &&
+                                            isDeviceAwakeAndUnlocked(chain.thisObject) &&
+                                            isIncomingCallNotification(entry)
+                                        ) {
+                                            return@intercept hunDecision
+                                        }
+                                    }
+                                    chain.proceed()
+                                }
+                            modernHooked++
                         }
                     }
-                    chain.proceed()
                 }
+            }
 
-            module.log(Log.INFO, TAG, "Hooked NotificationInterruptStateProviderImpl")
-        }.onFailure { err ->
-            module.log(Log.ERROR, TAG, "Failed to hook NotificationInterruptStateProviderImpl", err)
+            if (modernHooked > 0) {
+                module.log(
+                    Log.INFO,
+                    TAG,
+                    "Hooked VisualInterruptionDecisionProviderImpl / FullScreenIntentDecisionProvider ($modernHooked methods, OS 6/7)",
+                )
+            }
+        }.onFailure { modernErr = it }
+
+        if (legacyHooked == 0 && modernHooked == 0) {
+            module.log(
+                Log.ERROR,
+                TAG,
+                "Failed to hook both legacy NotificationInterruptStateProviderImpl and modern VisualInterruptionDecisionProviderImpl",
+                modernErr ?: legacyErr,
+            )
         }
     }
 
@@ -197,75 +326,88 @@ class CompactCallHeadsUpHook(
             )
         }.getOrNull() ?: return
 
-        // OriginOS 6 (Android 16): HeadsUpManagerImpl
-        val hookedOs6 = runCatching {
-            val hunCls = Class.forName(
+        // OriginOS 6 & 7 (Android 16/17): HeadsUpManagerImpl
+        val modernHunCls = runCatching {
+            Class.forName(
                 "com.android.systemui.statusbar.notification.headsup.HeadsUpManagerImpl",
                 false,
                 classLoader,
             )
-            val hunEntryCls = Class.forName(
-                "com.android.systemui.statusbar.notification.headsup.HeadsUpManagerImpl\$HeadsUpEntry",
-                false,
-                classLoader,
-            )
+        }.getOrNull()
 
-            hunEntryMapField = findFieldInHierarchy(hunCls, "mHeadsUpEntryMap")
-            hunNotifPipelineField = findFieldInHierarchy(hunCls, "mNotifPipeline")
-            hunShadeExpandedField = findFieldInHierarchy(hunCls, "mIsShadeOrQsExpanded")
-            hunEntryField = findFieldInHierarchy(hunEntryCls, "mEntry")
-
-            hunShowNotifMethod = runCatching {
-                hunCls.getDeclaredMethod("showNotification", entryCls, Boolean::class.javaPrimitiveType)
-                    .apply { isAccessible = true }
-            }.getOrNull()
-            hunRemoveNotifMethod = runCatching {
-                hunCls.getDeclaredMethod(
-                    "removeNotification",
-                    String::class.java,
-                    String::class.java,
-                    Boolean::class.javaPrimitiveType,
-                ).apply { isAccessible = true }
+        if (modernHunCls != null) {
+            val hunEntryCls = runCatching {
+                Class.forName(
+                    "com.android.systemui.statusbar.notification.headsup.HeadsUpManagerImpl\$HeadsUpEntry",
+                    false,
+                    classLoader,
+                )
             }.getOrNull()
 
-            // Track showNotification so fresh incoming calls clear any stale user-dismissed flag
-            hunShowNotifMethod?.let { showMethod ->
-                module.hook(showMethod)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept { chain ->
-                        headsUpManagerInstance = chain.thisObject
-                        val entry = chain.getArg(0)
-                        if (enabled && isIncomingCallNotification(entry)) {
-                            extractEntryKey(entry)?.let { key ->
-                                userDismissedCallKeys.remove(key)
-                                shadeUnpinnedCallKeys.remove(key)
+            hunEntryMapField = findFieldInHierarchy(modernHunCls, "mHeadsUpEntryMap")
+            hunNotifPipelineField = findFieldInHierarchy(modernHunCls, "mNotifPipeline")
+            hunShadeExpandedField = findFieldInHierarchy(modernHunCls, "mIsShadeOrQsExpanded")
+                ?: findFieldInHierarchy(modernHunCls, "mIsExpanded")
+            hunEntryField = hunEntryCls?.let { findFieldInHierarchy(it, "mEntry") }
+
+            // Match showNotification dynamically: (entry) on OS 7 or (entry, boolean) on OS 6
+            val showCandidates = findMethodsInHierarchy(modernHunCls, "showNotification").filter { m ->
+                m.parameterCount in 1..2 && m.parameterTypes[0].isAssignableFrom(entryCls)
+            }
+            hunShowNotifMethod = showCandidates.minByOrNull { it.parameterCount }
+            var showHooked = 0
+            for (showMethod in showCandidates) {
+                runCatching {
+                    module.hook(showMethod)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            headsUpManagerInstance = chain.thisObject
+                            val entry = chain.getArg(0)
+                            if (enabled && isIncomingCallNotification(entry)) {
+                                extractEntryKey(entry)?.let { key ->
+                                    userDismissedCallKeys.remove(key)
+                                    shadeUnpinnedCallKeys.remove(key)
+                                }
                             }
+                            chain.proceed()
                         }
-                        chain.proceed()
-                    }
+                    showHooked++
+                }
             }
 
-            // Capture active call entries right before unpinAll() clears them on shade pull-down
-            val unpinAllMethod = hunCls.getDeclaredMethod("unpinAll")
-            module.hook(unpinAllMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    val mgr = chain.thisObject
-                    headsUpManagerInstance = mgr
-                    if (enabled && mgr != null) {
-                        captureActiveCallsBeforeUnpin(mgr)
+            // Pick best removeNotification overload across OS 6 & OS 7
+            hunRemoveNotifMethod = selectRemoveNotificationMethod(modernHunCls)
+
+            // Match unpinAll dynamically: () on OS 6 or (boolean) on OS 7
+            var unpinHooked = 0
+            for (unpinMethod in findMethodsInHierarchy(modernHunCls, "unpinAll")) {
+                if (unpinMethod.parameterCount <= 1) {
+                    runCatching {
+                        module.hook(unpinMethod)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val mgr = chain.thisObject
+                                headsUpManagerInstance = mgr
+                                if (enabled && mgr != null) {
+                                    captureActiveCallsBeforeUnpin(mgr)
+                                }
+                                chain.proceed()
+                            }
+                        unpinHooked++
                     }
-                    chain.proceed()
                 }
+            }
 
-            // Hook the shade-expanded Consumer lambda inside HeadsUpManagerImpl to re-pin active calls on shade close
-            hookShadeExpandedConsumer(classLoader, hunCls)
+            // Shade-collapse listener: prefer direct onShadeOrQsExpanded (OS 7 / AOSP 17), fallback to Consumer lambda (OS 6)
+            val shadeHooked = hookDirectShadeExpanded(modernHunCls) || hookShadeExpandedConsumer(classLoader, modernHunCls)
 
-            module.log(Log.INFO, TAG, "Hooked HeadsUpManagerImpl call persistence (OS 6)")
-            true
-        }.getOrDefault(false)
-
-        if (hookedOs6) return
+            module.log(
+                Log.INFO,
+                TAG,
+                "Hooked HeadsUpManagerImpl call persistence (OS 6/7: show=$showHooked, unpin=$unpinHooked, shade=$shadeHooked)",
+            )
+            return
+        }
 
         // OriginOS 5 (Android 15): BaseHeadsUpManager + HeadsUpManagerPhone
         runCatching {
@@ -287,98 +429,113 @@ class CompactCallHeadsUpHook(
                 classLoader,
             )
 
-            hunEntryMapField = findFieldInHierarchy(phoneHunCls ?: baseHunCls, "mHeadsUpEntryMap")
-            hunNotifPipelineField = findFieldInHierarchy(phoneHunCls ?: baseHunCls, "mNotifPipeline")
-            hunShadeExpandedField = phoneHunCls?.let { findFieldInHierarchy(it, "mIsExpanded") }
-                ?: findFieldInHierarchy(baseHunCls, "mIsExpanded")
+            val targetCls = phoneHunCls ?: baseHunCls
+            hunEntryMapField = findFieldInHierarchy(targetCls, "mHeadsUpEntryMap")
+            hunNotifPipelineField = findFieldInHierarchy(targetCls, "mNotifPipeline")
+            hunShadeExpandedField = findFieldInHierarchy(targetCls, "mIsExpanded")
+                ?: findFieldInHierarchy(targetCls, "mIsShadeOrQsExpanded")
             hunEntryField = findFieldInHierarchy(hunEntryCls, "mEntry")
 
-            hunShowNotifMethod = phoneHunCls?.let { cls ->
-                runCatching {
-                    cls.getDeclaredMethod("showNotification", entryCls).apply { isAccessible = true }
-                }.getOrNull()
-            } ?: runCatching {
-                baseHunCls.getDeclaredMethod("showNotification", entryCls).apply { isAccessible = true }
-            }.getOrNull()
-
-            hunRemoveNotifMethod = phoneHunCls?.let { cls ->
-                runCatching {
-                    cls.getDeclaredMethod(
-                        "removeNotification",
-                        String::class.java,
-                        Boolean::class.javaPrimitiveType,
-                        Boolean::class.javaPrimitiveType,
-                    ).apply { isAccessible = true }
-                }.getOrNull()
-            } ?: runCatching {
-                baseHunCls.getDeclaredMethod(
-                    "removeNotification",
-                    String::class.java,
-                    Boolean::class.javaPrimitiveType,
-                ).apply { isAccessible = true }
-            }.getOrNull()
-
-            hunShowNotifMethod?.let { showMethod ->
-                module.hook(showMethod)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept { chain ->
-                        headsUpManagerInstance = chain.thisObject
-                        val entry = chain.getArg(0)
-                        if (enabled && isIncomingCallNotification(entry)) {
-                            extractEntryKey(entry)?.let { key ->
-                                userDismissedCallKeys.remove(key)
-                                shadeUnpinnedCallKeys.remove(key)
-                            }
-                        }
-                        chain.proceed()
-                    }
+            val showCandidates = findMethodsInHierarchy(targetCls, "showNotification").filter { m ->
+                m.parameterCount in 1..2 && m.parameterTypes[0].isAssignableFrom(entryCls)
             }
+            hunShowNotifMethod = showCandidates.minByOrNull { it.parameterCount }
+            hunRemoveNotifMethod = selectRemoveNotificationMethod(targetCls)
 
-            val unpinAllMethod = baseHunCls.getDeclaredMethod("unpinAll", Boolean::class.javaPrimitiveType)
-            module.hook(unpinAllMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    val mgr = chain.thisObject
-                    headsUpManagerInstance = mgr
-                    if (enabled && mgr != null) {
-                        captureActiveCallsBeforeUnpin(mgr)
-                    }
-                    chain.proceed()
-                }
-
-            // OriginOS 5 exposes onShadeOrQsExpanded(Boolean) directly on HeadsUpManagerPhone
-            phoneHunCls?.let { cls ->
+            for (showMethod in showCandidates) {
                 runCatching {
-                    val onExpandedMethod = cls.getDeclaredMethod(
-                        "onShadeOrQsExpanded",
-                        java.lang.Boolean::class.java,
-                    )
-                    module.hook(onExpandedMethod)
+                    module.hook(showMethod)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
-                            val mgr = chain.thisObject
-                            val wasExpanded = runCatching {
-                                mgr?.let { hunShadeExpandedField?.getBoolean(it) } ?: false
-                            }.getOrDefault(false)
-                            val res = chain.proceed()
-                            val nowExpanded = runCatching {
-                                mgr?.let { hunShadeExpandedField?.getBoolean(it) } ?: false
-                            }.getOrDefault(false)
-
-                            if (enabled && mgr != null && wasExpanded && !nowExpanded && shadeUnpinnedCallKeys.isNotEmpty()) {
-                                headsUpManagerInstance = mgr
-                                mainHandler.postDelayed({ restoreUnpinnedCallsIfAlive(mgr) }, 160L)
+                            headsUpManagerInstance = chain.thisObject
+                            val entry = chain.getArg(0)
+                            if (enabled && isIncomingCallNotification(entry)) {
+                                extractEntryKey(entry)?.let { key ->
+                                    userDismissedCallKeys.remove(key)
+                                    shadeUnpinnedCallKeys.remove(key)
+                                }
                             }
-                            res
+                            chain.proceed()
                         }
-                    module.log(Log.INFO, TAG, "Hooked HeadsUpManagerPhone.onShadeOrQsExpanded (OS 5)")
                 }
             }
 
+            for (unpinMethod in findMethodsInHierarchy(baseHunCls, "unpinAll")) {
+                if (unpinMethod.parameterCount <= 1) {
+                    runCatching {
+                        module.hook(unpinMethod)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val mgr = chain.thisObject
+                                headsUpManagerInstance = mgr
+                                if (enabled && mgr != null) {
+                                    captureActiveCallsBeforeUnpin(mgr)
+                                }
+                                chain.proceed()
+                            }
+                    }
+                }
+            }
+
+            phoneHunCls?.let { hookDirectShadeExpanded(it) }
             module.log(Log.INFO, TAG, "Hooked BaseHeadsUpManager / HeadsUpManagerPhone call persistence (OS 5)")
         }.onFailure { err ->
-            module.log(Log.WARN, TAG, "HeadsUpManager hook skipped (OS 5/6): ${err.message}")
+            module.log(Log.WARN, TAG, "HeadsUpManager hook skipped (OS 5/6/7): ${err.message}")
         }
+    }
+
+    private fun selectRemoveNotificationMethod(cls: Class<*>): Method? {
+        val candidates = findMethodsInHierarchy(cls, "removeNotification").filter { m ->
+            m.parameterCount >= 2 && m.parameterTypes[0] == String::class.java
+        }
+        // Prefer canonical overloads in descending specificity across OS 6, OS 7, and OS 5
+        return candidates.firstOrNull { m ->
+            val p = m.parameterTypes
+            p.size == 3 && p[1] == String::class.java && p[2] == Boolean::class.javaPrimitiveType
+        } ?: candidates.firstOrNull { m ->
+            val p = m.parameterTypes
+            p.size == 3 && p[1] == Boolean::class.javaPrimitiveType && p[2] == String::class.java
+        } ?: candidates.firstOrNull { m ->
+            val p = m.parameterTypes
+            p.size == 4 && p[1] == Boolean::class.javaPrimitiveType &&
+                p[2] == Boolean::class.javaPrimitiveType && p[3] == String::class.java
+        } ?: candidates.firstOrNull { m ->
+            val p = m.parameterTypes
+            p.size == 3 && p[1] == Boolean::class.javaPrimitiveType && p[2] == Boolean::class.javaPrimitiveType
+        } ?: candidates.firstOrNull { m ->
+            val p = m.parameterTypes
+            p.size == 2 && p[1] == Boolean::class.javaPrimitiveType
+        }
+    }
+
+    private fun hookDirectShadeExpanded(hunCls: Class<*>): Boolean {
+        val methods = findMethodsInHierarchy(hunCls, "onShadeOrQsExpanded").filter { it.parameterCount == 1 }
+        if (methods.isEmpty()) return false
+        var hooked = false
+        for (onExpandedMethod in methods) {
+            runCatching {
+                module.hook(onExpandedMethod)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val mgr = chain.thisObject
+                        val wasExpanded = runCatching {
+                            mgr?.let { hunShadeExpandedField?.getBoolean(it) } ?: false
+                        }.getOrDefault(false)
+                        val res = chain.proceed()
+                        val nowExpanded = runCatching {
+                            mgr?.let { hunShadeExpandedField?.getBoolean(it) } ?: false
+                        }.getOrDefault(false)
+
+                        if (enabled && mgr != null && wasExpanded && !nowExpanded && shadeUnpinnedCallKeys.isNotEmpty()) {
+                            headsUpManagerInstance = mgr
+                            mainHandler.postDelayed({ restoreUnpinnedCallsIfAlive(mgr) }, 160L)
+                        }
+                        res
+                    }
+                hooked = true
+            }
+        }
+        return hooked
     }
 
     private fun findFieldInHierarchy(startCls: Class<*>, name: String): Field? {
@@ -391,7 +548,37 @@ class CompactCallHeadsUpHook(
         return null
     }
 
-    private fun hookShadeExpandedConsumer(classLoader: ClassLoader, hunCls: Class<*>) {
+    private fun findFieldByTypeInHierarchy(startCls: Class<*>, targetType: Class<*>): Field? {
+        var cur: Class<*>? = startCls
+        while (cur != null && cur != Any::class.java) {
+            val f = cur.declaredFields.firstOrNull { targetType.isAssignableFrom(it.type) }
+                ?.apply { isAccessible = true }
+            if (f != null) return f
+            cur = cur.superclass
+        }
+        return null
+    }
+
+    private fun findMethodsInHierarchy(startCls: Class<*>, name: String): List<Method> {
+        val out = ArrayList<Method>()
+        val seen = HashSet<String>()
+        var cur: Class<*>? = startCls
+        while (cur != null && cur != Any::class.java) {
+            for (m in cur.declaredMethods) {
+                if (m.name == name) {
+                    val sig = "${m.name}(${m.parameterTypes.joinToString(",") { it.name }})"
+                    if (seen.add(sig)) {
+                        m.isAccessible = true
+                        out.add(m)
+                    }
+                }
+            }
+            cur = cur.superclass
+        }
+        return out
+    }
+
+    private fun hookShadeExpandedConsumer(classLoader: ClassLoader, hunCls: Class<*>): Boolean {
         for (i in 0..15) {
             val lambdaName = "com.android.systemui.statusbar.notification.headsup.HeadsUpManagerImpl\$\$ExternalSyntheticLambda$i"
             val lambdaCls = runCatching { Class.forName(lambdaName, false, classLoader) }.getOrNull()
@@ -423,8 +610,9 @@ class CompactCallHeadsUpHook(
                     res
                 }
             module.log(Log.INFO, TAG, "Hooked shade-collapse listener on $lambdaName")
-            break
+            return true
         }
+        return false
     }
 
     private fun captureActiveCallsBeforeUnpin(mgr: Any) {
@@ -498,18 +686,10 @@ class CompactCallHeadsUpHook(
                 false,
                 classLoader,
             )
-            rowEntryField = runCatching {
-                rowCls.getDeclaredField("mEntry").apply { isAccessible = true }
-            }.getOrNull()
-            rowIsHeadsUpField = runCatching {
-                rowCls.getDeclaredField("mIsHeadsUp").apply { isAccessible = true }
-            }.getOrNull()
-            rowUserReleaseHunField = runCatching {
-                rowCls.getDeclaredField("mUserReleaseHeadsUp").apply { isAccessible = true }
-            }.getOrNull()
-            rowHeadsUpMgrField = runCatching {
-                rowCls.getDeclaredField("mHeadsUpManager").apply { isAccessible = true }
-            }.getOrNull()
+            rowEntryField = findFieldInHierarchy(rowCls, "mEntry")
+            rowIsHeadsUpField = findFieldInHierarchy(rowCls, "mIsHeadsUp")
+            rowUserReleaseHunField = findFieldInHierarchy(rowCls, "mUserReleaseHeadsUp")
+            rowHeadsUpMgrField = findFieldInHierarchy(rowCls, "mHeadsUpManager")
 
             // Fix #3: Disable OriginOS Freeform / Small Window drag-launch on incoming call rows
             val supportFreeform = rowCls.getDeclaredMethod("supportFreeFormMode")
@@ -546,38 +726,46 @@ class CompactCallHeadsUpHook(
             )
 
             // Fix #2: Swiping horizontally on a floating call HUN only hides the HUN, keeping the notification in Shade!
-            val dismissMethod = swipeCls.getDeclaredMethod(
-                "dismiss",
-                View::class.java,
-                Float::class.javaPrimitiveType,
-            )
-            module.hook(dismissMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    val view = chain.getArg(0) as? View
-                    if (enabled && view != null && handleCallHunHorizontalSwipe(view, rowCls)) {
-                        return@intercept null
-                    }
-                    chain.proceed()
+            // Scan both NotificationSwipeHelper and superclass SwipeHelper for OS 5 / OS 6 / OS 7 compatibility.
+            var hooked = 0
+            val targets = buildList {
+                addAll(
+                    findMethodsInHierarchy(swipeCls, "dismiss").filter { m ->
+                        m.parameterCount >= 2 && View::class.java.isAssignableFrom(m.parameterTypes[0])
+                    },
+                )
+                val dismissChildAll = findMethodsInHierarchy(swipeCls, "dismissChild").filter { m ->
+                    m.parameterCount >= 2 && View::class.java.isAssignableFrom(m.parameterTypes[0])
                 }
-
-            val dismissChildMethod = swipeCls.getDeclaredMethod(
-                "dismissChild",
-                View::class.java,
-                Float::class.javaPrimitiveType,
-                Boolean::class.javaPrimitiveType,
-            )
-            module.hook(dismissChildMethod)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    val view = chain.getArg(0) as? View
-                    if (enabled && view != null && handleCallHunHorizontalSwipe(view, rowCls)) {
-                        return@intercept null
-                    }
-                    chain.proceed()
+                // Prefer the 3-arg (View, float, boolean) entry point; fall back to others if renamed/refactored
+                val threeArg = dismissChildAll.filter { it.parameterCount == 3 }
+                if (threeArg.isNotEmpty()) {
+                    addAll(threeArg)
+                } else {
+                    addAll(dismissChildAll.take(2))
                 }
+            }
 
-            module.log(Log.INFO, TAG, "Hooked NotificationSwipeHelper for call HUN swipe-to-hide")
+            for (m in targets) {
+                runCatching {
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val view = chain.getArg(0) as? View
+                            if (enabled && view != null && handleCallHunHorizontalSwipe(view, rowCls)) {
+                                return@intercept null
+                            }
+                            chain.proceed()
+                        }
+                    hooked++
+                }
+            }
+
+            if (hooked > 0) {
+                module.log(Log.INFO, TAG, "Hooked NotificationSwipeHelper for call HUN swipe-to-hide ($hooked methods)")
+            } else {
+                module.log(Log.WARN, TAG, "NotificationSwipeHelper: no dismiss/dismissChild methods found")
+            }
         }.onFailure { err ->
             module.log(Log.WARN, TAG, "NotificationSwipeHelper hook skipped: ${err.message}")
         }
@@ -603,9 +791,19 @@ class CompactCallHeadsUpHook(
         runCatching {
             val paramTypes = removeMethod.parameterTypes
             when {
+                paramTypes.size == 4 && paramTypes[1] == Boolean::class.javaPrimitiveType &&
+                    paramTypes[2] == Boolean::class.javaPrimitiveType && paramTypes[3] == String::class.java -> {
+                    // OS 7 / AOSP 17: removeNotification(String key, boolean releaseImmediately, boolean animate, String reason)
+                    removeMethod.invoke(mgr, key, true, true, "userSwipeCallHun")
+                }
                 paramTypes.size == 3 && paramTypes[1] == String::class.java -> {
                     // OS 6: removeNotification(String key, String reason, boolean ignoreEarliestRemovalTime)
                     removeMethod.invoke(mgr, key, "userSwipeCallHun", true)
+                }
+                paramTypes.size == 3 && paramTypes[1] == Boolean::class.javaPrimitiveType &&
+                    paramTypes[2] == String::class.java -> {
+                    // OS 7 / AOSP 17: removeNotification(String key, boolean releaseImmediately, String reason)
+                    removeMethod.invoke(mgr, key, true, "userSwipeCallHun")
                 }
                 paramTypes.size == 3 -> {
                     // OS 5 HeadsUpManagerPhone: removeNotification(String key, boolean releaseImmediately, boolean animate)
@@ -694,13 +892,28 @@ class CompactCallHeadsUpHook(
         }
     }
 
+    private fun resolveProviderFields(providerCls: Class<*>): Pair<Field?, Field?> {
+        return providerFieldsCache.getOrPut(providerCls) {
+            val pmField = findFieldInHierarchy(providerCls, "mPowerManager")
+                ?: findFieldInHierarchy(providerCls, "powerManager")
+                ?: findFieldByTypeInHierarchy(providerCls, PowerManager::class.java)
+            val sbField = findFieldInHierarchy(providerCls, "mStatusBarStateController")
+                ?: findFieldInHierarchy(providerCls, "statusBarStateController")
+                ?: providerCls.declaredFields.firstOrNull {
+                    it.type.simpleName.contains("StatusBarStateController", ignoreCase = true)
+                }?.apply { isAccessible = true }
+            pmField to sbField
+        }
+    }
+
     private fun isDeviceAwakeAndUnlocked(providerObj: Any?): Boolean {
         if (providerObj == null) return false
-        val pm = runCatching { powerManagerField?.get(providerObj) as? PowerManager }.getOrNull()
+        val (pmField, sbField) = resolveProviderFields(providerObj.javaClass)
+        val pm = runCatching { pmField?.get(providerObj) as? PowerManager }.getOrNull()
             ?: return false
         if (!pm.isInteractive) return false
 
-        val sbCtrl = runCatching { statusBarStateCtrlField?.get(providerObj) }.getOrNull()
+        val sbCtrl = runCatching { sbField?.get(providerObj) }.getOrNull()
             ?: return false
 
         val dreamingM = isDreamingMethod ?: sbCtrl.javaClass.getMethod("isDreaming").also {

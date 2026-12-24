@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.database.ContentObserver
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -20,6 +21,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.Settings
 import android.util.Log
 import android.view.Choreographer
 import android.view.Gravity
@@ -43,6 +45,7 @@ internal class StatusBarMarqueeOverlay(
     private val module: XposedInterface,
     private val statusBarHeightProvider: () -> Int,
     private val tintColorProvider: () -> Int,
+    private val customTypefaceProvider: () -> Typeface? = { null },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -60,6 +63,8 @@ internal class StatusBarMarqueeOverlay(
     @Volatile private var colorHex: String = ""
     @Volatile private var rgbMode: String = HookPreferences.SB_RGB_OFF
     @Volatile private var rgbSpeed: Int = 5
+    @Volatile private var showInLandscape: Boolean = true
+    @Volatile private var showInGame: Boolean = true
     @Volatile private var tornDown: Boolean = false
     @Volatile private var screenInteractive: Boolean = true
     @Volatile private var keyguardHiddenHint: Boolean = false
@@ -68,7 +73,16 @@ internal class StatusBarMarqueeOverlay(
     private var marqueeView: MarqueeStripView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var receiverRegistered: Boolean = false
+    private var gameModeObserverRegistered: Boolean = false
     private var lastTintColor: Int = Color.WHITE
+
+    private val gameModeObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean) {
+            if (!tornDown) {
+                updateVisibilityAndAnimation()
+            }
+        }
+    }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -112,7 +126,9 @@ internal class StatusBarMarqueeOverlay(
             key == HookPreferences.KEY_SB_MARQUEE_ALPHA_PCT ||
             key == HookPreferences.KEY_SB_MARQUEE_COLOR_HEX ||
             key == HookPreferences.KEY_SB_MARQUEE_RGB_MODE ||
-            key == HookPreferences.KEY_SB_MARQUEE_RGB_SPEED
+            key == HookPreferences.KEY_SB_MARQUEE_RGB_SPEED ||
+            key == HookPreferences.KEY_SB_MARQUEE_SHOW_LANDSCAPE ||
+            key == HookPreferences.KEY_SB_MARQUEE_SHOW_IN_GAME
     }
 
     fun reloadConfig(prefs: SharedPreferences?, mainFeatureEnabled: Boolean) {
@@ -167,6 +183,12 @@ internal class StatusBarMarqueeOverlay(
         rgbSpeed = runCatching {
             prefs.getInt(HookPreferences.KEY_SB_MARQUEE_RGB_SPEED, 5)
         }.getOrDefault(5).coerceIn(1, 10)
+        showInLandscape = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_SB_MARQUEE_SHOW_LANDSCAPE, true)
+        }.getOrDefault(true)
+        showInGame = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_SB_MARQUEE_SHOW_IN_GAME, true)
+        }.getOrDefault(true)
     }
 
     fun attachOrUpdate(ctx: Context?) {
@@ -191,7 +213,10 @@ internal class StatusBarMarqueeOverlay(
     fun onStatusBarLayoutChanged() {
         if (tornDown || marqueeView == null) return
         mainHandler.post {
-            if (!tornDown) updateWindowLayout()
+            if (!tornDown) {
+                updateWindowLayout()
+                updateVisibilityAndAnimation()
+            }
         }
     }
 
@@ -242,25 +267,41 @@ internal class StatusBarMarqueeOverlay(
     }
 
     private fun registerReceiverIfNeeded(ctx: Context) {
-        if (receiverRegistered) return
-        runCatching {
-            val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
-            screenInteractive = pm?.isInteractive ?: true
-            val filter = IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_USER_PRESENT)
-                addAction(Intent.ACTION_CONFIGURATION_CHANGED)
+        if (!receiverRegistered) {
+            runCatching {
+                val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                screenInteractive = pm?.isInteractive ?: true
+                val filter = IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_USER_PRESENT)
+                    addAction(Intent.ACTION_CONFIGURATION_CHANGED)
+                }
+                ctx.registerReceiver(screenReceiver, filter)
+                receiverRegistered = true
             }
-            ctx.registerReceiver(screenReceiver, filter)
-            receiverRegistered = true
+        }
+        if (!gameModeObserverRegistered) {
+            runCatching {
+                ctx.contentResolver.registerContentObserver(
+                    Settings.System.getUriFor("is_game_mode"),
+                    false,
+                    gameModeObserver,
+                )
+                gameModeObserverRegistered = true
+            }
         }
     }
 
     private fun unregisterReceiverIfNeeded(ctx: Context?) {
-        if (!receiverRegistered || ctx == null) return
-        runCatching { ctx.unregisterReceiver(screenReceiver) }
-        receiverRegistered = false
+        if (receiverRegistered && ctx != null) {
+            runCatching { ctx.unregisterReceiver(screenReceiver) }
+            receiverRegistered = false
+        }
+        if (gameModeObserverRegistered && ctx != null) {
+            runCatching { ctx.contentResolver.unregisterContentObserver(gameModeObserver) }
+            gameModeObserverRegistered = false
+        }
     }
 
     @SuppressLint("InlinedApi")
@@ -347,7 +388,10 @@ internal class StatusBarMarqueeOverlay(
         val ctx = hostContext ?: return
         val view = marqueeView ?: return
         val locked = isKeyguardLocked(ctx)
-        val shouldShow = shouldExist() && screenInteractive && !locked
+        val isLandscape = ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val inGame = !showInGame && isGameModeActive(ctx)
+        val allowedByLandscape = showInLandscape || !isLandscape
+        val shouldShow = shouldExist() && screenInteractive && !locked && allowedByLandscape && !inGame
         if (shouldShow) {
             if (view.visibility != View.VISIBLE) {
                 view.visibility = View.VISIBLE
@@ -360,6 +404,10 @@ internal class StatusBarMarqueeOverlay(
             }
         }
     }
+
+    private fun isGameModeActive(ctx: Context): Boolean = runCatching {
+        Settings.System.getInt(ctx.contentResolver, "is_game_mode", 0) == 1
+    }.getOrDefault(false)
 
     private fun isKeyguardLocked(ctx: Context): Boolean = runCatching {
         val km = ctx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
@@ -460,10 +508,11 @@ internal class StatusBarMarqueeOverlay(
             val scaledDensity = resources.displayMetrics.scaledDensity
             if (rebuildPaint) {
                 textPaint.textSize = textSp * scaledDensity
+                val baseTf = customTypefaceProvider() ?: Typeface.DEFAULT
                 textPaint.typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    Typeface.create(Typeface.DEFAULT, fontWeight.coerceIn(200, 900), false)
+                    Typeface.create(baseTf, fontWeight.coerceIn(200, 900), false)
                 } else {
-                    if (fontWeight >= 600) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                    if (fontWeight >= 600) Typeface.create(baseTf, Typeface.BOLD) else baseTf
                 }
             }
 

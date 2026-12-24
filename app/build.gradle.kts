@@ -24,8 +24,8 @@ android {
         applicationId = "io.github.doctor1911.originhooks"
         minSdk = 29
         targetSdk = 35
-        versionCode = 77
-        versionName = "3.4.6"
+        versionCode = 78
+        versionName = "3.4.7"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -96,7 +96,12 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.material3)
 
     implementation(libs.miuix.ui)
     implementation(libs.miuix.preference)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.androidx.palette.ktx)
 }

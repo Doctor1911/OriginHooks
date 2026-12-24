@@ -64,19 +64,20 @@ import com.originhooks.app.ui.LocalAppStrings
 import com.originhooks.app.util.VietnameseLunarCalendar
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import com.originhooks.app.ui.adaptive.Card
+import com.originhooks.app.ui.adaptive.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.originhooks.app.ui.adaptive.Scaffold
+import com.originhooks.app.ui.adaptive.Slider
+import com.originhooks.app.ui.adaptive.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.originhooks.app.ui.adaptive.TextButton
+import com.originhooks.app.ui.theme.originTopBarColor
+import com.originhooks.app.ui.adaptive.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import com.originhooks.app.ui.adaptive.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Calendar
 import java.util.Locale
@@ -178,14 +179,35 @@ fun CustomStatusBarSettingsScreen(
     var batteryUnit by remember {
         mutableStateOf(HookPreferences.getSbBatteryUnit(context, service))
     }
-    var batteryRefreshSec by remember {
-        mutableIntStateOf(HookPreferences.getSbBatteryRefreshSec(context, service))
+    var batteryRefreshMs by remember {
+        mutableIntStateOf(HookPreferences.getSbBatteryRefreshMs(context, service))
+    }
+    var tempRefreshMs by remember {
+        mutableIntStateOf(HookPreferences.getSbTempRefreshMs(context, service))
+    }
+    var cpuRefreshMs by remember {
+        mutableIntStateOf(HookPreferences.getSbCpuRefreshMs(context, service))
+    }
+    var cpuFreqRefreshMs by remember {
+        mutableIntStateOf(HookPreferences.getSbCpuFreqRefreshMs(context, service))
+    }
+    var gpuRefreshMs by remember {
+        mutableIntStateOf(HookPreferences.getSbGpuRefreshMs(context, service))
     }
     var showTemp by remember {
         mutableStateOf(HookPreferences.isSbShowTemp(context, service))
     }
     var showPower by remember {
         mutableStateOf(HookPreferences.isSbShowPower(context, service))
+    }
+    var showCpu by remember {
+        mutableStateOf(HookPreferences.isSbShowCpu(context, service))
+    }
+    var showCpuFreq by remember {
+        mutableStateOf(HookPreferences.isSbShowCpuFreq(context, service))
+    }
+    var showGpu by remember {
+        mutableStateOf(HookPreferences.isSbShowGpu(context, service))
     }
     var showFps by remember {
         mutableStateOf(HookPreferences.isSbShowFps(context, service))
@@ -304,6 +326,9 @@ fun CustomStatusBarSettingsScreen(
             if (showPower) {
                 add(if (batteryUnit == HookPreferences.SB_BATTERY_UNIT_MA) "-720mA" else "-2.8W")
             }
+            if (showCpu) add("CPU24%")
+            if (showCpuFreq) add("2.85GHz")
+            if (showGpu) add("GPU18%")
             if (showFps) add("120FPS")
         }.joinToString(" ").ifEmpty { "34.2°C" }
         else -> ""
@@ -314,6 +339,7 @@ fun CustomStatusBarSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                color = originTopBarColor(),
                 title = strings.sbEditorTitle,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -892,51 +918,6 @@ fun CustomStatusBarSettingsScreen(
                             )
                         }
                     }
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = strings.sbBatteryRefreshTitle,
-                                style = MiuixTheme.textStyles.body1,
-                                color = MiuixTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "${batteryRefreshSec}s",
-                                style = MiuixTheme.textStyles.body2,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MiuixTheme.colorScheme.primary,
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = strings.sbBatteryRefreshDesc,
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Slider(
-                            value = batteryRefreshSec.toFloat(),
-                            onValueChange = { raw ->
-                                val next = raw.roundToInt().coerceIn(1, 30)
-                                if (next != batteryRefreshSec) {
-                                    batteryRefreshSec = next
-                                    HookPreferences.setSbBatteryRefreshSec(context, service, next)
-                                }
-                            },
-                            valueRange = 1f..30f,
-                            steps = 28,
-                        )
-                    }
                 }
             }
 
@@ -1088,6 +1069,7 @@ fun CustomStatusBarSettingsScreen(
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                                 Spacer(Modifier.height(8.dp))
+                                val activeMetricsCount = listOf(showTemp, showPower, showCpu, showCpuFreq, showGpu, showFps).count { it }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1096,7 +1078,7 @@ fun CustomStatusBarSettingsScreen(
                                         title = strings.sbBatteryItemTemp,
                                         selected = showTemp,
                                         onClick = {
-                                            if (!showTemp || showPower || showFps) {
+                                            if (!showTemp || activeMetricsCount > 1) {
                                                 showTemp = !showTemp
                                                 HookPreferences.setSbShowTemp(context, service, showTemp)
                                             }
@@ -1113,7 +1095,7 @@ fun CustomStatusBarSettingsScreen(
                                         title = strings.sbBatteryItemPower,
                                         selected = showPower,
                                         onClick = {
-                                            if (!showPower || showTemp || showFps) {
+                                            if (!showPower || activeMetricsCount > 1) {
                                                 showPower = !showPower
                                                 HookPreferences.setSbShowPower(context, service, showPower)
                                             }
@@ -1130,7 +1112,7 @@ fun CustomStatusBarSettingsScreen(
                                         title = strings.sbBatteryItemFps,
                                         selected = showFps,
                                         onClick = {
-                                            if (!showFps || showTemp || showPower) {
+                                            if (!showFps || activeMetricsCount > 1) {
                                                 showFps = !showFps
                                                 HookPreferences.setSbShowFps(context, service, showFps)
                                             }
@@ -1144,39 +1126,121 @@ fun CustomStatusBarSettingsScreen(
                                             ),
                                     )
                                 }
-                                if (showFps) {
-                                    Spacer(Modifier.height(12.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = strings.sbFpsRefreshTitle,
-                                            style = MiuixTheme.textStyles.body2,
-                                            color = MiuixTheme.colorScheme.onSurface,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            text = String.format(Locale.US, "%.1fs", fpsRefreshMs / 1000f),
-                                            style = MiuixTheme.textStyles.body2,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MiuixTheme.colorScheme.primary,
-                                        )
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Slider(
-                                        value = fpsRefreshMs.toFloat(),
-                                        onValueChange = { raw ->
-                                            val snapped = ((raw / 100f).roundToInt() * 100).coerceIn(200, 3000)
-                                            if (snapped != fpsRefreshMs) {
-                                                fpsRefreshMs = snapped
-                                                HookPreferences.setSbFpsRefreshMs(context, service, snapped)
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    SideSegmentTab(
+                                        title = "CPU %",
+                                        selected = showCpu,
+                                        onClick = {
+                                            if (!showCpu || activeMetricsCount > 1) {
+                                                showCpu = !showCpu
+                                                HookPreferences.setSbShowCpu(context, service, showCpu)
                                             }
                                         },
-                                        valueRange = 200f..3000f,
-                                        steps = 27,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(
+                                                width = 1.dp,
+                                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                                shape = RoundedCornerShape(12.dp),
+                                            ),
+                                    )
+                                    SideSegmentTab(
+                                        title = "CPU GHz",
+                                        selected = showCpuFreq,
+                                        onClick = {
+                                            if (!showCpuFreq || activeMetricsCount > 1) {
+                                                showCpuFreq = !showCpuFreq
+                                                HookPreferences.setSbShowCpuFreq(context, service, showCpuFreq)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(
+                                                width = 1.dp,
+                                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                                shape = RoundedCornerShape(12.dp),
+                                            ),
+                                    )
+                                    SideSegmentTab(
+                                        title = "GPU %",
+                                        selected = showGpu,
+                                        onClick = {
+                                            if (!showGpu || activeMetricsCount > 1) {
+                                                showGpu = !showGpu
+                                                HookPreferences.setSbShowGpu(context, service, showGpu)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(
+                                                width = 1.dp,
+                                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                                shape = RoundedCornerShape(12.dp),
+                                            ),
+                                    )
+                                }
+                                if (showTemp) {
+                                    MetricRefreshMsSlider(
+                                        title = strings.sbTempRefreshTitle,
+                                        intervalMs = tempRefreshMs,
+                                        onIntervalMsChange = { next ->
+                                            tempRefreshMs = next
+                                            HookPreferences.setSbTempRefreshMs(context, service, next)
+                                        },
+                                    )
+                                }
+                                if (showPower) {
+                                    MetricRefreshMsSlider(
+                                        title = strings.sbPowerRefreshTitle,
+                                        intervalMs = batteryRefreshMs,
+                                        onIntervalMsChange = { next ->
+                                            batteryRefreshMs = next
+                                            HookPreferences.setSbBatteryRefreshMs(context, service, next)
+                                        },
+                                    )
+                                }
+                                if (showCpu) {
+                                    MetricRefreshMsSlider(
+                                        title = strings.sbCpuRefreshTitle,
+                                        intervalMs = cpuRefreshMs,
+                                        onIntervalMsChange = { next ->
+                                            cpuRefreshMs = next
+                                            HookPreferences.setSbCpuRefreshMs(context, service, next)
+                                        },
+                                    )
+                                }
+                                if (showCpuFreq) {
+                                    MetricRefreshMsSlider(
+                                        title = strings.sbCpuFreqRefreshTitle,
+                                        intervalMs = cpuFreqRefreshMs,
+                                        onIntervalMsChange = { next ->
+                                            cpuFreqRefreshMs = next
+                                            HookPreferences.setSbCpuFreqRefreshMs(context, service, next)
+                                        },
+                                    )
+                                }
+                                if (showGpu) {
+                                    MetricRefreshMsSlider(
+                                        title = strings.sbGpuRefreshTitle,
+                                        intervalMs = gpuRefreshMs,
+                                        onIntervalMsChange = { next ->
+                                            gpuRefreshMs = next
+                                            HookPreferences.setSbGpuRefreshMs(context, service, next)
+                                        },
+                                    )
+                                }
+                                if (showFps) {
+                                    MetricRefreshMsSlider(
+                                        title = strings.sbFpsRefreshTitle,
+                                        intervalMs = fpsRefreshMs,
+                                        onIntervalMsChange = { next ->
+                                            fpsRefreshMs = next
+                                            HookPreferences.setSbFpsRefreshMs(context, service, next)
+                                        },
                                     )
                                 }
                             }
@@ -2160,6 +2224,85 @@ private fun StatusBarOffsetSliderRow(
             steps = (maxDp - minDp - 1).coerceAtLeast(0),
         )
     }
+}
+
+@Composable
+private fun MetricRefreshMsSlider(
+    title: String,
+    intervalMs: Int,
+    onIntervalMsChange: (Int) -> Unit,
+) {
+    val clamped = ((intervalMs + 50) / 100 * 100).coerceIn(500, 10000)
+    Spacer(Modifier.height(12.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(MiuixTheme.colorScheme.secondaryContainer)
+                    .clickable(enabled = clamped > 500) {
+                        onIntervalMsChange((clamped - 100).coerceIn(500, 10000))
+                    }
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "−",
+                    style = MiuixTheme.textStyles.body2,
+                    fontWeight = FontWeight.Bold,
+                    color = if (clamped > 500) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface,
+                )
+            }
+            Text(
+                text = String.format(Locale.US, "%.1fs", clamped / 1000f),
+                style = MiuixTheme.textStyles.body2,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.primary,
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(MiuixTheme.colorScheme.secondaryContainer)
+                    .clickable(enabled = clamped < 10000) {
+                        onIntervalMsChange((clamped + 100).coerceIn(500, 10000))
+                    }
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "+",
+                    style = MiuixTheme.textStyles.body2,
+                    fontWeight = FontWeight.Bold,
+                    color = if (clamped < 10000) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface,
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Slider(
+        value = clamped / 1000f,
+        onValueChange = { raw ->
+            val snapped = ((raw * 10f).roundToInt() * 100).coerceIn(500, 10000)
+            if (snapped != clamped) {
+                onIntervalMsChange(snapped)
+            }
+        },
+        valueRange = 0.5f..10.0f,
+    )
 }
 
 @Composable

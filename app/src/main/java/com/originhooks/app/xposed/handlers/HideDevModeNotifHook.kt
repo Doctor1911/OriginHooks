@@ -1065,22 +1065,24 @@ class SysNotifUnlockUiHook(
             }
         }
 
-        // 3. BasePrefFragment.isChannelConfigurable -> true (OS 5 & OS 6)
-        runCatching {
-            val cls = Class.forName(
-                "com.vivo.systemui.statusbar.notification.settings.channels.BasePrefFragment",
-                false,
-                classLoader,
-            )
-            for (m in cls.declaredMethods) {
-                if (m.name == "isChannelConfigurable" && m.returnType == Boolean::class.javaPrimitiveType) {
-                    module.hook(m)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                        .intercept { chain ->
-                            if (isUnlockActive()) return@intercept true
-                            chain.proceed()
-                        }
-                    hooks++
+        // 3. isChannelConfigurable -> true (OS 5 & OS 6: BasePrefFragment; OS 7: NotificationPreferenceController)
+        val configurableClasses = arrayOf(
+            "com.vivo.systemui.statusbar.notification.settings.channels.BasePrefFragment",
+            "com.vivo.systemui.statusbar.notification.settings.channels.controllers.NotificationPreferenceController",
+        )
+        for (name in configurableClasses) {
+            runCatching {
+                val cls = Class.forName(name, false, classLoader)
+                for (m in cls.declaredMethods) {
+                    if (m.name == "isChannelConfigurable" && m.returnType == Boolean::class.javaPrimitiveType) {
+                        module.hook(m)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                if (isUnlockActive()) return@intercept true
+                                chain.proceed()
+                            }
+                        hooks++
+                    }
                 }
             }
         }
