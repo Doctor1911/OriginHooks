@@ -34,6 +34,8 @@ object FeatureRegistry {
     const val FEATURE_ISLAND_ALL_APPS = "island_all_apps"
     const val FEATURE_UNIVERSAL_BADGE = "universal_badge"
     const val FEATURE_CHAT_BUBBLES = "chat_bubbles"
+    const val FEATURE_HIDE_ROTATION_SUGGESTION = "hide_rotation_suggestion"
+    const val FEATURE_HIDE_DEVICE_ADMINS = "hide_device_admins"
     const val FEATURE_MULTI_AUDIO_FOCUS = "multi_audio_focus"
     const val FEATURE_KEEP_LOCKSCREEN_NOTIF = "keep_lockscreen_notif"
     const val FEATURE_CUSTOM_STATUS_BAR = "custom_status_bar"
@@ -59,6 +61,11 @@ object FeatureRegistry {
     const val FEATURE_SAFE_MEDIA_VOLUME_UNLOCK = "safe_media_volume_unlock"
     const val FEATURE_MUSIC_ISLAND_VISUALIZER = "music_island_visualizer"
     const val FEATURE_ISLAND_MUSIC_PLAY_PANEL = "island_music_play_panel"
+    const val FEATURE_EXTINGUISH_SCREEN_OFF = "extinguish_screen_off"
+    const val FEATURE_ISLAND_GLOW = "island_glow"
+    const val FEATURE_ISLAND_LYRIC_STRIP = "island_lyric_strip"
+    const val FEATURE_ISLAND_SYSTEM_EVENTS = "island_system_events"
+    const val FEATURE_ISLAND_AOD_MUSIC = "island_aod_music"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -75,6 +82,7 @@ object FeatureRegistry {
     const val PKG_SETTINGS = "com.android.settings"
     const val PKG_VIVO_SPS = "com.vivo.sps"
     const val PKG_VIVO_MUSIC_WIDGET = "com.vivo.musicwidgetmix"
+    const val PKG_VIVO_AOD = "com.vivo.aod"
     const val PKG_VIVO_GAMECUBE = "com.vivo.gamecube"
     const val PKG_PACKAGE_INSTALLER = "com.android.packageinstaller"
 
@@ -134,6 +142,7 @@ object FeatureRegistry {
             targetAppLabel = "System Update",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featBlockOtaTitle },
             descriptionProvider = { it.featBlockOtaDesc },
@@ -170,7 +179,6 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featDevNotifTitle },
             descriptionProvider = { it.featDevNotifDesc },
@@ -245,7 +253,6 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
-            badge = FeatureBadge.FIX,
             titleProvider = { it.featCallBannerTitle },
             descriptionProvider = { it.featCallBannerDesc },
             lsposedInstructionProvider = { it.featCallBannerLsposedHint },
@@ -360,7 +367,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_ISLAND_ALL_APPS,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.ISLAND,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -390,10 +397,24 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featChatBubblesTitle },
             descriptionProvider = { it.featChatBubblesDesc },
             lsposedInstructionProvider = { it.featChatBubblesLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_HIDE_ROTATION_SUGGESTION,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = false,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featHideRotationSuggestionTitle },
+            descriptionProvider = { it.featHideRotationSuggestionDesc },
+            lsposedInstructionProvider = { it.featHideRotationSuggestionLsposedHint },
         ),
         HookFeature(
             id = FEATURE_MULTI_AUDIO_FOCUS,
@@ -406,6 +427,19 @@ object FeatureRegistry {
             titleProvider = { it.featMultiAudioTitle },
             descriptionProvider = { it.featMultiAudioDesc },
             lsposedInstructionProvider = { it.featMultiAudioLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_HIDE_DEVICE_ADMINS,
+            category = FeatureCategory.SYSTEM_NETWORK,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featHideDeviceAdminsTitle },
+            descriptionProvider = { it.featHideDeviceAdminsDesc },
+            lsposedInstructionProvider = { it.featHideDeviceAdminsLsposedHint },
         ),
         HookFeature(
             id = FEATURE_KEEP_LOCKSCREEN_NOTIF,
@@ -450,6 +484,7 @@ object FeatureRegistry {
             targetAppLabel = "GameCube",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featRogHudTitle },
             descriptionProvider = { it.featRogHudDesc },
@@ -462,7 +497,6 @@ object FeatureRegistry {
             targetAppLabel = "GameCube",
             requiresLsposed = true,
             hasSettings = false,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featGameCubeUnlockTitle },
             descriptionProvider = { it.featGameCubeUnlockDesc },
@@ -475,7 +509,6 @@ object FeatureRegistry {
             targetAppLabel = "GameCube",
             requiresLsposed = true,
             hasSettings = false,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featPanelTempsTitle },
             descriptionProvider = { it.featPanelTempsDesc },
@@ -488,11 +521,23 @@ object FeatureRegistry {
             targetAppLabel = "GameCube",
             requiresLsposed = true,
             hasSettings = false,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featPerfStatsTitle },
             descriptionProvider = { it.featPerfStatsDesc },
             lsposedInstructionProvider = { it.featPerfStatsLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_EXTINGUISH_SCREEN_OFF,
+            category = FeatureCategory.GAMES,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featExtinguishTitle },
+            descriptionProvider = { it.featExtinguishDesc },
+            lsposedInstructionProvider = { it.featExtinguishLsposedHint },
         ),
         HookFeature(
             id = FEATURE_AUTO_BYPASS_CHARGE,
@@ -573,7 +618,6 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featSysFontTitle },
             descriptionProvider = { it.featSysFontDesc },
@@ -586,7 +630,7 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.NEW,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featCrtScreenOffTitle },
             descriptionProvider = { it.featCrtScreenOffDesc },
@@ -599,7 +643,6 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featPowerMenuTitle },
             descriptionProvider = { it.featPowerMenuDesc },
@@ -607,12 +650,11 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_ISLAND_LSPOSED_NOTIF,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.ISLAND,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = false,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featLsposedIslandTitle },
             descriptionProvider = { it.featLsposedIslandDesc },
@@ -625,7 +667,6 @@ object FeatureRegistry {
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = false,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featNotifGapFixTitle },
             descriptionProvider = { it.featNotifGapFixDesc },
@@ -633,12 +674,11 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_MUSIC_COVER_FLIP,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.ISLAND,
             targetPackage = PKG_VIVO_MUSIC_WIDGET,
             targetAppLabel = "Origin Player",
             requiresLsposed = true,
             hasSettings = false,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featMusicCoverFlipTitle },
             descriptionProvider = { it.featMusicCoverFlipDesc },
@@ -651,7 +691,6 @@ object FeatureRegistry {
             targetAppLabel = "Settings",
             requiresLsposed = true,
             hasSettings = false,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featSettingsHomeEntryTitle },
             descriptionProvider = { it.featSettingsHomeEntryDesc },
@@ -664,7 +703,6 @@ object FeatureRegistry {
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featSignalStackTitle },
             descriptionProvider = { it.featSignalStackDesc },
@@ -677,11 +715,62 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = false,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featSafeMediaVolumeTitle },
             descriptionProvider = { it.featSafeMediaVolumeDesc },
             lsposedInstructionProvider = { it.featSafeMediaVolumeLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_ISLAND_SYSTEM_EVENTS,
+            category = FeatureCategory.ISLAND,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featIslandSysEventsTitle },
+            descriptionProvider = { it.featIslandSysEventsDesc },
+            lsposedInstructionProvider = { it.featIslandSysEventsLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_ISLAND_GLOW,
+            category = FeatureCategory.ISLAND,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featIslandGlowTitle },
+            descriptionProvider = { it.featIslandGlowDesc },
+            lsposedInstructionProvider = { it.featIslandGlowLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_ISLAND_AOD_MUSIC,
+            category = FeatureCategory.ISLAND,
+            targetPackage = PKG_VIVO_AOD,
+            targetAppLabel = "Always-On Display",
+            requiresLsposed = true,
+            hasSettings = false,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featIslandAodMusicTitle },
+            descriptionProvider = { it.featIslandAodMusicDesc },
+            lsposedInstructionProvider = { it.featIslandAodMusicLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_ISLAND_LYRIC_STRIP,
+            category = FeatureCategory.ISLAND,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featLyricStripTitle },
+            descriptionProvider = { it.featLyricStripDesc },
+            lsposedInstructionProvider = { it.featLyricStripLsposedHint },
         ),
     )
 

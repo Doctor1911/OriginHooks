@@ -7,12 +7,17 @@ import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
 
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+
 /**
  * Feature #5: Replaces the KernelSU block_vivo_ota system.prop module with pure LSPosed hooks.
  *
- * - Inside com.bbk.updater: transforms ro.vivo.product.version.incremental (e.g. 16.1.20.1.W10.V000L1
- *   -> 16.1.20.999) so Vivo OTA believes the device is already on a newer build, without faking the
- *   build version system-wide.
+ * - Inside com.bbk.updater: transforms Vivo/iQOO OTA version properties (e.g.
+ *   `ro.vivo.product.version.incremental` `16.1.20.1.W10.V000L1` -> `16.999.999.999`, or
+ *   `PD2463_A_16.1.20.1.W10.V000L1` -> `PD2463_A_16.999.999.999`) so Vivo OTA stays blocked
+ *   across all future minor/patch builds of the same major OriginOS/Funtouch release without
+ *   altering the system version seen by Settings or other apps.
  * - Inside com.bbk.updater & com.vivo.daemonService: optionally hides abnormal storage space
  *   (ro.vendor.seed.notification.isEnable_2 = 0) and device error notifications
  *   (ro.vendor.seed.notification.isEnable_1 / isEnable_3 = 0).
@@ -25,6 +30,8 @@ class BlockVivoOtaHook(
     private val enabledKey = HookPreferences.featureEnabledKey(
         FeatureRegistry.FEATURE_BLOCK_VIVO_OTA,
     )
+    private val loggedSpoofKeys: MutableSet<String> =
+        Collections.newSetFromMap(ConcurrentHashMap())
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     fun install() {
@@ -82,11 +89,17 @@ class BlockVivoOtaHook(
     ): String? {
         if (key == null || !isEnabled()) return null
 
-        if (key == PROP_INCREMENTAL_VERSION && packageName == FeatureRegistry.PKG_BBK_UPDATER) {
+        if (key in OTA_VERSION_PROPS && packageName == FeatureRegistry.PKG_BBK_UPDATER) {
             val realVal = originalProvider().orEmpty()
-            val forged = transformOtaVersion(realVal)
+            val forged = if (key == PROP_INCREMENTAL_VERSION) {
+                transformOtaVersionNumeric(realVal)
+            } else {
+                transformOtaVersion(realVal)
+            }
             if (forged != null && forged != realVal) {
-                module.log(Log.INFO, TAG, "Spoofed $PROP_INCREMENTAL_VERSION: $realVal -> $forged")
+                if (loggedSpoofKeys.add(key)) {
+                    module.log(Log.INFO, TAG, "Spoofed $key: $realVal -> $forged")
+                }
                 return forged
             }
             return realVal
@@ -128,13 +141,38 @@ class BlockVivoOtaHook(
         const val PROP_SEED_NOTIF_SPACE = "ro.vendor.seed.notification.isEnable_2"
         const val PROP_SEED_NOTIF_DEVICE_3 = "ro.vendor.seed.notification.isEnable_3"
 
-        private val VERSION_PREFIX_REGEX = Regex("""^(\d+\.\d+\.\d+)(\..*)?$""")
+        private val OTA_VERSION_PROPS = setOf(
+            PROP_INCREMENTAL_VERSION,
+            "ro.vivo.product.version",
+            "ro.vivo.system.product.version",
+            "ro.build.version.bbk",
+            "ro.vivo.build.version.incremental",
+            "ro.vivo.build.version",
+            "ro.vivo.carton.version",
+            "ro.vivo.default.version",
+            "ro.vivo.dyn.product.version",
+            "ro.vivo.dyn.software.version",
+        )
+
+        // Matches numeric builds (`16.1.20.1.W10.V000L1`) and prefixed Vivo/Funtouch builds
+        // (`PD2463_A_16.1.20.1.W10.V000L1`), lifting to `<prefix><MAJOR>.999.999.999`.
+        private val VERSION_MAJOR_REGEX = Regex("""^(.*?(?:^|[^0-9.]))?(\d+)\.\d+(?:\.\d+)*(?:[._-].*)?$""")
 
         fun transformOtaVersion(raw: String): String? {
             val clean = raw.trim()
             if (clean.isEmpty()) return null
-            val match = VERSION_PREFIX_REGEX.matchEntire(clean) ?: return null
-            return "${match.groupValues[1]}.999"
+            val match = VERSION_MAJOR_REGEX.matchEntire(clean) ?: return null
+            val prefix = match.groupValues[1]
+            val major = match.groupValues[2]
+            return "$prefix$major.999.999.999"
+        }
+
+        fun transformOtaVersionNumeric(raw: String): String? {
+            val clean = raw.trim()
+            if (clean.isEmpty()) return null
+            val match = VERSION_MAJOR_REGEX.matchEntire(clean) ?: return null
+            val major = match.groupValues[2]
+            return "$major.999.999.999"
         }
     }
 }

@@ -1,14 +1,19 @@
 package com.originhooks.app.xposed.handlers
 
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
@@ -20,6 +25,7 @@ import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.matchers.ClassMatcher
 import org.luckypray.dexkit.query.matchers.MethodMatcher
 import org.luckypray.dexkit.result.MethodData
+import java.lang.ref.WeakReference
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -42,8 +48,10 @@ class MusicIslandHook(
 
     @Volatile private var enabled: Boolean = false
     @Volatile private var musicEnabled: Boolean = true
+    @Volatile private var lockscreenEnabled: Boolean = true
     @Volatile private var allAppsMode: Boolean = false
     @Volatile private var userSelectedPackages: Set<String> = emptySet()
+    @Volatile private var musicBlacklist: Set<String> = emptySet()
 
     private val dynamicDiscoveredPackages: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val hookedClassLoaders: MutableSet<ClassLoader> =
@@ -64,7 +72,7 @@ class MusicIslandHook(
     ) : ArrayList<String>(backing) {
         override fun contains(element: String): Boolean {
             if (isActive()) {
-                return element.isNotEmpty() && !isIgnoredPackage(element)
+                return element.isNotEmpty() && !isIgnoredPackage(element) && !isBlockedByPin(element)
             }
             return super.contains(element)
         }
@@ -74,11 +82,34 @@ class MusicIslandHook(
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     private val deoptimizedMethods: MutableSet<Method> =
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val listenerWrappers: MutableMap<MediaSessionManager.OnActiveSessionsChangedListener, MediaSessionManager.OnActiveSessionsChangedListener> =
+        Collections.synchronizedMap(WeakHashMap())
+    private val capturedSessionListeners: MutableList<WeakReference<MediaSessionManager.OnActiveSessionsChangedListener>> =
+        Collections.synchronizedList(ArrayList())
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var pinReceiver: BroadcastReceiver? = null
+    @Volatile private var pinReceiverCtx: Context? = null
+    @Volatile private var capturedListenerComponent: ComponentName? = null
+    @Volatile private var musicWidgetMixServiceRef: WeakReference<Any>? = null
+    @Volatile private var switchMusicControllerMethod: java.lang.reflect.Method? = null
+    @Volatile private var sourceChangeEventClass: Class<*>? = null
+    @Volatile private var eventBusGetDefaultMethod: java.lang.reflect.Method? = null
+    @Volatile private var eventBusPostMethod: java.lang.reflect.Method? = null
+    @Volatile private var islandNotifMgrClass: Class<*>? = null
+    @Volatile private var islandNotifMgrRef: WeakReference<Any>? = null
+    @Volatile private var islandNotifMgrCancelMethod: java.lang.reflect.Method? = null
+    @Volatile private var cancellingIdle: Boolean = false
+    @Volatile private var forcePlayStateForSwitchPkg: String? = null
+    @Volatile private var forcePlayStateUntilMs: Long = 0L
+    @Volatile private var pinSwapInFlightPkg: String? = null
+    private val bypassSessionPinFilter = ThreadLocal<Boolean>()
+    @Volatile var onPinChanged: (() -> Unit)? = null
 
     fun install(classLoader: ClassLoader, appInfo: ApplicationInfo?) {
         if (!hookedClassLoaders.add(classLoader)) return
         reloadConfig()
         hookMediaSessionManager()
+        ensurePinReceiverRegistered()
         hookMusicListUtils(classLoader)
         hookMainApplication(classLoader)
         installViaDexKit(classLoader, appInfo?.sourceDir, spsMode = false)
@@ -91,8 +122,36 @@ class MusicIslandHook(
     fun installSpsPlugin(classLoader: ClassLoader, dexPath: String?) {
         if (!hookedClassLoaders.add(classLoader)) return
         reloadConfig()
+        ensurePinReceiverRegistered()
         hookMusicListUtils(classLoader)
         installViaDexKit(classLoader, dexPath, spsMode = true)
+    }
+
+    fun cleanupForHotReload() {
+        enabled = false
+        mainHandler.removeCallbacksAndMessages(null)
+        pinReceiver?.let { r ->
+            runCatching { pinReceiverCtx?.unregisterReceiver(r) }
+        }
+        pinReceiver = null
+        pinReceiverCtx = null
+        capturedListenerComponent = null
+        musicWidgetMixServiceRef = null
+        switchMusicControllerMethod = null
+        sourceChangeEventClass = null
+        eventBusGetDefaultMethod = null
+        eventBusPostMethod = null
+        islandNotifMgrClass = null
+        islandNotifMgrRef = null
+        islandNotifMgrCancelMethod = null
+        cancellingIdle = false
+        forcePlayStateForSwitchPkg = null
+        forcePlayStateUntilMs = 0L
+        pinSwapInFlightPkg = null
+        pinnedMediaPkg = null
+        capturedSessionListeners.clear()
+        listenerWrappers.clear()
+        onPinChanged = null
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -100,7 +159,9 @@ class MusicIslandHook(
             key == enabledKey ||
             key == HookPreferences.KEY_ISLAND_ALL_MODE ||
             key == HookPreferences.KEY_ISLAND_APP_LIST ||
-            key == HookPreferences.KEY_ISLAND_MUSIC_ENABLED
+            key == HookPreferences.KEY_ISLAND_MUSIC_ENABLED ||
+            key == HookPreferences.KEY_ISLAND_MUSIC_LOCKSCREEN ||
+            key == HookPreferences.KEY_ISLAND_MUSIC_BLACKLIST
         ) {
             reloadConfig()
             mainAppClass?.let { injectIntoMainApplicationLists(it) }
@@ -119,11 +180,17 @@ class MusicIslandHook(
         musicEnabled = runCatching {
             prefs.getBoolean(HookPreferences.KEY_ISLAND_MUSIC_ENABLED, true)
         }.getOrDefault(true)
+        lockscreenEnabled = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_ISLAND_MUSIC_LOCKSCREEN, true)
+        }.getOrDefault(true)
         allAppsMode = runCatching {
             prefs.getBoolean(HookPreferences.KEY_ISLAND_ALL_MODE, false)
         }.getOrDefault(false)
         userSelectedPackages = HookPreferences.parsePackageSet(
             runCatching { prefs.getString(HookPreferences.KEY_ISLAND_APP_LIST, "") }.getOrNull(),
+        )
+        musicBlacklist = HookPreferences.parsePackageSet(
+            runCatching { prefs.getString(HookPreferences.KEY_ISLAND_MUSIC_BLACKLIST, "") }.getOrNull(),
         )
     }
 
@@ -134,18 +201,30 @@ class MusicIslandHook(
         out.addAll(DEFAULT_MUSIC_PLAYERS)
         out.addAll(userSelectedPackages)
         out.addAll(dynamicDiscoveredPackages)
+        out.removeAll { isIgnoredPackage(it) }
         return out
     }
 
     private fun isIgnoredPackage(pkg: String): Boolean {
         val basePkg = pkg.substringBefore(':')
-        return basePkg in EXCLUDED_PACKAGES || basePkg.startsWith("com.android.internal")
+        return basePkg in EXCLUDED_PACKAGES ||
+            basePkg in musicBlacklist ||
+            basePkg.startsWith("com.android.internal")
+    }
+
+    private fun isBlockedByPin(pkg: String?): Boolean {
+        val pinned = pinnedMediaPkg?.takeIf { it.isNotEmpty() } ?: return false
+        if (pkg.isNullOrBlank()) return false
+        val basePkg = pkg.substringBefore(':')
+        if (basePkg == FeatureRegistry.PKG_VIVO_MUSIC_WIDGET) return false
+        return !basePkg.equals(pinned, ignoreCase = true)
     }
 
     private fun isAllowedMusicPackage(ctx: Context?, pkg: String?): Boolean {
         if (!isActive() || pkg.isNullOrBlank()) return false
         val basePkg = pkg.substringBefore(':')
         if (isIgnoredPackage(basePkg)) return false
+        if (isBlockedByPin(basePkg)) return false
         // Vivo Tool strategy: allow all non-ignored media/audio apps on Origin Island
         // (system/call/internal packages are excluded by isIgnoredPackage).
         if (basePkg !in FIRST_PARTY_ALREADY_SUPPORTED) {
@@ -316,7 +395,8 @@ class MusicIslandHook(
         }
         for (md in listGetters) {
             runCatching {
-                hookAcceptAllListGetter(md.getMethodInstance(cl))
+                val isLockList = lockScreenPlayersList != null && md.descriptor == lockScreenPlayersList.descriptor
+                hookAcceptAllListGetter(md.getMethodInstance(cl), requireLockscreen = isLockList)
                 allHookedData.add(md)
             }
         }
@@ -328,14 +408,14 @@ class MusicIslandHook(
         return allHookedData
     }
 
-    private fun hookAcceptAllListGetter(m: Method) {
+    private fun hookAcceptAllListGetter(m: Method, requireLockscreen: Boolean = false) {
         if (!hookedMethods.add(m)) return
         m.isAccessible = true
         module.hook(m)
             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
             .intercept { chain ->
                 val res = chain.proceed()
-                if (isActive() && res is List<*> && res !is AcceptAllMusicList) {
+                if (isActive() && (!requireLockscreen || lockscreenEnabled) && res is List<*> && res !is AcceptAllMusicList) {
                     @Suppress("UNCHECKED_CAST")
                     return@intercept AcceptAllMusicList(res as List<String>)
                 }
@@ -679,7 +759,7 @@ class MusicIslandHook(
                     }
                 }
 
-                // 6. MusicWidgetMixService thirdPlayState fix
+                // 6. MusicWidgetMixService thirdPlayState fix + pin-switch hook
                 val serviceStateMethods = bridge.findMethod(
                     FindMethod.create()
                         .matcher(
@@ -696,9 +776,19 @@ class MusicIslandHook(
                 serviceStateMethods.forEach { md ->
                     runCatching {
                         val m = md.getMethodInstance(cl)
+                        if (switchMusicControllerMethod == null ||
+                            runCatching { md.usingStrings.any { it.contains("switchMusicController") } }.getOrDefault(false)
+                        ) {
+                            switchMusicControllerMethod = m
+                        }
                         hookServicePlayStateMethod(m)
                     }
                 }
+
+                // 6b. Hook MusicWidgetMixService.onEvent(SourceChangeEvent) + discover EventBus
+                //     so Side-Bubble 1-tap swap switches Main Island immediately (even after Hot Reload!)
+                //     and blocks non-pinned apps from stealing Main Island back.
+                hookSourceChangeAndEventBus(bridge, cl)
 
                 // 7. Deoptimize ALL ART callers so inlined 1-line whitelist getters & predicates
                 //    (like t3.v.c() / t3.v.d() / AppUtils.P/Q) ALWAYS hit our hooks!
@@ -872,6 +962,7 @@ class MusicIslandHook(
     }
 
     private fun hookIslandNotificationManager(cls: Class<*>) {
+        islandNotifMgrClass = cls
         // Hook updatePackageName(String) -> ensure pkg is in whitelist singleton before m0.a().c().contains(pkg)
         cls.declaredMethods
             .filter {
@@ -886,6 +977,7 @@ class MusicIslandHook(
                     module.hook(m)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
+                            chain.thisObject?.let { islandNotifMgrRef = WeakReference(it) }
                             val pkg = chain.getArg(0) as? String
                             if (isAllowedMusicPackage(null, pkg) && pkg != null) {
                                 dynamicDiscoveredPackages.add(pkg.substringBefore(':'))
@@ -911,6 +1003,9 @@ class MusicIslandHook(
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
                             val inst = chain.thisObject
+                            if (inst != null) {
+                                islandNotifMgrRef = WeakReference(inst)
+                            }
                             if (inst != null && isActive()) {
                                 val candidatePkgs = cls.declaredFields
                                     .filter { !Modifier.isStatic(it.modifiers) && it.type == String::class.java }
@@ -989,6 +1084,13 @@ class MusicIslandHook(
                             val pkg = chain.getArg(1) as? String
                             val state = res as? Int ?: 0
                             if (state == 0 && pkg != null && isAllowedMusicPackage(ctx, pkg)) {
+                                val forcedPkg = forcePlayStateForSwitchPkg
+                                if (forcedPkg != null &&
+                                    android.os.SystemClock.elapsedRealtime() < forcePlayStateUntilMs &&
+                                    pkg.substringBefore(':').equals(forcedPkg, ignoreCase = true)
+                                ) {
+                                    return@intercept PlaybackState.STATE_PLAYING
+                                }
                                 val mc = findMediaControllerForPackage(ctx, pkg)
                                 val s = mc?.playbackState?.state ?: PlaybackState.STATE_NONE
                                 if (s == PlaybackState.STATE_PLAYING || s == PlaybackState.STATE_BUFFERING) {
@@ -1104,6 +1206,33 @@ class MusicIslandHook(
                         }
                 }
             }
+        // Hook MediaController.Callback.onSessionDestroyed() inside CorporationMsController so
+        // closing/swiping away a music app cancels Vivo's frozen `VIVO_SUPERX_TAG` Island instead
+        // of leaving it stuck forever!
+        runCatching {
+            for (nested in corpCls.declaredClasses) {
+                if (MediaController.Callback::class.java.isAssignableFrom(nested)) {
+                    val m = nested.declaredMethods.firstOrNull {
+                        it.name == "onSessionDestroyed" && it.parameterCount == 0
+                    } ?: continue
+                    if (hookedMethods.add(m)) {
+                        m.isAccessible = true
+                        module.hook(m)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val res = chain.proceed()
+                                if (isActive()) {
+                                    val ctx = resolveAppContext(resolveOuterInstance(chain.thisObject))
+                                    mainHandler.postDelayed({
+                                        cancelMusicIslandIfIdle(ctx)
+                                    }, 300L)
+                                }
+                                res
+                            }
+                    }
+                }
+            }
+        }
         module.log(Log.INFO, TAG, "Hooked CorporationMsController ${corpCls.name}")
     }
 
@@ -1247,13 +1376,19 @@ class MusicIslandHook(
         module.hook(m)
             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
             .intercept { chain ->
+                chain.thisObject?.let { musicWidgetMixServiceRef = WeakReference(it) }
                 val pkg = chain.getArg(1) as? String
                 val state = chain.getArg(2) as? Int ?: 0
+                val from = chain.getArg(3) as? String
+                if (isActive() && from != "originhooks->pin" && isBlockedByPin(pkg)) {
+                    return@intercept null
+                }
+                val isPinSwitch = isActive() && from == "originhooks->pin" && !pkg.isNullOrEmpty()
                 if (isAllowedMusicPackage(null, pkg) && pkg != null) {
                     dynamicDiscoveredPackages.add(pkg.substringBefore(':'))
                     mainAppClass?.let { injectIntoMainApplicationLists(it) }
                     whitelistSingletonClass?.let { injectIntoSingleton(it) }
-                    if (state < 2) {
+                    if (state < 2 && !isPinSwitch) {
                         val mc = findMediaControllerForPackage(null, pkg)
                         val s = mc?.playbackState?.state ?: PlaybackState.STATE_NONE
                         if (s == PlaybackState.STATE_PLAYING || s == PlaybackState.STATE_BUFFERING) {
@@ -1263,9 +1398,256 @@ class MusicIslandHook(
                         }
                     }
                 }
+                if (isPinSwitch) {
+                    // During a pin-switch to a paused app:
+                    // 1) t=0ms: MusicWidgetMixService.k1() synchronously calls AppUtils.Q -> CommonUtils.d
+                    //    and resets `this.D = 0`, causing runnable `j` (`E == 0 && D < 2`) to abort controller
+                    //    creation and show blank metadata ("YouTube Morphe", --:--).
+                    // 2) t=100-300ms: d1(2/4/5, 100) invokes IslandNotificationManager.updatePackageName/SongName,
+                    //    which also calls CommonUtils.d() == 3 to decide whether to push metadata to the Island.
+                    // 3) t=500ms: CorporationMsController.d0() posts StateChangeEvent (500ms delay).
+                    // Keeping the temporary override for 450ms lets (1) & (2) load full title/artist/cover/seekbar,
+                    // then expires right before (3) so the card reflects the real paused state (▶ button) cleanly!
+                    forcePlayStateForSwitchPkg = pkg!!.substringBefore(':')
+                    forcePlayStateUntilMs = android.os.SystemClock.elapsedRealtime() + 450L
+                    return@intercept chain.proceed()
+                }
                 chain.proceed()
             }
         module.log(Log.INFO, TAG, "Hooked MusicWidgetMixService.${m.name}")
+    }
+
+    private fun hookSourceChangeAndEventBus(bridge: DexKitBridge, cl: ClassLoader) {
+        val eventCls = runCatching {
+            Class.forName("com.vivo.musicwidgetmix.event.SourceChangeEvent", false, cl)
+        }.getOrNull() ?: return
+        sourceChangeEventClass = eventCls
+
+        // Hook MusicWidgetMixService.onEvent(SourceChangeEvent) to enforce pin lock & capture live service
+        runCatching {
+            val svcCls = Class.forName("com.vivo.musicwidgetmix.service.MusicWidgetMixService", false, cl)
+            val onEventMethod = svcCls.getDeclaredMethod("onEvent", eventCls)
+            if (hookedMethods.add(onEventMethod)) {
+                onEventMethod.isAccessible = true
+                val getPkgMethod = runCatching { eventCls.getMethod("getPackageName") }.getOrNull()
+                module.hook(onEventMethod)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val self = chain.thisObject
+                        self?.let { musicWidgetMixServiceRef = WeakReference(it) }
+                        if (isActive()) {
+                            val ev = chain.getArg(0)
+                            val evPkg = runCatching { getPkgMethod?.invoke(ev) as? String }.getOrNull()
+                            if (isBlockedByPin(evPkg)) {
+                                return@intercept null
+                            }
+                            if (self != null && !evPkg.isNullOrEmpty() &&
+                                evPkg.equals(pinSwapInFlightPkg, ignoreCase = true)
+                            ) {
+                                pinSwapInFlightPkg = null
+                                val sw = switchMusicControllerMethod
+                                if (sw != null) {
+                                    val switched = runCatching {
+                                        sw.invoke(self, -1, evPkg, PlaybackState.STATE_PLAYING, "originhooks->pin")
+                                        true
+                                    }.getOrDefault(false)
+                                    if (switched) {
+                                        return@intercept null
+                                    }
+                                }
+                            }
+                        }
+                        chain.proceed()
+                    }
+                module.log(Log.INFO, TAG, "Hooked MusicWidgetMixService.onEvent(SourceChangeEvent)")
+            }
+        }
+
+        // Hook MusicWidgetMixService.onEvent(ProcessDiedEvent) so closing/swiping away a music app
+        // cleanly cancels Vivo's `VIVO_SUPERX_TAG` Island when no other player is actively playing!
+        runCatching {
+            val diedCls = Class.forName("com.vivo.musicwidgetmix.event.ProcessDiedEvent", false, cl)
+            val svcCls = Class.forName("com.vivo.musicwidgetmix.service.MusicWidgetMixService", false, cl)
+            val onDiedMethod = svcCls.getDeclaredMethod("onEvent", diedCls)
+            if (hookedMethods.add(onDiedMethod)) {
+                onDiedMethod.isAccessible = true
+                val getPkgMethod = runCatching { diedCls.getMethod("getPkgName") }.getOrNull()
+                module.hook(onDiedMethod)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val self = chain.thisObject
+                        self?.let { musicWidgetMixServiceRef = WeakReference(it) }
+                        val ev = chain.getArg(0)
+                        val diedPkg = runCatching { getPkgMethod?.invoke(ev) as? String }.getOrNull()
+                        if (!diedPkg.isNullOrEmpty() &&
+                            diedPkg.substringBefore(':').equals(pinnedMediaPkg, ignoreCase = true)
+                        ) {
+                            pinnedMediaPkg = null
+                            pinSwapInFlightPkg = null
+                        }
+                        val res = chain.proceed()
+                        if (isActive()) {
+                            val ctx = resolveAppContext(self)
+                            mainHandler.postDelayed({
+                                cancelMusicIslandIfIdle(ctx)
+                            }, 250L)
+                        }
+                        res
+                    }
+                module.log(Log.INFO, TAG, "Hooked MusicWidgetMixService.onEvent(ProcessDiedEvent)")
+            }
+        }
+
+        // Discover IslandNotificationManager.cancelNotification(int) (`t4.e.l(int)` on OS 6 / `t3.a` on OS 5)
+        runCatching {
+            val cancelMethodData = bridge.findMethod(
+                FindMethod.create().matcher(
+                    MethodMatcher.create()
+                        .returnType(Void.TYPE)
+                        .paramTypes(Int::class.javaPrimitiveType!!)
+                        .usingStrings(listOf("cancelNotification", "VIVO_SUPERX_TAG")),
+                ),
+            ).firstOrNull()
+            if (cancelMethodData != null) {
+                val cancelM = cancelMethodData.getMethodInstance(cl).apply { isAccessible = true }
+                islandNotifMgrCancelMethod = cancelM
+                if (islandNotifMgrClass == null) {
+                    islandNotifMgrClass = cancelM.declaringClass
+                }
+                // Hook cancelNotification(int reason) so when user rotates a paused App 1 onto Main Pill
+                // while App 2/App 3 is still playing in background, Vivo's 5s pause timer (reason=204)
+                // does not hide the entire Music Island!
+                if (hookedMethods.add(cancelM)) {
+                    module.hook(cancelM)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            chain.thisObject?.let { islandNotifMgrRef = WeakReference(it) }
+                            val reason = chain.getArg(0) as? Int ?: 0
+                            if (isActive() && !cancellingIdle && reason == 204 && !pinnedMediaPkg.isNullOrEmpty()) {
+                                val appCtx = resolveAppContext(mainAppInstance)
+                                if (hasAnyPlayingMediaSession(appCtx)) {
+                                    return@intercept null
+                                }
+                            }
+                            chain.proceed()
+                        }
+                }
+                module.log(
+                    Log.INFO,
+                    TAG,
+                    "Discovered & hooked IslandNotificationManager cancel: ${cancelMethodData.declaredClassName}.${cancelMethodData.name}(int)",
+                )
+            }
+        }
+
+        // Discover obfuscated EventBus getDefault() & post(Object) from MainApplication's SourceChangeEvent posters
+        runCatching {
+            val posters = bridge.findMethod(
+                FindMethod.create()
+                    .searchPackages(listOf("com.vivo.musicwidgetmix"))
+                    .matcher(
+                        MethodMatcher.create()
+                            .declaredClass("com.vivo.musicwidgetmix.MainApplication")
+                            .paramTypes(eventCls.name),
+                    ),
+            )
+            for (poster in posters) {
+                val invokes = runCatching { poster.invokes }.getOrNull() ?: continue
+                val getDefData = invokes.firstOrNull { inv ->
+                    Modifier.isStatic(inv.modifiers) &&
+                        inv.paramCount == 0 &&
+                        inv.returnTypeName == inv.declaredClassName
+                } ?: continue
+                val ebClsName = getDefData.declaredClassName
+                val postData = invokes.firstOrNull { inv ->
+                    !Modifier.isStatic(inv.modifiers) &&
+                        inv.declaredClassName == ebClsName &&
+                        inv.paramCount == 1 &&
+                        inv.paramTypeNames[0] == Any::class.java.name
+                } ?: continue
+                eventBusGetDefaultMethod = getDefData.getMethodInstance(cl).apply { isAccessible = true }
+                eventBusPostMethod = postData.getMethodInstance(cl).apply { isAccessible = true }
+                module.log(
+                    Log.INFO,
+                    TAG,
+                    "Discovered EventBus ${ebClsName}.${getDefData.name}() / ${postData.name}(Object)",
+                )
+                break
+            }
+            // Fallback for R8-inlined OS 5 builds: locate greenrobot EventBus directly by its log string
+            if (eventBusGetDefaultMethod == null || eventBusPostMethod == null) {
+                val ebClsData = bridge.findClass(
+                    FindClass.create().matcher(
+                        ClassMatcher.create().usingStrings(listOf("No subscribers registered for event")),
+                    ),
+                ).firstOrNull()
+                if (ebClsData != null) {
+                    val ebCls = Class.forName(ebClsData.name, false, cl)
+                    val getDef = ebCls.declaredMethods.firstOrNull {
+                        Modifier.isStatic(it.modifiers) && it.parameterCount == 0 && it.returnType == ebCls
+                    }
+                    val post = ebCls.declaredMethods.firstOrNull {
+                        !Modifier.isStatic(it.modifiers) &&
+                            it.parameterCount == 1 &&
+                            it.parameterTypes[0] == Any::class.java &&
+                            it.returnType == Void.TYPE
+                    }
+                    if (getDef != null && post != null) {
+                        eventBusGetDefaultMethod = getDef.apply { isAccessible = true }
+                        eventBusPostMethod = post.apply { isAccessible = true }
+                        module.log(
+                            Log.INFO,
+                            TAG,
+                            "Discovered EventBus (fallback) ${ebCls.name}.${getDef.name}() / ${post.name}(Object)",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun switchActivePlayerToPinned(targetPkg: String) {
+        dynamicDiscoveredPackages.add(targetPkg.substringBefore(':'))
+        mainAppClass?.let { injectIntoMainApplicationLists(it) }
+        whitelistSingletonClass?.let { injectIntoSingleton(it) }
+        mainAppInstance?.let { clearNegativeUidCache(it, null) }
+
+        // 1. Direct call to MusicWidgetMixService.switchMusicController(-1, pkg, 3, "originhooks->pin")
+        //    bypasses Vivo's 500ms / 3000ms switch cooldowns for instant swaps!
+        val svc = musicWidgetMixServiceRef?.get()
+        val switchMethod = switchMusicControllerMethod
+        if (svc != null && switchMethod != null) {
+            val ok = runCatching {
+                switchMethod.invoke(svc, -1, targetPkg, PlaybackState.STATE_PLAYING, "originhooks->pin")
+                true
+            }.getOrDefault(false)
+            if (ok) {
+                module.log(Log.INFO, TAG, "Direct switched MusicWidgetMixService -> $targetPkg")
+                return
+            }
+        }
+
+        // 2. Fallback via EventBus.getDefault().post(SourceChangeEvent) — works immediately even
+        //    on the first tap right after LSPosed Hot Reload before service ref is captured!
+        val evCls = sourceChangeEventClass
+        val getDef = eventBusGetDefaultMethod
+        val post = eventBusPostMethod
+        if (evCls != null && getDef != null && post != null) {
+            runCatching {
+                val ev = evCls.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+                evCls.getMethod("setPackageName", String::class.java).invoke(ev, targetPkg)
+                evCls.getMethod("setPlayState", Int::class.javaPrimitiveType).invoke(ev, PlaybackState.STATE_PLAYING)
+                evCls.getMethod("setLast", Boolean::class.javaPrimitiveType).invoke(ev, false)
+                val bus = getDef.invoke(null)
+                if (bus != null) {
+                    pinSwapInFlightPkg = targetPkg
+                    post.invoke(bus, ev)
+                    module.log(Log.INFO, TAG, "Posted SourceChangeEvent via EventBus -> $targetPkg")
+                }
+            }.onFailure { e ->
+                module.log(Log.WARN, TAG, "EventBus SourceChangeEvent post failed: ${e.message}")
+            }
+        }
     }
 
     @SuppressLint("PrivateApi")
@@ -1277,6 +1659,7 @@ class MusicIslandHook(
                     it.parameterTypes[1] == ComponentName::class.java
             }
             .forEach { m ->
+                if (!hookedMethods.add(m)) return@forEach
                 runCatching {
                     m.isAccessible = true
                     module.hook(m)
@@ -1284,13 +1667,236 @@ class MusicIslandHook(
                         .intercept { chain ->
                             if (isActive()) {
                                 val args = chain.args.toTypedArray()
+                                (args.getOrNull(1) as? ComponentName)?.let { capturedListenerComponent = it }
                                 args[1] = null
+                                val orig = args.getOrNull(0) as? MediaSessionManager.OnActiveSessionsChangedListener
+                                if (orig != null) {
+                                    val wrapped = listenerWrappers.getOrPut(orig) {
+                                        MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+                                            val filtered = filterControllersForPin(controllers)
+                                            orig.onActiveSessionsChanged(filtered)
+                                        }
+                                    }
+                                    synchronized(capturedSessionListeners) {
+                                        capturedSessionListeners.removeAll { it.get() == null || it.get() === orig }
+                                        capturedSessionListeners.add(WeakReference(orig))
+                                    }
+                                    args[0] = wrapped
+                                }
                                 return@intercept chain.proceed(args)
                             }
                             chain.proceed()
                         }
                 }
             }
+
+        MediaSessionManager::class.java.declaredMethods
+            .filter {
+                it.name == "removeOnActiveSessionsChangedListener" &&
+                    it.parameterCount == 1
+            }
+            .forEach { m ->
+                if (!hookedMethods.add(m)) return@forEach
+                runCatching {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val orig = chain.getArg(0) as? MediaSessionManager.OnActiveSessionsChangedListener
+                            if (orig != null) {
+                                val wrapped = listenerWrappers.remove(orig)
+                                synchronized(capturedSessionListeners) {
+                                    capturedSessionListeners.removeAll { it.get() == null || it.get() === orig }
+                                }
+                                if (wrapped != null) {
+                                    val args = chain.args.toTypedArray()
+                                    args[0] = wrapped
+                                    return@intercept chain.proceed(args)
+                                }
+                            }
+                            chain.proceed()
+                        }
+                }
+            }
+
+        MediaSessionManager::class.java.declaredMethods
+            .filter { it.name == "getActiveSessions" && it.parameterCount == 1 }
+            .forEach { m ->
+                if (!hookedMethods.add(m)) return@forEach
+                runCatching {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val res = chain.proceed()
+                            if (!isActive() || bypassSessionPinFilter.get() == true || res !is List<*>) {
+                                return@intercept res
+                            }
+                            @Suppress("UNCHECKED_CAST")
+                            filterControllersForPin(res as List<MediaController>)
+                        }
+                }
+            }
+    }
+
+    private fun filterControllersForPin(controllers: List<MediaController>?): List<MediaController> {
+        if (controllers.isNullOrEmpty()) return emptyList()
+        val nonIgnored = controllers.filter { mc ->
+            !isIgnoredPackage(mc.packageName)
+        }
+        val pinned = pinnedMediaPkg?.takeIf { it.isNotEmpty() } ?: return nonIgnored
+        val matched = nonIgnored.filter { mc ->
+            mc.packageName.substringBefore(':').equals(pinned, ignoreCase = true)
+        }
+        if (matched.isNotEmpty()) {
+            return matched
+        }
+        // Pinned player exited — release pin so remaining sessions resume normally
+        pinnedMediaPkg = null
+        return nonIgnored
+    }
+
+    @SuppressLint("PrivateApi", "UnspecifiedRegisterReceiverFlag")
+    private fun ensurePinReceiverRegistered() {
+        if (pinReceiver != null) return
+        val app = runCatching {
+            val at = Class.forName("android.app.ActivityThread")
+            at.getMethod("currentApplication").invoke(null) as? Context
+        }.getOrNull()?.applicationContext
+        if (app != null) {
+            registerPinReceiver(app)
+            return
+        }
+        runCatching {
+            val m = android.app.Application::class.java.getDeclaredMethod("onCreate").apply { isAccessible = true }
+            if (hookedMethods.add(m)) {
+                module.hook(m)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val res = chain.proceed()
+                        (chain.thisObject as? Context)?.applicationContext?.let { registerPinReceiver(it) }
+                        res
+                    }
+            }
+        }
+    }
+
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private fun registerPinReceiver(appCtx: Context) {
+        if (pinReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != ACTION_PIN_MEDIA_PKG) return
+                val clearIfIdle = intent.getBooleanExtra(EXTRA_CLEAR_IF_IDLE, false)
+                val switchOnly = intent.getBooleanExtra(EXTRA_SWITCH_ONLY, false)
+                val newPkg = intent.getStringExtra(EXTRA_PIN_PKG)?.trim()?.takeIf { it.isNotEmpty() }
+                pinnedMediaPkg = if (switchOnly) null else newPkg
+                if (newPkg == null || switchOnly) {
+                    pinSwapInFlightPkg = null
+                }
+                module.log(
+                    Log.INFO,
+                    TAG,
+                    "Pinned media package updated -> ${newPkg ?: "<none>"} (clearIfIdle=$clearIfIdle switchOnly=$switchOnly)",
+                )
+                mainAppInstance?.let { clearNegativeUidCache(it, null) }
+                mainHandler.post {
+                    if (newPkg != null) {
+                        switchActivePlayerToPinned(newPkg)
+                    } else if (clearIfIdle) {
+                        cancelMusicIslandIfIdle(context ?: appCtx)
+                    }
+                    triggerSessionRebind(context ?: appCtx)
+                    onPinChanged?.invoke()
+                }
+            }
+        }
+        val filter = IntentFilter(ACTION_PIN_MEDIA_PKG)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                appCtx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                appCtx.registerReceiver(receiver, filter)
+            }
+            pinReceiver = receiver
+            pinReceiverCtx = appCtx
+        }
+    }
+
+    private fun hasAnyPlayingMediaSession(ctx: Context?): Boolean {
+        val appCtx = ctx?.applicationContext ?: ctx ?: resolveAppContext(mainAppInstance) ?: return false
+        val msm = appCtx.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return false
+        bypassSessionPinFilter.set(true)
+        val raw = try {
+            runCatching { msm.getActiveSessions(null) }.getOrNull()
+                ?: capturedListenerComponent?.let { comp ->
+                    runCatching { msm.getActiveSessions(comp) }.getOrNull()
+                }
+                ?: runCatching {
+                    msm.getActiveSessions(ComponentName(appCtx, NotificationListenerService::class.java))
+                }.getOrNull()
+                ?: emptyList()
+        } finally {
+            bypassSessionPinFilter.set(false)
+        }
+        return raw.any { mc ->
+            val p = mc.packageName
+            val st = mc.playbackState?.state ?: PlaybackState.STATE_NONE
+            !isIgnoredPackage(p) && (st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING)
+        }
+    }
+
+    private fun cancelMusicIslandIfIdle(ctx: Context?) {
+        val appCtx = ctx?.applicationContext ?: ctx ?: resolveAppContext(mainAppInstance) ?: return
+        if (hasAnyPlayingMediaSession(appCtx)) return
+
+        pinnedMediaPkg = null
+        pinSwapInFlightPkg = null
+
+        // 1. Invoke IslandNotificationManager.cancelNotification(204) so Vivo resets `mIsPlaying = false`
+        //    and emits operation=2 removal to the Island cleanly!
+        val cancelMethod = islandNotifMgrCancelMethod
+        if (cancelMethod != null) {
+            cancellingIdle = true
+            try {
+                runCatching {
+                    val mgrCls = islandNotifMgrClass ?: cancelMethod.declaringClass
+                    val mgrInst = islandNotifMgrRef?.get() ?: mgrCls.declaredMethods.firstOrNull {
+                        Modifier.isStatic(it.modifiers) && it.parameterCount == 0 && it.returnType == mgrCls
+                    }?.apply { isAccessible = true }?.invoke(null)
+                    if (mgrInst != null) {
+                        cancelMethod.invoke(mgrInst, 204)
+                    }
+                }
+            } finally {
+                cancellingIdle = false
+            }
+        }
+        // 2. Belt-and-suspenders direct NotificationManager.cancel("VIVO_SUPERX_TAG", 10001)
+        runCatching {
+            val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+            nm?.cancel("VIVO_SUPERX_TAG", 10001)
+        }
+        module.log(Log.INFO, TAG, "Cancelled idle VIVO_SUPERX_TAG music island (no active playing sessions)")
+    }
+
+    private fun triggerSessionRebind(ctx: Context) {
+        val msm = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return
+        val raw = runCatching { msm.getActiveSessions(null) }.getOrNull()
+            ?: capturedListenerComponent?.let { comp ->
+                runCatching { msm.getActiveSessions(comp) }.getOrNull()
+            }
+            ?: runCatching {
+                msm.getActiveSessions(ComponentName(ctx, NotificationListenerService::class.java))
+            }.getOrNull()
+            ?: return
+        val filtered = filterControllersForPin(raw)
+        val snap = synchronized(capturedSessionListeners) {
+            capturedSessionListeners.mapNotNull { it.get() }
+        }
+        for (listener in snap) {
+            runCatching { listener.onActiveSessionsChanged(filtered) }
+        }
     }
 
     private fun injectIntoMainApplicationLists(appCls: Class<*>) {
@@ -1433,6 +2039,11 @@ class MusicIslandHook(
 
     companion object {
         private const val TAG = "OriginHooks/MusicIsland"
+        const val ACTION_PIN_MEDIA_PKG = "com.originhooks.action.PIN_MEDIA_PKG"
+        const val EXTRA_PIN_PKG = "pkg"
+        const val EXTRA_CLEAR_IF_IDLE = "clear_if_idle"
+        const val EXTRA_SWITCH_ONLY = "switch_only"
+        @Volatile var pinnedMediaPkg: String? = null
 
         private val EXCLUDED_PACKAGES = setOf(
             "android",

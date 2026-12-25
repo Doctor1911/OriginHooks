@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ContentResolver
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.hardware.input.InputManager
 import android.os.Build
 import android.provider.Settings
@@ -43,9 +44,11 @@ class CtsGoogleAppHook(
         appInfo: ApplicationInfo?,
         processName: String,
     ) {
+        val isInteractor = processName == "${FeatureRegistry.PKG_GOOGLE_APP}:interactor"
         if (processName != FeatureRegistry.PKG_GOOGLE_APP &&
             processName != "${FeatureRegistry.PKG_GOOGLE_APP}:search" &&
-            processName != "${FeatureRegistry.PKG_GOOGLE_APP}:googleapp"
+            processName != "${FeatureRegistry.PKG_GOOGLE_APP}:googleapp" &&
+            !isInteractor
         ) {
             return
         }
@@ -54,6 +57,11 @@ class CtsGoogleAppHook(
         if (isEnabled() && isDeviceSpoofEnabled()) {
             applyPixelDeviceSpoof(classLoader)
         }
+
+        // 1b. Experimental Ok Google / Voice Match local permission & system-app gate bypass
+        installVoiceMatchUnlockHooks(classLoader)
+
+        if (isInteractor) return
 
         // 2. OriginCTS-style Live Translate unlock (feature flag + DexKit capability hook)
         installLiveTranslateFeatureHook(classLoader)
@@ -337,6 +345,85 @@ class CtsGoogleAppHook(
         }.getOrNull()
     }
 
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun installVoiceMatchUnlockHooks(classLoader: ClassLoader) {
+        var hooked = 0
+
+        // 1. Bypass in-process PackageManager / Context permission cache for Hotword permissions
+        runCatching {
+            val apmCls = Class.forName("android.app.ApplicationPackageManager", false, classLoader)
+            for (m in apmCls.declaredMethods) {
+                when (m.name) {
+                    "checkPermission" -> if (m.parameterCount == 2 &&
+                        m.parameterTypes[0] == String::class.java &&
+                        m.parameterTypes[1] == String::class.java
+                    ) {
+                        m.isAccessible = true
+                        module.hook(m)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                if (isEnabled() && isVoiceMatchUnlockEnabled()) {
+                                    val perm = chain.getArg(0) as? String
+                                    val pkg = chain.getArg(1) as? String
+                                    if (pkg == FeatureRegistry.PKG_GOOGLE_APP && perm in HOTWORD_PERMISSIONS) {
+                                        return@intercept PackageManager.PERMISSION_GRANTED
+                                    }
+                                }
+                                chain.proceed()
+                            }
+                        hooked++
+                    }
+                    "getApplicationInfo" -> if (m.parameterCount >= 1 &&
+                        m.parameterTypes[0] == String::class.java &&
+                        m.returnType == ApplicationInfo::class.java
+                    ) {
+                        m.isAccessible = true
+                        module.hook(m)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val res = chain.proceed()
+                                if (isEnabled() && isVoiceMatchUnlockEnabled() &&
+                                    chain.getArg(0) == FeatureRegistry.PKG_GOOGLE_APP &&
+                                    res is ApplicationInfo
+                                ) {
+                                    res.flags = res.flags or ApplicationInfo.FLAG_SYSTEM
+                                }
+                                res
+                            }
+                        hooked++
+                    }
+                }
+            }
+        }
+
+        runCatching {
+            val ctxImplCls = Class.forName("android.app.ContextImpl", false, classLoader)
+            for (m in ctxImplCls.declaredMethods) {
+                if ((m.name == "checkSelfPermission" && m.parameterCount == 1 && m.parameterTypes[0] == String::class.java) ||
+                    (m.name == "checkPermission" && m.parameterCount >= 3 && m.parameterTypes[0] == String::class.java)
+                ) {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (isEnabled() && isVoiceMatchUnlockEnabled()) {
+                                val perm = chain.getArg(0) as? String
+                                if (perm in HOTWORD_PERMISSIONS) {
+                                    return@intercept PackageManager.PERMISSION_GRANTED
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    hooked++
+                }
+            }
+        }
+
+        if (hooked > 0) {
+            module.log(Log.INFO, TAG, "Installed Google App Voice Match unlock hooks ($hooked)")
+        }
+    }
+
     private fun isEnabled(): Boolean = runCatching {
         prefsProvider()?.getBoolean(enabledKey, false) == true
     }.getOrDefault(false)
@@ -349,6 +436,10 @@ class CtsGoogleAppHook(
         prefsProvider()?.getBoolean(HookPreferences.KEY_CTS_DEVICE_SPOOF, false) == true
     }.getOrDefault(false)
 
+    private fun isVoiceMatchUnlockEnabled(): Boolean = runCatching {
+        prefsProvider()?.getBoolean(HookPreferences.KEY_CTS_VOICE_MATCH_UNLOCK, false) == true
+    }.getOrDefault(false)
+
     private fun getOverlayOpacityPercent(): Int = runCatching {
         (prefsProvider()?.getInt(HookPreferences.KEY_CTS_OVERLAY_OPACITY, 100) ?: 100).coerceIn(50, 100)
     }.getOrDefault(100)
@@ -359,6 +450,14 @@ class CtsGoogleAppHook(
             "com.google.android.feature.CONTEXTUAL_SEARCH_LIVE_TRANSLATE"
         private const val KEY_MAX_OBSCURING_OPACITY = "maximum_obscuring_opacity_for_touch"
         private const val LIVE_TRANSLATE_ACTION_ID = 271520
+        private val HOTWORD_PERMISSIONS = setOf(
+            "android.permission.CAPTURE_AUDIO_HOTWORD",
+            "android.permission.MANAGE_HOTWORD_DETECTION",
+            "android.permission.MANAGE_VOICE_KEYPHRASES",
+            "android.permission.MANAGE_SOUND_TRIGGER",
+            "android.permission.SOUND_TRIGGER_RUN_IN_BATTERY_SAVER",
+            "android.permission.KEYPHRASE_ENROLLMENT_APPLICATION",
+        )
 
         const val SPOOF_MANUFACTURER = "Google"
         const val SPOOF_BRAND = "google"

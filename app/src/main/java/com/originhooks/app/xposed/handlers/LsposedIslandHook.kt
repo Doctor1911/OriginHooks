@@ -256,6 +256,7 @@ class LsposedIslandHook(
                 putBoolean("island.superx.permanent", false)
                 putBoolean("island.superx.forceShow", true)
                 putInt("island.superx.islandType", 1)
+                putInt("island.superx.islandShowType", 2)
                 putInt("island.superx.showTime", 5)
                 putString("island.superx.business", "LSPOSED")
             }
@@ -274,7 +275,7 @@ class LsposedIslandHook(
                 putBoolean("originhooks.synthetic.island", true)
             }
             nm.notify(NOTIF_TAG, NOTIF_ID_LSPOSED, builder.build())
-            mainHandler.postDelayed({ runCatching { nm.cancel(NOTIF_TAG, NOTIF_ID_LSPOSED) } }, 5_000L)
+            mainHandler.postDelayed({ cancelLsposedIsland(nm) }, 5_000L)
 
             // Yield immediately if music starts playing
             var checks = 0
@@ -283,7 +284,7 @@ class LsposedIslandHook(
                     checks++
                     if (checks > 14) return
                     if (isMusicActive(ctx)) {
-                        runCatching { nm.cancel(NOTIF_TAG, NOTIF_ID_LSPOSED) }
+                        cancelLsposedIsland(nm)
                     } else {
                         mainHandler.postDelayed(this, 350L)
                     }
@@ -293,6 +294,12 @@ class LsposedIslandHook(
         }.onFailure { err ->
             module.log(Log.WARN, TAG, "showIsland failed: ${err.message}")
         }
+    }
+
+    private fun cancelLsposedIsland(nm: NotificationManager) {
+        runCatching { nm.cancel("VIVO_SUPERX_TAG", NOTIF_ID_LSPOSED) }
+        runCatching { nm.cancel(NOTIF_TAG, NOTIF_ID_LSPOSED) }
+        runCatching { nm.cancel(NOTIF_ID_LSPOSED) }
     }
 
     private fun isMusicActive(ctx: Context): Boolean = runCatching {

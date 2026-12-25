@@ -139,7 +139,9 @@ class CrtScreenOffHook(
                             (readField(self, "mColorFadeOffAnimator")
                                 as? android.animation.Animator)?.isStarted == true
                         }.getOrDefault(false)
-                        module.log(Log.INFO, TAG, "CRT off: stock fade path forced (animatorStarted=$started)")
+                        if (started) {
+                            module.log(Log.INFO, TAG, "CRT off: stock fade path forced (animatorStarted=true)")
+                        }
                         return@intercept res
                     }
                 hooked++

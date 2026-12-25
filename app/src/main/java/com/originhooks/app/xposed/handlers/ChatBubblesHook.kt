@@ -5,16 +5,21 @@ import android.app.Notification
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Binder
+import android.os.Handler
+import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import android.view.View
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
+import java.util.Collections
+import java.util.WeakHashMap
 
 /**
  * Feature #26 (system_server side, Dual OriginOS 5 + OriginOS 6):
@@ -40,6 +45,7 @@ class ChatBubblesSystemHook(
     @Volatile private var allowedPackages: Set<String> = emptySet()
     @Volatile private var noAutoPopup: Boolean = true
     @Volatile private var keepHunAndIcon: Boolean = true
+    @Volatile private var forcedBubblesOff: Boolean = false
 
     @Volatile private var prefsHelperInstance: Any? = null
     @Volatile private var prefsHelperContextField: Field? = null
@@ -49,6 +55,7 @@ class ChatBubblesSystemHook(
     @Volatile private var recordGetSbnMethod: Method? = null
     @Volatile private var recordGetNotifMethod: Method? = null
     @Volatile private var recordSetAllowBubbleMethod: Method? = null
+    @Volatile private var recordIsFlagBubbleRemovedMethod: Method? = null
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     fun install(classLoader: ClassLoader) {
@@ -61,6 +68,22 @@ class ChatBubblesSystemHook(
 
         hookPreferencesHelper(classLoader)
         hookBubbleExtractor(classLoader)
+        if (enabled) {
+            syncGlobalBubbleSetting()
+        }
+    }
+
+    fun cleanupForHotReload() {
+        enabled = false
+        prefsHelperInstance = null
+        prefsHelperContextField = null
+        updateBubblesEnabledMethod = null
+        supportsBubbleField = null
+        metadataFlagsField = null
+        recordGetSbnMethod = null
+        recordGetNotifMethod = null
+        recordSetAllowBubbleMethod = null
+        recordIsFlagBubbleRemovedMethod = null
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -71,8 +94,16 @@ class ChatBubblesSystemHook(
             key == HookPreferences.KEY_BUBBLE_NO_AUTO_POPUP ||
             key == HookPreferences.KEY_BUBBLE_KEEP_HUN_ICON
         ) {
+            val wasEnabled = enabled
             reloadConfig()
-            syncGlobalBubbleSetting()
+            if (enabled) {
+                syncGlobalBubbleSetting()
+            } else if (wasEnabled && forcedBubblesOff) {
+                // Restore system notification_bubbles=1 when user turns off OriginHooks bubble control
+                // after using BUBBLE_MODE_OFF so OriginOS CN isn't left permanently stuck at 0.
+                forcedBubblesOff = false
+                writeGlobalBubbleSetting(1)
+            }
         }
     }
 
@@ -152,11 +183,10 @@ class ChatBubblesSystemHook(
                                     if (isPackageBlocked(pkg)) {
                                         return@intercept BUBBLE_PREFERENCE_NONE
                                     }
-                                    val orig = (chain.proceed() as? Int) ?: BUBBLE_PREFERENCE_NONE
-                                    if (orig == BUBBLE_PREFERENCE_NONE) {
-                                        return@intercept BUBBLE_PREFERENCE_SELECTED
-                                    }
-                                    return@intercept orig
+                                    // Return BUBBLE_PREFERENCE_ALL (1) rather than SELECTED (2) so
+                                    // channels with default mAllowBubbles=-1 pass BubbleExtractor's
+                                    // `recordChannel.getAllowBubbles() != 0` check on OS 5 & OS 6!
+                                    return@intercept BUBBLE_PREFERENCE_ALL
                                 }
                                 chain.proceed()
                             }
@@ -185,6 +215,11 @@ class ChatBubblesSystemHook(
                 }
             }.getOrNull() ?: runCatching {
                 nrCls.getMethod("setAllowBubble", Boolean::class.javaPrimitiveType)
+            }.getOrNull()
+            recordIsFlagBubbleRemovedMethod = runCatching {
+                nrCls.getDeclaredMethod("isFlagBubbleRemoved").apply { isAccessible = true }
+            }.getOrNull() ?: runCatching {
+                nrCls.getMethod("isFlagBubbleRemoved")
             }.getOrNull()
 
             var hooked = 0
@@ -217,11 +252,28 @@ class ChatBubblesSystemHook(
                                 notif.flags = notif.flags and FLAG_BUBBLE.inv()
                                 stripMetadataFlags(notif, FLAG_AUTO_EXPAND_BUBBLE or FLAG_SUPPRESS_NOTIFICATION)
                             } else {
-                                // Prevent dismissed/previous chat bubbles from auto-popping on new messages
-                                // while keeping `allowBubble = true` so the manual Bubble button still works!
-                                if (noAutoPopup && !hadBubbleFlag) {
-                                    notif.flags = notif.flags and FLAG_BUBBLE.inv()
-                                    stripMetadataFlags(notif, FLAG_AUTO_EXPAND_BUBBLE)
+                                // BubbleExtractor clears bubbleMetadata when !notifCanPresentAsBubble,
+                                // so non-null bubbleMetadata guarantees a valid conversation bubble.
+                                val hasValidMeta = runCatching { notif.bubbleMetadata != null }.getOrDefault(false)
+                                if (hasValidMeta) {
+                                    // Ensure allowBubble=true even if a conversation channel was left at
+                                    // mAllowBubbles=0 by an earlier OriginOS dismissal, so tapping the
+                                    // manual Bubble button (or receiving a new message when noAutoPopup=false)
+                                    // works immediately on the very first attempt!
+                                    runCatching { recordSetAllowBubbleMethod?.invoke(record, true) }
+                                    if (noAutoPopup) {
+                                        if (!hadBubbleFlag) {
+                                            notif.flags = notif.flags and FLAG_BUBBLE.inv()
+                                            stripMetadataFlags(notif, FLAG_AUTO_EXPAND_BUBBLE)
+                                        }
+                                    } else {
+                                        val userRemoved = runCatching {
+                                            recordIsFlagBubbleRemovedMethod?.invoke(record) as? Boolean ?: false
+                                        }.getOrDefault(false)
+                                        if (!userRemoved) {
+                                            notif.flags = notif.flags or FLAG_BUBBLE
+                                        }
+                                    }
                                 }
                                 // Keep status bar notification icon & shade entry visible
                                 if (keepHunAndIcon) {
@@ -254,6 +306,13 @@ class ChatBubblesSystemHook(
     @SuppressLint("PrivateApi")
     private fun syncGlobalBubbleSetting() {
         if (!enabled) return
+        val desired = if (mode == HookPreferences.BUBBLE_MODE_OFF) 0 else 1
+        forcedBubblesOff = (desired == 0)
+        writeGlobalBubbleSetting(desired)
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun writeGlobalBubbleSetting(desired: Int) {
         val ph = prefsHelperInstance
         val ctx = runCatching {
             (ph?.let { prefsHelperContextField?.get(it) as? Context }) ?: run {
@@ -262,7 +321,6 @@ class ChatBubblesSystemHook(
             }
         }.getOrNull() ?: return
 
-        val desired = if (mode == HookPreferences.BUBBLE_MODE_OFF) 0 else 1
         val token = Binder.clearCallingIdentity()
         try {
             Settings.Secure.putInt(ctx.contentResolver, "notification_bubbles", desired)
@@ -289,6 +347,7 @@ class ChatBubblesSystemHook(
     companion object {
         private const val TAG = "OriginHooks/ChatBubbles"
         private const val BUBBLE_PREFERENCE_NONE = 0
+        private const val BUBBLE_PREFERENCE_ALL = 1
         private const val BUBBLE_PREFERENCE_SELECTED = 2
         private const val FLAG_BUBBLE = 0x00001000
         private const val FLAG_AUTO_EXPAND_BUBBLE = 0x00000001
@@ -312,7 +371,14 @@ class ChatBubblesSystemUiHook(
     @Volatile private var allowedPackages: Set<String> = emptySet()
 
     @Volatile private var entrySbnField: Field? = null
+    @Volatile private var entryBubbleMetaField: Field? = null
     @Volatile private var decisionImplCtor: Constructor<*>? = null
+    @Volatile private var contentViewRowField: Field? = null
+    @Volatile private var rowUpdateBubbleBtnMethod: Method? = null
+    @Volatile private var bubbleButtonResId: Int = 0
+    private val trackedRows: MutableSet<Any> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     fun install(classLoader: ClassLoader) {
@@ -327,6 +393,9 @@ class ChatBubblesSystemUiHook(
 
         entrySbnField = runCatching {
             entryCls.getDeclaredField("mSbn").apply { isAccessible = true }
+        }.getOrNull()
+        entryBubbleMetaField = runCatching {
+            entryCls.getDeclaredField("mBubbleMetadata").apply { isAccessible = true }
         }.getOrNull()
 
         var hooked = 0
@@ -403,7 +472,109 @@ class ChatBubblesSystemUiHook(
             }
         }
 
+        // Layer 3: NotificationContentView.applyBubbleAction(View, NotificationEntry)
+        // Hides the shade's per-notification bubble button for blocked apps in BUBBLE_MODE_PER_APP
+        // and BUBBLE_MODE_OFF (OS 5 & OS 6), and tracks live rows for instant UI refresh on pref change!
+        runCatching {
+            val ncvCls = Class.forName(
+                "com.android.systemui.statusbar.notification.row.NotificationContentView",
+                false,
+                classLoader,
+            )
+            contentViewRowField = runCatching {
+                ncvCls.getDeclaredField("mContainingNotification").apply { isAccessible = true }
+            }.getOrNull()
+            val rowCls = runCatching {
+                Class.forName(
+                    "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow",
+                    false,
+                    classLoader,
+                )
+            }.getOrNull()
+            rowUpdateBubbleBtnMethod = rowCls?.declaredMethods?.firstOrNull {
+                it.name == "updateBubbleButton" && it.parameterCount == 0
+            }?.apply { isAccessible = true }
+
+            for (m in ncvCls.declaredMethods) {
+                if (m.name == "applyBubbleAction" &&
+                    m.parameterCount == 2 &&
+                    m.parameterTypes[0] == View::class.java &&
+                    m.parameterTypes[1].isAssignableFrom(entryCls)
+                ) {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val res = chain.proceed()
+                            val self = chain.thisObject
+                            val view = chain.getArg(0) as? View
+                            val entry = chain.getArg(1)
+                            if (self != null) {
+                                runCatching { contentViewRowField?.get(self) }.getOrNull()?.let { row ->
+                                    trackedRows.add(row)
+                                }
+                            }
+                            if (view != null && shouldBlockEntry(entry)) {
+                                hideBubbleButtonInView(view)
+                            }
+                            res
+                        }
+                    hooked++
+                }
+            }
+        }
+
+        // Layer 4: BubblesManager.onUserChangedBubble(NotificationEntry, boolean)
+        // Blocks manual bubble activation for blocked apps AND ensures allowed apps with stale
+        // ranking (`canBubble() == false`) still attach FLAG_BUBBLE on the very first tap!
+        runCatching {
+            val bmCls = Class.forName(
+                "com.android.systemui.wmshell.BubblesManager",
+                false,
+                classLoader,
+            )
+            for (m in bmCls.declaredMethods) {
+                if (m.name == "onUserChangedBubble" &&
+                    m.parameterCount == 2 &&
+                    m.parameterTypes[0].isAssignableFrom(entryCls) &&
+                    m.parameterTypes[1] == Boolean::class.javaPrimitiveType
+                ) {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val entry = chain.getArg(0)
+                            val shouldBubble = chain.getArg(1) as? Boolean ?: false
+                            if (shouldBubble && shouldBlockEntry(entry)) {
+                                return@intercept null
+                            }
+                            if (enabled && shouldBubble && entry != null && !shouldBlockEntry(entry)) {
+                                val hasMeta = runCatching { entryBubbleMetaField?.get(entry) != null }.getOrDefault(false)
+                                if (hasMeta) {
+                                    extractSbn(entry)?.notification?.let { notif ->
+                                        notif.flags = notif.flags or FLAG_BUBBLE
+                                    }
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    hooked++
+                }
+            }
+        }
+
         module.log(Log.INFO, TAG, "Installed ChatBubblesSystemUiHook ($hooked hooks)")
+    }
+
+    fun cleanupForHotReload() {
+        enabled = false
+        mainHandler.removeCallbacksAndMessages(null)
+        trackedRows.clear()
+        entrySbnField = null
+        entryBubbleMetaField = null
+        decisionImplCtor = null
+        contentViewRowField = null
+        rowUpdateBubbleBtnMethod = null
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -413,6 +584,31 @@ class ChatBubblesSystemUiHook(
             key == HookPreferences.KEY_BUBBLE_APP_LIST
         ) {
             reloadConfig()
+            refreshTrackedBubbleButtons()
+        }
+    }
+
+    private fun hideBubbleButtonInView(root: View) {
+        val id = bubbleButtonResId.takeIf { it != 0 } ?: run {
+            val resolved = root.resources.getIdentifier("bubble_button", "id", "android")
+            if (resolved != 0) bubbleButtonResId = resolved
+            resolved
+        }
+        if (id == 0) return
+        runCatching {
+            val btn = root.findViewById<View>(id) ?: return
+            btn.visibility = View.GONE
+            btn.setOnClickListener(null)
+        }
+    }
+
+    private fun refreshTrackedBubbleButtons() {
+        val updateMethod = rowUpdateBubbleBtnMethod ?: return
+        mainHandler.post {
+            val snapshot = synchronized(trackedRows) { trackedRows.toList() }
+            for (row in snapshot) {
+                runCatching { updateMethod.invoke(row) }
+            }
         }
     }
 
@@ -454,5 +650,6 @@ class ChatBubblesSystemUiHook(
 
     companion object {
         private const val TAG = "OriginHooks/ChatBubblesUI"
+        private const val FLAG_BUBBLE = 0x00001000
     }
 }

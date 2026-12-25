@@ -83,6 +83,9 @@ fun CtsSettingsScreen(
     var assistantRecovery by remember {
         mutableStateOf(HookPreferences.isCtsAssistantRecovery(context, service))
     }
+    var voiceMatchUnlock by remember {
+        mutableStateOf(HookPreferences.isCtsVoiceMatchUnlock(context, service))
+    }
 
     BackHandler(onBack = onBack)
 
@@ -249,6 +252,16 @@ fun CtsSettingsScreen(
                         onCheckedChange = { checked ->
                             assistantRecovery = checked
                             HookPreferences.setCtsAssistantRecovery(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.ctsVoiceMatchUnlockTitle,
+                        summary = strings.ctsVoiceMatchUnlockDesc,
+                        checked = voiceMatchUnlock,
+                        onCheckedChange = { checked ->
+                            voiceMatchUnlock = checked
+                            HookPreferences.setCtsVoiceMatchUnlock(context, service, checked)
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))

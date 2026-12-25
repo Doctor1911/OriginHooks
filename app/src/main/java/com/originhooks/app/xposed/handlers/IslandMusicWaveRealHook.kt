@@ -75,6 +75,10 @@ class IslandMusicWaveRealHook(
 
     fun cleanupForHotReload() {
         enabled = false
+        synchronized(controllers) {
+            controllers.values.forEach { it.stop() }
+            controllers.clear()
+        }
         runCatching { MusicWaveCapture.release() }
     }
 
@@ -1083,6 +1087,9 @@ private object MusicWaveCapture {
 
     fun release() {
         synchronized(this) {
+            playing = false
+            watchdogStarted = false
+            mainHandler.removeCallbacks(watchdog)
             runCatching { viz?.enabled = false }
             runCatching { viz?.release() }
             viz = null
@@ -1094,11 +1101,13 @@ private object MusicWaveCapture {
             lastSoundAt = 0L
             openedAt = 0L
             lastFailureLog = 0L
+            logSink = null
         }
     }
 
     private val watchdog = object : Runnable {
         override fun run() {
+            if (!watchdogStarted) return
             runCatching {
                 if (playing || viz != null) {
                     val now = System.currentTimeMillis()
@@ -1116,7 +1125,9 @@ private object MusicWaveCapture {
                     }
                 }
             }
-            mainHandler.postDelayed(this, 1000L)
+            if (watchdogStarted) {
+                mainHandler.postDelayed(this, 1000L)
+            }
         }
     }
 

@@ -53,6 +53,17 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".extinguish.ExtinguishTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_extinguish"
+            android:label="Extinguish"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name=".diagnostics.DiagnosticsProvider"
             android:authorities="io.github.doctor1911.originhooks.diagnostics"

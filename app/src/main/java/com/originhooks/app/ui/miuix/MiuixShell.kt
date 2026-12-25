@@ -583,6 +583,24 @@ private fun MiuixShellContent(
                     isFeatureEnabled = isEnabled,
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_CHAT_BUBBLES, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_HIDE_DEVICE_ADMINS -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_HIDE_DEVICE_ADMINS }
+                    ?.isEnabled == true
+                HideDeviceAdminsSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_HIDE_DEVICE_ADMINS, checked)
+                    },
                     onBack = actions.onCloseFeatureSettings,
                 )
                 return
@@ -752,6 +770,59 @@ private fun MiuixShellContent(
                     .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_DUAL_SIM_SIGNAL_STACK }
                     ?.isEnabled == true
                 DualSimSignalStackSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF }
+                    ?.isEnabled == true
+                ExtinguishSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    isGameCubeScopeGranted = state.isGameCubeScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_ISLAND_SYSTEM_EVENTS -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_ISLAND_SYSTEM_EVENTS }
+                    ?.isEnabled == true
+                IslandSystemEventsSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    isSystemUiPluginScopeGranted = state.isSystemUiPluginScopeGranted,
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_ISLAND_GLOW -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_ISLAND_GLOW }
+                    ?.isEnabled == true
+                IslandGlowSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    isSystemUiPluginScopeGranted = state.isSystemUiPluginScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP }
+                    ?.isEnabled == true
+                IslandLyricSettingsScreen(
                     isFeatureEnabled = isEnabled,
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
@@ -1595,6 +1666,7 @@ private fun MiuixInfoRow(label: String, value: String) {
 
 internal fun categoryTitle(strings: com.originhooks.app.ui.AppStrings, category: FeatureCategory): String = when (category) {
     FeatureCategory.UI_STATUSBAR -> strings.catUiStatusBar
+    FeatureCategory.ISLAND -> strings.catIsland
     FeatureCategory.GAMES -> strings.catGames
     FeatureCategory.SYSTEM_NETWORK -> strings.catSystemNetwork
     FeatureCategory.CN_RESTRICTIONS -> strings.catCnRestrictions
@@ -1604,6 +1676,7 @@ internal fun categoryTitle(strings: com.originhooks.app.ui.AppStrings, category:
 
 internal fun categoryIcon(category: FeatureCategory): ImageVector = when (category) {
     FeatureCategory.UI_STATUSBAR -> AppIcons.Smartphone
+    FeatureCategory.ISLAND -> AppIcons.OriginRing
     FeatureCategory.GAMES -> AppIcons.Gamepad
     FeatureCategory.SYSTEM_NETWORK -> AppIcons.Globe
     FeatureCategory.CN_RESTRICTIONS -> AppIcons.LockOpen
@@ -1613,6 +1686,7 @@ internal fun categoryIcon(category: FeatureCategory): ImageVector = when (catego
 
 internal fun categoryAccent(category: FeatureCategory): Color = when (category) {
     FeatureCategory.UI_STATUSBAR -> Color(0xFF60A5FA)
+    FeatureCategory.ISLAND -> Color(0xFF38BDF8)
     FeatureCategory.GAMES -> Color(0xFFA78BFA)
     FeatureCategory.SYSTEM_NETWORK -> Color(0xFF22D3EE)
     FeatureCategory.CN_RESTRICTIONS -> Color(0xFFFBBF24)

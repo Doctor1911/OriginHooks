@@ -14,6 +14,8 @@ import com.originhooks.app.xposed.handlers.BlockSilentRebootHook
 import com.originhooks.app.xposed.handlers.BlockVivoOtaHook
 import com.originhooks.app.xposed.handlers.ChatBubblesSystemHook
 import com.originhooks.app.xposed.handlers.ChatBubblesSystemUiHook
+import com.originhooks.app.xposed.handlers.HideDeviceAdminsHook
+import com.originhooks.app.xposed.handlers.HideRotationSuggestionHook
 import com.originhooks.app.xposed.handlers.ClipboardOverlayHook
 import com.originhooks.app.xposed.handlers.CompactCallHeadsUpHook
 import com.originhooks.app.xposed.handlers.CtsFrameworkHook
@@ -64,6 +66,14 @@ import com.originhooks.app.xposed.handlers.GameCubePerfStatsHook
 import com.originhooks.app.xposed.handlers.GameCubeSrCustomHook
 import com.originhooks.app.xposed.handlers.GameCubeUnlockHook
 import com.originhooks.app.xposed.handlers.DualSimSignalStackHook
+import com.originhooks.app.xposed.handlers.AodMusicCoverHook
+import com.originhooks.app.xposed.handlers.ExtinguishGameCubeHook
+import com.originhooks.app.xposed.handlers.ExtinguishSystemHook
+import com.originhooks.app.xposed.handlers.ExtinguishUiHook
+import com.originhooks.app.xposed.handlers.IslandGlowHook
+import com.originhooks.app.xposed.handlers.IslandLauncherHook
+import com.originhooks.app.xposed.handlers.IslandLyricStripHook
+import com.originhooks.app.xposed.handlers.IslandSystemEventsHook
 import com.originhooks.app.xposed.handlers.KsuHideJailbreakHook
 import com.originhooks.app.xposed.handlers.LsposedIslandHook
 import com.originhooks.app.xposed.handlers.MusicCoverFlipHook
@@ -81,6 +91,8 @@ import com.originhooks.app.xposed.workbench.WorkbenchLauncherEntryHook
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
+import java.util.Collections
+import java.util.WeakHashMap
 
 /**
  * Modern libxposed API 102 (minApiVersion=101) entry point for OriginHooks with Hot Reload support.
@@ -110,6 +122,10 @@ class OriginHooksModule : XposedModule() {
     private var loadedPackageClassLoader: ClassLoader? = null
     @Volatile
     private var loadedAppInfo: ApplicationInfo? = null
+    private val discoveredSystemUiPluginClassLoaders: MutableSet<ClassLoader> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val discoveredMusicWidgetClassLoaders: MutableMap<ClassLoader, String> =
+        Collections.synchronizedMap(WeakHashMap())
 
     private var touchDotHook: TouchDotSystemHook? = null
     private var autoEnableShowTouchesHook: AutoEnableShowTouchesBootHook? = null
@@ -141,6 +157,8 @@ class OriginHooksModule : XposedModule() {
     private var universalBadgeSysUiHook: UniversalBadgeSystemUiHook? = null
     private var chatBubblesSystemHook: ChatBubblesSystemHook? = null
     private var chatBubblesSystemUiHook: ChatBubblesSystemUiHook? = null
+    private var hideRotationSuggestionHook: HideRotationSuggestionHook? = null
+    private var hideDeviceAdminsHook: HideDeviceAdminsHook? = null
     private var multiAudioFocusHook: MultiAudioFocusHook? = null
     private var keepLockscreenNotifHook: KeepLockscreenNotifHook? = null
     private var customStatusBarHook: CustomStatusBarHook? = null
@@ -170,6 +188,14 @@ class OriginHooksModule : XposedModule() {
     private var safeMediaVolumeHook: SafeMediaVolumeUnlockHook? = null
     private var settingsHomeEntryHook: SettingsHomeEntryHook? = null
     private var dualSimSignalStackHook: DualSimSignalStackHook? = null
+    private var extinguishSystemHook: ExtinguishSystemHook? = null
+    private var extinguishUiHook: ExtinguishUiHook? = null
+    private var extinguishGameCubeHook: ExtinguishGameCubeHook? = null
+    private var islandGlowHook: IslandGlowHook? = null
+    private var islandLyricStripHook: IslandLyricStripHook? = null
+    private var islandSystemEventsHook: IslandSystemEventsHook? = null
+    private var islandLauncherHook: IslandLauncherHook? = null
+    private var aodMusicCoverHook: AodMusicCoverHook? = null
 
     private val diagPrefListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         if (key == HookPreferences.KEY_DIAG_PROBE_REQUEST) {
@@ -212,6 +238,8 @@ class OriginHooksModule : XposedModule() {
         universalBadgeSysUiHook?.onRemotePrefsChanged(key)
         chatBubblesSystemHook?.onRemotePrefsChanged(key)
         chatBubblesSystemUiHook?.onRemotePrefsChanged(key)
+        hideRotationSuggestionHook?.onRemotePrefsChanged(key)
+        hideDeviceAdminsHook?.onRemotePrefsChanged(key)
         multiAudioFocusHook?.onRemotePrefsChanged(key)
         keepLockscreenNotifHook?.onRemotePrefsChanged(key)
         customStatusBarHook?.onRemotePrefsChanged(key)
@@ -232,6 +260,14 @@ class OriginHooksModule : XposedModule() {
         gameCubePerfStatsHook?.onRemotePrefsChanged(key)
         settingsHomeEntryHook?.onPrefsChanged(key)
         dualSimSignalStackHook?.onPrefsChanged(key)
+        extinguishSystemHook?.onRemotePrefsChanged(key)
+        extinguishUiHook?.onRemotePrefsChanged(key)
+        extinguishGameCubeHook?.onRemotePrefsChanged(key)
+        islandGlowHook?.onRemotePrefsChanged(key)
+        islandLyricStripHook?.onRemotePrefsChanged(key)
+        islandSystemEventsHook?.onRemotePrefsChanged(key)
+        islandLauncherHook?.onRemotePrefsChanged(key)
+        aodMusicCoverHook?.onRemotePrefsChanged(key)
     }
 
     private fun ensureRemotePrefs(): SharedPreferences? {
@@ -335,6 +371,8 @@ class OriginHooksModule : XposedModule() {
             param.processName == FeatureRegistry.PKG_SYSTEMUI ||
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN) ||
             param.processName == FeatureRegistry.PKG_VIVO_MUSIC_WIDGET ||
+            param.processName == FeatureRegistry.PKG_VIVO_AOD ||
+            param.processName == FeatureRegistry.PKG_BBK_LAUNCHER ||
             param.processName == FeatureRegistry.PKG_VIVO_SMARTSHOT ||
             param.processName == FeatureRegistry.PKG_VIVO_UPSLIDE ||
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_SPS) ||
@@ -363,12 +401,7 @@ class OriginHooksModule : XposedModule() {
         super.onPackageLoaded(param)
         HookDiagnosticTracker.registerClassLoader(param.defaultClassLoader)
         if (!param.isFirstPackage) {
-            aiToHistoryHook?.tryHookPluginClassLoader(param.defaultClassLoader)
-            sysNotifUnlockUiHook?.installSystemUiPlugin(param.defaultClassLoader)
-            islandAllAppsHook?.installPlugin(param.defaultClassLoader)
-            islandSpringAnimHook?.install(param.defaultClassLoader)
-            islandMusicWaveRealHook?.install(param.defaultClassLoader)
-            powerMenuHook?.install(param.defaultClassLoader)
+            applySystemUiPluginHooks(param.defaultClassLoader)
             return
         }
         loadedPackageName = param.packageName
@@ -405,7 +438,9 @@ class OriginHooksModule : XposedModule() {
         customStatusBarHook?.cleanupForHotReload()
         randomPinPadHook?.cleanupForHotReload()
         statusBarDoubleTapHook?.cleanupForHotReload()
+        flashNotifHook?.cleanupForHotReload()
         autoBypassChargeHook?.cleanupForHotReload()
+        rogHudHook?.cleanupForHotReload()
         keepAccessibilityHook?.cleanupForHotReload()
         systemFontHook?.cleanupForHotReload()
         crtScreenOffHook?.cleanupForHotReload()
@@ -414,10 +449,25 @@ class OriginHooksModule : XposedModule() {
         softRebootFrameworkHook?.cleanupForHotReload()
         lsposedIslandHook?.cleanupForHotReload()
         musicCoverFlipHook?.cleanupForHotReload()
+        musicIslandHook?.cleanupForHotReload()
         musicPlayPanelHook?.cleanupForHotReload()
         islandMusicWaveRealHook?.cleanupForHotReload()
         settingsHomeEntryHook?.cleanupForHotReload()
         dualSimSignalStackHook?.cleanupForHotReload()
+        extinguishSystemHook?.cleanupForHotReload()
+        extinguishUiHook?.cleanupForHotReload()
+        extinguishGameCubeHook?.cleanupForHotReload()
+        islandGlowHook?.cleanupForHotReload()
+        islandLyricStripHook?.cleanupForHotReload()
+        islandSystemEventsHook?.cleanupForHotReload()
+        islandLauncherHook?.cleanupForHotReload()
+        aodMusicCoverHook?.cleanupForHotReload()
+        islandAllAppsHook?.cleanupForHotReload()
+        islandSpringAnimHook?.cleanupForHotReload()
+        chatBubblesSystemHook?.cleanupForHotReload()
+        chatBubblesSystemUiHook?.cleanupForHotReload()
+        hideRotationSuggestionHook?.cleanupForHotReload()
+        hideDeviceAdminsHook?.cleanupForHotReload()
 
         val saved = HashMap<String, Any>()
         saved["is_system_server"] = isSystemServerProcess
@@ -426,6 +476,16 @@ class OriginHooksModule : XposedModule() {
         loadedPackageName?.let { saved["pkg_name"] = it }
         loadedPackageClassLoader?.let { saved["pkg_cl"] = it }
         loadedAppInfo?.let { saved["app_info"] = it }
+        synchronized(discoveredSystemUiPluginClassLoaders) {
+            if (discoveredSystemUiPluginClassLoaders.isNotEmpty()) {
+                saved["sysui_plugin_cls"] = discoveredSystemUiPluginClassLoaders.toList()
+            }
+        }
+        synchronized(discoveredMusicWidgetClassLoaders) {
+            if (discoveredMusicWidgetClassLoaders.isNotEmpty()) {
+                saved["music_widget_cls"] = HashMap(discoveredMusicWidgetClassLoaders)
+            }
+        }
         touchDotHook?.exportState(saved)
         bgNetRestrictHook?.exportState(saved)
         forceStopHook?.exportState(saved)
@@ -440,6 +500,7 @@ class OriginHooksModule : XposedModule() {
         autoBypassChargeHook?.exportState(saved)
         customStatusBarHook?.exportState(saved)
         systemFontHook?.exportState(saved)
+        extinguishSystemHook?.exportState(saved)
         param.setSavedInstanceState(saved)
         return true
     }
@@ -475,6 +536,8 @@ class OriginHooksModule : XposedModule() {
             pkgName == FeatureRegistry.PKG_SYSTEMUI ||
             pkgName == FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN ||
             pkgName == FeatureRegistry.PKG_VIVO_MUSIC_WIDGET ||
+            pkgName == FeatureRegistry.PKG_VIVO_AOD ||
+            pkgName == FeatureRegistry.PKG_BBK_LAUNCHER ||
             pkgName == FeatureRegistry.PKG_VIVO_SMARTSHOT ||
             pkgName == FeatureRegistry.PKG_VIVO_UPSLIDE ||
             pkgName == FeatureRegistry.PKG_VIVO_SPS ||
@@ -648,6 +711,18 @@ class OriginHooksModule : XposedModule() {
             bubblesHook.install(classLoader)
         }
 
+        runHookInstall(FeatureRegistry.FEATURE_HIDE_ROTATION_SUGGESTION) { m ->
+            val rotSuggestHook = HideRotationSuggestionHook(m) { ensureRemotePrefs() }
+            hideRotationSuggestionHook = rotSuggestHook
+            rotSuggestHook.install(classLoader)
+        }
+
+        runHookInstall(FeatureRegistry.FEATURE_HIDE_DEVICE_ADMINS) { m ->
+            val hideAdminsHook = HideDeviceAdminsHook(m) { ensureRemotePrefs() }
+            hideDeviceAdminsHook = hideAdminsHook
+            hideAdminsHook.install(classLoader)
+        }
+
         runHookInstall(FeatureRegistry.FEATURE_MULTI_AUDIO_FOCUS) { m ->
             val audioHook = MultiAudioFocusHook(m) { ensureRemotePrefs() }
             multiAudioFocusHook = audioHook
@@ -683,6 +758,13 @@ class OriginHooksModule : XposedModule() {
         runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
             WorkbenchGates.installSystemServer(m, classLoader) { ensureRemotePrefs() }
         }
+
+        runHookInstall(FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF) { m ->
+            val extHook = ExtinguishSystemHook(m) { ensureRemotePrefs() }
+            extinguishSystemHook = extHook
+            if (savedState != null) extHook.restoreState(savedState)
+            extHook.install(classLoader)
+        }
     }
 
     private fun installPackageHooks(
@@ -696,6 +778,11 @@ class OriginHooksModule : XposedModule() {
             FeatureRegistry.PKG_VIVO_SMARTSHOT -> {
                 runHookInstall(FeatureRegistry.FEATURE_SMARTSHOT_KEEP_SHOW_TOUCHES) { m ->
                     SmartShotShowTouchesHook(m) { ensureRemotePrefs() }.install()
+                }
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
+                    val islandHook = IslandAllAppsHook(m) { ensureRemotePrefs() }
+                    islandAllAppsHook = islandHook
+                    islandHook.installSmartShotBridge(classLoader)
                 }
                 classLoader?.let { cl ->
                     runHookInstall(FeatureRegistry.FEATURE_DISABLE_FLAG_SECURE) { m ->
@@ -760,16 +847,17 @@ class OriginHooksModule : XposedModule() {
                     unlockUiHook.installSystemUiPlugin(cl)
                 }
 
+                runHookInstall(FeatureRegistry.FEATURE_POWER_MENU_PLUS) { m ->
+                    val pmHook = PowerMenuHook(m) { ensureRemotePrefs() }
+                    powerMenuHook = pmHook
+                    pmHook.install(cl)
+                }
+
                 runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
                     val islHook = IslandAllAppsHook(m) { ensureRemotePrefs() }
                     islandAllAppsHook = islHook
                     islHook.onPluginClassLoaderDiscovered = { pluginCl ->
-                        HookDiagnosticTracker.registerClassLoader(pluginCl)
-                        aiToHistoryHook?.tryHookPluginClassLoader(pluginCl)
-                        sysNotifUnlockUiHook?.installSystemUiPlugin(pluginCl)
-                        islandSpringAnimHook?.install(pluginCl)
-                        islandMusicWaveRealHook?.install(pluginCl)
-                        powerMenuHook?.install(pluginCl)
+                        applySystemUiPluginHooks(pluginCl)
                     }
                     islHook.installPlugin(cl)
                     if (savedState != null) islHook.restoreState(savedState)
@@ -783,7 +871,54 @@ class OriginHooksModule : XposedModule() {
                     waveHook.install(cl)
                 }
 
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_GLOW) { m ->
+                    val glowHook = IslandGlowHook(m) { ensureRemotePrefs() }
+                    islandGlowHook = glowHook
+                    glowHook.install(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_SYSTEM_EVENTS) { m ->
+                    val sysEvHook = IslandSystemEventsHook(m) { ensureRemotePrefs() }
+                    islandSystemEventsHook = sysEvHook
+                    sysEvHook.installSystemUi(cl, isPrimaryProcess = (processName == FeatureRegistry.PKG_SYSTEMUI))
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
+                    val aodHook = AodMusicCoverHook(m) { ensureRemotePrefs() }
+                    aodMusicCoverHook = aodHook
+                    aodHook.installKeyguardPlugin(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_MUSIC_COVER_FLIP) { m ->
+                    val flipHook = MusicCoverFlipHook(m) { ensureRemotePrefs() }
+                    musicCoverFlipHook = flipHook
+                    flipHook.install(cl)
+                }
+
+                // Overlay-only SystemUI hooks must run strictly in the primary com.android.systemui
+                // process (never inside com.vivo.systemuiplugin:island) to avoid duplicate overlays.
+                if (processName == FeatureRegistry.PKG_SYSTEMUI) {
+                    runHookInstall(FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP) { m ->
+                        val lyricHook = IslandLyricStripHook(m) { ensureRemotePrefs() }
+                        islandLyricStripHook = lyricHook
+                        lyricHook.install(cl)
+                    }
+
+                    runHookInstall(FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF) { m ->
+                        val extUiHook = ExtinguishUiHook(m) { ensureRemotePrefs() }
+                        extinguishUiHook = extUiHook
+                        extUiHook.install(cl)
+                    }
+                }
+
                 listenForSystemUiPluginClassLoader()
+
+                // Replay already-loaded SystemUIPlugin ClassLoaders after LSPosed Hot Reload
+                // so Power Menu+ and Island plugin hooks survive APK overwrites without SystemUI restart.
+                (savedState?.get("sysui_plugin_cls") as? List<*>)?.forEach { entry ->
+                    val pluginCl = entry as? ClassLoader ?: return@forEach
+                    applySystemUiPluginHooks(pluginCl)
+                }
 
                 runHookInstall(FeatureRegistry.FEATURE_UNIVERSAL_BADGE) { m ->
                     val badgeSysUi = UniversalBadgeSystemUiHook(m) { ensureRemotePrefs() }
@@ -826,12 +961,6 @@ class OriginHooksModule : XposedModule() {
                     val sbDtHook = StatusBarDoubleTapHook(m) { ensureRemotePrefs() }
                     statusBarDoubleTapHook = sbDtHook
                     sbDtHook.install(cl)
-                }
-
-                runHookInstall(FeatureRegistry.FEATURE_POWER_MENU_PLUS) { m ->
-                    val pmHook = PowerMenuHook(m) { ensureRemotePrefs() }
-                    powerMenuHook = pmHook
-                    pmHook.install(cl)
                 }
 
                 runHookInstall(FeatureRegistry.FEATURE_ISLAND_LSPOSED_NOTIF) { m ->
@@ -879,6 +1008,13 @@ class OriginHooksModule : XposedModule() {
             FeatureRegistry.PKG_BBK_LAUNCHER,
             FeatureRegistry.PKG_AOSP_LAUNCHER -> {
                 val cl = classLoader ?: return
+                if (packageName == FeatureRegistry.PKG_BBK_LAUNCHER) {
+                    runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
+                        val launcherHook = IslandLauncherHook(m) { ensureRemotePrefs() }
+                        islandLauncherHook = launcherHook
+                        launcherHook.install(cl)
+                    }
+                }
                 runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
                     if (WorkbenchGates.isUiProcess(processName)) {
@@ -930,8 +1066,40 @@ class OriginHooksModule : XposedModule() {
                     lsHook.installUi(cl, FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN)
                 }
 
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_GLOW) { m ->
+                    val glowHook = IslandGlowHook(m) { ensureRemotePrefs() }
+                    islandGlowHook = glowHook
+                    glowHook.install(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_SYSTEM_EVENTS) { m ->
+                    val sysEvHook = IslandSystemEventsHook(m) { ensureRemotePrefs() }
+                    islandSystemEventsHook = sysEvHook
+                    sysEvHook.installPlugin(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
+                    val aodHook = AodMusicCoverHook(m) { ensureRemotePrefs() }
+                    aodMusicCoverHook = aodHook
+                    aodHook.installKeyguardPlugin(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_MUSIC_COVER_FLIP) { m ->
+                    val flipHook = MusicCoverFlipHook(m) { ensureRemotePrefs() }
+                    musicCoverFlipHook = flipHook
+                    flipHook.install(cl)
+                }
+
                 runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
+                }
+            }
+            FeatureRegistry.PKG_VIVO_AOD -> {
+                val cl = classLoader ?: return
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC) { m ->
+                    val aodHook = AodMusicCoverHook(m) { ensureRemotePrefs() }
+                    aodMusicCoverHook = aodHook
+                    aodHook.installAod(cl)
                 }
             }
             FeatureRegistry.PKG_VIVO_MUSIC_WIDGET -> {
@@ -944,6 +1112,7 @@ class OriginHooksModule : XposedModule() {
                     val panelHook = MusicPlayPanelHook(m) { ensureRemotePrefs() }
                     musicPlayPanelHook = panelHook
                     panelHook.install(cl)
+                    mHook.onPinChanged = { panelHook.forceRebindFromPin() }
                 }
                 runHookInstall(FeatureRegistry.FEATURE_MUSIC_COVER_FLIP) { m ->
                     val flipHook = MusicCoverFlipHook(m) { ensureRemotePrefs() }
@@ -991,12 +1160,19 @@ class OriginHooksModule : XposedModule() {
                     musicIslandHook = mHook
                     val panelHook = MusicPlayPanelHook(m) { ensureRemotePrefs() }
                     musicPlayPanelHook = panelHook
+                    mHook.onPinChanged = { panelHook.forceRebindFromPin() }
                     listenForMusicWidgetSpsClassLoader(mHook)
                 }
 
                 runHookInstall(FeatureRegistry.FEATURE_MUSIC_COVER_FLIP) { m ->
                     val flipHook = MusicCoverFlipHook(m) { ensureRemotePrefs() }
                     musicCoverFlipHook = flipHook
+                }
+
+                // Replay already-loaded MusicWidgetMix ClassLoaders after LSPosed Hot Reload
+                (savedState?.get("music_widget_cls") as? Map<*, *>)?.forEach { (k, v) ->
+                    val pluginCl = k as? ClassLoader ?: return@forEach
+                    applyMusicWidgetPluginHooks(pluginCl, v as? String)
                 }
             }
             FeatureRegistry.PKG_VIVO_GAMECUBE -> {
@@ -1031,6 +1207,11 @@ class OriginHooksModule : XposedModule() {
                     gameCubePerfStatsHook = perfHook
                     perfHook.install(cl)
                 }
+                runHookInstall(FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF) { m ->
+                    val extGcHook = ExtinguishGameCubeHook(m) { ensureRemotePrefs() }
+                    extinguishGameCubeHook = extGcHook
+                    extGcHook.install(cl)
+                }
             }
             FeatureRegistry.PKG_PACKAGE_INSTALLER -> {
                 val cl = classLoader ?: return
@@ -1052,6 +1233,30 @@ class OriginHooksModule : XposedModule() {
         }
     }
 
+    private fun applySystemUiPluginHooks(pluginCl: ClassLoader) {
+        discoveredSystemUiPluginClassLoaders.add(pluginCl)
+        HookDiagnosticTracker.registerClassLoader(pluginCl)
+        aiToHistoryHook?.tryHookPluginClassLoader(pluginCl)
+        sysNotifUnlockUiHook?.installSystemUiPlugin(pluginCl)
+        islandAllAppsHook?.installPlugin(pluginCl)
+        islandSpringAnimHook?.install(pluginCl)
+        islandMusicWaveRealHook?.install(pluginCl)
+        islandGlowHook?.install(pluginCl)
+        islandSystemEventsHook?.installPlugin(pluginCl)
+        aodMusicCoverHook?.installKeyguardPlugin(pluginCl)
+        musicCoverFlipHook?.install(pluginCl)
+        powerMenuHook?.install(pluginCl)
+    }
+
+    private fun applyMusicWidgetPluginHooks(pluginCl: ClassLoader, dexPath: String?) {
+        val cleanPath = dexPath?.takeIf { it.isNotEmpty() }
+        discoveredMusicWidgetClassLoaders[pluginCl] = cleanPath.orEmpty()
+        HookDiagnosticTracker.registerClassLoader(pluginCl)
+        musicIslandHook?.installSpsPlugin(pluginCl, cleanPath)
+        musicCoverFlipHook?.install(pluginCl)
+        musicPlayPanelHook?.install(pluginCl)
+    }
+
     private fun listenForSystemUiPluginClassLoader() {
         runCatching {
             val baseDexCls = Class.forName("dalvik.system.BaseDexClassLoader")
@@ -1063,13 +1268,7 @@ class OriginHooksModule : XposedModule() {
                         val cl = chain.thisObject as? ClassLoader
                         val firstArg = runCatching { chain.getArg(0)?.toString() }.getOrNull().orEmpty()
                         if (cl != null && firstArg.contains("SystemUIPlugin", ignoreCase = true)) {
-                            HookDiagnosticTracker.registerClassLoader(cl)
-                            aiToHistoryHook?.tryHookPluginClassLoader(cl)
-                            sysNotifUnlockUiHook?.installSystemUiPlugin(cl)
-                            islandAllAppsHook?.installPlugin(cl)
-                            islandSpringAnimHook?.install(cl)
-                            islandMusicWaveRealHook?.install(cl)
-                            powerMenuHook?.install(cl)
+                            applySystemUiPluginHooks(cl)
                         }
                         res
                     }
@@ -1092,11 +1291,8 @@ class OriginHooksModule : XposedModule() {
                         val cl = chain.thisObject as? ClassLoader
                         val firstArg = runCatching { chain.getArg(0)?.toString() }.getOrNull().orEmpty()
                         if (cl != null && firstArg.contains("musicwidgetmix", ignoreCase = true)) {
-                            HookDiagnosticTracker.registerClassLoader(cl)
                             val dexPath = firstArg.substringBefore(':').takeIf { it.endsWith(".apk") || it.endsWith(".jar") }
-                            mHook.installSpsPlugin(cl, dexPath)
-                            musicCoverFlipHook?.install(cl)
-                            musicPlayPanelHook?.install(cl)
+                            applyMusicWidgetPluginHooks(cl, dexPath)
                         }
                         res
                     }

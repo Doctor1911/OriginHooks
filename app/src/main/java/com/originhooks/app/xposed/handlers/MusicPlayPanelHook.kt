@@ -577,8 +577,28 @@ class MusicPlayPanelHook(
         return list
     }
 
+    fun forceRebindFromPin() {
+        if (!enabled) return
+        handler.post {
+            rebindSession(null)
+            val snap = synchronized(panels) { panels.toList() }
+            for (p in snap) {
+                if (p is View && p.isShown) applyToPanel(p, true)
+            }
+        }
+    }
+
     private fun pickThirdParty(sessions: List<MediaController>?): MediaController? {
         if (sessions.isNullOrEmpty()) return null
+        val pinned = MusicIslandHook.pinnedMediaPkg?.takeIf { it.isNotEmpty() }
+        if (pinned != null) {
+            val pinnedMc = sessions.firstOrNull { mc ->
+                mc != null && mc.packageName.substringBefore(':').equals(pinned, ignoreCase = true)
+            }
+            if (pinnedMc != null) {
+                return if (IslandMediaArt.isRomPackage(pinnedMc.packageName)) null else pinnedMc
+            }
+        }
         for (mc in sessions) {
             if (mc != null && IslandMediaArt.isRomPackage(mc.packageName) && IslandMediaArt.isPlaying(mc)) {
                 return null

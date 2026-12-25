@@ -55,6 +55,7 @@ object HookPreferences {
     const val KEY_CTS_TRIGGER_REQUEST = "cts_trigger_request"
     const val KEY_CTS_OVERLAY_OPACITY = "cts_overlay_opacity"
     const val KEY_CTS_ASSISTANT_RECOVERY = "cts_assistant_recovery"
+    const val KEY_CTS_VOICE_MATCH_UNLOCK = "cts_voice_match_unlock"
     const val KEY_FCM_ALLOW_LIST = "fcm_allow_list"
     const val KEY_FCM_VIVO_BYPASS = "fcm_vivo_bypass"
     const val KEY_FCM_UNFREEZE = "fcm_unfreeze"
@@ -88,13 +89,34 @@ object HookPreferences {
     const val KEY_RECENTS_STEALTH_HIDE_LIST = "recents_stealth_hide_list"
     const val KEY_RECENTS_STEALTH_PROTECT_KILL = "recents_stealth_protect_kill"
     const val KEY_ISLAND_ALL_MODE = "island_all_mode"
+    const val KEY_ISLAND_SYSTEM_APPS = "island_system_apps"
     const val KEY_ISLAND_APP_LIST = "island_app_list"
     const val KEY_ISLAND_DURATION_SEC = "island_duration_sec"
     const val KEY_ISLAND_MUSIC_ENABLED = "island_music_enabled"
+    const val KEY_ISLAND_MUSIC_LOCKSCREEN = "island_music_lockscreen"
+    const val KEY_ISLAND_MUSIC_BLACKLIST = "island_music_blacklist"
     const val KEY_ISLAND_LIVE_EVENTS = "island_live_events"
+    const val KEY_ISLAND_DOWNLOADS_ENABLED = "island_downloads_enabled"
+    const val KEY_ISLAND_DOWNLOAD_PERCENT_OUTSIDE = "island_download_percent_outside"
+    const val KEY_ISLAND_DOWNLOAD_EXIT_ANIM = "island_download_exit_anim"
+    const val KEY_ISLAND_DOWNLOAD_BLACKLIST = "island_download_blacklist"
+    const val KEY_ISLAND_TIMERS_ENABLED = "island_timers_enabled"
+    const val KEY_ISLAND_RECORDING_ENABLED = "island_recording_enabled"
+    const val KEY_ISLAND_CALLS_ENABLED = "island_calls_enabled"
+    const val KEY_ISLAND_TAXI_ENABLED = "island_taxi_enabled"
     const val KEY_ISLAND_OTP_ENABLED = "island_otp_enabled"
+    const val KEY_ISLAND_EXPAND_ALL_APPS = "island_expand_all_apps"
+    const val KEY_ISLAND_EXPAND_APPS = "island_expand_apps"
+    const val KEY_ISLAND_SYS_CHARGING = "island_sys_charging"
+    const val KEY_ISLAND_SYS_BLUETOOTH = "island_sys_bluetooth"
+    const val KEY_ISLAND_SYS_FLASHLIGHT = "island_sys_flashlight"
+    const val KEY_ISLAND_SYS_PRIVACY = "island_sys_privacy"
     const val KEY_ISLAND_OS7_SPRING = "island_os7_spring"
     const val KEY_ISLAND_SPRING_PRESET = "island_spring_preset"
+    const val KEY_ISLAND_SPRING_SPEED = "island_spring_speed"
+    const val KEY_ISLAND_SPRING_BOUNCE = "island_spring_bounce"
+    const val KEY_ISLAND_SWIPE_SENSITIVITY = "island_swipe_sensitivity"
+    const val KEY_ISLAND_SWIPE_SWITCH = "island_swipe_switch"
     const val ISLAND_SPRING_OS7 = "os7"
     const val ISLAND_SPRING_SNAPPY = "snappy"
     const val ISLAND_SPRING_ELASTIC = "elastic"
@@ -109,6 +131,7 @@ object HookPreferences {
     const val KEY_BUBBLE_KEEP_HUN_ICON = "bubble_keep_hun_icon"
     const val KEY_MULTI_AUDIO_ALL_APPS = "multi_audio_all_apps"
     const val KEY_MULTI_AUDIO_APP_LIST = "multi_audio_app_list"
+    const val KEY_HIDE_DEVICE_ADMINS_APP_LIST = "hide_device_admins_app_list"
     const val KEY_MULTI_AUDIO_PAUSE_CALL_ALARM = "multi_audio_pause_call_alarm"
     const val KEY_MULTI_AUDIO_NO_DUCK = "multi_audio_no_duck"
     const val KEY_LOCK_NOTIF_FOLD_BUBBLE = "lock_notif_fold_bubble"
@@ -167,6 +190,69 @@ object HookPreferences {
     const val KEY_ROG_HUD_REFRESH_MS = "rog_hud_refresh_ms"
     const val KEY_ROG_HUD_TOUCH_THROUGH = "rog_hud_touch_through"
     const val KEY_ROG_HUD_POWER_UNIT = "rog_hud_power_unit"
+
+    // Extinguish (True Screen-Off Background Run)
+    const val KEY_EXTINGUISH_MODE = "extinguish_mode"
+    const val EXTINGUISH_MODE_POWER_OFF = "power_off"
+    const val EXTINGUISH_MODE_BRIGHTNESS_NEG1 = "brightness_neg1"
+    const val KEY_EXTINGUISH_GAMECUBE_BTN = "extinguish_gamecube_btn"
+    const val KEY_EXTINGUISH_FLOATING_BTN = "extinguish_floating_btn"
+    const val KEY_EXTINGUISH_WAKE_VOLUME = "extinguish_wake_volume"
+    const val KEY_EXTINGUISH_TOUCH_LOCK = "extinguish_touch_lock"
+    const val KEY_EXTINGUISH_TIMER_MIN = "extinguish_timer_min"
+    const val KEY_EXTINGUISH_ACTION_REQUEST = "extinguish_action_request"
+
+    // Atomic Island Styling & Effects (Edge Glow + Aura/Spot Glow + Progress Ring + Expanded BG)
+    const val KEY_ISLAND_GLOW_STYLE = "island_glow_style"
+    const val ISLAND_GLOW_STYLE_OFF = "off"
+    const val ISLAND_GLOW_STYLE_BREATHING = "breathing"
+    const val ISLAND_GLOW_STYLE_FLOWING = "flowing"
+    const val ISLAND_GLOW_STYLE_STATIC = "static"
+    const val ISLAND_GLOW_STYLE_RAINBOW = "rainbow"
+    const val ISLAND_GLOW_STYLE_COMET = "comet"
+    const val ISLAND_GLOW_STYLE_NEON = "neon"
+    const val ISLAND_GLOW_STYLE_PULSE = "pulse"
+    const val ISLAND_GLOW_STYLE_AURORA = "aurora"
+    const val ISLAND_GLOW_STYLE_MUSIC_BEAT = "music_beat"
+    const val ISLAND_GLOW_STYLE_DUAL_COMETS = "dual_comets"
+    const val ISLAND_GLOW_STYLE_PRISM_CRYSTAL = "prism_crystal"
+    const val KEY_ISLAND_GLOW_COLOR_MODE = "island_glow_color_mode"
+    const val ISLAND_GLOW_COLOR_AUTO = "auto"
+    const val ISLAND_GLOW_COLOR_RGB = "rgb"
+    const val ISLAND_GLOW_COLOR_CUSTOM = "custom"
+    const val KEY_ISLAND_GLOW_COLOR_HEX = "island_glow_color_hex"
+    const val KEY_ISLAND_GLOW_WIDTH_DP = "island_glow_width_dp"
+    const val KEY_ISLAND_GLOW_INTENSITY = "island_glow_intensity"
+    const val KEY_ISLAND_GLOW_SPEED = "island_glow_speed"
+    const val KEY_ISLAND_GLOW_EXPANDED = "island_glow_expanded"
+
+    // Island Aura / Spot Glow (0 = Off, 1..13 = NeOrigin Aura & Advanced Visual effects)
+    const val KEY_ISLAND_SPOT_STYLE = "island_spot_style"
+    const val KEY_ISLAND_SPOT_SIZE = "island_spot_size"
+    const val KEY_ISLAND_SPOT_SPEED = "island_spot_speed"
+    const val KEY_ISLAND_SPOT_ALPHA = "island_spot_alpha"
+    const val KEY_ISLAND_SPOT_ONLY_MUSIC = "island_spot_only_music"
+    const val KEY_ISLAND_SPOT_EXPANDED = "island_spot_expanded"
+
+    // Progress Ring Customization (0=Default, 1=Rainbow, 2=Comet, 3=Neon, 4=Pulse)
+    const val KEY_ISLAND_RING_STYLE = "island_ring_style"
+    const val KEY_ISLAND_RING_THICKNESS = "island_ring_thickness"
+
+    // Expanded Island Custom Background Image
+    const val KEY_ISLAND_EXPANDED_BG_ENABLED = "island_expanded_bg_enabled"
+    const val KEY_ISLAND_EXPANDED_BG_ALPHA = "island_expanded_bg_alpha"
+    const val KEY_ISLAND_EXPANDED_BG_TOKEN = "island_expanded_bg_token"
+    const val KEY_ISLAND_EXPANDED_BG_BASE64 = "island_expanded_bg_base64"
+    const val ISLAND_EXPANDED_BG_FILE = "island_expanded_bg.png"
+
+    // Karaoke Live Lyrics Strip below Atomic Island
+    const val KEY_LYRIC_STRIP_DUAL_LINE = "lyric_strip_dual_line"
+    const val KEY_LYRIC_STRIP_OPACITY = "lyric_strip_opacity"
+    const val KEY_LYRIC_STRIP_FONT_SP = "lyric_strip_font_sp"
+    const val KEY_LYRIC_STRIP_OFFSET_Y_DP = "lyric_strip_offset_y_dp"
+    const val KEY_LYRIC_STRIP_HIDE_LANDSCAPE = "lyric_strip_hide_landscape"
+    const val KEY_LYRIC_STRIP_SYNC_OFFSET_MS = "lyric_strip_sync_offset_ms"
+    const val KEY_LYRIC_STRIP_ONLINE_FETCH = "lyric_strip_online_fetch"
     const val KEY_ROG_HUD_SHOW_TIME = "rog_hud_show_time"
     const val KEY_ROG_HUD_SHOW_FPS = "rog_hud_show_fps"
     const val KEY_ROG_HUD_SHOW_CPU = "rog_hud_show_cpu"
@@ -852,6 +938,12 @@ object HookPreferences {
     fun setCtsAssistantRecovery(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_CTS_ASSISTANT_RECOVERY, enabled)
 
+    fun isCtsVoiceMatchUnlock(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CTS_VOICE_MATCH_UNLOCK, false)
+
+    fun setCtsVoiceMatchUnlock(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CTS_VOICE_MATCH_UNLOCK, enabled)
+
     fun isStrongAuthDisableTimeout(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_STRONGAUTH_DISABLE_TIMEOUT, false)
 
@@ -968,6 +1060,30 @@ object HookPreferences {
         getLocalMirrorPrefs(context).edit().putString(KEY_ISLAND_SPRING_PRESET, safe).apply()
         getRemotePrefs(service)?.edit()?.putString(KEY_ISLAND_SPRING_PRESET, safe)?.apply()
     }
+
+    fun getIslandSpringSpeed(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_SPRING_SPEED, 100).coerceIn(60, 160)
+
+    fun setIslandSpringSpeed(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_ISLAND_SPRING_SPEED, pct.coerceIn(60, 160))
+
+    fun getIslandSpringBounce(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_SPRING_BOUNCE, 100).coerceIn(50, 160)
+
+    fun setIslandSpringBounce(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_ISLAND_SPRING_BOUNCE, pct.coerceIn(50, 160))
+
+    fun getIslandSwipeSensitivity(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_SWIPE_SENSITIVITY, 100).coerceIn(50, 200)
+
+    fun setIslandSwipeSensitivity(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_ISLAND_SWIPE_SENSITIVITY, pct.coerceIn(50, 200))
+
+    fun isIslandSwipeSwitchEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_SWIPE_SWITCH, true)
+
+    fun setIslandSwipeSwitchEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_SWIPE_SWITCH, enabled)
 
     fun isMusicIslandVisualizerEnabled(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, featureEnabledKey(FeatureRegistry.FEATURE_MUSIC_ISLAND_VISUALIZER), false)
@@ -1098,6 +1214,15 @@ object HookPreferences {
         val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
         getLocalMirrorPrefs(context).edit().putString(KEY_MULTI_AUDIO_APP_LIST, encoded).apply()
         getRemotePrefs(service)?.edit()?.putString(KEY_MULTI_AUDIO_APP_LIST, encoded)?.apply()
+    }
+
+    fun getHideDeviceAdminsAppList(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_HIDE_DEVICE_ADMINS_APP_LIST, ""))
+
+    fun setHideDeviceAdminsAppList(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+        getLocalMirrorPrefs(context).edit().putString(KEY_HIDE_DEVICE_ADMINS_APP_LIST, encoded).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_HIDE_DEVICE_ADMINS_APP_LIST, encoded)?.apply()
     }
 
     fun isMultiAudioPauseCallAlarm(context: Context, service: XposedService?): Boolean =
@@ -2594,6 +2719,384 @@ object HookPreferences {
         prefs.edit().putStringSet(key, updated).apply()
         return updated.toSet()
     }
+
+    fun isFeatureEnabled(context: Context, service: XposedService?, featureId: String): Boolean {
+        val key = featureEnabledKey(featureId)
+        val remote = getRemotePrefs(service)
+        return when {
+            remote != null && remote.contains(key) -> remote.getBoolean(key, false)
+            else -> getLocalMirrorPrefs(context).getBoolean(key, false)
+        }
+    }
+
+    // ---- Extinguish (True Screen-Off Background Run) ----
+    fun getExtinguishMode(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_EXTINGUISH_MODE, EXTINGUISH_MODE_POWER_OFF).let {
+            if (it == EXTINGUISH_MODE_BRIGHTNESS_NEG1) it else EXTINGUISH_MODE_POWER_OFF
+        }
+
+    fun setExtinguishMode(context: Context, service: XposedService?, mode: String) =
+        writeStringPref(
+            context,
+            service,
+            KEY_EXTINGUISH_MODE,
+            if (mode == EXTINGUISH_MODE_BRIGHTNESS_NEG1) mode else EXTINGUISH_MODE_POWER_OFF,
+        )
+
+    fun isExtinguishGameCubeBtn(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_EXTINGUISH_GAMECUBE_BTN, true)
+
+    fun setExtinguishGameCubeBtn(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_EXTINGUISH_GAMECUBE_BTN, enabled)
+
+    fun isExtinguishFloatingBtn(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_EXTINGUISH_FLOATING_BTN, false)
+
+    fun setExtinguishFloatingBtn(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_EXTINGUISH_FLOATING_BTN, enabled)
+
+    fun isExtinguishWakeVolume(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_EXTINGUISH_WAKE_VOLUME, true)
+
+    fun setExtinguishWakeVolume(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_EXTINGUISH_WAKE_VOLUME, enabled)
+
+    fun isExtinguishTouchLock(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_EXTINGUISH_TOUCH_LOCK, true)
+
+    fun setExtinguishTouchLock(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_EXTINGUISH_TOUCH_LOCK, enabled)
+
+    fun getExtinguishTimerMin(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_EXTINGUISH_TIMER_MIN, 0).coerceIn(0, 240)
+
+    fun setExtinguishTimerMin(context: Context, service: XposedService?, minutes: Int) =
+        writeIntPref(context, service, KEY_EXTINGUISH_TIMER_MIN, minutes.coerceIn(0, 240))
+
+    fun requestExtinguishAction(context: Context, service: XposedService?, cmd: String, delayMs: Long = 0L) {
+        val token = "$cmd:$delayMs:${System.currentTimeMillis()}"
+        writeStringPref(context, service, KEY_EXTINGUISH_ACTION_REQUEST, token)
+    }
+
+    // ---- Atomic Island Glow ----
+    fun getIslandGlowStyle(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_ISLAND_GLOW_STYLE, ISLAND_GLOW_STYLE_BREATHING).let {
+            if (it in VALID_ISLAND_GLOW_STYLES) it else ISLAND_GLOW_STYLE_BREATHING
+        }
+
+    val VALID_ISLAND_GLOW_STYLES = setOf(
+        ISLAND_GLOW_STYLE_OFF,
+        ISLAND_GLOW_STYLE_BREATHING,
+        ISLAND_GLOW_STYLE_FLOWING,
+        ISLAND_GLOW_STYLE_STATIC,
+        ISLAND_GLOW_STYLE_RAINBOW,
+        ISLAND_GLOW_STYLE_COMET,
+        ISLAND_GLOW_STYLE_NEON,
+        ISLAND_GLOW_STYLE_PULSE,
+        ISLAND_GLOW_STYLE_AURORA,
+        ISLAND_GLOW_STYLE_MUSIC_BEAT,
+        ISLAND_GLOW_STYLE_DUAL_COMETS,
+        ISLAND_GLOW_STYLE_PRISM_CRYSTAL,
+    )
+
+    fun setIslandGlowStyle(context: Context, service: XposedService?, style: String) =
+        writeStringPref(context, service, KEY_ISLAND_GLOW_STYLE, style)
+
+    fun isIslandGlowExpanded(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_GLOW_EXPANDED, true)
+
+    fun setIslandGlowExpanded(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_GLOW_EXPANDED, enabled)
+
+    // ---- Island Aura / Spot Glow ----
+    fun getIslandSpotStyle(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_SPOT_STYLE, 0).coerceIn(0, 13)
+
+    fun setIslandSpotStyle(context: Context, service: XposedService?, style: Int) =
+        writeIntPref(context, service, KEY_ISLAND_SPOT_STYLE, style.coerceIn(0, 13))
+
+    fun getIslandSpotSize(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_SPOT_SIZE, 0).coerceIn(0, 2)
+
+    fun setIslandSpotSize(context: Context, service: XposedService?, size: Int) =
+        writeIntPref(context, service, KEY_ISLAND_SPOT_SIZE, size.coerceIn(0, 2))
+
+    fun getIslandSpotSpeed(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_SPOT_SPEED, 1).coerceIn(0, 2)
+
+    fun setIslandSpotSpeed(context: Context, service: XposedService?, speed: Int) =
+        writeIntPref(context, service, KEY_ISLAND_SPOT_SPEED, speed.coerceIn(0, 2))
+
+    fun getIslandSpotAlpha(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_SPOT_ALPHA, 75).coerceIn(10, 100)
+
+    fun setIslandSpotAlpha(context: Context, service: XposedService?, alpha: Int) =
+        writeIntPref(context, service, KEY_ISLAND_SPOT_ALPHA, alpha.coerceIn(10, 100))
+
+    fun isIslandSpotOnlyMusic(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_SPOT_ONLY_MUSIC, false)
+
+    fun setIslandSpotOnlyMusic(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_SPOT_ONLY_MUSIC, enabled)
+
+    fun isIslandSpotExpanded(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_SPOT_EXPANDED, true)
+
+    fun setIslandSpotExpanded(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_SPOT_EXPANDED, enabled)
+
+    // ---- Progress Ring Customization ----
+    fun getIslandRingStyle(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_RING_STYLE, 0).coerceIn(0, 4)
+
+    fun setIslandRingStyle(context: Context, service: XposedService?, style: Int) =
+        writeIntPref(context, service, KEY_ISLAND_RING_STYLE, style.coerceIn(0, 4))
+
+    fun getIslandRingThickness(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_RING_THICKNESS, 0).coerceIn(0, 2)
+
+    fun setIslandRingThickness(context: Context, service: XposedService?, thickness: Int) =
+        writeIntPref(context, service, KEY_ISLAND_RING_THICKNESS, thickness.coerceIn(0, 2))
+
+    // ---- Expanded Island Custom Background ----
+    fun isIslandExpandedBgEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_EXPANDED_BG_ENABLED, false)
+
+    fun setIslandExpandedBgEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_EXPANDED_BG_ENABLED, enabled)
+
+    fun getIslandExpandedBgAlpha(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_EXPANDED_BG_ALPHA, 80).coerceIn(10, 100)
+
+    fun setIslandExpandedBgAlpha(context: Context, service: XposedService?, alpha: Int) =
+        writeIntPref(context, service, KEY_ISLAND_EXPANDED_BG_ALPHA, alpha.coerceIn(10, 100))
+
+    fun getIslandExpandedBgToken(context: Context, service: XposedService?): Long {
+        val remote = getRemotePrefs(service)
+        if (remote != null && remote.contains(KEY_ISLAND_EXPANDED_BG_TOKEN)) {
+            return runCatching { remote.getLong(KEY_ISLAND_EXPANDED_BG_TOKEN, 0L) }.getOrDefault(0L)
+        }
+        return getLocalMirrorPrefs(context).getLong(KEY_ISLAND_EXPANDED_BG_TOKEN, 0L)
+    }
+
+    fun saveIslandExpandedBgBytes(context: Context, service: XposedService?, pngBytes: ByteArray?) {
+        val localFile = java.io.File(context.filesDir, ISLAND_EXPANDED_BG_FILE)
+        val token = if (pngBytes != null && pngBytes.isNotEmpty()) System.currentTimeMillis() else 0L
+        if (pngBytes != null && pngBytes.isNotEmpty()) {
+            runCatching { localFile.writeBytes(pngBytes) }
+            if (service != null) {
+                runCatching {
+                    service.openRemoteFile(ISLAND_EXPANDED_BG_FILE).use { pfd ->
+                        android.os.ParcelFileDescriptor.AutoCloseOutputStream(pfd).use { out ->
+                            out.write(pngBytes)
+                            out.flush()
+                        }
+                    }
+                }
+            }
+        } else {
+            runCatching { localFile.delete() }
+        }
+        val b64 = if (pngBytes != null && pngBytes.size <= 420_000) {
+            android.util.Base64.encodeToString(pngBytes, android.util.Base64.NO_WRAP)
+        } else {
+            ""
+        }
+        fun write(p: SharedPreferences) {
+            p.edit()
+                .putLong(KEY_ISLAND_EXPANDED_BG_TOKEN, token)
+                .putString(KEY_ISLAND_EXPANDED_BG_BASE64, b64)
+                .putBoolean(KEY_ISLAND_EXPANDED_BG_ENABLED, pngBytes != null && pngBytes.isNotEmpty())
+                .apply()
+        }
+        write(getLocalMirrorPrefs(context))
+        getRemotePrefs(service)?.let { write(it) }
+    }
+
+    // ---- Granular Live Events, Lockscreen Music & Blacklists ----
+    fun isIslandMusicLockscreenEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_MUSIC_LOCKSCREEN, true)
+
+    fun setIslandMusicLockscreenEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_MUSIC_LOCKSCREEN, enabled)
+
+    fun getIslandMusicBlacklist(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_ISLAND_MUSIC_BLACKLIST, ""))
+
+    fun setIslandMusicBlacklist(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.sorted().joinToString("\n")
+        writeStringPref(context, service, KEY_ISLAND_MUSIC_BLACKLIST, encoded)
+    }
+
+    fun isIslandDownloadsEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_DOWNLOADS_ENABLED, true)
+
+    fun setIslandDownloadsEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_DOWNLOADS_ENABLED, enabled)
+
+    fun isIslandDownloadPercentOutside(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_DOWNLOAD_PERCENT_OUTSIDE, false)
+
+    fun setIslandDownloadPercentOutside(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_DOWNLOAD_PERCENT_OUTSIDE, enabled)
+
+    fun isIslandDownloadExitAnim(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_DOWNLOAD_EXIT_ANIM, true)
+
+    fun setIslandDownloadExitAnim(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_DOWNLOAD_EXIT_ANIM, enabled)
+
+    fun getIslandDownloadBlacklist(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_ISLAND_DOWNLOAD_BLACKLIST, ""))
+
+    fun setIslandDownloadBlacklist(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.sorted().joinToString("\n")
+        writeStringPref(context, service, KEY_ISLAND_DOWNLOAD_BLACKLIST, encoded)
+    }
+
+    fun isIslandTimersEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_TIMERS_ENABLED, true)
+
+    fun setIslandTimersEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_TIMERS_ENABLED, enabled)
+
+    fun isIslandRecordingEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_RECORDING_ENABLED, true)
+
+    fun setIslandRecordingEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_RECORDING_ENABLED, enabled)
+
+    fun isIslandSystemAppsEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_SYSTEM_APPS, true)
+
+    fun setIslandSystemAppsEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_SYSTEM_APPS, enabled)
+
+    fun isIslandCallsEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_CALLS_ENABLED, true)
+
+    fun setIslandCallsEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_CALLS_ENABLED, enabled)
+
+    fun isIslandTaxiEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_TAXI_ENABLED, true)
+
+    fun setIslandTaxiEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_TAXI_ENABLED, enabled)
+
+    fun isIslandExpandAllApps(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_EXPAND_ALL_APPS, false)
+
+    fun setIslandExpandAllApps(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_EXPAND_ALL_APPS, enabled)
+
+    fun getIslandExpandApps(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_ISLAND_EXPAND_APPS, ""))
+
+    fun setIslandExpandApps(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.sorted().joinToString("\n")
+        writeStringPref(context, service, KEY_ISLAND_EXPAND_APPS, encoded)
+    }
+
+    // ---- Island System Events ----
+    fun isIslandSysChargingEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_SYS_CHARGING, true)
+
+    fun setIslandSysChargingEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_SYS_CHARGING, enabled)
+
+    fun isIslandSysBluetoothEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_SYS_BLUETOOTH, true)
+
+    fun setIslandSysBluetoothEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_SYS_BLUETOOTH, enabled)
+
+    fun isIslandSysFlashlightEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_SYS_FLASHLIGHT, true)
+
+    fun setIslandSysFlashlightEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_SYS_FLASHLIGHT, enabled)
+
+    fun isIslandSysPrivacyEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_SYS_PRIVACY, true)
+
+    fun setIslandSysPrivacyEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_SYS_PRIVACY, enabled)
+
+    fun getIslandGlowColorMode(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_ISLAND_GLOW_COLOR_MODE, ISLAND_GLOW_COLOR_AUTO).let {
+            if (it == ISLAND_GLOW_COLOR_RGB || it == ISLAND_GLOW_COLOR_CUSTOM) it else ISLAND_GLOW_COLOR_AUTO
+        }
+
+    fun setIslandGlowColorMode(context: Context, service: XposedService?, mode: String) =
+        writeStringPref(context, service, KEY_ISLAND_GLOW_COLOR_MODE, mode)
+
+    fun getIslandGlowColorHex(context: Context, service: XposedService?): String =
+        normalizeColorHex(readStringPref(context, service, KEY_ISLAND_GLOW_COLOR_HEX, "#38BDF8")).ifEmpty { "#38BDF8" }
+
+    fun setIslandGlowColorHex(context: Context, service: XposedService?, hex: String) =
+        writeStringPref(context, service, KEY_ISLAND_GLOW_COLOR_HEX, normalizeColorHex(hex).ifEmpty { "#38BDF8" })
+
+    fun getIslandGlowWidthDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_GLOW_WIDTH_DP, 2).coerceIn(1, 5)
+
+    fun setIslandGlowWidthDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_ISLAND_GLOW_WIDTH_DP, dp.coerceIn(1, 5))
+
+    fun getIslandGlowIntensity(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_GLOW_INTENSITY, 75).coerceIn(20, 100)
+
+    fun setIslandGlowIntensity(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_ISLAND_GLOW_INTENSITY, pct.coerceIn(20, 100))
+
+    fun getIslandGlowSpeed(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_GLOW_SPEED, 5).coerceIn(1, 10)
+
+    fun setIslandGlowSpeed(context: Context, service: XposedService?, speed: Int) =
+        writeIntPref(context, service, KEY_ISLAND_GLOW_SPEED, speed.coerceIn(1, 10))
+
+    // ---- Karaoke Live Lyrics Strip ----
+    fun isLyricStripDualLine(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LYRIC_STRIP_DUAL_LINE, false)
+
+    fun setLyricStripDualLine(context: Context, service: XposedService?, dual: Boolean) =
+        writeBoolPref(context, service, KEY_LYRIC_STRIP_DUAL_LINE, dual)
+
+    fun getLyricStripOpacity(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LYRIC_STRIP_OPACITY, 68).coerceIn(20, 95)
+
+    fun setLyricStripOpacity(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_LYRIC_STRIP_OPACITY, pct.coerceIn(20, 95))
+
+    fun getLyricStripFontSp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LYRIC_STRIP_FONT_SP, 12).coerceIn(10, 16)
+
+    fun setLyricStripFontSp(context: Context, service: XposedService?, sp: Int) =
+        writeIntPref(context, service, KEY_LYRIC_STRIP_FONT_SP, sp.coerceIn(10, 16))
+
+    fun getLyricStripOffsetYDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LYRIC_STRIP_OFFSET_Y_DP, 4).coerceIn(-12, 36)
+
+    fun setLyricStripOffsetYDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_LYRIC_STRIP_OFFSET_Y_DP, dp.coerceIn(-12, 36))
+
+    fun isLyricStripHideLandscape(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LYRIC_STRIP_HIDE_LANDSCAPE, true)
+
+    fun setLyricStripHideLandscape(context: Context, service: XposedService?, hide: Boolean) =
+        writeBoolPref(context, service, KEY_LYRIC_STRIP_HIDE_LANDSCAPE, hide)
+
+    fun getLyricStripSyncOffsetMs(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LYRIC_STRIP_SYNC_OFFSET_MS, 0).coerceIn(-2000, 2000)
+
+    fun setLyricStripSyncOffsetMs(context: Context, service: XposedService?, ms: Int) =
+        writeIntPref(context, service, KEY_LYRIC_STRIP_SYNC_OFFSET_MS, ms.coerceIn(-2000, 2000))
+
+    fun isLyricStripOnlineFetch(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LYRIC_STRIP_ONLINE_FETCH, true)
+
+    fun setLyricStripOnlineFetch(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LYRIC_STRIP_ONLINE_FETCH, enabled)
 
     fun setFeatureEnabled(
         context: Context,

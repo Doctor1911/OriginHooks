@@ -134,6 +134,31 @@ object FeatureClassTargets {
             "com.android.systemui.statusbar.pipeline.mobile.ui.view.ModernStatusBarMobileView",
             "com.vivo.systemui.statusbar.network.VivoMobileSignal",
         )
+        FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF -> listOf(
+            "com.android.server.display.DisplayControl",
+            "android.view.SurfaceControl",
+            "com.android.server.policy.PhoneWindowManager",
+            "com.vivo.gameassistant.homegui.sideslide.controlcenter.switches.view.EdgeFunctionsAdapter",
+        )
+        FeatureRegistry.FEATURE_ISLAND_SYSTEM_EVENTS -> listOf(
+            "com.android.systemui.statusbar.policy.FlashlightControllerImpl",
+            "com.vivo.systemuiplugin.systemui.statusbar.policy.VivoFlashlightControllerImpl",
+            "com.android.settingslib.bluetooth.BluetoothEventManager",
+            "com.android.systemui.statusbar.policy.BluetoothControllerImpl",
+        )
+        FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC -> listOf(
+            "com.vivo.aod.manager.AodMediaManager",
+            "com.vivo.aod.widget.AodMusicView",
+        )
+        FeatureRegistry.FEATURE_ISLAND_GLOW -> listOf(
+            "com.vivo.island.view.DynamicCapsuleContainer",
+            "com.vivo.island.data.AtomIslandsBean",
+            "com.vivo.island.widget.CircleProgressBar",
+            "com.vivo.island.template.AtomIslandBaseLinearLayout",
+        )
+        FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> listOf(
+            "com.android.systemui.statusbar.phone.PhoneStatusBarView",
+        )
         FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE -> listOf(
             "com.android.server.BatteryService",
         )
@@ -200,6 +225,14 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_CHAT_BUBBLES -> listOf(
             "com.android.server.notification.BubbleExtractor",
             "com.android.server.notification.PreferencesHelper",
+            "com.android.systemui.statusbar.notification.row.NotificationContentView",
+            "com.android.systemui.wmshell.BubblesManager",
+        )
+        FeatureRegistry.FEATURE_HIDE_ROTATION_SUGGESTION -> listOf(
+            "com.android.server.wm.DisplayRotation",
+        )
+        FeatureRegistry.FEATURE_HIDE_DEVICE_ADMINS -> listOf(
+            "com.android.server.devicepolicy.DevicePolicyManagerService",
         )
         FeatureRegistry.FEATURE_MULTI_AUDIO_FOCUS -> listOf(
             "com.android.server.audio.FocusRequester",

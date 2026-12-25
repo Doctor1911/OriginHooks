@@ -79,6 +79,31 @@ class MusicCoverFlipHook(
             }
         }
 
+        // SystemUIPlugin side: discover remote IslandMusicWidget instances via RemoteMusicManager
+        runCatching {
+            val remoteMgr = Class.forName(CLASS_REMOTE_MUSIC_MANAGER, false, classLoader)
+            if (hookedClasses.add(remoteMgr)) {
+                remoteMgr.declaredMethods.filter { it.name == "getIslandMusicWidget" }.forEach { m ->
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val res = chain.proceed()
+                            val v = res as? View
+                            if (v != null) {
+                                currentWidgetRef = WeakReference(v)
+                                hookIslandMusicWidget(v.javaClass)
+                                for (inner in v.javaClass.declaredClasses) {
+                                    hookInnerClassIfRelevant(inner)
+                                }
+                            }
+                            res
+                        }
+                    hooked++
+                }
+            }
+        }
+
         if (hooked > 0) {
             module.log(Log.INFO, TAG, "Installed 3D music cover flip hooks ($hooked)")
         }
@@ -627,6 +652,8 @@ class MusicCoverFlipHook(
         private const val TAG = "OriginHooks/MusicCoverFlip"
         private const val CLASS_ISLAND_MUSIC_WIDGET =
             "com.vivo.musicwidgetmix.view.steep.island.IslandMusicWidget"
+        private const val CLASS_REMOTE_MUSIC_MANAGER =
+            "com.vivo.island.music.RemoteMusicManager"
         private val CLASS_MUSIC_CONTROL_PANELS = arrayOf(
             "com.vivo.musicwidgetmix.view.MusicControlPanelView",
             "com.vivo.musicwidgetmix.view.steep.MusicControlPanelView",

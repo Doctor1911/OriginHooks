@@ -657,11 +657,23 @@ fun IslandAllAppsSettingsScreen(
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
 
     var showAppPicker by remember { mutableStateOf(false) }
+    var showMusicBlacklistPicker by remember { mutableStateOf(false) }
+    var showDownloadBlacklistPicker by remember { mutableStateOf(false) }
+    var showExpandAppsPicker by remember { mutableStateOf(false) }
     var allMode by remember {
         mutableStateOf(HookPreferences.isIslandAllMode(context, service))
     }
+    var systemAppsEnabled by remember {
+        mutableStateOf(HookPreferences.isIslandSystemAppsEnabled(context, service))
+    }
     var musicEnabled by remember {
         mutableStateOf(HookPreferences.isIslandMusicEnabled(context, service))
+    }
+    var musicLockscreen by remember {
+        mutableStateOf(HookPreferences.isIslandMusicLockscreenEnabled(context, service))
+    }
+    var musicBlacklist by remember {
+        mutableStateOf(HookPreferences.getIslandMusicBlacklist(context, service))
     }
     var visualizerEnabled by remember {
         mutableStateOf(HookPreferences.isMusicIslandVisualizerEnabled(context, service))
@@ -673,14 +685,56 @@ fun IslandAllAppsSettingsScreen(
     var liveEventsEnabled by remember {
         mutableStateOf(HookPreferences.isIslandLiveEventsEnabled(context, service))
     }
+    var downloadsEnabled by remember {
+        mutableStateOf(HookPreferences.isIslandDownloadsEnabled(context, service))
+    }
+    var downloadPercentOutside by remember {
+        mutableStateOf(HookPreferences.isIslandDownloadPercentOutside(context, service))
+    }
+    var downloadExitAnim by remember {
+        mutableStateOf(HookPreferences.isIslandDownloadExitAnim(context, service))
+    }
+    var downloadBlacklist by remember {
+        mutableStateOf(HookPreferences.getIslandDownloadBlacklist(context, service))
+    }
+    var timersEnabled by remember {
+        mutableStateOf(HookPreferences.isIslandTimersEnabled(context, service))
+    }
+    var recordingEnabled by remember {
+        mutableStateOf(HookPreferences.isIslandRecordingEnabled(context, service))
+    }
+    var callsEnabled by remember {
+        mutableStateOf(HookPreferences.isIslandCallsEnabled(context, service))
+    }
+    var taxiEnabled by remember {
+        mutableStateOf(HookPreferences.isIslandTaxiEnabled(context, service))
+    }
     var otpEnabled by remember {
         mutableStateOf(HookPreferences.isIslandOtpEnabled(context, service))
+    }
+    var expandAllApps by remember {
+        mutableStateOf(HookPreferences.isIslandExpandAllApps(context, service))
+    }
+    var expandApps by remember {
+        mutableStateOf(HookPreferences.getIslandExpandApps(context, service))
     }
     var os7SpringEnabled by remember {
         mutableStateOf(HookPreferences.isIslandOs7SpringEnabled(context, service))
     }
     var springPreset by remember {
         mutableStateOf(HookPreferences.getIslandSpringPreset(context, service))
+    }
+    var springSpeedPct by remember {
+        mutableIntStateOf(HookPreferences.getIslandSpringSpeed(context, service))
+    }
+    var springBouncePct by remember {
+        mutableIntStateOf(HookPreferences.getIslandSpringBounce(context, service))
+    }
+    var swipeSwitchEnabled by remember {
+        mutableStateOf(HookPreferences.isIslandSwipeSwitchEnabled(context, service))
+    }
+    var swipeSensitivityPct by remember {
+        mutableIntStateOf(HookPreferences.getIslandSwipeSensitivity(context, service))
     }
     var appList by remember {
         mutableStateOf(HookPreferences.getIslandAppList(context, service))
@@ -694,13 +748,61 @@ fun IslandAllAppsSettingsScreen(
             title = strings.islandAppsTitle,
             searchHint = strings.fcmSearchHint,
             selectedPackages = appList,
-            loadApps = { ctx -> scanAllUserAndSelectedApps(ctx, appList, includeSelf = true) },
+            loadApps = { ctx -> scanAllUserAndSelectedApps(ctx, appList, includeSelf = true, includeExtraSystem = true) },
             onTogglePackage = { pkg, checked ->
                 val updated = if (checked) appList + pkg else appList - pkg
                 appList = updated
                 HookPreferences.setIslandAppList(context, service, updated)
             },
             onBack = { showAppPicker = false },
+        )
+        return
+    }
+
+    if (showMusicBlacklistPicker) {
+        MultiAppPickerSubScreen(
+            title = strings.islandMusicBlacklistTitle,
+            searchHint = strings.fcmSearchHint,
+            selectedPackages = musicBlacklist,
+            loadApps = { ctx -> scanAllUserAndSelectedApps(ctx, musicBlacklist, includeSelf = false) },
+            onTogglePackage = { pkg, checked ->
+                val updated = if (checked) musicBlacklist + pkg else musicBlacklist - pkg
+                musicBlacklist = updated
+                HookPreferences.setIslandMusicBlacklist(context, service, updated)
+            },
+            onBack = { showMusicBlacklistPicker = false },
+        )
+        return
+    }
+
+    if (showDownloadBlacklistPicker) {
+        MultiAppPickerSubScreen(
+            title = strings.islandDownloadBlacklistTitle,
+            searchHint = strings.fcmSearchHint,
+            selectedPackages = downloadBlacklist,
+            loadApps = { ctx -> scanAllUserAndSelectedApps(ctx, downloadBlacklist, includeSelf = false) },
+            onTogglePackage = { pkg, checked ->
+                val updated = if (checked) downloadBlacklist + pkg else downloadBlacklist - pkg
+                downloadBlacklist = updated
+                HookPreferences.setIslandDownloadBlacklist(context, service, updated)
+            },
+            onBack = { showDownloadBlacklistPicker = false },
+        )
+        return
+    }
+
+    if (showExpandAppsPicker) {
+        MultiAppPickerSubScreen(
+            title = strings.islandExpandAppsTitle,
+            searchHint = strings.fcmSearchHint,
+            selectedPackages = expandApps,
+            loadApps = { ctx -> scanAllUserAndSelectedApps(ctx, expandApps, includeSelf = true, includeExtraSystem = true) },
+            onTogglePackage = { pkg, checked ->
+                val updated = if (checked) expandApps + pkg else expandApps - pkg
+                expandApps = updated
+                HookPreferences.setIslandExpandApps(context, service, updated)
+            },
+            onBack = { showExpandAppsPicker = false },
         )
         return
     }
@@ -811,7 +913,18 @@ fun IslandAllAppsSettingsScreen(
                             HookPreferences.setIslandAllMode(context, service, checked)
                         },
                     )
-                    if (!allMode) {
+                    if (allMode) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            title = strings.islandSystemAppsTitle,
+                            summary = strings.islandSystemAppsDesc,
+                            checked = systemAppsEnabled,
+                            onCheckedChange = { checked ->
+                                systemAppsEnabled = checked
+                                HookPreferences.setIslandSystemAppsEnabled(context, service, checked)
+                            },
+                        )
+                    } else {
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         AppPickerEntryRow(
                             title = strings.islandAppsTitle,
@@ -830,6 +943,25 @@ fun IslandAllAppsSettingsScreen(
                             HookPreferences.setIslandMusicEnabled(context, service, checked)
                         },
                     )
+                    if (musicEnabled) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            title = strings.islandMusicLockscreenTitle,
+                            summary = strings.islandMusicLockscreenDesc,
+                            checked = musicLockscreen,
+                            onCheckedChange = { checked ->
+                                musicLockscreen = checked
+                                HookPreferences.setIslandMusicLockscreenEnabled(context, service, checked)
+                            },
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        AppPickerEntryRow(
+                            title = strings.islandMusicBlacklistTitle,
+                            summary = strings.islandMusicBlacklistDesc,
+                            valueText = "${musicBlacklist.size} ${strings.fcmSelectedSuffix}",
+                            onClick = { showMusicBlacklistPicker = true },
+                        )
+                    }
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -907,6 +1039,87 @@ fun IslandAllAppsSettingsScreen(
                             HookPreferences.setIslandLiveEventsEnabled(context, service, checked)
                         },
                     )
+                    if (liveEventsEnabled) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            title = strings.islandDownloadsTitle,
+                            summary = strings.islandDownloadsDesc,
+                            checked = downloadsEnabled,
+                            onCheckedChange = { checked ->
+                                downloadsEnabled = checked
+                                HookPreferences.setIslandDownloadsEnabled(context, service, checked)
+                            },
+                        )
+                        if (downloadsEnabled) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            SwitchPreference(
+                                title = strings.islandDownloadPercentOutsideTitle,
+                                summary = strings.islandDownloadPercentOutsideDesc,
+                                checked = downloadPercentOutside,
+                                onCheckedChange = { checked ->
+                                    downloadPercentOutside = checked
+                                    HookPreferences.setIslandDownloadPercentOutside(context, service, checked)
+                                },
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            SwitchPreference(
+                                title = strings.islandDownloadExitAnimTitle,
+                                summary = strings.islandDownloadExitAnimDesc,
+                                checked = downloadExitAnim,
+                                onCheckedChange = { checked ->
+                                    downloadExitAnim = checked
+                                    HookPreferences.setIslandDownloadExitAnim(context, service, checked)
+                                },
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            AppPickerEntryRow(
+                                title = strings.islandDownloadBlacklistTitle,
+                                summary = strings.islandDownloadBlacklistDesc,
+                                valueText = "${downloadBlacklist.size} ${strings.fcmSelectedSuffix}",
+                                onClick = { showDownloadBlacklistPicker = true },
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            title = strings.islandTimersTitle,
+                            summary = strings.islandTimersDesc,
+                            checked = timersEnabled,
+                            onCheckedChange = { checked ->
+                                timersEnabled = checked
+                                HookPreferences.setIslandTimersEnabled(context, service, checked)
+                            },
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            title = strings.islandRecordingTitle,
+                            summary = strings.islandRecordingDesc,
+                            checked = recordingEnabled,
+                            onCheckedChange = { checked ->
+                                recordingEnabled = checked
+                                HookPreferences.setIslandRecordingEnabled(context, service, checked)
+                            },
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            title = strings.islandCallsTitle,
+                            summary = strings.islandCallsDesc,
+                            checked = callsEnabled,
+                            onCheckedChange = { checked ->
+                                callsEnabled = checked
+                                HookPreferences.setIslandCallsEnabled(context, service, checked)
+                            },
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            title = strings.islandTaxiTitle,
+                            summary = strings.islandTaxiDesc,
+                            checked = taxiEnabled,
+                            onCheckedChange = { checked ->
+                                taxiEnabled = checked
+                                HookPreferences.setIslandTaxiEnabled(context, service, checked)
+                            },
+                        )
+                    }
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SwitchPreference(
                         title = strings.islandOtpTitle,
@@ -917,6 +1130,25 @@ fun IslandAllAppsSettingsScreen(
                             HookPreferences.setIslandOtpEnabled(context, service, checked)
                         },
                     )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.islandExpandAllTitle,
+                        summary = strings.islandExpandAllDesc,
+                        checked = expandAllApps,
+                        onCheckedChange = { checked ->
+                            expandAllApps = checked
+                            HookPreferences.setIslandExpandAllApps(context, service, checked)
+                        },
+                    )
+                    if (!expandAllApps) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        AppPickerEntryRow(
+                            title = strings.islandExpandAppsTitle,
+                            summary = strings.islandExpandAppsDesc,
+                            valueText = "${expandApps.size} ${strings.fcmSelectedSuffix}",
+                            onClick = { showExpandAppsPicker = true },
+                        )
+                    }
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     Column(
                         modifier = Modifier
@@ -1015,6 +1247,138 @@ fun IslandAllAppsSettingsScreen(
                                 }
                             }
                         }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.islandSpringSpeedTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${springSpeedPct}%",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Slider(
+                                value = springSpeedPct.toFloat().coerceIn(60f, 160f),
+                                onValueChange = { raw ->
+                                    val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(60, 160)
+                                    if (snapped != springSpeedPct) {
+                                        springSpeedPct = snapped
+                                        HookPreferences.setIslandSpringSpeed(context, service, snapped)
+                                    }
+                                },
+                                valueRange = 60f..160f,
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.islandSpringBounceTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${springBouncePct}%",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Slider(
+                                value = springBouncePct.toFloat().coerceIn(50f, 160f),
+                                onValueChange = { raw ->
+                                    val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(50, 160)
+                                    if (snapped != springBouncePct) {
+                                        springBouncePct = snapped
+                                        HookPreferences.setIslandSpringBounce(context, service, snapped)
+                                    }
+                                },
+                                valueRange = 50f..160f,
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.islandGestureSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = strings.islandSwipeSwitchTitle,
+                        summary = strings.islandSwipeSwitchDesc,
+                        checked = swipeSwitchEnabled,
+                        onCheckedChange = { checked ->
+                            swipeSwitchEnabled = checked
+                            HookPreferences.setIslandSwipeSwitchEnabled(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = strings.islandSwipeSensitivityTitle,
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "${swipeSensitivityPct}%",
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = strings.islandSwipeSensitivityDesc,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Slider(
+                            value = swipeSensitivityPct.toFloat().coerceIn(50f, 200f),
+                            onValueChange = { raw ->
+                                val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(50, 200)
+                                if (snapped != swipeSensitivityPct) {
+                                    swipeSensitivityPct = snapped
+                                    HookPreferences.setIslandSwipeSensitivity(context, service, snapped)
+                                }
+                            },
+                            valueRange = 50f..200f,
+                        )
                     }
                 }
             }
@@ -1528,6 +1892,7 @@ fun ChatBubblesSettingsScreen(
     isFeatureEnabled: Boolean,
     isSystemScopeGranted: Boolean,
     isSystemUiScopeGranted: Boolean,
+    onToggleFeature: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1600,10 +1965,11 @@ fun ChatBubblesSettingsScreen(
             item {
                 SmallTitle(text = strings.bgNetStatusSection)
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SimpleStatusRow(
-                        label = strings.privacyStateLabel,
-                        value = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
-                        color = if (isFeatureEnabled) Color(0xFF2E9E5B) else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    SwitchPreference(
+                        title = strings.privacyStateLabel,
+                        summary = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
+                        checked = isFeatureEnabled,
+                        onCheckedChange = onToggleFeature,
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SimpleStatusRow(
@@ -1697,6 +2063,117 @@ fun ChatBubblesSettingsScreen(
                     BasicComponent {
                         Text(
                             text = strings.bubbleDetailNote,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HideDeviceAdminsSettingsScreen(
+    isFeatureEnabled: Boolean,
+    isSystemScopeGranted: Boolean,
+    onToggleFeature: (Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val service = OriginHooksApplication.currentService
+    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+
+    var showAppPicker by remember { mutableStateOf(false) }
+    var appList by remember {
+        mutableStateOf(HookPreferences.getHideDeviceAdminsAppList(context, service))
+    }
+
+    if (showAppPicker) {
+        MultiAppPickerSubScreen(
+            title = strings.hideDeviceAdminsAppsTitle,
+            searchHint = strings.fcmSearchHint,
+            selectedPackages = appList,
+            loadApps = { ctx -> scanAllUserAndSelectedApps(ctx, appList) },
+            onTogglePackage = { pkg, checked ->
+                val updated = if (checked) appList + pkg else appList - pkg
+                appList = updated
+                HookPreferences.setHideDeviceAdminsAppList(context, service, updated)
+            },
+            onBack = { showAppPicker = false },
+        )
+        return
+    }
+
+    BackHandler(onBack = onBack)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                color = originTopBarColor(),
+                title = strings.hideDeviceAdminsEditorTitle,
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = AppIcons.Back,
+                            contentDescription = strings.back,
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 12.dp,
+                bottom = innerPadding.calculateBottomPadding() + 20.dp,
+                start = 12.dp,
+                end = 12.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                SmallTitle(text = strings.bgNetStatusSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = strings.privacyStateLabel,
+                        summary = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
+                        checked = isFeatureEnabled,
+                        onCheckedChange = onToggleFeature,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SimpleStatusRow(
+                        label = FeatureRegistry.PKG_SYSTEM,
+                        value = if (isSystemScopeGranted) strings.bgNetScopeReady else strings.bgNetScopeMissing,
+                        color = if (isSystemScopeGranted) Color(0xFF2E9E5B) else Color(0xFFD97706),
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.hideDeviceAdminsAppsSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    AppPickerEntryRow(
+                        title = strings.hideDeviceAdminsAppsTitle,
+                        summary = strings.hideDeviceAdminsAppsDesc,
+                        valueText = "${appList.size} ${strings.fcmSelectedSuffix}",
+                        onClick = { showAppPicker = true },
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.otaNoteSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    BasicComponent {
+                        Text(
+                            text = strings.hideDeviceAdminsNote,
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -2358,11 +2835,25 @@ internal fun scanAllUserAndSelectedApps(
     context: Context,
     selectedPackages: Set<String>,
     includeSelf: Boolean = false,
+    includeExtraSystem: Boolean = false,
 ): List<PickerAppItem> {
     val pm = context.packageManager
     val selfPkg = context.packageName
     val apps = runCatching { pm.getInstalledApplications(PackageManager.MATCH_ALL) }.getOrDefault(emptyList())
     val out = ArrayList<PickerAppItem>(apps.size)
+    val extraSystemPkgs = if (includeExtraSystem) {
+        setOf(
+            "com.vivo.smartshot",
+            "com.android.bbksoundrecorder",
+            "com.vivo.soundrecorder",
+            "com.android.bluetooth",
+            "com.android.providers.downloads",
+            "com.android.mms",
+            "com.android.BBKClock",
+        )
+    } else {
+        emptySet()
+    }
     for (app in apps) {
         val pkg = app.packageName
         if (!includeSelf && pkg == selfPkg) continue
@@ -2370,7 +2861,7 @@ internal fun scanAllUserAndSelectedApps(
             (app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
         val hasLaunch = pm.getLaunchIntentForPackage(pkg) != null
         val isSelected = pkg in selectedPackages
-        if (!isUserOrUpdated && !hasLaunch && !isSelected) continue
+        if (!isUserOrUpdated && !hasLaunch && !isSelected && pkg !in extraSystemPkgs) continue
         val label = runCatching { pm.getApplicationLabel(app).toString() }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: pkg
         out.add(

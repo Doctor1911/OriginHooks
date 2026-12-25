@@ -56,6 +56,11 @@ class CtsFrameworkHook(
 
     @Volatile private var systemClassLoader: ClassLoader? = null
     @Volatile private var systemContext: Context? = null
+    @Volatile private var cachedGoogleUid: Int = -1
+    @Volatile private var lastGoogleUidCheckMs: Long = 0L
+    @Volatile private var loggedVoiceMatchGrant: Boolean = false
+    @Volatile private var lastVoiceInteractorRebindMs: Long = 0L
+    @Volatile private var pendingPowerAssistantRetry: Runnable? = null
     @Volatile private var savedPrevLeftBottomCorner: String? = null
     @Volatile private var lastTriggerToken: String? = null
     @Volatile private var wmsInstance: Any? = null
@@ -79,16 +84,20 @@ class CtsFrameworkHook(
 
         installProviderAndBootHooks(classLoader)
         installPermissionBypass(classLoader)
+        installVoiceMatchPermissionHooks(classLoader)
+        installVoiceInteractorAutoRebindHook(classLoader)
         installLiveTranslateProjectionFix(classLoader)
         installOverlayOpacityTrustedHook(classLoader)
         installHomeKeyHook(classLoader)
         installPowerAssistantHook(classLoader)
         mainHandler.postDelayed({
             syncCornerSmallWindowOverride()
+            syncVoiceInteractionSettings()
             ensureCornerPointerListenerRegistered()
         }, 4_500L)
         mainHandler.postDelayed({
             syncCornerSmallWindowOverride()
+            syncVoiceInteractionSettings()
             ensureCornerPointerListenerRegistered()
         }, 12_000L)
     }
@@ -681,7 +690,7 @@ class CtsFrameworkHook(
                 .intercept { chain ->
                     if (isEnabled() && isPowerGeminiEnabled()) {
                         val policy = chain.thisObject
-                        if (policy != null && isPowerAssistantAllowed(policy, cl) && showGoogleAssistant(cl)) {
+                        if (policy != null && isPowerAssistantAllowed(policy, cl) && showGoogleAssistant(cl, policy)) {
                             fieldHandled.setBoolean(policy, true)
                             module.log(Log.INFO, TAG, "Power hold -> Google Assistant / Gemini")
                             return@intercept true
@@ -692,6 +701,53 @@ class CtsFrameworkHook(
             module.log(Log.INFO, TAG, "Installed Power key -> Gemini hook")
         }.onFailure { err ->
             module.log(Log.WARN, TAG, "Power key -> Gemini hook skipped", err)
+        }
+
+        // Auto-dismiss Gemini/Assistant overlay when continuing to hold Power (~3s) opens Global Actions (Power Menu)
+        runCatching {
+            val pwmCls = Class.forName("com.android.server.policy.PhoneWindowManager", false, cl)
+            val showGlobal = pwmCls.getDeclaredMethod("showGlobalActions")
+            showGlobal.isAccessible = true
+            module.hook(showGlobal)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    if (isEnabled() && isPowerGeminiEnabled()) {
+                        pendingPowerAssistantRetry?.let { mainHandler.removeCallbacks(it) }
+                        pendingPowerAssistantRetry = null
+                        hideGoogleAssistantSession(cl)
+                    }
+                    chain.proceed()
+                }
+            module.log(Log.INFO, TAG, "Installed Power Menu auto-dismiss Gemini hook")
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "Power Menu auto-dismiss Gemini hook skipped: ${err.message}")
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun hideGoogleAssistantSession(cl: ClassLoader) {
+        val token = Binder.clearCallingIdentity()
+        try {
+            val smCls = Class.forName("android.os.ServiceManager", false, cl)
+            val binder = smCls.getMethod("getService", String::class.java)
+                .invoke(null, "voiceinteraction") as? IBinder ?: return
+            val stubCls = Class.forName(
+                "com.android.internal.app.IVoiceInteractionManagerService\$Stub",
+                false,
+                cl,
+            )
+            val vims = stubCls.getMethod("asInterface", IBinder::class.java).invoke(null, binder) ?: return
+            val isRunning = runCatching {
+                (vims.javaClass.getMethod("isSessionRunning").invoke(vims) as? Boolean) == true
+            }.getOrDefault(true)
+            if (isRunning) {
+                vims.javaClass.getMethod("hideCurrentSession").invoke(vims)
+                module.log(Log.INFO, TAG, "Dismissed active Gemini/Assistant session on Power Menu")
+            }
+        } catch (_: Throwable) {
+            // Best-effort cleanup
+        } finally {
+            Binder.restoreCallingIdentity(token)
         }
     }
 
@@ -728,8 +784,196 @@ class CtsFrameworkHook(
         !isMeditation && lastMode != 1
     }.getOrDefault(false)
 
+    /**
+     * Auto-rebinds Google's `GsaVoiceInteractionService` (`:interactor`) when OriginOS kills it
+     * in the background (`onBindingDied`), which otherwise leaves `VoiceInteractionManagerServiceImpl`
+     * stuck in `mBound=true, mService=null` and breaks both "Ok Google" wake and Power-hold Gemini.
+     */
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
-    private fun showGoogleAssistant(cl: ClassLoader): Boolean {
+    private fun installVoiceInteractorAutoRebindHook(cl: ClassLoader) {
+        runCatching {
+            val implCls = Class.forName(
+                "com.android.server.voiceinteraction.VoiceInteractionManagerServiceImpl",
+                false,
+                cl,
+            )
+            val candidateClasses = LinkedHashSet<Class<*>>()
+            runCatching { candidateClasses.addAll(implCls.declaredClasses) }
+            for (i in 1..6) {
+                runCatching {
+                    candidateClasses.add(
+                        Class.forName(
+                            "com.android.server.voiceinteraction.VoiceInteractionManagerServiceImpl\$$i",
+                            false,
+                            cl,
+                        ),
+                    )
+                }
+            }
+
+            var hooked = 0
+            for (innerCls in candidateClasses) {
+                val onDied = runCatching {
+                    innerCls.getDeclaredMethod("onBindingDied", ComponentName::class.java)
+                }.getOrNull() ?: continue
+                onDied.isAccessible = true
+                module.hook(onDied)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val res = chain.proceed()
+                        val comp = chain.getArg(0) as? ComponentName
+                        if (comp != null &&
+                            comp.packageName == FeatureRegistry.PKG_GOOGLE_APP &&
+                            isEnabled() &&
+                            (isVoiceMatchUnlockEnabled() || isPowerGeminiEnabled()) &&
+                            isAssistantRecoveryEnabled()
+                        ) {
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastVoiceInteractorRebindMs >= 10_000L) {
+                                lastVoiceInteractorRebindMs = now
+                                val connObj = chain.thisObject
+                                mainHandler.postDelayed({
+                                    rebindVoiceInteractionImpl(connObj, implCls)
+                                }, 1_500L)
+                            }
+                        }
+                        res
+                    }
+                hooked++
+            }
+            if (hooked > 0) {
+                module.log(Log.INFO, TAG, "Installed VoiceInteraction onBindingDied auto-rebind hook ($hooked)")
+            }
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "VoiceInteraction auto-rebind hook skipped: ${err.message}")
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun forceSwitchVoiceInteractionLocked(mServiceStub: Any): Boolean {
+        val invokeSwitch: () -> Boolean = {
+            val switchLocked = mServiceStub.javaClass.declaredMethods.firstOrNull {
+                it.name == "switchImplementationIfNeededLocked" &&
+                    it.parameterCount == 1 &&
+                    it.parameterTypes[0] == Boolean::class.javaPrimitiveType
+            }?.apply { isAccessible = true }
+            if (switchLocked != null) {
+                switchLocked.invoke(mServiceStub, true)
+                true
+            } else {
+                val switchM = mServiceStub.javaClass.declaredMethods.firstOrNull {
+                    it.name == "switchImplementationIfNeeded" &&
+                        it.parameterCount == 1 &&
+                        it.parameterTypes[0] == Boolean::class.javaPrimitiveType
+                }?.apply { isAccessible = true }
+                if (switchM != null) {
+                    switchM.invoke(mServiceStub, true)
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        return try {
+            invokeSwitch()
+        } catch (err: Throwable) {
+            val root = err.cause ?: err
+            // If an existing mImpl had its BroadcastReceiver already unregistered (e.g. from an
+            // earlier shutdownLocked), mImpl.shutdownLocked() already unbound the service before
+            // throwing IllegalArgumentException. Nulling mImpl lets switchImplementationIfNeededLocked
+            // instantiate a clean VoiceInteractionManagerServiceImpl and bind immediately.
+            if (root is IllegalArgumentException && root.message?.contains("Receiver not registered") == true) {
+                val mImplField = findFieldInHierarchy(mServiceStub.javaClass, "mImpl")
+                if (mImplField != null) {
+                    mImplField.set(mServiceStub, null)
+                    invokeSwitch()
+                } else {
+                    throw err
+                }
+            } else {
+                throw err
+            }
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun rebindVoiceInteractionImpl(connObj: Any?, implCls: Class<*>) {
+        if (connObj == null || !isEnabled()) return
+        val token = Binder.clearCallingIdentity()
+        try {
+            val outerField = connObj.javaClass.declaredFields.firstOrNull {
+                it.name.startsWith("this$") || it.type == implCls
+            }?.apply { isAccessible = true } ?: return
+            val impl = outerField.get(connObj) ?: return
+            val mServiceStub = findFieldInHierarchy(implCls, "mServiceStub")?.get(impl) ?: return
+            synchronized(mServiceStub) {
+                val curImpl = findFieldInHierarchy(mServiceStub.javaClass, "mImpl")?.get(mServiceStub)
+                if (curImpl !== impl) return
+                val comp = findFieldInHierarchy(implCls, "mComponent")?.get(impl) as? ComponentName
+                if (comp == null || comp.packageName != FeatureRegistry.PKG_GOOGLE_APP) return
+                val curService = findFieldInHierarchy(implCls, "mService")?.get(impl)
+                if (curService != null) return
+                if (forceSwitchVoiceInteractionLocked(mServiceStub)) {
+                    module.log(Log.INFO, TAG, "Auto-rebound Google GsaVoiceInteractionService after onBindingDied")
+                }
+            }
+        } catch (err: Throwable) {
+            val root = err.cause ?: err
+            module.log(Log.WARN, TAG, "VoiceInteraction auto-rebind failed: ${root.javaClass.simpleName}: ${root.message}")
+        } finally {
+            Binder.restoreCallingIdentity(token)
+        }
+    }
+
+    /**
+     * Checks `VoiceInteractionManagerServiceImpl.mService` directly and revives Google's
+     * `GsaVoiceInteractionService` via `mServiceStub.switchImplementationIfNeededLocked(true)`
+     * if OriginOS left it stuck in `mBound=true, mService=null` (which silently causes
+     * `ENTRYPOINT_SESSION is not enabled` on Power-hold Gemini and kills Software Hotword detection).
+     *
+     * @return `true` if `mService` was null and a clean rebind was just triggered.
+     */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun reviveGoogleVoiceInteractionIfDead(cl: ClassLoader): Boolean {
+        val token = Binder.clearCallingIdentity()
+        return try {
+            val lsCls = Class.forName("com.android.server.LocalServices", false, cl)
+            val localSvc = lsCls.getMethod("getService", Class::class.java)
+                .invoke(null, Class.forName("android.service.voice.VoiceInteractionManagerInternal", false, cl))
+                ?: return false
+            val outerField = localSvc.javaClass.declaredFields.firstOrNull { it.name.startsWith("this$") }
+                ?.apply { isAccessible = true } ?: return false
+            val outerVims = outerField.get(localSvc) ?: return false
+            val mServiceStub = findFieldInHierarchy(outerVims.javaClass, "mServiceStub")?.get(outerVims)
+                ?: return false
+            synchronized(mServiceStub) {
+                val impl = findFieldInHierarchy(mServiceStub.javaClass, "mImpl")?.get(mServiceStub)
+                    ?: return@synchronized false
+                val implCls = impl.javaClass
+                val comp = findFieldInHierarchy(implCls, "mComponent")?.get(impl) as? ComponentName
+                if (comp == null || comp.packageName != FeatureRegistry.PKG_GOOGLE_APP) {
+                    return@synchronized false
+                }
+                val curService = findFieldInHierarchy(implCls, "mService")?.get(impl)
+                if (curService != null) return@synchronized false
+                if (forceSwitchVoiceInteractionLocked(mServiceStub)) {
+                    module.log(Log.INFO, TAG, "Revived stuck Google GsaVoiceInteractionService (mService was null)")
+                    true
+                } else {
+                    false
+                }
+            }
+        } catch (err: Throwable) {
+            val root = err.cause ?: err
+            module.log(Log.WARN, TAG, "reviveGoogleVoiceInteractionIfDead failed: ${root.javaClass.simpleName}: ${root.message}")
+            false
+        } finally {
+            Binder.restoreCallingIdentity(token)
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun showGoogleAssistant(cl: ClassLoader, policy: Any? = null): Boolean {
         val token = Binder.clearCallingIdentity()
         return try {
             val smCls = Class.forName("android.os.ServiceManager", false, cl)
@@ -743,26 +987,47 @@ class CtsFrameworkHook(
             val vims = stubCls.getMethod("asInterface", IBinder::class.java).invoke(null, binder) ?: return false
             val active = vims.javaClass.getMethod("getActiveServiceComponentName")
                 .invoke(vims) as? ComponentName
-            if (active == null || active.packageName != FeatureRegistry.PKG_GOOGLE_APP) {
-                return false
-            }
+            val googleActive = active != null && active.packageName == FeatureRegistry.PKG_GOOGLE_APP
             val args = Bundle().apply {
                 putInt("invocation_type", 6)
                 putLong("invocation_time_ms", SystemClock.elapsedRealtime())
             }
             val showMethod = vims.javaClass.methods.firstOrNull {
                 it.name == "showSessionForActiveService" && it.parameterCount == 5
-            } ?: return false
-            val shown = (showMethod.invoke(vims, args, 3, null, null, null) as? Boolean) == true
-            if (!shown && isAssistantRecoveryEnabled()) {
-                // OriginCTS v0.10.6 AssistantRecovery: if OriginOS froze/killed Google's :interactor,
-                // kick-start VoiceInteractionService recovery and retry once.
+            }
+
+            // If Google's :interactor was stuck in mBound=true, mService=null, revive it FIRST
+            // and invoke showSessionForActiveService after binding completes (~550ms) so Google
+            // does not reject the session with `ENTRYPOINT_SESSION is not enabled`.
+            if (googleActive && showMethod != null && isAssistantRecoveryEnabled() && reviveGoogleVoiceInteractionIfDead(cl)) {
+                pendingPowerAssistantRetry?.let { mainHandler.removeCallbacks(it) }
+                val retryTask = Runnable {
+                    pendingPowerAssistantRetry = null
+                    runCatching {
+                        val t = Binder.clearCallingIdentity()
+                        try {
+                            showMethod.invoke(vims, args, 3, null, null, null)
+                        } finally {
+                            Binder.restoreCallingIdentity(t)
+                        }
+                    }
+                }
+                pendingPowerAssistantRetry = retryTask
+                mainHandler.postDelayed(retryTask, 550L)
+                return true
+            }
+
+            val shown = if (googleActive && showMethod != null) {
+                (showMethod.invoke(vims, args, 3, null, null, null) as? Boolean) == true
+            } else {
+                false
+            }
+            if (shown) return true
+
+            // If Google's :interactor was not active at all, restore settings + switch implementation
+            if (isAssistantRecoveryEnabled()) {
                 runCatching {
-                    val vimsLocalCls = Class.forName(
-                        "com.android.server.voiceinteraction.VoiceInteractionManagerService\$LocalService",
-                        false,
-                        cl,
-                    )
+                    syncVoiceInteractionSettings()
                     val lsCls = Class.forName("com.android.server.LocalServices", false, cl)
                     val localSvc = lsCls.getMethod("getService", Class::class.java)
                         .invoke(null, Class.forName("android.service.voice.VoiceInteractionManagerInternal", false, cl))
@@ -772,20 +1037,62 @@ class CtsFrameworkHook(
                         val outerVims = outerField?.get(localSvc)
                         val mServiceStub = outerVims?.javaClass?.getDeclaredField("mServiceStub")
                             ?.apply { isAccessible = true }?.get(outerVims)
-                        val resetM = mServiceStub?.javaClass?.declaredMethods?.firstOrNull {
-                            it.name == "initForUser" && it.parameterCount == 1
-                        }?.apply { isAccessible = true }
-                        val amCls = Class.forName("android.app.ActivityManager", false, cl)
-                        val uid = (amCls.getMethod("getCurrentUser").invoke(null) as? Int) ?: 0
-                        resetM?.invoke(mServiceStub, uid)
-                        module.log(Log.INFO, TAG, "AssistantRecovery: triggered VoiceInteractionService initForUser($uid)")
+                        if (mServiceStub != null) {
+                            val switchM = mServiceStub.javaClass.declaredMethods.firstOrNull {
+                                it.name == "switchImplementationIfNeeded" && it.parameterCount == 1
+                            }?.apply { isAccessible = true }
+                            if (switchM != null) {
+                                switchM.invoke(mServiceStub, true)
+                            } else {
+                                val resetM = mServiceStub.javaClass.declaredMethods.firstOrNull {
+                                    it.name == "initForUser" && it.parameterCount == 1
+                                }?.apply { isAccessible = true }
+                                val amCls = Class.forName("android.app.ActivityManager", false, cl)
+                                val uid = (amCls.getMethod("getCurrentUser").invoke(null) as? Int) ?: 0
+                                resetM?.invoke(mServiceStub, uid)
+                            }
+                            module.log(Log.INFO, TAG, "AssistantRecovery: triggered VoiceInteractionService rebind")
+                        }
                     }
-                    // Retry once after recovery
-                    val retried = (showMethod.invoke(vims, args, 3, null, null, null) as? Boolean) == true
-                    if (retried) return true
                 }
             }
-            shown
+
+            // Fallback: PhoneWindowManager.launchAssistAction (native Android power-long-press assistant path)
+            val pwmLaunched = runCatching {
+                val pwm = policy?.let {
+                    findFieldInHierarchy(it.javaClass, "mPhoneWindowManager")?.get(it)
+                } ?: return@runCatching false
+                val launchM = pwm.javaClass.getMethod(
+                    "launchAssistAction",
+                    String::class.java,
+                    Int::class.javaPrimitiveType,
+                    Long::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                )
+                launchM.invoke(pwm, null, -2, SystemClock.uptimeMillis(), 6)
+                true
+            }.getOrDefault(false)
+            if (pwmLaunched) {
+                if (showMethod != null) {
+                    pendingPowerAssistantRetry?.let { mainHandler.removeCallbacks(it) }
+                    val retryTask = Runnable {
+                        pendingPowerAssistantRetry = null
+                        runCatching {
+                            val t = Binder.clearCallingIdentity()
+                            try {
+                                showMethod.invoke(vims, args, 3, null, null, null)
+                            } finally {
+                                Binder.restoreCallingIdentity(t)
+                            }
+                        }
+                    }
+                    pendingPowerAssistantRetry = retryTask
+                    mainHandler.postDelayed(retryTask, 550L)
+                }
+                return true
+            }
+
+            false
         } catch (_: Throwable) {
             false
         } finally {
@@ -799,6 +1106,9 @@ class CtsFrameworkHook(
                 syncCornerSmallWindowOverride()
                 ensureCornerPointerListenerRegistered()
             }
+        }
+        if (key == null || key == enabledKey || key == HookPreferences.KEY_CTS_VOICE_MATCH_UNLOCK) {
+            mainHandler.post { syncVoiceInteractionSettings() }
         }
         if (key != HookPreferences.KEY_CTS_TRIGGER_REQUEST) return
         val raw = runCatching {
@@ -1169,6 +1479,513 @@ class CtsFrameworkHook(
         }
     }
 
+    private fun isVoiceMatchUnlockEnabled(): Boolean = runCatching {
+        prefsProvider()?.getBoolean(HookPreferences.KEY_CTS_VOICE_MATCH_UNLOCK, false) == true
+    }.getOrDefault(false)
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun resolveGoogleAppUid(): Int {
+        val now = SystemClock.elapsedRealtime()
+        val cached = cachedGoogleUid
+        if (cached > 0 && now - lastGoogleUidCheckMs < 60_000L) return cached
+
+        // Fast, lock-safe lookup via PackageManagerInternal (works on Android 15/16/17 without Context/IPC)
+        val pmiUid = runCatching {
+            val cl = systemClassLoader ?: return@runCatching -1
+            val lsCls = Class.forName("com.android.server.LocalServices", false, cl)
+            val pmiCls = Class.forName("android.content.pm.PackageManagerInternal", false, cl)
+            val pmi = lsCls.getMethod("getService", Class::class.java).invoke(null, pmiCls)
+                ?: return@runCatching -1
+            val m = pmi.javaClass.methods.firstOrNull {
+                it.name == "getPackageUid" && it.parameterCount == 3 &&
+                    it.parameterTypes[0] == String::class.java &&
+                    it.parameterTypes[2] == Int::class.javaPrimitiveType
+            } ?: return@runCatching -1
+            val flagsArg: Any = if (m.parameterTypes[1] == Long::class.javaPrimitiveType) 0L else 0
+            (m.invoke(pmi, FeatureRegistry.PKG_GOOGLE_APP, flagsArg, 0) as? Int) ?: -1
+        }.getOrDefault(-1)
+
+        val uid = if (pmiUid > 0) {
+            pmiUid
+        } else {
+            val ctx = resolveSystemContext() ?: return cached
+            runCatching {
+                val token = Binder.clearCallingIdentity()
+                try {
+                    ctx.packageManager.getApplicationInfo(FeatureRegistry.PKG_GOOGLE_APP, 0).uid
+                } finally {
+                    Binder.restoreCallingIdentity(token)
+                }
+            }.getOrDefault(-1)
+        }
+
+        if (uid > 0) {
+            cachedGoogleUid = uid
+            lastGoogleUidCheckMs = now
+        }
+        return uid
+    }
+
+    private fun rememberGoogleUid(uid: Int) {
+        if (uid >= 10_000 && cachedGoogleUid != uid) {
+            cachedGoogleUid = uid
+            lastGoogleUidCheckMs = SystemClock.elapsedRealtime()
+        }
+    }
+
+    private fun isGoogleUid(uid: Int): Boolean {
+        if (uid < 10_000) return false
+        val gUid = resolveGoogleAppUid()
+        return gUid > 0 && (uid == gUid || (uid % 100_000) == (gUid % 100_000))
+    }
+
+    private fun isGoogleIdentity(obj: Any?): Boolean {
+        if (obj == null) return false
+        val pkg = runCatching {
+            obj.javaClass.getField("packageName").get(obj) as? String
+        }.getOrNull()
+        val uid = runCatching {
+            obj.javaClass.getField("uid").get(obj) as? Int
+        }.getOrNull() ?: -1
+        if (pkg == FeatureRegistry.PKG_GOOGLE_APP) {
+            rememberGoogleUid(uid)
+            return true
+        }
+        return isGoogleUid(uid)
+    }
+
+    private fun isGoogleAttribution(obj: Any?, depth: Int = 0): Boolean {
+        if (obj == null || depth > 4) return false
+        val pkg = runCatching {
+            runCatching { obj.javaClass.getMethod("getPackageName").invoke(obj) as? String }.getOrNull()
+                ?: runCatching { obj.javaClass.getField("packageName").get(obj) as? String }.getOrNull()
+        }.getOrNull()
+        val uid = runCatching {
+            runCatching { obj.javaClass.getMethod("getUid").invoke(obj) as? Int }.getOrNull()
+                ?: runCatching { obj.javaClass.getField("uid").get(obj) as? Int }.getOrNull()
+        }.getOrNull() ?: -1
+        if (pkg == FeatureRegistry.PKG_GOOGLE_APP) {
+            rememberGoogleUid(uid)
+            return true
+        }
+        if (isGoogleUid(uid)) return true
+
+        // Walk chained AttributionSource / AttributionSourceState.next (middleman -> Google)
+        val nextSingle = runCatching {
+            obj.javaClass.getMethod("getNext").invoke(obj)
+        }.getOrNull()
+        if (nextSingle != null && isGoogleAttribution(nextSingle, depth + 1)) return true
+
+        val nextArr = runCatching {
+            obj.javaClass.getField("next").get(obj) as? Array<*>
+        }.getOrNull()
+        if (nextArr != null) {
+            for (child in nextArr) {
+                if (isGoogleAttribution(child, depth + 1)) return true
+            }
+        }
+        return false
+    }
+
+    private fun noteVoiceMatchGrant(source: String, perm: String, uid: Int) {
+        if (!loggedVoiceMatchGrant) {
+            loggedVoiceMatchGrant = true
+            module.log(
+                Log.INFO,
+                TAG,
+                "Voice Match grant active via $source (perm=$perm, uid=$uid, googleUid=$cachedGoogleUid)",
+            )
+        }
+    }
+
+    /**
+     * Experimental Ok Google / Voice Match privileged-permission unlock inside `system_server`
+     * (Dual OS 5 + OS 6 + OS 7):
+     * Strictly scoped ONLY to `com.google.android.googlequicksearchbox` and ONLY to the
+     * Voice Match / Hotword permissions across `PermissionUtil`, `SoundTriggerMiddlewarePermission`,
+     * `PermissionManager`, `ActivityManagerService`, `PermissionManagerService`,
+     * `PermissionCheckerService`, and `VoiceInteractionManagerServiceStub`.
+     */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun installVoiceMatchPermissionHooks(cl: ClassLoader) {
+        var hookedCount = 0
+
+        // 1. android.media.permission.PermissionUtil (direct Identity.packageName check used by
+        //    both SoundTriggerMiddlewarePermission and VoiceInteraction DetectorSession)
+        runCatching {
+            val puCls = Class.forName("android.media.permission.PermissionUtil", false, cl)
+            for (m in puCls.declaredMethods) {
+                if (m.name != "checkPermissionForPreflight" && m.name != "checkPermissionForDataDelivery") continue
+                val pts = m.parameterTypes
+                if (m.returnType != Int::class.javaPrimitiveType || pts.size < 3 ||
+                    pts[1].name != "android.media.permission.Identity" ||
+                    pts[2] != String::class.java
+                ) continue
+                runCatching {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (isEnabled() && isVoiceMatchUnlockEnabled()) {
+                                val identity = chain.getArg(1)
+                                val perm = chain.getArg(2) as? String
+                                if (perm in HOTWORD_PERMISSIONS && isGoogleIdentity(identity)) {
+                                    noteVoiceMatchGrant("PermissionUtil.${m.name}", perm!!, cachedGoogleUid)
+                                    return@intercept PackageManager.PERMISSION_GRANTED
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    hookedCount++
+                }
+            }
+        }
+
+        // 2. SoundTriggerMiddlewarePermission direct guards (preflight + data delivery)
+        runCatching {
+            val stmpCls = Class.forName(
+                "com.android.server.soundtrigger_middleware.SoundTriggerMiddlewarePermission",
+                false,
+                cl,
+            )
+            for (m in stmpCls.declaredMethods) {
+                if (m.name != "enforcePermissionForPreflight" && m.name != "enforcePermissionForDataDelivery") continue
+                val pts = m.parameterTypes
+                if (pts.size < 3 ||
+                    pts[1].name != "android.media.permission.Identity" ||
+                    pts[2] != String::class.java
+                ) continue
+                runCatching {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (isEnabled() && isVoiceMatchUnlockEnabled()) {
+                                val identity = chain.getArg(1)
+                                val perm = chain.getArg(2) as? String
+                                if (perm in HOTWORD_PERMISSIONS && isGoogleIdentity(identity)) {
+                                    noteVoiceMatchGrant("SoundTriggerMiddlewarePermission.${m.name}", perm!!, cachedGoogleUid)
+                                    return@intercept null
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    hookedCount++
+                }
+            }
+        }
+
+        // 3. android.permission.PermissionManager (bypasses sPermissionCache in system_server for
+        //    PermissionCheckerManager, PermissionEnforcer, and ContextImpl.checkPermission)
+        runCatching {
+            val pmCls = Class.forName("android.permission.PermissionManager", false, cl)
+            for (m in pmCls.declaredMethods) {
+                if (m.name != "checkPermission" && m.name != "checkPermissionUncached") continue
+                val pts = m.parameterTypes
+                if (m.returnType != Int::class.javaPrimitiveType ||
+                    (pts.size != 3 && pts.size != 4) ||
+                    pts[0] != String::class.java ||
+                    pts[1] != Int::class.javaPrimitiveType ||
+                    pts[2] != Int::class.javaPrimitiveType
+                ) continue
+                runCatching {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (isEnabled() && isVoiceMatchUnlockEnabled()) {
+                                val perm = chain.getArg(0) as? String
+                                val uid = (chain.getArg(2) as? Int) ?: -1
+                                if (perm in HOTWORD_PERMISSIONS && isGoogleUid(uid)) {
+                                    noteVoiceMatchGrant("PermissionManager.${m.name}", perm!!, uid)
+                                    return@intercept PackageManager.PERMISSION_GRANTED
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    hookedCount++
+                }
+            }
+        }
+
+        // 4. ActivityManagerService (used by native audioserver / Binder IActivityManager permission checks)
+        runCatching {
+            val amsCls = Class.forName("com.android.server.am.ActivityManagerService", false, cl)
+            for (m in amsCls.declaredMethods) {
+                if (m.name != "checkPermission" && m.name != "checkPermissionForDevice") continue
+                val pts = m.parameterTypes
+                if (m.returnType != Int::class.javaPrimitiveType ||
+                    (pts.size != 3 && pts.size != 4) ||
+                    pts[0] != String::class.java ||
+                    pts[1] != Int::class.javaPrimitiveType ||
+                    pts[2] != Int::class.javaPrimitiveType
+                ) continue
+                runCatching {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (isEnabled() && isVoiceMatchUnlockEnabled()) {
+                                val perm = chain.getArg(0) as? String
+                                val uid = (chain.getArg(2) as? Int) ?: -1
+                                if (perm in HOTWORD_PERMISSIONS && isGoogleUid(uid)) {
+                                    noteVoiceMatchGrant("AMS.${m.name}", perm!!, uid)
+                                    return@intercept PackageManager.PERMISSION_GRANTED
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    hookedCount++
+                }
+            }
+        }
+
+        fun hookPermClass(className: String) {
+            val cls = runCatching { Class.forName(className, false, cl) }.getOrNull() ?: return
+            for (m in cls.declaredMethods) {
+                when (m.name) {
+                    "checkPermission" -> {
+                        val pts = m.parameterTypes
+                        if (m.returnType == Int::class.javaPrimitiveType &&
+                            pts.size >= 3 &&
+                            pts[0] == String::class.java &&
+                            pts[1] == String::class.java
+                        ) {
+                            runCatching {
+                                m.isAccessible = true
+                                module.hook(m)
+                                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                    .intercept { chain ->
+                                        if (isEnabled() && isVoiceMatchUnlockEnabled()) {
+                                            val pkg = chain.getArg(0) as? String
+                                            val perm = chain.getArg(1) as? String
+                                            if (pkg == FeatureRegistry.PKG_GOOGLE_APP && perm in HOTWORD_PERMISSIONS) {
+                                                noteVoiceMatchGrant("${cls.simpleName}.checkPermission", perm!!, cachedGoogleUid)
+                                                return@intercept PackageManager.PERMISSION_GRANTED
+                                            }
+                                        }
+                                        chain.proceed()
+                                    }
+                                hookedCount++
+                            }
+                        }
+                    }
+                    "checkUidPermission" -> {
+                        val pts = m.parameterTypes
+                        if (m.returnType == Int::class.javaPrimitiveType &&
+                            pts.size >= 2 &&
+                            pts[0] == Int::class.javaPrimitiveType &&
+                            pts[1] == String::class.java
+                        ) {
+                            runCatching {
+                                m.isAccessible = true
+                                module.hook(m)
+                                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                    .intercept { chain ->
+                                        if (isEnabled() && isVoiceMatchUnlockEnabled()) {
+                                            val uid = (chain.getArg(0) as? Int) ?: -1
+                                            val perm = chain.getArg(1) as? String
+                                            if (perm in HOTWORD_PERMISSIONS && isGoogleUid(uid)) {
+                                                noteVoiceMatchGrant("${cls.simpleName}.checkUidPermission", perm!!, uid)
+                                                return@intercept PackageManager.PERMISSION_GRANTED
+                                            }
+                                        }
+                                        chain.proceed()
+                                    }
+                                hookedCount++
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        hookPermClass("com.android.server.pm.permission.PermissionManagerServiceImpl")
+        hookPermClass("com.android.server.pm.permission.PermissionManagerService")
+
+        // PermissionCheckerService (used by AudioService / SoundTrigger / AttributionSource checks)
+        runCatching {
+            val pcsCls = Class.forName(
+                "com.android.server.pm.permission.PermissionManagerService\$PermissionCheckerService",
+                false,
+                cl,
+            )
+            for (m in pcsCls.declaredMethods) {
+                if (m.name != "checkPermission") continue
+                val pts = m.parameterTypes
+                val permIdx = pts.indexOfFirst { it == String::class.java }
+                val attrIdx = pts.indexOfFirst {
+                    it.name == "android.content.AttributionSource" ||
+                        it.name == "android.content.AttributionSourceState"
+                }
+                if (permIdx < 0 || attrIdx < 0) continue
+                runCatching {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (isEnabled() && isVoiceMatchUnlockEnabled()) {
+                                val perm = chain.getArg(permIdx) as? String
+                                if (perm in HOTWORD_PERMISSIONS && isGoogleAttribution(chain.getArg(attrIdx))) {
+                                    noteVoiceMatchGrant("PermissionCheckerService.checkPermission", perm!!, cachedGoogleUid)
+                                    return@intercept if (m.returnType == Boolean::class.javaPrimitiveType) {
+                                        true
+                                    } else {
+                                        PackageManager.PERMISSION_GRANTED
+                                    }
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    hookedCount++
+                }
+            }
+        }
+
+        // VoiceInteractionManagerServiceStub hotword & voice-model enrollment guards
+        runCatching {
+            val vimsStubCls = Class.forName(
+                "com.android.server.voiceinteraction.VoiceInteractionManagerService\$VoiceInteractionManagerServiceStub",
+                false,
+                cl,
+            )
+            for (m in vimsStubCls.declaredMethods) {
+                when (m.name) {
+                    "enforceCallerAllowedToEnrollVoiceModel",
+                    "enforceIsCallerPreinstalledAssistant",
+                    -> if (m.parameterCount == 0) {
+                        runCatching {
+                            m.isAccessible = true
+                            module.hook(m)
+                                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept { chain ->
+                                    if (isEnabled() && isVoiceMatchUnlockEnabled() && isGoogleUid(Binder.getCallingUid())) {
+                                        noteVoiceMatchGrant("VIMS.${m.name}", "VOICE_MODEL_ENROLL", Binder.getCallingUid())
+                                        return@intercept null
+                                    }
+                                    chain.proceed()
+                                }
+                            hookedCount++
+                        }
+                    }
+                    "enforceCallingPermission" -> if (m.parameterCount == 1 && m.parameterTypes[0] == String::class.java) {
+                        runCatching {
+                            m.isAccessible = true
+                            module.hook(m)
+                                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept { chain ->
+                                    if (isEnabled() && isVoiceMatchUnlockEnabled()) {
+                                        val perm = chain.getArg(0) as? String
+                                        if (perm in HOTWORD_PERMISSIONS && isGoogleUid(Binder.getCallingUid())) {
+                                            noteVoiceMatchGrant("VIMS.enforceCallingPermission", perm!!, Binder.getCallingUid())
+                                            return@intercept null
+                                        }
+                                    }
+                                    chain.proceed()
+                                }
+                            hookedCount++
+                        }
+                    }
+                    "isCallerHoldingPermission" -> if (m.parameterCount == 1 && m.parameterTypes[0] == String::class.java) {
+                        runCatching {
+                            m.isAccessible = true
+                            module.hook(m)
+                                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept { chain ->
+                                    if (isEnabled() && isVoiceMatchUnlockEnabled()) {
+                                        val perm = chain.getArg(0) as? String
+                                        if (perm in HOTWORD_PERMISSIONS && isGoogleUid(Binder.getCallingUid())) {
+                                            noteVoiceMatchGrant("VIMS.isCallerHoldingPermission", perm!!, Binder.getCallingUid())
+                                            return@intercept true
+                                        }
+                                    }
+                                    chain.proceed()
+                                }
+                            hookedCount++
+                        }
+                    }
+                    "setCurInteractor" -> if (m.parameterCount == 2 &&
+                        m.parameterTypes[0] == ComponentName::class.java &&
+                        m.parameterTypes[1] == Int::class.javaPrimitiveType
+                    ) {
+                        runCatching {
+                            m.isAccessible = true
+                            module.hook(m)
+                                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept { chain ->
+                                    if (isEnabled() && isVoiceMatchUnlockEnabled() && chain.getArg(0) == null) {
+                                        val ctx = resolveSystemContext()
+                                        val curAssistant = if (ctx != null) {
+                                            runCatching {
+                                                val token = Binder.clearCallingIdentity()
+                                                try {
+                                                    Settings.Secure.getString(ctx.contentResolver, "assistant")
+                                                } finally {
+                                                    Binder.restoreCallingIdentity(token)
+                                                }
+                                            }.getOrNull()
+                                        } else {
+                                            null
+                                        }
+                                        if (curAssistant != null && curAssistant.startsWith("${FeatureRegistry.PKG_GOOGLE_APP}/")) {
+                                            module.log(
+                                                Log.INFO,
+                                                TAG,
+                                                "Preserved Google voice_interaction_service (blocked system clear)",
+                                            )
+                                            return@intercept null
+                                        }
+                                    }
+                                    chain.proceed()
+                                }
+                            hookedCount++
+                        }
+                    }
+                }
+            }
+        }
+
+        if (hookedCount > 0) {
+            module.log(Log.INFO, TAG, "Installed experimental Ok Google / Voice Match hooks ($hookedCount)")
+        }
+    }
+
+    private fun syncVoiceInteractionSettings() {
+        if (!isEnabled() || !isVoiceMatchUnlockEnabled()) return
+        val ctx = resolveSystemContext() ?: return
+        val token = Binder.clearCallingIdentity()
+        try {
+            val cr = ctx.contentResolver
+            val curAssistant = runCatching { Settings.Secure.getString(cr, "assistant") }.getOrNull()
+            if (curAssistant.isNullOrBlank()) {
+                runCatching {
+                    putSecureStringCurrentUser(cr, "assistant", GOOGLE_VOICE_INTERACTION_SVC)
+                }
+            }
+            val curVis = runCatching { Settings.Secure.getString(cr, "voice_interaction_service") }.getOrNull()
+            val assistantIsGoogle = curAssistant.isNullOrBlank() ||
+                curAssistant.startsWith("${FeatureRegistry.PKG_GOOGLE_APP}/")
+            if (curVis.isNullOrBlank() && assistantIsGoogle) {
+                runCatching {
+                    putSecureStringCurrentUser(cr, "voice_interaction_service", GOOGLE_VOICE_INTERACTION_SVC)
+                    module.log(Log.INFO, TAG, "Restored Google voice_interaction_service for Ok Google / Voice Match")
+                }
+            }
+            val curVrs = runCatching { Settings.Secure.getString(cr, "voice_recognition_service") }.getOrNull()
+            if (curVrs.isNullOrBlank()) {
+                runCatching {
+                    putSecureStringCurrentUser(cr, "voice_recognition_service", GOOGLE_VOICE_RECOGNITION_SVC)
+                }
+            }
+        } finally {
+            Binder.restoreCallingIdentity(token)
+        }
+        val cl = systemClassLoader
+        if (cl != null && isAssistantRecoveryEnabled()) {
+            reviveGoogleVoiceInteractionIfDead(cl)
+        }
+    }
+
     companion object {
         private const val TAG = "OriginHooks/CtsFramework"
         private const val CSMS_CLASS =
@@ -1176,6 +1993,18 @@ class CtsFrameworkHook(
         private const val KEY_VIVO_LEFT_BOTTOM_CORNER =
             "navigation_gesture_left_bottom_corner_side"
         private const val VALUE_CORNER_NONE = "side_none"
+        private const val GOOGLE_VOICE_INTERACTION_SVC =
+            "com.google.android.googlequicksearchbox/com.google.android.voiceinteraction.GsaVoiceInteractionService"
+        private const val GOOGLE_VOICE_RECOGNITION_SVC =
+            "com.google.android.googlequicksearchbox/com.google.android.voicesearch.serviceapi.GoogleRecognitionService"
+        private val HOTWORD_PERMISSIONS = setOf(
+            "android.permission.CAPTURE_AUDIO_HOTWORD",
+            "android.permission.MANAGE_HOTWORD_DETECTION",
+            "android.permission.MANAGE_VOICE_KEYPHRASES",
+            "android.permission.MANAGE_SOUND_TRIGGER",
+            "android.permission.SOUND_TRIGGER_RUN_IN_BATTERY_SAVER",
+            "android.permission.KEYPHRASE_ENROLLMENT_APPLICATION",
+        )
         // Exact Vivo Small Window (BBKLauncher2 NavigationTouchRegionHelper + SmartWindowConsumer) thresholds
         private const val CORNER_ZONE_DP = 48f
         private const val CORNER_DRAG_THRESHOLD_DP = 36f

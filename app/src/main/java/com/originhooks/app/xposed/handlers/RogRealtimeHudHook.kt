@@ -123,14 +123,16 @@ class RogRealtimeHudHook(
 
     private var hudView: RogHudCanvasView? = null
     private var hudParams: WindowManager.LayoutParams? = null
-    private val trackedAdapters = Collections.newSetFromMap(WeakHashMap<Any, Boolean>())
-    @Volatile private var rogSentinelItem: Any? = null
-    @Volatile private var itemModelClass: Class<*>? = null
-    @Volatile private var adapterInitBgMethod: Method? = null
-    @Volatile private var adapterBgFields: Pair<Field, Field>? = null
-    @Volatile private var adapterNotifyMethod: Method? = null
-    @Volatile private var holderItemViewField: Field? = null
-    private val rogBoundViews = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
+    private val rogTileProvider = object : GameCubeSidebarInjector.TileProvider {
+        override val id: String = "rog_realtime_hud"
+        override fun isVisible(): Boolean = enabled && showSidebarBtn
+        override fun bindTile(adapter: Any, itemView: View, bgOn: Drawable?, bgOff: Drawable?) {
+            bindRogGameToolsTile(itemView, bgOn, bgOff)
+        }
+        override fun clearTile(itemView: View) {
+            GameCubeSidebarInjector.clearDefaultTileListeners(itemView)
+        }
+    }
 
     private var savedPortraitX: Int = Int.MIN_VALUE
     private var savedPortraitY: Int = Int.MIN_VALUE
@@ -563,214 +565,19 @@ class RogRealtimeHudHook(
         }
 
         // 2. Native tile injection directly inside Game Tools grid ("Công cụ trò chơi" -> EdgeFunctionsAdapter)
-        runCatching {
-            val adapterCls = Class.forName(
-                "com.vivo.gameassistant.homegui.sideslide.controlcenter.switches.view.EdgeFunctionsAdapter",
-                false,
-                cl,
-            )
-            val baseAdapterCls = adapterCls.superclass
-            if (baseAdapterCls != null) {
-                val drawFields = baseAdapterCls.declaredFields
-                    .filter { Drawable::class.java.isAssignableFrom(it.type) }
-                    .onEach { it.isAccessible = true }
-                if (drawFields.size >= 2) {
-                    adapterBgFields = drawFields[0] to drawFields[1]
-                }
-                adapterInitBgMethod = baseAdapterCls.declaredMethods.firstOrNull {
-                    it.parameterCount == 0 && it.returnType == Void.TYPE
-                }?.apply { isAccessible = true }
-            }
-            adapterNotifyMethod = findMethodInHierarchy(adapterCls, "notifyDataSetChanged")
-            val getItemMethod = findMethodInHierarchy(adapterCls, "getItem", Int::class.javaPrimitiveType!!)
-
-            // Resolve item model class dynamically from EdgeFunctionsAdapter's typed helper/convert method
-            // (never rely on obfuscated method names like "v" vs "A")
-            for (m in adapterCls.declaredMethods) {
-                val p = m.parameterTypes
-                if (p.size == 2 && m.returnType == Void.TYPE && p[0].simpleName.contains("ViewHolder")) {
-                    if (p[1] != Any::class.java) {
-                        itemModelClass = p[1]
-                        break
-                    }
-                }
-            }
-
-            // Hook constructors EdgeFunctionsAdapter(List)
-            for (ctor in adapterCls.declaredConstructors) {
-                if (ctor.parameterCount == 1 && List::class.java.isAssignableFrom(ctor.parameterTypes[0])) {
-                    module.hook(ctor)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                        .intercept { chain ->
-                            val rawList = chain.getArg(0) as? List<*>
-                            val modified = injectSentinelIntoList(rawList)
-                            val res = if (modified !== rawList) {
-                                chain.proceed(arrayOf<Any?>(modified))
-                            } else {
-                                chain.proceed()
-                            }
-                            chain.thisObject?.let { synchronized(trackedAdapters) { trackedAdapters.add(it) } }
-                            res
-                        }
-                }
-            }
-
-            // Hook BaseQuickAdapter list mutators + onBindViewHolder (unobfuscated RecyclerView/BRVAH methods)
-            var cur: Class<*>? = adapterCls
-            val hookedMethods = HashSet<String>()
-            var hookedBind = 0
-            while (cur != null && cur != Any::class.java) {
-                for (m in cur.declaredMethods) {
-                    val p = m.parameterTypes
-                    if ((m.name == "setNewData" || m.name == "replaceData" || m.name == "setList") &&
-                        p.size == 1 &&
-                        Collection::class.java.isAssignableFrom(p[0])
-                    ) {
-                        val sig = "${cur.name}#${m.name}"
-                        if (!hookedMethods.add(sig)) continue
-                        module.hook(m)
-                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                            .intercept { chain ->
-                                val adapter = chain.thisObject
-                                if (adapter != null && adapterCls.isInstance(adapter)) {
-                                    synchronized(trackedAdapters) { trackedAdapters.add(adapter) }
-                                    val rawCol = chain.getArg(0) as? Collection<*>
-                                    val modified = injectSentinelIntoList(rawCol)
-                                    if (modified !== rawCol) {
-                                        return@intercept chain.proceed(arrayOf<Any?>(modified))
-                                    }
-                                }
-                                chain.proceed()
-                            }
-                    } else if (m.name == "onBindViewHolder" &&
-                        p.size >= 2 &&
-                        p[0].simpleName.contains("BaseViewHolder") &&
-                        p[1] == Int::class.javaPrimitiveType
-                    ) {
-                        val sig = "${cur.name}#onBindViewHolder#${p.size}"
-                        if (!hookedMethods.add(sig)) continue
-                        m.isAccessible = true
-                        module.hook(m)
-                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                            .intercept { chain ->
-                                val adapter = chain.thisObject
-                                if (adapter != null && adapterCls.isInstance(adapter)) {
-                                    synchronized(trackedAdapters) { trackedAdapters.add(adapter) }
-                                    val holder = chain.getArg(0)
-                                    val pos = chain.getArg(1) as? Int ?: -1
-                                    val item = if (pos >= 0 && getItemMethod != null) {
-                                        runCatching { getItemMethod.invoke(adapter, pos) }.getOrNull()
-                                    } else {
-                                        null
-                                    }
-                                    val itemView = extractHolderItemView(holder)
-                                    if (item != null && item === rogSentinelItem && itemView != null) {
-                                        bindRogGameToolsTile(adapter, itemView)
-                                        return@intercept null
-                                    }
-                                    if (itemView != null && rogBoundViews.remove(itemView)) {
-                                        clearRogTileListeners(itemView)
-                                    }
-                                }
-                                chain.proceed()
-                            }
-                        hookedBind++
-                    }
-                }
-                cur = cur.superclass
-            }
-
-            module.log(Log.INFO, TAG, "Hooked GameCube Game Tools grid (EdgeFunctionsAdapter, bindHooks=$hookedBind)")
-        }.onFailure { err ->
-            module.log(Log.WARN, TAG, "EdgeFunctionsAdapter hook failed: ${err.message}")
-        }
+        GameCubeSidebarInjector.register(module, cl, rogTileProvider)
     }
 
-    private fun injectSentinelIntoList(source: Collection<*>?): Any? {
-        if (source == null) return null
-        if (!enabled || !showSidebarBtn) {
-            val sentinel = rogSentinelItem ?: return source
-            if (source.none { it === sentinel }) return source
-            val cleaned = ArrayList<Any?>(source.size)
-            for (el in source) {
-                if (el !== sentinel) cleaned.add(el)
-            }
-            return cleaned
-        }
-        val sentinel = ensureRogSentinelItem(source) ?: return source
-        if (source.any { it === sentinel }) return source
-        val copy = ArrayList<Any?>(source.size + 1)
-        copy.addAll(source)
-        copy.add(sentinel)
-        return copy
-    }
-
-    private fun ensureRogSentinelItem(existingItems: Collection<*>): Any? {
-        rogSentinelItem?.let { return it }
-        val modelCls = itemModelClass ?: return null
-        return runCatching {
-            val ctor = modelCls.declaredConstructors.firstOrNull {
-                it.parameterCount == 1 && it.parameterTypes[0].isEnum
-            } ?: return@runCatching null
-            ctor.isAccessible = true
-            val enumCls = ctor.parameterTypes[0]
-            val constants = enumCls.enumConstants ?: return@runCatching null
-            // Pick an enum constant NOT currently in existingItems so equals() never collides
-            val usedEnums = HashSet<Any>()
-            val enumField = modelCls.declaredFields.firstOrNull { it.type == enumCls }?.apply { isAccessible = true }
-            if (enumField != null) {
-                for (it in existingItems) {
-                    if (it != null && modelCls.isInstance(it)) {
-                        runCatching { enumField.get(it) }.getOrNull()?.let { usedEnums.add(it) }
-                    }
-                }
-            }
-            val chosenEnum = constants.lastOrNull { it !in usedEnums } ?: constants.lastOrNull() ?: return@runCatching null
-            val instance = ctor.newInstance(chosenEnum)
-            // Copy valid positive resource IDs from an existing item as a safety net so nothing
-            // outside onBindViewHolder (e.g. accessibility/sort) can ever hit Resources.NotFoundException
-            val sample = existingItems.firstOrNull { it != null && modelCls.isInstance(it) }
-            if (sample != null) {
-                for (f in modelCls.declaredFields) {
-                    if (f.type == Int::class.javaPrimitiveType) {
-                        runCatching {
-                            f.isAccessible = true
-                            val sampleVal = f.getInt(sample)
-                            if (sampleVal > 0 && f.getInt(instance) <= 0) {
-                                f.setInt(instance, sampleVal)
-                            }
-                        }
-                    }
-                }
-            }
-            instance.also { rogSentinelItem = it }
-        }.onFailure { err ->
-            module.log(Log.WARN, TAG, "Failed to construct ROG GameTools sentinel item: ${err.message}")
-        }.getOrNull()
-    }
-
-    private fun extractHolderItemView(holder: Any?): View? {
-        if (holder == null) return null
-        val f = holderItemViewField ?: findFieldInHierarchy(holder.javaClass, "itemView")?.also {
-            holderItemViewField = it
-        } ?: return null
-        return runCatching { f.get(holder) as? View }.getOrNull()
-    }
-
-    private fun bindRogGameToolsTile(adapter: Any, itemView: View) {
+    private fun bindRogGameToolsTile(itemView: View, bgOn: Drawable?, bgOff: Drawable?) {
         val ctx = itemView.context ?: return
         appContext = ctx.applicationContext
         restoreLocalStateIfNeeded(ctx.applicationContext)
         ensureReceiverRegistered(ctx.applicationContext)
 
-        runCatching { adapterInitBgMethod?.invoke(adapter) }
-        val bgOn = runCatching { adapterBgFields?.first?.get(adapter) as? Drawable }.getOrNull()
-        val bgOff = runCatching { adapterBgFields?.second?.get(adapter) as? Drawable }.getOrNull()
-
         val active = enabled && hudUserVisible
         val allImages = ArrayList<ImageView>(3)
         var labelTv: TextView? = null
-        collectTileViews(itemView, allImages) { tv -> if (labelTv == null) labelTv = tv }
+        GameCubeSidebarInjector.collectTileViews(itemView, allImages) { tv -> if (labelTv == null) labelTv = tv }
 
         var iconView: ImageView? = null
         for (iv in allImages) {
@@ -816,37 +623,6 @@ class RogRealtimeHudHook(
                 true
             }
         }
-        rogBoundViews.add(itemView)
-    }
-
-    private fun clearRogTileListeners(itemView: View) {
-        val imgs = ArrayList<ImageView>(3)
-        collectTileViews(itemView, imgs) { tv ->
-            tv.setOnClickListener(null)
-            tv.setOnLongClickListener(null)
-            tv.isClickable = false
-            tv.isLongClickable = false
-        }
-        for (iv in imgs) {
-            iv.setOnLongClickListener(null)
-            iv.isLongClickable = false
-        }
-    }
-
-    private fun collectTileViews(
-        root: View,
-        imagesOut: MutableList<ImageView>,
-        onText: (TextView) -> Unit,
-    ) {
-        when (root) {
-            is ImageView -> imagesOut.add(root)
-            is TextView -> onText(root)
-            is ViewGroup -> {
-                for (i in 0 until root.childCount) {
-                    collectTileViews(root.getChildAt(i), imagesOut, onText)
-                }
-            }
-        }
     }
 
     private fun shortStyleTag(): String = when (hudStyle) {
@@ -862,15 +638,11 @@ class RogRealtimeHudHook(
     }
 
     private fun updateSidebarToggleUi() {
-        val notify = adapterNotifyMethod ?: return
-        val snapshotAdapters = synchronized(trackedAdapters) { trackedAdapters.toList() }
-        for (adapter in snapshotAdapters) {
-            runCatching { notify.invoke(adapter) }
-        }
+        GameCubeSidebarInjector.notifyAllAdapters()
     }
 
     private fun removeSidebarToggle() {
-        updateSidebarToggleUi()
+        GameCubeSidebarInjector.notifyAllAdapters()
     }
 
     private fun findFieldInHierarchy(cls: Class<*>, name: String): Field? {
@@ -1322,6 +1094,40 @@ class RogRealtimeHudHook(
 
     private fun stopPolling() {
         workerHandler?.removeCallbacks(pollRunnable)
+    }
+
+    fun cleanupForHotReload() {
+        enabled = false
+        hudUserVisible = false
+        inGameSession = false
+        GameCubeSidebarInjector.unregister(rogTileProvider.id)
+        mainHandler.removeCallbacksAndMessages(null)
+        workerHandler?.removeCallbacksAndMessages(null)
+        workerHandler = null
+        runCatching { workerThread?.quitSafely() }
+        workerThread = null
+        runCatching { sfDumpExecutor?.shutdownNow() }
+        sfDumpExecutor = null
+        val ctx = appContext
+        synchronized(this) {
+            if (receiverRegistered && ctx != null) {
+                runCatching { ctx.unregisterReceiver(screenAndBatteryReceiver) }
+            }
+            receiverRegistered = false
+            if (gameModeObserverRegistered && ctx != null) {
+                runCatching { ctx.contentResolver.unregisterContentObserver(gameModeObserver) }
+            }
+            gameModeObserverRegistered = false
+        }
+        val view = hudView
+        hudView = null
+        hudParams = null
+        if (view != null && ctx != null) {
+            mainHandler.post {
+                val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                runCatching { wm?.removeViewImmediate(view) }
+            }
+        }
     }
 
     private fun ensureReceiverRegistered(ctx: Context) {
