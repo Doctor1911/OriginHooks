@@ -234,6 +234,20 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_HIDE_DEVICE_ADMINS -> listOf(
             "com.android.server.devicepolicy.DevicePolicyManagerService",
         )
+        FeatureRegistry.FEATURE_LAUNCHER_GENIE_ANIM -> listOf(
+            "apptransition.sfanim.WindowTransition",
+            "apptransition.sfanim.LauncherAppTransition",
+        )
+        FeatureRegistry.FEATURE_CORE_PATCH -> listOf(
+            "com.android.server.pm.PackageManagerServiceUtils",
+            "com.android.server.pm.ReconcilePackageUtils",
+            "com.android.server.pm.VerifyingSession",
+            "android.util.apk.ApkSignatureVerifier",
+        )
+        FeatureRegistry.FEATURE_INSTALLER_LOCKER -> listOf(
+            "com.android.server.wm.ActivityStarter\$Request",
+            "com.android.server.pm.PackageInstallerSession",
+        )
         FeatureRegistry.FEATURE_MULTI_AUDIO_FOCUS -> listOf(
             "com.android.server.audio.FocusRequester",
             "com.android.server.audio.VivoAudioFocusPolicy",

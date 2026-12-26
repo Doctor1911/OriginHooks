@@ -255,9 +255,21 @@ class IslandSystemEventsHook(
                             scheduleChargingIsland(sticky ?: intent)
                         }
                     }
+                    Intent.ACTION_POWER_DISCONNECTED -> {
+                        pendingChargingIntent = null
+                        mainHandler.removeCallbacks(delayedChargingRunnable)
+                        mainHandler.removeCallbacks(cancelChargingRunnable)
+                        cancelSysNotif(NOTIF_ID_CHARGING)
+                        lastPluggedState = 0
+                    }
                     Intent.ACTION_BATTERY_CHANGED -> {
                         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
-                        if (plugged > 0 && lastPluggedState == 0 && chargingEnabled) {
+                        if (plugged == 0 && lastPluggedState > 0) {
+                            pendingChargingIntent = null
+                            mainHandler.removeCallbacks(delayedChargingRunnable)
+                            mainHandler.removeCallbacks(cancelChargingRunnable)
+                            cancelSysNotif(NOTIF_ID_CHARGING)
+                        } else if (plugged > 0 && lastPluggedState == 0 && chargingEnabled) {
                             scheduleChargingIsland(intent)
                         }
                         lastPluggedState = plugged
@@ -287,6 +299,7 @@ class IslandSystemEventsHook(
         }.getOrDefault(0)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED")

@@ -18,6 +18,8 @@ import com.originhooks.app.xposed.handlers.HideDeviceAdminsHook
 import com.originhooks.app.xposed.handlers.HideRotationSuggestionHook
 import com.originhooks.app.xposed.handlers.ClipboardOverlayHook
 import com.originhooks.app.xposed.handlers.CompactCallHeadsUpHook
+import com.originhooks.app.xposed.handlers.CorePatchHook
+import com.originhooks.app.xposed.handlers.InstallerLockerHook
 import com.originhooks.app.xposed.handlers.CtsFrameworkHook
 import com.originhooks.app.xposed.handlers.CtsGoogleAppHook
 import com.originhooks.app.xposed.handlers.CtsSystemUiHomeHook
@@ -72,6 +74,7 @@ import com.originhooks.app.xposed.handlers.ExtinguishSystemHook
 import com.originhooks.app.xposed.handlers.ExtinguishUiHook
 import com.originhooks.app.xposed.handlers.IslandGlowHook
 import com.originhooks.app.xposed.handlers.IslandLauncherHook
+import com.originhooks.app.xposed.handlers.LauncherGenieAnimHook
 import com.originhooks.app.xposed.handlers.IslandLyricStripHook
 import com.originhooks.app.xposed.handlers.IslandSystemEventsHook
 import com.originhooks.app.xposed.handlers.KsuHideJailbreakHook
@@ -159,6 +162,8 @@ class OriginHooksModule : XposedModule() {
     private var chatBubblesSystemUiHook: ChatBubblesSystemUiHook? = null
     private var hideRotationSuggestionHook: HideRotationSuggestionHook? = null
     private var hideDeviceAdminsHook: HideDeviceAdminsHook? = null
+    private var corePatchHook: CorePatchHook? = null
+    private var installerLockerHook: InstallerLockerHook? = null
     private var multiAudioFocusHook: MultiAudioFocusHook? = null
     private var keepLockscreenNotifHook: KeepLockscreenNotifHook? = null
     private var customStatusBarHook: CustomStatusBarHook? = null
@@ -195,6 +200,7 @@ class OriginHooksModule : XposedModule() {
     private var islandLyricStripHook: IslandLyricStripHook? = null
     private var islandSystemEventsHook: IslandSystemEventsHook? = null
     private var islandLauncherHook: IslandLauncherHook? = null
+    private var launcherGenieAnimHook: LauncherGenieAnimHook? = null
     private var aodMusicCoverHook: AodMusicCoverHook? = null
 
     private val diagPrefListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
@@ -240,6 +246,8 @@ class OriginHooksModule : XposedModule() {
         chatBubblesSystemUiHook?.onRemotePrefsChanged(key)
         hideRotationSuggestionHook?.onRemotePrefsChanged(key)
         hideDeviceAdminsHook?.onRemotePrefsChanged(key)
+        corePatchHook?.onRemotePrefsChanged(key)
+        installerLockerHook?.onRemotePrefsChanged(key)
         multiAudioFocusHook?.onRemotePrefsChanged(key)
         keepLockscreenNotifHook?.onRemotePrefsChanged(key)
         customStatusBarHook?.onRemotePrefsChanged(key)
@@ -267,6 +275,7 @@ class OriginHooksModule : XposedModule() {
         islandLyricStripHook?.onRemotePrefsChanged(key)
         islandSystemEventsHook?.onRemotePrefsChanged(key)
         islandLauncherHook?.onRemotePrefsChanged(key)
+        launcherGenieAnimHook?.onRemotePrefsChanged(key)
         aodMusicCoverHook?.onRemotePrefsChanged(key)
     }
 
@@ -461,6 +470,7 @@ class OriginHooksModule : XposedModule() {
         islandLyricStripHook?.cleanupForHotReload()
         islandSystemEventsHook?.cleanupForHotReload()
         islandLauncherHook?.cleanupForHotReload()
+        launcherGenieAnimHook?.cleanupForHotReload()
         aodMusicCoverHook?.cleanupForHotReload()
         islandAllAppsHook?.cleanupForHotReload()
         islandSpringAnimHook?.cleanupForHotReload()
@@ -468,6 +478,8 @@ class OriginHooksModule : XposedModule() {
         chatBubblesSystemUiHook?.cleanupForHotReload()
         hideRotationSuggestionHook?.cleanupForHotReload()
         hideDeviceAdminsHook?.cleanupForHotReload()
+        corePatchHook?.cleanupForHotReload()
+        installerLockerHook?.cleanupForHotReload()
 
         val saved = HashMap<String, Any>()
         saved["is_system_server"] = isSystemServerProcess
@@ -721,6 +733,18 @@ class OriginHooksModule : XposedModule() {
             val hideAdminsHook = HideDeviceAdminsHook(m) { ensureRemotePrefs() }
             hideDeviceAdminsHook = hideAdminsHook
             hideAdminsHook.install(classLoader)
+        }
+
+        runHookInstall(FeatureRegistry.FEATURE_CORE_PATCH) { m ->
+            val cpHook = CorePatchHook(m) { ensureRemotePrefs() }
+            corePatchHook = cpHook
+            cpHook.install(classLoader)
+        }
+
+        runHookInstall(FeatureRegistry.FEATURE_INSTALLER_LOCKER) { m ->
+            val ilHook = InstallerLockerHook(m) { ensureRemotePrefs() }
+            installerLockerHook = ilHook
+            ilHook.install(classLoader)
         }
 
         runHookInstall(FeatureRegistry.FEATURE_MULTI_AUDIO_FOCUS) { m ->
@@ -1013,6 +1037,11 @@ class OriginHooksModule : XposedModule() {
                         val launcherHook = IslandLauncherHook(m) { ensureRemotePrefs() }
                         islandLauncherHook = launcherHook
                         launcherHook.install(cl)
+                    }
+                    runHookInstall(FeatureRegistry.FEATURE_LAUNCHER_GENIE_ANIM) { m ->
+                        val genieHook = LauncherGenieAnimHook(m) { ensureRemotePrefs() }
+                        launcherGenieAnimHook = genieHook
+                        genieHook.install(cl)
                     }
                 }
                 runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->

@@ -752,6 +752,51 @@ private fun MiuixShellContent(
                 return
             }
 
+            FeatureRegistry.FEATURE_LAUNCHER_GENIE_ANIM -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LAUNCHER_GENIE_ANIM }
+                    ?.isEnabled == true
+                LauncherGenieSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_GENIE_ANIM, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_CORE_PATCH -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_CORE_PATCH }
+                    ?.isEnabled == true
+                CorePatchSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_CORE_PATCH, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_INSTALLER_LOCKER -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_INSTALLER_LOCKER }
+                    ?.isEnabled == true
+                InstallerLockerSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_INSTALLER_LOCKER, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
             FeatureRegistry.FEATURE_POWER_MENU_PLUS -> {
                 val isEnabled = state.features
                     .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_POWER_MENU_PLUS }

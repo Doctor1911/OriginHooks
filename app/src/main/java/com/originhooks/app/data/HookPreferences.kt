@@ -457,6 +457,67 @@ object HookPreferences {
     const val CRT_SPEED_MAX = 200
     const val CRT_SPEED_DEFAULT = 100
 
+    // Launcher Genie Warp App Animation (com.bbk.launcher2, Perspective Genie + OS6 SF Liquid)
+    const val KEY_GENIE_STYLE = "genie_anim_style"
+    const val GENIE_STYLE_AUTO = "auto"
+    const val GENIE_STYLE_BOTTOM = "bottom"
+    const val GENIE_STYLE_TOP = "top"
+    const val GENIE_STYLE_SF_LIQUID = "sf_liquid"
+    val VALID_GENIE_STYLES = setOf(
+        GENIE_STYLE_AUTO,
+        GENIE_STYLE_BOTTOM,
+        GENIE_STYLE_TOP,
+        GENIE_STYLE_SF_LIQUID,
+    )
+    const val KEY_GENIE_INTENSITY = "genie_anim_intensity"
+    const val GENIE_INTENSITY_MIN = 0
+    const val GENIE_INTENSITY_MAX = 150
+    const val GENIE_INTENSITY_DEFAULT = 100
+    const val KEY_GENIE_STRETCH = "genie_anim_stretch"
+    const val GENIE_STRETCH_MIN = 0
+    const val GENIE_STRETCH_MAX = 150
+    const val GENIE_STRETCH_DEFAULT = 50
+    const val KEY_GENIE_THROW_HEIGHT = "genie_anim_throw_height"
+    const val GENIE_THROW_HEIGHT_MIN = 0
+    const val GENIE_THROW_HEIGHT_MAX = 200
+    const val GENIE_THROW_HEIGHT_DEFAULT = 100
+    const val KEY_GENIE_CORNER_RADIUS = "genie_anim_corner_radius"
+    const val GENIE_CORNER_RADIUS_MIN = 0
+    const val GENIE_CORNER_RADIUS_MAX = 200
+    const val GENIE_CORNER_RADIUS_DEFAULT = 100
+    const val KEY_GENIE_STIFFNESS = "genie_anim_stiffness"
+    const val GENIE_STIFFNESS_MIN = 200
+    const val GENIE_STIFFNESS_MAX = 700
+    const val GENIE_STIFFNESS_DEFAULT = 420
+    const val KEY_GENIE_ON_OPEN = "genie_anim_on_open"
+    const val KEY_GENIE_ON_CLOSE = "genie_anim_on_close"
+    const val KEY_GENIE_KEEP_BLUR = "genie_anim_keep_blur"
+
+    // CorePatch Clean-Room (system_server PackageManager signature & install bypasses)
+    const val CORE_PATCH_KEY_PREFIX = "cp_"
+    const val KEY_CP_DOWNGRADE = "cp_bypass_downgrade"
+    const val KEY_CP_VERIFICATION = "cp_bypass_verification"
+    const val KEY_CP_DIGEST = "cp_bypass_digest"
+    const val KEY_CP_EXACT_SIG = "cp_bypass_exact_sig"
+    const val KEY_CP_USE_PREV_SIG = "cp_use_prev_sig"
+    const val KEY_CP_SHARED_USER = "cp_bypass_shared_user"
+    const val KEY_CP_MIN_SDK = "cp_bypass_min_sdk"
+    const val KEY_CP_ARSC_ALIGN = "cp_bypass_arsc_align"
+    const val KEY_CP_DISABLE_VERIFIER = "cp_disable_verifier"
+    const val KEY_CP_DISABLE_DEV_VERIF = "cp_disable_dev_verif"
+    const val KEY_CP_HIDDEN_API_SYSAPP = "cp_allow_hidden_api_sysapp"
+    const val KEY_CP_DISABLE_ADB_RESTRICT = "cp_disable_adb_restrict"
+    const val KEY_CP_BYPASS_BLOCKLIST = "cp_bypass_blocklist"
+
+    // ---- Installer Locker (Clean-Room AOSP system_server) ----
+    const val INSTALLER_LOCKER_KEY_PREFIX = "il_"
+    const val KEY_IL_TARGET_PKG = "il_target_pkg"
+    const val KEY_IL_TARGET_ACTIVITY = "il_target_activity"
+    const val KEY_IL_FORCE_COMPONENT = "il_force_component"
+    const val KEY_IL_INTERCEPT_SESSION = "il_intercept_session"
+    const val KEY_IL_INTERCEPT_UNINSTALL = "il_intercept_uninstall"
+    const val KEY_IL_FIX_URI_PERMISSION = "il_fix_uri_permission"
+
     // Feature #41: GameCube FI Custom state keys (shared with GameCubeUnlockHook / FiCustomHook)
     const val KEY_FI_CUSTOM_ENABLED = "fi_custom_enabled"
     const val KEY_FI_CUSTOM_SOURCE = "fi_custom_source"
@@ -3097,6 +3158,193 @@ object HookPreferences {
 
     fun setLyricStripOnlineFetch(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_LYRIC_STRIP_ONLINE_FETCH, enabled)
+
+    // ---- Launcher Genie Warp App Animation ----
+    fun getGenieStyle(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_GENIE_STYLE, GENIE_STYLE_AUTO)
+            .takeIf { it in VALID_GENIE_STYLES } ?: GENIE_STYLE_AUTO
+
+    fun setGenieStyle(context: Context, service: XposedService?, style: String) =
+        writeStringPref(context, service, KEY_GENIE_STYLE, if (style in VALID_GENIE_STYLES) style else GENIE_STYLE_AUTO)
+
+    fun getGenieIntensity(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_GENIE_INTENSITY, GENIE_INTENSITY_DEFAULT)
+            .coerceIn(GENIE_INTENSITY_MIN, GENIE_INTENSITY_MAX)
+
+    fun setGenieIntensity(context: Context, service: XposedService?, value: Int) =
+        writeIntPref(context, service, KEY_GENIE_INTENSITY, value.coerceIn(GENIE_INTENSITY_MIN, GENIE_INTENSITY_MAX))
+
+    fun getGenieStretch(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_GENIE_STRETCH, GENIE_STRETCH_DEFAULT)
+            .coerceIn(GENIE_STRETCH_MIN, GENIE_STRETCH_MAX)
+
+    fun setGenieStretch(context: Context, service: XposedService?, value: Int) =
+        writeIntPref(context, service, KEY_GENIE_STRETCH, value.coerceIn(GENIE_STRETCH_MIN, GENIE_STRETCH_MAX))
+
+    fun getGenieThrowHeight(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_GENIE_THROW_HEIGHT, GENIE_THROW_HEIGHT_DEFAULT)
+            .coerceIn(GENIE_THROW_HEIGHT_MIN, GENIE_THROW_HEIGHT_MAX)
+
+    fun setGenieThrowHeight(context: Context, service: XposedService?, value: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_GENIE_THROW_HEIGHT,
+            value.coerceIn(GENIE_THROW_HEIGHT_MIN, GENIE_THROW_HEIGHT_MAX),
+        )
+
+    fun getGenieCornerRadius(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_GENIE_CORNER_RADIUS, GENIE_CORNER_RADIUS_DEFAULT)
+            .coerceIn(GENIE_CORNER_RADIUS_MIN, GENIE_CORNER_RADIUS_MAX)
+
+    fun setGenieCornerRadius(context: Context, service: XposedService?, value: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_GENIE_CORNER_RADIUS,
+            value.coerceIn(GENIE_CORNER_RADIUS_MIN, GENIE_CORNER_RADIUS_MAX),
+        )
+
+    fun getGenieStiffness(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_GENIE_STIFFNESS, GENIE_STIFFNESS_DEFAULT)
+            .coerceIn(GENIE_STIFFNESS_MIN, GENIE_STIFFNESS_MAX)
+
+    fun setGenieStiffness(context: Context, service: XposedService?, value: Int) =
+        writeIntPref(context, service, KEY_GENIE_STIFFNESS, value.coerceIn(GENIE_STIFFNESS_MIN, GENIE_STIFFNESS_MAX))
+
+    fun isGenieOnOpenEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_GENIE_ON_OPEN, true)
+
+    fun setGenieOnOpenEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_GENIE_ON_OPEN, enabled)
+
+    fun isGenieOnCloseEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_GENIE_ON_CLOSE, true)
+
+    fun setGenieOnCloseEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_GENIE_ON_CLOSE, enabled)
+
+    fun isGenieKeepBlurEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_GENIE_KEEP_BLUR, true)
+
+    fun setGenieKeepBlurEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_GENIE_KEEP_BLUR, enabled)
+
+    // ---- CorePatch Clean-Room (PackageManager Signature & Install Patch) ----
+    fun isCpDowngradeEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_DOWNGRADE, true)
+
+    fun setCpDowngradeEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_DOWNGRADE, enabled)
+
+    fun isCpVerificationEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_VERIFICATION, true)
+
+    fun setCpVerificationEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_VERIFICATION, enabled)
+
+    fun isCpDigestEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_DIGEST, true)
+
+    fun setCpDigestEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_DIGEST, enabled)
+
+    fun isCpExactSigEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_EXACT_SIG, false)
+
+    fun setCpExactSigEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_EXACT_SIG, enabled)
+
+    fun isCpUsePrevSigEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_USE_PREV_SIG, false)
+
+    fun setCpUsePrevSigEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_USE_PREV_SIG, enabled)
+
+    fun isCpSharedUserEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_SHARED_USER, false)
+
+    fun setCpSharedUserEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_SHARED_USER, enabled)
+
+    fun isCpMinSdkEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_MIN_SDK, false)
+
+    fun setCpMinSdkEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_MIN_SDK, enabled)
+
+    fun isCpArscAlignEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_ARSC_ALIGN, false)
+
+    fun setCpArscAlignEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_ARSC_ALIGN, enabled)
+
+    fun isCpDisableVerifierEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_DISABLE_VERIFIER, true)
+
+    fun setCpDisableVerifierEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_DISABLE_VERIFIER, enabled)
+
+    fun isCpDisableDevVerifEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_DISABLE_DEV_VERIF, false)
+
+    fun setCpDisableDevVerifEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_DISABLE_DEV_VERIF, enabled)
+
+    fun isCpHiddenApiSysAppEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_HIDDEN_API_SYSAPP, false)
+
+    fun setCpHiddenApiSysAppEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_HIDDEN_API_SYSAPP, enabled)
+
+    fun isCpDisableAdbRestrictEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_DISABLE_ADB_RESTRICT, false)
+
+    fun setCpDisableAdbRestrictEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_DISABLE_ADB_RESTRICT, enabled)
+
+    fun isCpBypassBlocklistEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_CP_BYPASS_BLOCKLIST, true)
+
+    fun setCpBypassBlocklistEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_CP_BYPASS_BLOCKLIST, enabled)
+
+    // ---- Installer Locker (Clean-Room AOSP system_server) ----
+    fun getIlTargetPackage(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_IL_TARGET_PKG, "")
+
+    fun setIlTargetPackage(context: Context, service: XposedService?, pkg: String) =
+        writeStringPref(context, service, KEY_IL_TARGET_PKG, pkg.trim())
+
+    fun getIlTargetActivity(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_IL_TARGET_ACTIVITY, "")
+
+    fun setIlTargetActivity(context: Context, service: XposedService?, activity: String) =
+        writeStringPref(context, service, KEY_IL_TARGET_ACTIVITY, activity.trim())
+
+    fun isIlForceComponentEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_IL_FORCE_COMPONENT, false)
+
+    fun setIlForceComponentEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_IL_FORCE_COMPONENT, enabled)
+
+    fun isIlInterceptSessionEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_IL_INTERCEPT_SESSION, true)
+
+    fun setIlInterceptSessionEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_IL_INTERCEPT_SESSION, enabled)
+
+    fun isIlInterceptUninstallEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_IL_INTERCEPT_UNINSTALL, false)
+
+    fun setIlInterceptUninstallEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_IL_INTERCEPT_UNINSTALL, enabled)
+
+    fun isIlFixUriPermissionEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_IL_FIX_URI_PERMISSION, true)
+
+    fun setIlFixUriPermissionEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_IL_FIX_URI_PERMISSION, enabled)
 
     fun setFeatureEnabled(
         context: Context,

@@ -126,6 +126,18 @@ class IslandGlowHook(
     private var waveMusicStartField: Field? = null
     private var waveValuesField: Field? = null
     private var waveColorsField: Field? = null
+    private var animStateControllerField: Field? = null
+    private var displayControllerField: Field? = null
+    private var getMainIslandMethod: Method? = null
+    private var getBeanIdMethod: Method? = null
+    private var mainIslandInfoField: Field? = null
+    private var smallViewEffectField: Field? = null
+    private var smallEffectViewField: Field? = null
+    private var smallEffectOpenField: Field? = null
+    private var smallEffectPlayField: Field? = null
+    private var getEffectIsLightMethod: Method? = null
+    private var hideDiffuseEffectMethod: Method? = null
+    private var stopSosEffectMethod: Method? = null
 
     // Reusable drawing objects (UI thread only)
     private val drawRect = RectF()
@@ -319,19 +331,21 @@ class IslandGlowHook(
 
     private fun tryHookIn(cl: ClassLoader) {
         val containerCls = runCatching { Class.forName(CLASS_CAPSULE_CONTAINER, false, cl) }.getOrNull()
+        val animatorCls = runCatching { Class.forName(CLASS_CONTAINER_ANIMATOR, false, cl) }.getOrNull()
         val beanCls = runCatching { Class.forName(CLASS_ATOM_ISLANDS_BEAN, false, cl) }.getOrNull()
         val pbCls = runCatching { Class.forName(CLASS_CIRCLE_PROGRESS_BAR, false, cl) }.getOrNull()
         val baseLayoutCls = runCatching { Class.forName(CLASS_BASE_LINEAR_LAYOUT, false, cl) }.getOrNull()
         val contentViewCls = runCatching { Class.forName(CLASS_CAPSULE_CONTENT_VIEW, false, cl) }.getOrNull()
         val waveCls = runCatching { Class.forName(CLASS_ISLAND_MUSIC_WAVE_VIEW, false, cl) }.getOrNull()
 
-        if (containerCls == null && beanCls == null && pbCls == null && baseLayoutCls == null && contentViewCls == null && waveCls == null) {
+        if (containerCls == null && animatorCls == null && beanCls == null && pbCls == null && baseLayoutCls == null && contentViewCls == null && waveCls == null) {
             return
         }
 
         if (beanCls != null && hookedBeanClasses.add(beanCls)) hookWaveColorSource(beanCls)
         if (waveCls != null && hookedWaveClasses.add(waveCls)) hookMusicWaveBeatFeed(waveCls)
         if (containerCls != null && hookedContainerClasses.add(containerCls)) hookCapsuleContainer(containerCls)
+        if (animatorCls != null && hookedAnimatorClasses.add(animatorCls)) hookContainerAnimatorEffectLight(animatorCls)
         if (pbCls != null && hookedProgressClasses.add(pbCls)) hookProgressBar(pbCls)
         if (baseLayoutCls != null && hookedBaseLayoutClasses.add(baseLayoutCls)) hookExpandedCardBgView(baseLayoutCls)
         if (contentViewCls != null && hookedContentViewClasses.add(contentViewCls)) hookExpandedCardBgView(contentViewCls)
@@ -457,12 +471,179 @@ class IslandGlowHook(
         }
     }
 
+    private fun hookContainerAnimatorEffectLight(animatorCls: Class<*>) {
+        val updateEffectLight = animatorCls.declaredMethods.firstOrNull {
+            it.name == "updateEffectLight" && it.parameterCount == 0
+        } ?: return
+        runCatching {
+            updateEffectLight.isAccessible = true
+            module.hook(updateEffectLight)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    val res = chain.proceed()
+                    val inst = activeInstance
+                    val animator = chain.thisObject
+                    if (inst != null && animator != null) {
+                        inst.handleAfterUpdateEffectLight(animator)
+                    }
+                    res
+                }
+            module.log(Log.INFO, TAG, "Hooked ContainerAnimatorCommon.updateEffectLight to clear stale diffuse light")
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "Failed to hook ContainerAnimatorCommon.updateEffectLight: ${err.message}")
+        }
+    }
+
+    /**
+     * Fixes an OriginOS 6 stock bug in `ContainerAnimatorCommon.updateEffectLight()`:
+     * when transitioning in state 1/2/3 from a diffuse-lighted capsule (e.g. screen recorder,
+     * `effectIsLight == 1`) to an unlighted capsule (e.g. native Charging pill, `effectIsLight == 0`),
+     * stock code forgets to call `mSmallViewEffect.hideDiffuseAmbientEffect(...)`, leaving the old
+     * narrow cyan diffuse light flickering across the left half of the wider charging capsule.
+     */
+    private fun handleAfterUpdateEffectLight(animator: Any) {
+        if (!enabled && !allAppsEnabled) return
+        val cls = animator.javaClass
+        val ctrl = runCatching {
+            val f = animStateControllerField ?: findField(cls, "mStateController").also {
+                animStateControllerField = it
+            }
+            f?.get(animator)
+        }.getOrNull() ?: return
+        val state = runCatching {
+            val m = getStateMethod ?: ctrl.javaClass.methods.firstOrNull {
+                it.name == "getState" && it.parameterCount == 0
+            }?.also {
+                it.isAccessible = true
+                getStateMethod = it
+            }
+            (m?.invoke(ctrl) as? Int) ?: 0
+        }.getOrDefault(0)
+
+        if (state != 1 && state != 2 && state != 3) return
+
+        val smallView = runCatching {
+            val f = smallEffectViewField ?: findField(cls, "smallEffectLightView").also {
+                smallEffectViewField = it
+            }
+            f?.get(animator) as? View
+        }.getOrNull() ?: return
+
+        val mainBean = runCatching {
+            val f = mainIslandInfoField ?: findField(cls, "mainIslandInfo").also {
+                mainIslandInfoField = it
+            }
+            f?.get(animator)
+        }.getOrNull()
+
+        val effectIsLight = if (mainBean != null) {
+            runCatching {
+                val m = getEffectIsLightMethod ?: mainBean.javaClass.methods.firstOrNull {
+                    it.name == "getEffectIsLight" && it.parameterCount == 0
+                }?.also {
+                    it.isAccessible = true
+                    getEffectIsLightMethod = it
+                }
+                (m?.invoke(mainBean) as? Int) ?: 0
+            }.getOrDefault(0)
+        } else {
+            0
+        }
+
+        if (effectIsLight == 1 || effectIsLight == 2) {
+            if (smallView.visibility != View.VISIBLE) {
+                smallView.visibility = View.VISIBLE
+            }
+            return
+        }
+
+        val smallEffect = runCatching {
+            val f = smallViewEffectField ?: findField(cls, "mSmallViewEffect").also {
+                smallViewEffectField = it
+            }
+            f?.get(animator)
+        }.getOrNull()
+        val isOpenField = smallEffectOpenField ?: findField(cls, "isSmallEffectLightIsOpen").also {
+            smallEffectOpenField = it
+        }
+        val isPlayField = smallEffectPlayField ?: findField(cls, "isSmallEffectIsPlayAnim").also {
+            smallEffectPlayField = it
+        }
+        val wasOpen = runCatching { isOpenField?.getBoolean(animator) == true }.getOrDefault(false)
+        val wasPlaying = runCatching { isPlayField?.getBoolean(animator) == true }.getOrDefault(false)
+        if (!wasOpen && !wasPlaying && smallView.visibility != View.VISIBLE) return
+
+        val viewId = smallView.id
+        if (smallEffect != null) {
+            if (wasPlaying) {
+                try {
+                    val m = stopSosEffectMethod ?: smallEffect.javaClass.methods.firstOrNull {
+                        it.name == "stopSosEffectAnimation" && it.parameterCount == 2
+                    }?.also {
+                        it.isAccessible = true
+                        stopSosEffectMethod = it
+                    }
+                    m?.invoke(smallEffect, viewId, false)
+                } catch (_: Throwable) {
+                    // Best-effort cleanup across OS revisions.
+                }
+            }
+            try {
+                val m = hideDiffuseEffectMethod ?: smallEffect.javaClass.methods.firstOrNull {
+                    it.name == "hideDiffuseAmbientEffect" && it.parameterCount == 1
+                }?.also {
+                    it.isAccessible = true
+                    hideDiffuseEffectMethod = it
+                }
+                m?.invoke(smallEffect, viewId)
+            } catch (_: Throwable) {
+                // Best-effort cleanup across OS revisions.
+            }
+        }
+        try {
+            isOpenField?.setBoolean(animator, false)
+            isPlayField?.setBoolean(animator, false)
+        } catch (_: Throwable) {
+            // Ignore if field is absent on OS 5.
+        }
+        if (smallView.visibility == View.VISIBLE) {
+            smallView.visibility = View.INVISIBLE
+        }
+    }
+
     private fun handleCapsuleOnDraw(view: View, canvas: Canvas, proceed: () -> Any?): Any? {
         synchronized(trackedContainers) { trackedContainers.add(view) }
         val state = readCapsuleState(view)
-        val nativePath = readNativeStrokePath(view)
-        val boundsOk = if (nativePath != null && !nativePath.isEmpty) {
-            nativePath.computeBounds(drawRect, true)
+        val isNativeCharging = state != 0 && state != 4 && isNativeChargingCapsule(view)
+        // Before proceed(), prefer mMainCapsule.getBoundsPath() (already updated for the current
+        // frame) instead of mStrokePathMain (which drawBounds() only rebuilds inside proceed()).
+        val prePath = readPreDrawCapsulePath(view, state)
+        val preBoundsOk = if (prePath != null && !prePath.isEmpty) {
+            prePath.computeBounds(drawRect, true)
+            !drawRect.isEmpty
+        } else {
+            readMainBounds(view, drawRect)
+        }
+
+        val preMeaningful = enabled && !isNativeCharging && state != 0 && preBoundsOk && isMeaningfulPill(view, drawRect)
+        if (preMeaningful) {
+            val preExpanded = state == 4 || drawRect.height() > 180f
+            val preDrawEdge = style != HookPreferences.ISLAND_GLOW_STYLE_OFF && (!preExpanded || glowExpanded)
+            if (preDrawEdge) {
+                val preRadius = resolveCornerRadius(view, drawRect, state)
+                val exactPrePath = resolveCapsulePath(prePath, drawRect, preRadius)
+                drawOuterGlow(view, canvas, exactPrePath, drawRect, preRadius)
+            }
+        }
+
+        // 2. Let stock Atomic Island rebuild mStrokePathMain and draw the black pill background
+        val res = proceed()
+
+        // 3. Re-read mStrokePathMain and recompute drawRect AFTER proceed() so Spot Glow,
+        // Expanded Background, and Inner Rim always match the exact current-frame geometry.
+        val postPath = readNativeStrokePath(view)
+        val boundsOk = if (postPath != null && !postPath.isEmpty) {
+            postPath.computeBounds(drawRect, true)
             !drawRect.isEmpty
         } else {
             readMainBounds(view, drawRect)
@@ -472,29 +653,21 @@ class IslandGlowHook(
         IslandLiveBridge.updateIslandGeometry(state = state, bottomPx = bottomPx)
         maybeBroadcastGeometry(view, state, bottomPx)
 
-        val meaningful = enabled && state != 0 && boundsOk && isMeaningfulPill(view, drawRect)
+        val meaningful = enabled && !isNativeCharging && state != 0 && boundsOk && isMeaningfulPill(view, drawRect)
         if (!meaningful) {
-            return proceed()
+            return res
         }
 
         val isExpanded = state == 4 || drawRect.height() > 180f
         val radius = resolveCornerRadius(view, drawRect, state)
-        val exactPath = resolveCapsulePath(nativePath, drawRect, radius)
+        val exactPath = resolveCapsulePath(postPath, drawRect, radius)
         val drawEdge = style != HookPreferences.ISLAND_GLOW_STYLE_OFF && (!isExpanded || glowExpanded)
         val drawSpot = spotStyle > 0 &&
             (!isExpanded || spotExpanded) &&
             (!spotOnlyMusic || IslandLiveBridge.isMusicActiveRecently())
         val drawBg = expandedBgEnabled && isExpanded
 
-        // 1. Draw soft outer aura BEHIND the black capsule pill / expanded card
-        if (drawEdge) {
-            drawOuterGlow(view, canvas, exactPath, drawRect, radius)
-        }
-
-        // 2. Let stock Atomic Island draw the black pill background
-        val res = proceed()
-
-        // 3. Draw Expanded Custom Background ON TOP of black pill & BEHIND child views
+        // 4. Draw Expanded Custom Background ON TOP of black pill & BEHIND child views
         if (drawBg) {
             getExpandedBgBitmap()?.let { bmp ->
                 drawExpandedIslandBackground(canvas, exactPath, drawRect, bmp, expandedBgAlpha)
@@ -502,7 +675,11 @@ class IslandGlowHook(
             }
         }
 
-        // 4. For collapsed pill (or if dispatchDraw wasn't overridden on container), draw Aura & Rim here
+        // 5. For collapsed pill (or if dispatchDraw wasn't overridden on container), draw Aura & Rim here.
+        // Note: native `battery_charging` / `battery_low` pills already returned early above because
+        // Vivo's `IslandPAGView` (`assets://battery_charging.pag`, 190dp TextureView in `mCapContentRight`)
+        // renders its own full-pill border animation and slices any `onDraw()` interior glow with a
+        // sharp vertical seam while laying out.
         if (!isExpanded || !hasContainerDispatchDrawHook) {
             if (drawSpot) {
                 drawIslandSpotGlow(canvas, exactPath, drawRect, spotStyle, spotSize, spotSpeed, spotAlpha)
@@ -804,6 +981,22 @@ class IslandGlowHook(
         return clipPath
     }
 
+    private fun readPreDrawCapsulePath(container: View, state: Int): Path? {
+        val animField = animatorField ?: findField(container.javaClass, "mContainerAnimator").also {
+            animatorField = it
+        }
+        val anim = runCatching { animField?.get(container) }.getOrNull() ?: return null
+        if (state != 3) {
+            readMainCapsuleBoundsPath(anim)?.let { return it }
+        }
+        val spf = strokePathMainField ?: findField(anim.javaClass, "mStrokePathMain").also {
+            strokePathMainField = it
+        }
+        val strokePath = runCatching { spf?.get(anim) as? Path }.getOrNull()
+        if (strokePath != null && !strokePath.isEmpty) return strokePath
+        return readMainCapsuleBoundsPath(anim)
+    }
+
     private fun readNativeStrokePath(container: View): Path? {
         val animField = animatorField ?: findField(container.javaClass, "mContainerAnimator").also {
             animatorField = it
@@ -817,23 +1010,27 @@ class IslandGlowHook(
         if (strokePath != null && !strokePath.isEmpty) return strokePath
 
         // 2. Fallback: mMainCapsule.mBounds / mMainCapsule.getBoundsPath()
+        return readMainCapsuleBoundsPath(anim)
+    }
+
+    private fun readMainCapsuleBoundsPath(anim: Any): Path? {
         val mcf = mainCapsuleField ?: findField(anim.javaClass, "mMainCapsule").also {
             mainCapsuleField = it
         }
         val mainCap = runCatching { mcf?.get(anim) }.getOrNull() ?: return null
-        val bf = capsuleBoundsPathField ?: findField(mainCap.javaClass, "mBounds").also {
-            capsuleBoundsPathField = it
-        }
-        val bPath = runCatching { bf?.get(mainCap) as? Path }.getOrNull()
-        if (bPath != null && !bPath.isEmpty) return bPath
-
         val gm = capsuleGetBoundsPathMethod ?: mainCap.javaClass.methods.firstOrNull {
             it.name == "getBoundsPath" && it.parameterCount == 0
         }?.also {
             it.isAccessible = true
             capsuleGetBoundsPathMethod = it
         }
-        return runCatching { gm?.invoke(mainCap) as? Path }.getOrNull()?.takeIf { !it.isEmpty }
+        val methodPath = runCatching { gm?.invoke(mainCap) as? Path }.getOrNull()?.takeIf { !it.isEmpty }
+        if (methodPath != null) return methodPath
+
+        val bf = capsuleBoundsPathField ?: findField(mainCap.javaClass, "mBounds").also {
+            capsuleBoundsPathField = it
+        }
+        return runCatching { bf?.get(mainCap) as? Path }.getOrNull()?.takeIf { !it.isEmpty }
     }
 
     private fun configureEdgePaint(paint: Paint, rect: RectF) {
@@ -1348,6 +1545,48 @@ class IslandGlowHook(
         return rect.width() > 36f * dp && rect.height() > 14f * dp
     }
 
+    private fun isNativeChargingCapsule(container: View): Boolean {
+        val bean = runCatching {
+            val dcf = displayControllerField ?: findField(container.javaClass, "mAtomIslandDisplayController").also {
+                displayControllerField = it
+            }
+            val dc = dcf?.get(container)
+            if (dc != null) {
+                val gm = getMainIslandMethod ?: dc.javaClass.methods.firstOrNull {
+                    it.name == "getMainIsland" && it.parameterCount == 0
+                }?.also {
+                    it.isAccessible = true
+                    getMainIslandMethod = it
+                }
+                gm?.invoke(dc)
+            } else {
+                val af = animatorField ?: findField(container.javaClass, "mContainerAnimator").also {
+                    animatorField = it
+                }
+                val anim = af?.get(container)
+                if (anim != null) {
+                    val mif = mainIslandInfoField ?: findField(anim.javaClass, "mainIslandInfo").also {
+                        mainIslandInfoField = it
+                    }
+                    mif?.get(anim)
+                } else {
+                    null
+                }
+            }
+        }.getOrNull() ?: return false
+
+        val id = runCatching {
+            val gm = getBeanIdMethod ?: bean.javaClass.methods.firstOrNull {
+                it.name == "getId" && it.parameterCount == 0
+            }?.also {
+                it.isAccessible = true
+                getBeanIdMethod = it
+            }
+            gm?.invoke(bean) as? String
+        }.getOrNull()
+        return id == "battery_charging" || id == "battery_low"
+    }
+
     private fun readCapsuleState(container: View): Int {
         val field = stateControllerField ?: findField(container.javaClass, "mStateController").also {
             stateControllerField = it
@@ -1448,6 +1687,7 @@ class IslandGlowHook(
     companion object {
         private const val TAG = "OriginHooks/IslandGlow"
         private const val CLASS_CAPSULE_CONTAINER = "com.vivo.island.view.DynamicCapsuleContainer"
+        private const val CLASS_CONTAINER_ANIMATOR = "com.vivo.island.animation.ContainerAnimatorCommon"
         private const val CLASS_ATOM_ISLANDS_BEAN = "com.vivo.island.data.AtomIslandsBean"
         private const val CLASS_CIRCLE_PROGRESS_BAR = "com.vivo.island.widget.CircleProgressBar"
         private const val CLASS_BASE_LINEAR_LAYOUT = "com.vivo.island.template.AtomIslandBaseLinearLayout"
@@ -1461,6 +1701,8 @@ class IslandGlowHook(
 
         @Volatile private var activeInstance: IslandGlowHook? = null
         private val hookedContainerClasses: MutableSet<Class<*>> =
+            Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+        private val hookedAnimatorClasses: MutableSet<Class<*>> =
             Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
         private val hookedBeanClasses: MutableSet<Class<*>> =
             Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
