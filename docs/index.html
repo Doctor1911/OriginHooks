@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="icon.png" />
+  <title>OriginHooks — OriginOS 5 &amp; 6 LSPosed Tweak Suite</title>
+  <meta name="description" content="All-in-one LSPosed customization &amp; system tweak suite for vivo &amp; iQOO OriginOS 5 &amp; 6." />
+  <style>
+    :root {
+      --bg: #080a14;
+      --surface: rgba(20, 24, 44, 0.72);
+      --surface-strong: rgba(26, 31, 58, 0.88);
+      --border: rgba(139, 124, 255, 0.22);
+      --text: #eef1ff;
+      --muted: #a1a9cc;
+      --accent: #7c5cff;
+      --accent-2: #3b82f6;
+      --accent-3: #22d3ee;
+      --radius: 20px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      background:
+        radial-gradient(900px 520px at 15% -5%, rgba(124, 92, 255, 0.25), transparent 65%),
+        radial-gradient(760px 460px at 90% 5%, rgba(59, 130, 246, 0.22), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1080px; margin: 0 auto; padding: 24px 20px 64px; }
+    nav {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 28px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; }
+    .brand img { width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--border); }
+    .shots {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 12px;
+    }
+    @media (max-width: 700px) { .shots { grid-template-columns: 1fr; } }
+    .shots img {
+      width: 100%; border-radius: 18px; border: 1px solid var(--border);
+      box-shadow: 0 14px 36px rgba(0,0,0,0.45); display: block;
+    }
+    .lang-bar { display: flex; gap: 6px; background: var(--surface); padding: 4px; border-radius: 999px; border: 1px solid var(--border); }
+    .lang-btn {
+      border: 0; background: transparent; color: var(--muted); padding: 6px 12px;
+      border-radius: 999px; cursor: pointer; font-size: 0.85rem; font-weight: 600;
+    }
+    .lang-btn.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+    .hero-banner {
+      width: 100%; border-radius: 24px; border: 1px solid var(--border);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55); display: block; margin-bottom: 28px;
+    }
+    .hero-copy { text-align: center; max-width: 760px; margin: 0 auto 28px; }
+    .hero-copy h1 { font-size: clamp(2rem, 4.5vw, 3rem); letter-spacing: -0.02em; margin-bottom: 10px; }
+    .hero-copy p { color: var(--muted); font-size: 1.05rem; margin-bottom: 18px; }
+    .pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 22px; }
+    .pill {
+      padding: 6px 13px; border-radius: 999px; font-size: 0.82rem; font-weight: 600;
+      background: var(--surface); border: 1px solid var(--border); color: #d6dcff;
+    }
+    .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px;
+      border-radius: 14px; font-weight: 650; font-size: 0.95rem; transition: transform .15s ease, opacity .15s ease;
+    }
+    .btn:hover { transform: translateY(-2px); opacity: .95; }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; box-shadow: 0 10px 28px rgba(106, 69, 255, .35); }
+    .btn-ghost { background: var(--surface-strong); border: 1px solid var(--border); color: var(--text); }
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px; margin: 34px 0;
+    }
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 16px 18px; text-align: center;
+    }
+    .stat-val { font-size: 1.45rem; font-weight: 800; background: linear-gradient(135deg, #fff, #b9c5ff); -webkit-background-clip: text; color: transparent; }
+    .stat-label { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+    .section-title { font-size: 1.4rem; margin: 38px 0 16px; display: flex; align-items: center; gap: 10px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; backdrop-filter: blur(16px);
+    }
+    .card h3 { font-size: 1.05rem; margin-bottom: 8px; }
+    .card p { color: var(--muted); font-size: 0.92rem; }
+    .demo-wrap {
+      display: grid; grid-template-columns: 220px 1fr; gap: 22px; align-items: center;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 24px; padding: 22px;
+    }
+    @media (max-width: 700px) { .demo-wrap { grid-template-columns: 1fr; justify-items: center; } }
+    canvas#genieDemo {
+      width: 200px; height: 330px; border-radius: 28px; border: 2px solid var(--border);
+      background: #120f26; cursor: pointer;
+    }
+    .sliders { width: 100%; display: flex; flex-direction: column; gap: 14px; }
+    .slider-row label { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 4px; color: #dbe1ff; }
+    .slider-row input[type=range] { width: 100%; accent-color: var(--accent); }
+    .preset-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+    .preset-btn {
+      border: 1px solid var(--border); background: rgba(124, 92, 255, 0.12); color: var(--text);
+      padding: 6px 12px; border-radius: 10px; cursor: pointer; font-size: 0.84rem; font-weight: 600;
+    }
+    .preset-btn:hover { background: rgba(124, 92, 255, 0.28); }
+    footer {
+      margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+      color: var(--muted); font-size: 0.88rem;
+    }
+    .author { display: flex; align-items: center; gap: 12px; }
+    .author img { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <nav>
+      <div class="brand"><img src="icon.png" alt="OriginHooks" /><span>OriginHooks</span></div>
+      <div class="lang-bar">
+        <button class="lang-btn" data-lang="vi">Tiếng Việt</button>
+        <button class="lang-btn" data-lang="en">English</button>
+        <button class="lang-btn" data-lang="zh">简体中文</button>
+      </div>
+    </nav>
+
+    <img class="hero-banner" src="banner.png" alt="OriginHooks Banner" />
+
+    <section class="hero-copy">
+      <h1>OriginHooks</h1>
+      <p id="subtitle"></p>
+      <div class="pills">
+        <span class="pill">OriginOS 5 · 6 · 7</span>
+        <span class="pill">LSPosed API 102</span>
+        <span class="pill">Hot Reload</span>
+        <span class="pill">59 Modules</span>
+        <span class="pill">12 Languages</span>
+        <span class="pill">MIT License</span>
+      </div>
+      <div class="cta-row">
+        <a id="downloadBtn" class="btn btn-primary" href="https://github.com/Doctor1911/OriginHooks/releases/latest" target="_blank" rel="noopener">⬇️ Download APK</a>
+        <a class="btn btn-ghost" href="https://github.com/Doctor1911/OriginHooks" target="_blank" rel="noopener">⭐ GitHub</a>
+        <a class="btn btn-ghost" href="https://github.com/Xposed-Modules-Repo/io.github.doctor1911.originhooks" target="_blank" rel="noopener">🧩 LSPosed Repo</a>
+      </div>
+    </section>
+
+    <section class="stats">
+      <div class="stat-card"><div class="stat-val" id="statRelease">v3.5.0</div><div class="stat-label" id="lblRelease">Latest Release</div></div>
+      <div class="stat-card"><div class="stat-val" id="statStars">—</div><div class="stat-label" id="lblStars">GitHub Stars</div></div>
+      <div class="stat-card"><div class="stat-val">59</div><div class="stat-label" id="lblFeatures">Core Hooks</div></div>
+      <div class="stat-card"><div class="stat-val">12</div><div class="stat-label" id="lblLangs">UI Languages</div></div>
+    </section>
+
+    <h2 class="section-title" id="demoTitle">🪄 Genie Animation Live Sandbox</h2>
+    <section class="demo-wrap">
+      <canvas id="genieDemo" width="400" height="660"></canvas>
+      <div class="sliders">
+        <div class="preset-row">
+          <button class="preset-btn" data-preset="gentle" id="pGentle">Gentle</button>
+          <button class="preset-btn" data-preset="standard" id="pStandard">Standard</button>
+          <button class="preset-btn" data-preset="snappy" id="pSnappy">Snappy</button>
+          <button class="preset-btn" data-preset="bold" id="pBold">Bold</button>
+        </div>
+        <div class="slider-row">
+          <label><span id="lBend">Bend</span><span id="vBend">100%</span></label>
+          <input id="sBend" type="range" min="0" max="150" step="5" value="100" />
+        </div>
+        <div class="slider-row">
+          <label><span id="lStretch">Stretch</span><span id="vStretch">100%</span></label>
+          <input id="sStretch" type="range" min="0" max="150" step="5" value="100" />
+        </div>
+        <div class="slider-row">
+          <label><span id="lThrow">Throw Height</span><span id="vThrow">100%</span></label>
+          <input id="sThrow" type="range" min="0" max="200" step="10" value="100" />
+        </div>
+        <div class="slider-row">
+          <label><span id="lRadius">Corner Radius</span><span id="vRadius">100%</span></label>
+          <input id="sRadius" type="range" min="0" max="200" step="10" value="100" />
+        </div>
+        <div class="slider-row">
+          <label><span id="lSpeed">Speed</span><span id="vSpeed">420</span></label>
+          <input id="sSpeed" type="range" min="200" max="700" step="20" value="420" />
+        </div>
+      </div>
+    </section>
+
+    <h2 class="section-title" id="featTitle">✨ Highlights</h2>
+    <section class="grid" id="featureGrid"></section>
+
+    <h2 class="section-title" id="shotTitle">📸 App Previews</h2>
+    <section class="shots">
+      <img src="https://raw.githubusercontent.com/Doctor1911/OriginHooks/main/screenshots/home.jpg" alt="OriginHooks Home" loading="lazy" />
+      <img src="https://raw.githubusercontent.com/Doctor1911/OriginHooks/main/screenshots/features.jpg" alt="OriginHooks Features" loading="lazy" />
+      <img src="https://raw.githubusercontent.com/Doctor1911/OriginHooks/main/screenshots/settings.jpg" alt="OriginHooks Settings" loading="lazy" />
+    </section>
+
+    <footer>
+      <div class="author">
+        <img src="https://github.com/Doctor1911.png?size=120" alt="Doctor1911" />
+        <div>
+          <strong>@Doctor1911</strong><br />
+          <span>OriginHooks · Open Source MIT</span>
+        </div>
+      </div>
+      <div id="footerNote">Built for vivo / iQOO OriginOS 5 &amp; 6</div>
+    </footer>
+  </div>
+
+  <script>
+    const I18N = {
+      vi: {
+        subtitle: "Bộ công cụ tinh chỉnh hệ thống, Đảo Nguyên Tử, hiệu ứng Genie, CorePatch & GameCube toàn diện cho vivo / iQOO OriginOS 5 & 6.",
+        download: "⬇️ Tải APK mới nhất",
+        lblRelease: "Phiên bản mới nhất", lblStars: "Sao GitHub", lblFeatures: "Tính năng Hook", lblLangs: "Ngôn ngữ UI",
+        demoTitle: "🪄 Dùng thử trực tiếp hiệu ứng Genie",
+        featTitle: "✨ Điểm nổi bật",
+        shotTitle: "📸 Ảnh giao diện ứng dụng",
+        pGentle: "Nhẹ nhàng", pStandard: "Tiêu chuẩn", pSnappy: "Nhanh gọn", pBold: "Nổi bật",
+        lBend: "Uốn cong", lStretch: "Kéo dài", lThrow: "Độ cao hất về", lRadius: "Góc bo tròn", lSpeed: "Tốc độ",
+        cards: [
+          ["🏝️ Đảo Nguyên Tử toàn diện", "Hỗ trợ mọi ứng dụng, xoay vòng 3+ app bằng vuốt ngang, viền phát sáng Glow, sóng nhạc thật, lời bài hát Karaoke và sự kiện hệ thống."],
+          ["🪄 Hiệu ứng mở/đóng Genie (OS 5 & 6)", "Engine 120 FPS Projective Genie + 4 preset nhanh + 5 thanh tùy chỉnh, hỗ trợ OriginOS 5 & 6 với tự dò R8 động."],
+          ["🛡️ CorePatch 13 mục & Khóa trình cài đặt", "Bản vá clean-room MIT cho PackageManager + chặn blacklist Vivo và khóa trình cài đặt APK / Session Install theo từng Activity."],
+          ["🎮 GameCube, ROG HUD & Tắt màn treo game", "Mở khóa FI/SR mọi game, bảng ROG 11 thông số, và Extinguish cắt nguồn OLED treo game trực tiếp qua SurfaceControl."],
+          ["🎨 Studio Giao diện kép", "Chuyển tức thì giữa Miuix gốc và Material 3 Expressive, hình nền ảnh/video, sticker tách nền và gói .ohtheme."],
+          ["⚡ Tối ưu ROM nội địa & Sạc nhánh", "FCMFix giữ Play Integrity, mở khóa CN GMS, giữ Trợ năng, chặn OTA/tự khởi động lại và tự động Sạc nhánh 0mA."]
+        ]
+      },
+      en: {
+        subtitle: "All-in-one LSPosed suite for vivo & iQOO OriginOS 5 & 6 — Atomic Island, Genie animations, 13-option CorePatch, Installer Locker & GameCube.",
+        download: "⬇️ Download Latest APK",
+        lblRelease: "Latest Release", lblStars: "GitHub Stars", lblFeatures: "Core Hooks", lblLangs: "UI Languages",
+        demoTitle: "🪄 Interactive Genie Animation Preview",
+        featTitle: "✨ Highlights",
+        shotTitle: "📸 App Previews",
+        pGentle: "Gentle", pStandard: "Standard", pSnappy: "Snappy", pBold: "Bold",
+        lBend: "Bend", lStretch: "Stretch", lThrow: "Throw Height", lRadius: "Corner Radius", lSpeed: "Speed",
+        cards: [
+          ["🏝️ Atomic Island for All Apps", "Bring any app notification, 3+ app horizontal swipe switching, edge Glow, live audio wave, Karaoke lyrics & system events to the Island."],
+          ["🪄 Genie Open/Close Animation (OS 5 & 6)", "120 FPS projective GPU Genie engine with 4 presets & 5 live sliders, supporting OriginOS 5 & 6 with dynamic R8 discovery."],
+          ["🛡️ 13-Option CorePatch & Installer Locker", "Clean-room MIT PackageManager signature patch with Vivo blocklist bypass plus system-wide per-Activity APK & Session installer locking."],
+          ["🎮 GameCube, ROG HUD & Screen-Off AFK", "Unlock Frame Interpolation & Super Resolution, 11-metric ROG HUD, and true SurfaceControl OLED screen-off AFK mode."],
+          ["🎨 Dual-Style Theme Studio", "Switch live between Miuix and Material 3 Expressive with image/video wallpapers, sticker background removal & .ohtheme packs."],
+          ["⚡ CN ROM Fixes & Bypass Charging", "Play-Integrity-safe FCMFix, CN GMS unlock, persistent Accessibility, OTA/silent reboot blockers & hardware Direct-Drive bypass charging."]
+        ]
+      },
+      zh: {
+        subtitle: "专为 vivo / iQOO OriginOS 5 & 6 打造的全能 LSPosed 工具箱：原子岛扩展、Genie 动画、13 项核心破解、安装器锁定与游戏魔盒增强。",
+        download: "⬇️ 下载最新 APK",
+        lblRelease: "最新版本", lblStars: "GitHub Stars", lblFeatures: "核心 Hook", lblLangs: "界面语言",
+        demoTitle: "🪄 Genie 动画实时预览",
+        featTitle: "✨ 核心亮点",
+        shotTitle: "📸 应用界面预览",
+        pGentle: "柔和", pStandard: "标准", pSnappy: "利落", pBold: "鲜明",
+        lBend: "弯曲度", lStretch: "拉伸度", lThrow: "上滑高度", lRadius: "圆角大小", lSpeed: "速度",
+        cards: [
+          ["🏝️ 全应用原子岛扩展", "支持所有应用通知、3+ 应用横滑切换、发光边框、实时音频波形、卡拉 OK 歌词栏及系统事件胶囊。"],
+          ["🪄 Genie 开关动画（OS 5 & 6）", "120 FPS 投影 Genie 引擎，内置 4 组预设与 5 项实时滑块，适配 OriginOS 5 与 6 并支持 R8 动态发现。"],
+          ["🛡️ 13 项核心破解 & 安装器锁定", "纯 MIT 重写的签名校验绕过与 vivo 黑名单拦截解除，支持按 Activity 锁定 APK 与 Session 安装器。"],
+          ["🎮 游戏魔盒、ROG 浮窗与熄屏挂机", "全游戏插帧与超分、11 项 ROG 实时性能监控，以及基于 SurfaceControl 的真熄屏挂机。"],
+          ["🎨 双风格主题工作室", "在原生 Miuix 与 Material 3 Expressive 间一键切换，支持视频壁纸、贴纸抠图与 .ohtheme 主题包。"],
+          ["⚡ 国行 ROM 优化与自动旁路供电", "不破 Play Integrity 的 FCMFix、CN GMS 解锁、无障碍保活、屏蔽 OTA/静默重启与硬件直驱旁路充电。"]
+        ]
+      }
+    };
+
+    function applyLang(lang) {
+      const t = I18N[lang] || I18N.vi;
+      document.documentElement.lang = lang;
+      document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
+      ['subtitle','lblRelease','lblStars','lblFeatures','lblLangs','demoTitle','featTitle','shotTitle','pGentle','pStandard','pSnappy','pBold','lBend','lStretch','lThrow','lRadius','lSpeed']
+        .forEach(id => { const el = document.getElementById(id); if (el && t[id]) el.textContent = t[id]; });
+      document.getElementById('downloadBtn').textContent = t.download;
+      const grid = document.getElementById('featureGrid');
+      grid.innerHTML = t.cards.map(([h, p]) => `<div class="card"><h3>${h}</h3><p>${p}</p></div>`).join('');
+    }
+    const urlLang = new URLSearchParams(location.search).get('lang');
+    applyLang(I18N[urlLang] ? urlLang : (navigator.language.startsWith('zh') ? 'zh' : navigator.language.startsWith('en') ? 'en' : 'vi'));
+    document.querySelectorAll('.lang-btn').forEach(b => b.onclick = () => applyLang(b.dataset.lang));
+
+    // GitHub API live sync with ETag + offline cache
+    async function fetchCached(url, key) {
+      const cached = JSON.parse(localStorage.getItem(key) || 'null');
+      const headers = cached?.etag ? { 'If-None-Match': cached.etag } : {};
+      try {
+        const res = await fetch(url, { headers });
+        if (res.status === 304 && cached?.data) return cached.data;
+        if (res.ok) {
+          const data = await res.json();
+          localStorage.setItem(key, JSON.stringify({ etag: res.headers.get('ETag'), data }));
+          return data;
+        }
+      } catch (_) {}
+      return cached?.data || null;
+    }
+    fetchCached('https://api.github.com/repos/Doctor1911/OriginHooks', 'oh_repo').then(d => {
+      if (d?.stargazers_count != null) document.getElementById('statStars').textContent = d.stargazers_count;
+    });
+    fetchCached('https://api.github.com/repos/Doctor1911/OriginHooks/releases/latest', 'oh_rel').then(d => {
+      if (d?.tag_name) document.getElementById('statRelease').textContent = d.tag_name;
+    });
+
+    // Interactive Genie Preview Canvas
+    const cv = document.getElementById('genieDemo'), ctx = cv.getContext('2d');
+    const cfg = { bend: 100, stretch: 100, thr: 100, radius: 100, speed: 420 };
+    const PRESETS = {
+      gentle: { bend: 65, stretch: 60, thr: 70, radius: 100, speed: 340 },
+      standard: { bend: 100, stretch: 100, thr: 100, radius: 100, speed: 420 },
+      snappy: { bend: 85, stretch: 75, thr: 80, radius: 100, speed: 580 },
+      bold: { bend: 140, stretch: 135, thr: 150, radius: 125, speed: 360 }
+    };
+    const bind = (id, key, suffix) => {
+      const inp = document.getElementById('s' + id), val = document.getElementById('v' + id);
+      inp.oninput = () => { cfg[key] = +inp.value; val.textContent = inp.value + suffix; };
+    };
+    bind('Bend','bend','%'); bind('Stretch','stretch','%'); bind('Throw','thr','%'); bind('Radius','radius','%'); bind('Speed','speed','');
+    document.querySelectorAll('.preset-btn').forEach(b => b.onclick = () => {
+      const p = PRESETS[b.dataset.preset];
+      Object.assign(cfg, p);
+      [['Bend','bend','%'],['Stretch','stretch','%'],['Throw','thr','%'],['Radius','radius','%'],['Speed','speed','']].forEach(([id,k,s]) => {
+        document.getElementById('s'+id).value = p[k]; document.getElementById('v'+id).textContent = p[k]+s;
+      });
+    });
+
+    const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const damp = (t, k) => t <= 0 ? 0 : t >= 1 ? 1 : (1 - (1 + k * t) * Math.exp(-k * t)) / (1 - (1 + k) * Math.exp(-k));
+    let phaseStart = performance.now(), isOpen = true;
+    cv.onclick = () => { isOpen = !isOpen; phaseStart = performance.now(); };
+
+    function render(now) {
+      const w = cv.width, h = cv.height;
+      const scale = Math.max(0.75, Math.min(1.55, 420 / cfg.speed));
+      const dur = (isOpen ? 460 : 520) * scale;
+      let rawT = (now - phaseStart) / dur;
+      if (rawT > 1.85) { isOpen = !isOpen; phaseStart = now; rawT = 0; }
+      const t = Math.max(0, Math.min(1, rawT));
+
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, '#1a1438'); g.addColorStop(.55, '#282064'); g.addColorStop(1, '#142a4c');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = '#080910'; ctx.beginPath(); ctx.roundRect(w*.33, 22, w*.34, 24, 12); ctx.fill();
+      const ic = w * 0.165, gap = (w - ic * 4) / 5, dockY = h - ic - 34;
+      ['#3b82f6','#8b5cf6','#10b981','#f59e0b'].forEach((c, i) => {
+        ctx.fillStyle = i === 1 ? 'rgba(139,92,246,0.35)' : c;
+        ctx.beginPath(); ctx.roundRect(gap + i * (ic + gap), dockY, ic, ic, ic * .28); ctx.fill();
+      });
+
+      const u = damp(t, isOpen ? 4.8 : 4.4);
+      const uH = isOpen ? u : 1 - Math.pow(1 - u, 1.6);
+      const bell = (t <= 0 || t >= 1) ? 0 : (isOpen ? smooth(.04,.22,t)*(1-smooth(.44,.78,t)) : smooth(.08,.34,t)*(1-smooth(.52,.76,t)));
+      const pinch = Math.min(.5, .38 * (cfg.bend / 100)) * bell;
+      const stretch = 1 + Math.min(.36, .24 * (cfg.stretch / 100)) * (isOpen ? .75 : .5) * bell;
+      const liftY = !isOpen ? -38 * (cfg.thr / 100) * smooth(0,.22,t) * (1 - smooth(.28,.62,t)) : 0;
+
+      const ax = gap + 1 * (ic + gap) + ic * .5, ay = dockY + ic * .5;
+      const cx = (isOpen ? ax : w*.5) + ((isOpen ? w*.5 : ax) - (isOpen ? ax : w*.5)) * u;
+      const cy = (isOpen ? ay : h*.5) + ((isOpen ? h*.5 : ay) - (isOpen ? ay : h*.5)) * u + liftY;
+      const cw = (isOpen ? ic : w*.92) + ((isOpen ? w*.92 : ic) - (isOpen ? ic : w*.92)) * u;
+      const ch = Math.min(h*.94, ((isOpen ? ic : h*.92) + ((isOpen ? h*.92 : ic) - (isOpen ? ic : h*.92)) * uH) * stretch);
+      const l = cx - cw*.5, r = cx + cw*.5, top = Math.max(8, cy - ch*.5), bot = Math.min(h-8, cy + ch*.5);
+      const pL = l + (ax - l) * pinch, pR = r - (r - ax) * pinch;
+      const rad = Math.min(Math.min(cw, ch) * .24 * (cfg.radius / 100), Math.min(cw, ch) * .44);
+
+      const cg = ctx.createLinearGradient(0, top, 0, bot);
+      cg.addColorStop(0, '#7c4dff'); cg.addColorStop(1, '#4f8bff');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.moveTo(l + rad, top); ctx.lineTo(r - rad, top);
+      ctx.quadraticCurveTo(r, top, r, top + rad);
+      ctx.quadraticCurveTo((r + pR) * .5, (top + bot) * .5, pR, bot - rad);
+      ctx.quadraticCurveTo(pR, bot, pR - rad, bot);
+      ctx.lineTo(pL + rad, bot);
+      ctx.quadraticCurveTo(pL, bot, pL, bot - rad);
+      ctx.quadraticCurveTo((pL + l) * .5, (top + bot) * .5, l, top + rad);
+      ctx.quadraticCurveTo(l, top, l + rad, top);
+      ctx.closePath(); ctx.fill();
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
