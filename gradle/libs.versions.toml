@@ -12,6 +12,12 @@ palette = "1.1.0"
 libxposedApi = "102.0.0"
 libxposedService = "102.0.0"
 dexkit = "2.3.1"
+kavaref = "1.2.0"
+hiddenapibypass = "6.2"
+libsu = "6.0.0"
+rikkaRefine = "4.4.0"
+detekt = "2.0.0-alpha.8"
+paparazzi = "2.0.0-alpha06"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -30,8 +36,17 @@ androidx-palette-ktx = { group = "androidx.palette", name = "palette-ktx", versi
 libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "libxposedApi" }
 libxposed-service = { group = "io.github.libxposed", name = "service", version.ref = "libxposedService" }
 dexkit = { group = "org.luckypray", name = "dexkit", version.ref = "dexkit" }
+kavaref-core = { group = "com.highcapable.kavaref", name = "kavaref-core", version.ref = "kavaref" }
+kavaref-extension = { group = "com.highcapable.kavaref", name = "kavaref-extension", version.ref = "kavaref" }
+hiddenapibypass = { group = "org.lsposed.hiddenapibypass", name = "hiddenapibypass", version.ref = "hiddenapibypass" }
+libsu-core = { group = "com.github.topjohnwu.libsu", name = "core", version.ref = "libsu" }
+rikka-refine-runtime = { group = "dev.rikka.tools.refine", name = "runtime", version.ref = "rikkaRefine" }
+rikka-refine-annotation = { group = "dev.rikka.tools.refine", name = "annotation", version.ref = "rikkaRefine" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+rikka-refine = { id = "dev.rikka.tools.refine", version.ref = "rikkaRefine" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
+paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi" }

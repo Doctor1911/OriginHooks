@@ -3,6 +3,9 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.rikka.refine)
+    alias(libs.plugins.detekt)
+    alias(libs.plugins.paparazzi)
 }
 
 val keystorePropsFile = rootProject.file("keystore.properties")
@@ -85,10 +88,22 @@ android {
     }
 }
 
+detekt {
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    buildUponDefaultConfig = true
+    ignoreFailures = true
+}
+
 dependencies {
     compileOnly(libs.libxposed.api)
     implementation(libs.libxposed.service)
     implementation(libs.dexkit)
+    implementation(libs.kavaref.core)
+    implementation(libs.kavaref.extension)
+    implementation(libs.hiddenapibypass)
+    implementation(libs.libsu.core)
+    implementation(libs.rikka.refine.runtime)
+    compileOnly(libs.rikka.refine.annotation)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

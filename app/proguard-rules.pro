@@ -10,4 +10,9 @@
 -dontwarn io.github.libxposed.annotation.**
 -dontwarn org.luckypray.dexkit.**
 -dontwarn android.os.SystemProperties
+-dontwarn dev.rikka.tools.refine.**
+-dontwarn org.lsposed.hiddenapibypass.**
+-dontwarn com.highcapable.kavaref.**
+-keep class org.lsposed.hiddenapibypass.** { *; }
+-keep class dev.rikka.tools.refine.** { *; }
 -adaptresourcefilecontents META-INF/xposed/java_init.list

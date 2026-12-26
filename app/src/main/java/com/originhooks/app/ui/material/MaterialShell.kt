@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -96,6 +95,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -1381,17 +1381,19 @@ private fun MaterialFeaturesTab(
                 }
                 val accent = categoryAccent(category)
                 item(key = "m3_grid_${category.name}") {
+                    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val tileHeight = (182f + (fontScale - 1f) * 68f).dp
                     NovaTonalCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(1f),
+                            .height(tileHeight),
                         shape = RoundedCornerShape(26.dp),
                         onClick = { onSelectCategory(category) },
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(16.dp),
+                                .padding(14.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1400,8 +1402,8 @@ private fun MaterialFeaturesTab(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(15.dp))
                                         .background(accent.copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -1409,7 +1411,7 @@ private fun MaterialFeaturesTab(
                                         imageVector = categoryIcon(category),
                                         contentDescription = null,
                                         tint = accent,
-                                        modifier = Modifier.size(26.dp),
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 }
                                 if (hasUnseen) {
@@ -1421,14 +1423,21 @@ private fun MaterialFeaturesTab(
                                     )
                                 }
                             }
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = categoryTitle(strings, category),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 3,
-                            )
-                            Spacer(Modifier.height(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .padding(top = 8.dp, bottom = 8.dp),
+                                contentAlignment = Alignment.BottomStart,
+                            ) {
+                                Text(
+                                    text = categoryTitle(strings, category),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1446,7 +1455,7 @@ private fun MaterialFeaturesTab(
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1456,6 +1465,8 @@ private fun MaterialFeaturesTab(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = accent,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Icon(
