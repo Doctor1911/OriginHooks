@@ -106,7 +106,7 @@
   - **Home Hero Card & Custom Stickers**: interactive hero framing, **one-tap sticker background removal + tap-to-erase interior pockets**, precise X/Y position sliders, and `.ohtheme` export/import.
   - Feature categories open cleanly collapsed by default with a 2-column grid toggle.
 - **Settings → Debug & Diagnostics**: live health check of every enabled hook via **Live Probe** + **Auto Check-in** (zero root), optional **Root Deep Scan**, and **Class Reflection Inspector**; exports a single `.txt` report.
-- **"Extras" Tab**: **Fake Permanent Root (KSU)** + **6 bundled TempRoot modules** (`VR.ko Killer`, `ViPER4Android RE AIDL Vivo Fix`, `ViPER4Android RE HIDL Vivo Fix v2.1.2`, `Charge Boost V2463A v3581`, `Thermal Killer v2.9.7-unlock`, `KernelSU AntiMagica Fix`).
+- **"Extras" Tab**: **Fake Permanent Root (KSU)** + **6 bundled TempRoot modules** (`VR.ko Killer`, `ViPER4Android RE AIDL Vivo Fix`, `ViPER4Android RE HIDL Vivo Fix v2.1.2`, `Charge Boost V2463A v3581`, `Thermal Killer v2.9.12-unlock`, `KernelSU AntiMagica Fix`).
 - **Backup & Restore Configuration (JSON)**, **Per-App Display Scale (`75%–125%`)**, **Built-in GitHub Update Checker**, and **12 UI languages**.
 
 ## Quick Setup
@@ -121,7 +121,7 @@
 - **[OriginCTS](https://github.com/bonelag/origincts)** (bonelag) · **[NeOrigin](https://github.com/NeFaniZzz/NeOrigin)** (NeFaniZzz) · **[Extinguish](https://github.com/Moderpach/Extinguish)** (Moderpach) · **[ColorIsland](https://github.com/victhorcaius/ColorIsland)** (victhorcaius) · **DynamicAperture** · **MiCTS** · **FCMFix** · **FuckWB** · **Vivo Tool** · **Mooga**
 - **[OriginHooks-Fork](https://github.com/Vaccinator424/OriginHooks-Fork)** (Vaccinator424) — Power Menu Plus, Dual SIM signal stack, 3D album flip, notification gap patch & LSPosed Island alerts
 - **[SukiSU Nova](https://github.com/SukiSU-Nova/SukiSU-Nova)** (SukiSU-Nova) — Material 3 Expressive UI, Theme Studio, dynamic wallpaper & sticker inspiration
-- **[@huyzxr](https://github.com/huyzxr/vivo-iqoo-thermal-killer)** — Thermal Killer `v2.9.7-unlock` improvements
+- **[@huyzxr](https://github.com/huyzxr/vivo-iqoo-thermal-killer)** — Thermal Killer `v2.9.12-unlock` improvements
 - **[ViPERFX_RE](https://github.com/likelikeslike/ViPERFX_RE)** · **[Miuix](https://github.com/compose-miuix-ui/miuix)** (YuKongA) · **[DexKit](https://github.com/LuckyPray/DexKit)** (LuckyPray) · **Coil** · **libxposed API 102 (LSPosed)**
 
 ## Author & Contributors

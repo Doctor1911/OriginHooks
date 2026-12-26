@@ -3,7 +3,8 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.rikka.refine)
+    // Enable when adding @RefineAs hidden-API stubs (adds full ASM class transform overhead)
+    // alias(libs.plugins.rikka.refine)
     alias(libs.plugins.detekt)
     alias(libs.plugins.paparazzi)
 }
@@ -102,8 +103,6 @@ dependencies {
     implementation(libs.kavaref.extension)
     implementation(libs.hiddenapibypass)
     implementation(libs.libsu.core)
-    implementation(libs.rikka.refine.runtime)
-    compileOnly(libs.rikka.refine.annotation)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

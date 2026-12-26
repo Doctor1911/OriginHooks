@@ -106,7 +106,7 @@
   - **Thẻ Trang chủ & Sticker tùy biến**: cắt khung ảnh thẻ, **tách nền sticker tự động + chạm xóa vùng kín**, chỉnh vị trí X/Y chính xác, xuất/nhập gói theme `.ohtheme`.
   - Danh mục tab **Tính năng** mặc định thu gọn gọn gàng và có nút chuyển lưới 2 cột.
 - **Cài đặt → Gỡ lỗi & Chẩn đoán**: quét trạng thái thực tế toàn bộ hook qua **Live Probe** + **Auto Check-in** (không cần Root), tùy chọn **Quét sâu bằng Root** và **Class Reflection Inspector**; xuất duy nhất 1 file `.txt`.
-- **Tab "Khác"**: **Fake Root Vĩnh Viễn (KSU)** + **6 module TempRoot Việt hóa sẵn** (`VR.ko Killer`, `ViPER4Android RE AIDL Vivo Fix`, `ViPER4Android RE HIDL Vivo Fix v2.1.2`, `Charge Boost V2463A v3581`, `Thermal Killer v2.9.7-unlock`, `KernelSU AntiMagica Fix`).
+- **Tab "Khác"**: **Fake Root Vĩnh Viễn (KSU)** + **6 module TempRoot Việt hóa sẵn** (`VR.ko Killer`, `ViPER4Android RE AIDL Vivo Fix`, `ViPER4Android RE HIDL Vivo Fix v2.1.2`, `Charge Boost V2463A v3581`, `Thermal Killer v2.9.12-unlock`, `KernelSU AntiMagica Fix`).
 - **Sao lưu & Khôi phục cấu hình (JSON)**, **Chỉnh cỡ DPI riêng (`75%–125%`)**, **Kiểm tra cập nhật GitHub tự động**, và **12 ngôn ngữ giao diện**.
 
 ## Cách cài đặt & sử dụng
@@ -121,7 +121,7 @@
 - **[OriginCTS](https://github.com/bonelag/origincts)** (bonelag) · **[NeOrigin](https://github.com/NeFaniZzz/NeOrigin)** (NeFaniZzz) · **[Extinguish](https://github.com/Moderpach/Extinguish)** (Moderpach) · **[ColorIsland](https://github.com/victhorcaius/ColorIsland)** (victhorcaius) · **DynamicAperture** · **MiCTS** · **FCMFix** · **FuckWB** · **Vivo Tool** · **Mooga**
 - **[OriginHooks-Fork](https://github.com/Vaccinator424/OriginHooks-Fork)** (Vaccinator424) — Menu nguồn mở rộng, gộp cột sóng 2 SIM, lật bìa nhạc 3D, vá khoảng trống thông báo & thông báo LSPosed trên Đảo
 - **[SukiSU Nova](https://github.com/SukiSU-Nova/SukiSU-Nova)** (SukiSU-Nova) — Cảm hứng giao diện Material 3 Expressive, Studio Giao diện, nền động & sticker
-- **[@huyzxr](https://github.com/huyzxr/vivo-iqoo-thermal-killer)** — Cải tiến Thermal Killer `v2.9.7-unlock`
+- **[@huyzxr](https://github.com/huyzxr/vivo-iqoo-thermal-killer)** — Cải tiến Thermal Killer `v2.9.12-unlock`
 - **[ViPERFX_RE](https://github.com/likelikeslike/ViPERFX_RE)** · **[Miuix](https://github.com/compose-miuix-ui/miuix)** (YuKongA) · **[DexKit](https://github.com/LuckyPray/DexKit)** (LuckyPray) · **Coil** · **libxposed API 102 (LSPosed)**
 
 ## Tác giả & Đóng góp
