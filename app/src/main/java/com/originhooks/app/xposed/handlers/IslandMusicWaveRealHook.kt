@@ -1195,7 +1195,9 @@ private object MusicWaveCapture {
         }
         val res = runCatching {
             v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
-                override fun onWaveFormDataCapture(visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int) {}
+                override fun onWaveFormDataCapture(visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int) {
+                    // Unused: waveform capture is disabled; only FFT data is consumed.
+                }
 
                 override fun onFftDataCapture(visualizer: Visualizer?, fft: ByteArray?, samplingRate: Int) {
                     if (fft != null && fft.size >= 16) onFft(fft, samplingRate)

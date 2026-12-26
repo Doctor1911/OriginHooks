@@ -6,6 +6,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import android.system.Os
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.data.RootShellHelper
 import com.originhooks.app.xposed.handlers.SystemFontHook
 import io.github.libxposed.service.XposedService
 import org.json.JSONArray
@@ -586,13 +587,7 @@ object SystemFontStorage {
     }
 
     private fun execSuScript(script: String): Boolean {
-        return runCatching {
-            val proc = ProcessBuilder("su", "-c", script)
-                .redirectErrorStream(true)
-                .start()
-            proc.inputStream.bufferedReader().use { it.readText() }
-            proc.waitFor() == 0
-        }.getOrDefault(false)
+        return RootShellHelper.execScript(script).isSuccess
     }
 
     private fun shellQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"

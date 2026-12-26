@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.originhooks.app.BuildConfig
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.data.RootShellHelper
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.ui.AppStrings
 import com.originhooks.app.xposed.handlers.AutoBypassChargeHook
@@ -23,7 +24,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 object DiagnosticsEngine {
 
@@ -238,32 +238,13 @@ object DiagnosticsEngine {
         }
 
         return runCatching {
-            val proc = ProcessBuilder("su", "-c", script)
-                .redirectErrorStream(true)
-                .start()
-
-            val sb = StringBuilder()
-            val readerThread = Thread {
-                runCatching {
-                    proc.inputStream.bufferedReader(Charsets.UTF_8).use { br ->
-                        var line: String?
-                        while (br.readLine().also { line = it } != null) {
-                            if (sb.length < 220_000) {
-                                sb.append(line).append('\n')
-                            }
-                        }
-                    }
-                }
-            }
-            readerThread.start()
-
-            val finished = proc.waitFor(ROOT_CMD_TIMEOUT_SEC, TimeUnit.SECONDS)
-            if (!finished) {
-                proc.destroyForcibly()
-            }
-            readerThread.join(1_000L)
-
-            val output = sb.toString()
+            val execResult = RootShellHelper.execScript(
+                script = script,
+                timeoutSec = ROOT_CMD_TIMEOUT_SEC,
+                maxChars = 220_000,
+            )
+            val finished = !execResult.timedOut
+            val output = execResult.output
             val sections = parseRootSections(output)
             val uidLine = sections["ID"]?.firstOrNull()?.trim().orEmpty()
             val rootGranted = uidLine == "0"

@@ -92,7 +92,7 @@ android {
 detekt {
     config.setFrom(rootProject.file("config/detekt/detekt.yml"))
     buildUponDefaultConfig = true
-    ignoreFailures = true
+    ignoreFailures = false
 }
 
 dependencies {
@@ -118,4 +118,6 @@ dependencies {
     implementation(libs.coil.gif)
     implementation(libs.media3.exoplayer)
     implementation(libs.androidx.palette.ktx)
+
+    testImplementation(libs.junit)
 }

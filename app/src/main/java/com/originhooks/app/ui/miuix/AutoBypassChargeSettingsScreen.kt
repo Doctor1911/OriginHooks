@@ -44,6 +44,7 @@ import com.originhooks.app.OriginHooksApplication
 import com.originhooks.app.R
 import com.originhooks.app.data.BypassScheduleRule
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.data.RootShellHelper
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
@@ -1145,14 +1146,11 @@ EOF
             chmod 0755 /data/adb/modules/originhooks_bypass_perm/service.sh
             echo "OK"
         """.trimIndent()
-        val proc = ProcessBuilder("su", "-c", script)
-            .redirectErrorStream(true)
-            .start()
-        val output = proc.inputStream.bufferedReader().readText().trim()
-        val exit = proc.waitFor()
+        val result = RootShellHelper.execScript(script)
+        val output = result.output.trim()
         BypassNodeGrantResult(
-            success = exit == 0,
-            message = output.ifBlank { if (exit == 0) "OK" else "exit $exit" },
+            success = result.isSuccess,
+            message = output.ifBlank { if (result.isSuccess) "OK" else "exit ${result.exitCode}" },
         )
     }.getOrElse { err ->
         BypassNodeGrantResult(success = false, message = err.message ?: "su error")

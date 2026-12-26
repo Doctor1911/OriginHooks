@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.originhooks.app.OriginHooksApplication
 import com.originhooks.app.R
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.data.RootShellHelper
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.AppStrings
 import com.originhooks.app.ui.LocalAppStrings
@@ -1107,15 +1108,12 @@ private fun deployBundledModule(
             exit ${'$'}RC
         """.trimIndent()
 
-        val proc = ProcessBuilder("su", "-c", script)
-            .redirectErrorStream(true)
-            .start()
-        val output = proc.inputStream.bufferedReader().readText().trim()
-        val exit = proc.waitFor()
+        val result = RootShellHelper.execScript(script, timeoutSec = 60L)
+        val output = result.output.trim()
         cachedZip.delete()
         DeployResult(
-            success = exit == 0,
-            log = output.ifBlank { if (exit == 0) "OK (exit 0)" else "Failed (exit $exit)" },
+            success = result.isSuccess,
+            log = output.ifBlank { if (result.isSuccess) "OK (exit 0)" else "Failed (exit ${result.exitCode})" },
         )
     }.getOrElse { err ->
         cachedZip.delete()
@@ -1304,14 +1302,8 @@ private fun ExtraKsuHideJailbreakDetailScreen(
                                     val pkgs = detectedManagers.map { it.packageName }
                                     scope.launch {
                                         withContext(Dispatchers.IO) {
-                                            for (pkg in pkgs) {
-                                                runCatching {
-                                                    val proc = ProcessBuilder("su", "-c", "am force-stop $pkg")
-                                                        .redirectErrorStream(true)
-                                                        .start()
-                                                    proc.waitFor()
-                                                }
-                                            }
+                                            val cmds = pkgs.map { "am force-stop $it" }.toTypedArray()
+                                            RootShellHelper.execCommands(*cmds)
                                         }
                                         forceStopping = false
                                         Toast.makeText(

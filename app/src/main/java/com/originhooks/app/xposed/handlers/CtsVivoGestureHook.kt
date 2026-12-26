@@ -507,7 +507,9 @@ class CtsVivoGestureHook(
             recycleDown()
         }
 
-        override fun onViewAttachedToWindow(v: View) {}
+        override fun onViewAttachedToWindow(v: View) {
+            // No-op: gesture buffer only needs cleanup on detach.
+        }
 
         override fun onViewDetachedFromWindow(v: View) {
             reset()

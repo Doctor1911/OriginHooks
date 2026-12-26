@@ -49,6 +49,25 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:detekt --stacktrace
 
+      - name: Run Paparazzi Compose UI snapshot tests
+        run: |
+          if [ -d app/src/test/snapshots/images ] && [ -n "$(ls -A app/src/test/snapshots/images 2>/dev/null)" ]; then
+            ./gradlew :app:verifyPaparazziDebug --stacktrace
+          else
+            ./gradlew :app:recordPaparazziDebug --stacktrace
+          fi
+
+      - name: Upload Paparazzi UI snapshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: paparazzi-ui-snapshots
+          path: |
+            app/src/test/snapshots/images/**
+            app/build/reports/paparazzi/**
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Build Debug APK
         run: |
           ./gradlew :app:assembleDebug --stacktrace

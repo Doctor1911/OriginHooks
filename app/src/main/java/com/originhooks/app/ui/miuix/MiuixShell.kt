@@ -1696,7 +1696,7 @@ internal fun categoryAccent(category: FeatureCategory): Color = when (category) 
 }
 
 @Composable
-private fun FeatureCategoryTile(
+internal fun FeatureCategoryTile(
     title: String,
     enabledCount: Int,
     totalCount: Int,

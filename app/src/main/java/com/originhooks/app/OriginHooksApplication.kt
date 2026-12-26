@@ -1,11 +1,14 @@
 package com.originhooks.app
 
 import android.app.Application
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.originhooks.app.data.BackupRestoreManager
+import com.originhooks.app.data.RootShellHelper
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.util.concurrent.CopyOnWriteArrayList
 
 class OriginHooksApplication : Application() {
@@ -16,6 +19,14 @@ class OriginHooksApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                HiddenApiBypass.addHiddenApiExemptions("")
+            } catch (_: Throwable) {
+                // Best-effort hidden API exemption for app-process diagnostics.
+            }
+        }
+        RootShellHelper.init()
         XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {
             override fun onServiceBind(service: XposedService) {
                 currentService = service
