@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://doctor1911.github.io/OriginHooks/sitemap.xml

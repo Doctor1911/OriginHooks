@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/Doctor1911/OriginHooks/main/art/banner.png" alt="OriginHooks — All-in-One OriginOS 5 &amp; 6 LSPosed Tweak Suite" width="100%">
+<img src="https://raw.githubusercontent.com/Doctor1911/OriginHooks/main/art/banner.png" alt="OriginHooks — All-in-One OriginOS 5, 6 &amp; 7 LSPosed Tweak Suite" width="100%">
 
 # OriginHooks
 
-**All-in-one LSPosed customization suite for vivo / iQOO OriginOS 5 &amp; 6 — Atomic Island, Genie Animations, CorePatch, Installer Locker &amp; GameCube**
+**All-in-one LSPosed customization suite for vivo / iQOO OriginOS 5, 6 &amp; 7 — Atomic Island, Genie Animations, CorePatch, Installer Locker &amp; GameCube**
 
-🌐 [Tiếng Việt](https://github.com/Doctor1911/OriginHooks/blob/main/README.md) · **English**
+🌐 **English** · [Tiếng Việt](https://github.com/Doctor1911/OriginHooks/blob/main/README_VI.md)
 
 [![Release](https://img.shields.io/github/v/release/Doctor1911/OriginHooks?style=for-the-badge&color=6A45FF&label=Release)](https://github.com/Doctor1911/OriginHooks/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Doctor1911/OriginHooks/total?style=for-the-badge&color=2D6BFF&label=Downloads)](https://github.com/Doctor1911/OriginHooks/releases)
@@ -16,8 +16,9 @@
 ![OriginOS](https://img.shields.io/badge/OriginOS-5%20%C2%B7%206%20%C2%B7%207-34C759?style=flat-square&logo=android&logoColor=white)
 ![LSPosed](https://img.shields.io/badge/LSPosed-API%20102%20%C2%B7%20Hot%20Reload-FF9500?style=flat-square)
 ![Languages](https://img.shields.io/badge/UI%20Languages-12-30B0C7?style=flat-square)
+[![Awesome Android Root](https://img.shields.io/badge/Listed%20on-Awesome%20Android%20Root-7C5CFF?style=flat-square)](https://awesome-android-root.xyz/apps-and-modules/system#originos-vivo)
 
-### [⬇️ Download Latest APK](https://github.com/Doctor1911/OriginHooks/releases/latest) · [🌐 Showcase &amp; Live Demo](https://doctor1911.github.io/OriginHooks/?lang=en) · [🧩 LSPosed Repo](https://github.com/Xposed-Modules-Repo/io.github.doctor1911.originhooks)
+### [⭐ Official GitHub Repo (OriginHooks)](https://github.com/Doctor1911/OriginHooks) · [⬇️ Download Latest APK](https://github.com/Doctor1911/OriginHooks/releases/latest) · [🌐 Showcase &amp; Live Demo](https://doctor1911.github.io/OriginHooks/?lang=en) · [🧩 LSPosed Repo](https://github.com/Xposed-Modules-Repo/io.github.doctor1911.originhooks)
 
 </div>
 
