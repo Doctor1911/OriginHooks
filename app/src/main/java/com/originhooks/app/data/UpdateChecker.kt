@@ -1,9 +1,11 @@
 package com.originhooks.app.data
 
 import com.originhooks.app.BuildConfig
+import com.originhooks.app.model.UpdateChannel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -14,6 +16,9 @@ data class ReleaseInfo(
     val htmlUrl: String,
     val apkDownloadUrl: String?,
     val notes: String,
+    val directApkDownloadUrl: String? = apkDownloadUrl,
+    val commitSha: String? = null,
+    val viaProxy: Boolean = false,
 )
 
 sealed class UpdateCheckResult {
@@ -24,83 +29,93 @@ sealed class UpdateCheckResult {
 
 object UpdateChecker {
     const val REPO_URL = "https://github.com/Doctor1911/OriginHooks"
+    const val DEFAULT_GH_PROXY = "https://gh-proxy.org/"
+    private val GH_PROXY_MIRRORS = listOf(
+        "https://gh-proxy.org/",
+        "https://ghfast.top/",
+    )
+
     private const val RELEASES_API_URL =
-        "https://api.github.com/repos/Doctor1911/OriginHooks/releases?per_page=5"
+        "https://api.github.com/repos/Doctor1911/OriginHooks/releases?per_page=10"
+    private const val NIGHTLY_RELEASE_API_URL =
+        "https://api.github.com/repos/Doctor1911/OriginHooks/releases/tags/nightly"
     private const val LATEST_WEB_URL =
         "https://github.com/Doctor1911/OriginHooks/releases/latest"
+    private const val NIGHTLY_WEB_URL =
+        "https://github.com/Doctor1911/OriginHooks/releases/tag/nightly"
 
-    suspend fun checkForUpdates(): UpdateCheckResult = withContext(Dispatchers.IO) {
-        val apiResult = fetchFromGitHubApi()
-        if (apiResult !is UpdateCheckResult.Failed) {
-            return@withContext apiResult
-        }
-        // Fallback to GitHub web redirect (immune to 60 req/hr API IP rate-limit HTTP 403/429)
-        val webResult = fetchFromLatestRedirect()
-        if (webResult !is UpdateCheckResult.Failed) {
-            webResult
-        } else {
-            apiResult
+    private val COMMIT_MARKER_REGEX = Regex("""commit:\s*([0-9a-fA-F]{7,12})""", RegexOption.IGNORE_CASE)
+    private val NIGHTLY_APK_SHA_REGEX = Regex("""OriginHooks-nightly-\d{8}-([0-9a-fA-F]{7,12})\.apk""")
+    private val RELEASE_TAG_HREF_REGEX = Regex("""/Doctor1911/OriginHooks/releases/tag/([^"'\s<>?#]+)""")
+
+    fun proxifyUrl(rawUrl: String, proxyBase: String = DEFAULT_GH_PROXY): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return trimmed
+        if (GH_PROXY_MIRRORS.any { trimmed.startsWith(it, ignoreCase = true) }) return trimmed
+        val base = if (proxyBase.endsWith('/')) proxyBase else "$proxyBase/"
+        return base + trimmed
+    }
+
+    suspend fun checkForUpdates(
+        channel: UpdateChannel = UpdateChannel.STABLE,
+        useGhProxy: Boolean = false,
+    ): UpdateCheckResult = withContext(Dispatchers.IO) {
+        when (channel) {
+            UpdateChannel.STABLE -> checkStableUpdates(useGhProxy)
+            UpdateChannel.NIGHTLY -> checkNightlyUpdates(useGhProxy)
         }
     }
 
-    private fun fetchFromGitHubApi(): UpdateCheckResult {
+    private fun checkStableUpdates(useGhProxy: Boolean): UpdateCheckResult {
+        val apiResult = fetchStableFromApi(useGhProxy)
+        if (apiResult !is UpdateCheckResult.Failed) {
+            return apiResult
+        }
+        // Fallback 1: Direct GitHub /releases/latest redirect (immune to API 60 req/hr limit)
+        val webResult = fetchStableFromLatestRedirect(useGhProxy = useGhProxy, viaProxyFallback = false)
+        if (webResult !is UpdateCheckResult.Failed) {
+            return webResult
+        }
+        // Fallback 2: gh-proxy mirror check (for networks where github.com is slow/blocked)
+        val proxyResult = fetchStableViaGhProxy()
+        return if (proxyResult !is UpdateCheckResult.Failed) proxyResult else apiResult
+    }
+
+    private fun checkNightlyUpdates(useGhProxy: Boolean): UpdateCheckResult {
+        val apiResult = fetchNightlyFromApi(useGhProxy)
+        if (apiResult !is UpdateCheckResult.Failed) {
+            return apiResult
+        }
+        // Fallback: fetch nightly release page via direct or gh-proxy mirror
+        val webResult = fetchNightlyFromWeb(useGhProxy)
+        return if (webResult !is UpdateCheckResult.Failed) webResult else apiResult
+    }
+
+    private fun fetchStableFromApi(useGhProxy: Boolean): UpdateCheckResult {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(RELEASES_API_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8_000
-                readTimeout = 8_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "OriginHooks/${BuildConfig.VERSION_NAME}")
-            }
+            conn = openConnection(RELEASES_API_URL, acceptJson = true)
             val code = conn.responseCode
             if (code !in 200..299) {
                 return UpdateCheckResult.Failed("HTTP $code")
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val arr = JSONArray(body)
-            if (arr.length() == 0) {
-                return UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
-            }
-
-            // Pick the first non-draft release (includes Pre-release / Beta builds)
             var latest: ReleaseInfo? = null
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
                 if (obj.optBoolean("draft", false)) continue
                 val tag = obj.optString("tag_name", "").trim()
-                if (tag.isEmpty()) continue
-                val name = obj.optString("name", tag).trim().ifEmpty { tag }
-                val pre = obj.optBoolean("prerelease", false)
-                val htmlUrl = obj.optString("html_url", REPO_URL)
-                val notes = obj.optString("body", "").trim()
-
-                var apkUrl: String? = null
-                val assets = obj.optJSONArray("assets")
-                if (assets != null) {
-                    for (j in 0 until assets.length()) {
-                        val a = assets.optJSONObject(j) ?: continue
-                        val aName = a.optString("name", "")
-                        if (aName.endsWith(".apk", ignoreCase = true)) {
-                            apkUrl = a.optString("browser_download_url", "").takeIf { it.isNotBlank() }
-                            break
-                        }
-                    }
-                }
-                latest = ReleaseInfo(
-                    tagName = tag,
-                    title = name,
-                    isPrerelease = pre,
-                    htmlUrl = htmlUrl,
-                    apkDownloadUrl = apkUrl,
-                    notes = notes,
-                )
+                if (tag.isEmpty() || tag.equals("nightly", ignoreCase = true)) continue
+                // Stable channel skips rolling nightly / pre-release builds
+                if (obj.optBoolean("prerelease", false)) continue
+                latest = parseReleaseObject(obj, useGhProxy = useGhProxy, viaProxy = useGhProxy)
                 break
             }
 
             if (latest == null) {
                 UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
-            } else if (isNewerVersion(latest.tagName, BuildConfig.VERSION_NAME)) {
+            } else if (BuildConfig.IS_NIGHTLY_BUILD || isNewerVersion(latest.tagName, BuildConfig.VERSION_NAME)) {
                 UpdateCheckResult.UpdateAvailable(latest)
             } else {
                 UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
@@ -112,16 +127,13 @@ object UpdateChecker {
         }
     }
 
-    private fun fetchFromLatestRedirect(): UpdateCheckResult {
+    private fun fetchStableFromLatestRedirect(
+        useGhProxy: Boolean,
+        viaProxyFallback: Boolean,
+    ): UpdateCheckResult {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(LATEST_WEB_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "HEAD"
-                instanceFollowRedirects = false
-                connectTimeout = 8_000
-                readTimeout = 8_000
-                setRequestProperty("User-Agent", "OriginHooks/${BuildConfig.VERSION_NAME}")
-            }
+            conn = openConnection(LATEST_WEB_URL, method = "HEAD", followRedirects = false)
             val code = conn.responseCode
             val location = conn.getHeaderField("Location").orEmpty().trim()
             val tagMarker = "/releases/tag/"
@@ -131,21 +143,22 @@ object UpdateChecker {
                     .substringBefore('?')
                     .substringBefore('#')
                     .trim()
-                if (tag.isEmpty()) return UpdateCheckResult.Failed("Empty release tag")
+                if (tag.isEmpty() || tag.equals("nightly", ignoreCase = true)) {
+                    return UpdateCheckResult.Failed("Empty release tag")
+                }
                 val htmlUrl = if (location.startsWith("http")) location else "$REPO_URL/releases/tag/$tag"
-                val apkUrl = "$REPO_URL/releases/download/$tag/OriginHooks-$tag.apk"
-                val pre = tag.contains("beta", ignoreCase = true) ||
-                    tag.contains("alpha", ignoreCase = true) ||
-                    tag.contains("rc", ignoreCase = true)
+                val applyProxy = useGhProxy || viaProxyFallback
                 val info = ReleaseInfo(
                     tagName = tag,
                     title = "OriginHooks $tag",
-                    isPrerelease = pre,
+                    isPrerelease = false,
                     htmlUrl = htmlUrl,
-                    apkDownloadUrl = apkUrl,
+                    apkDownloadUrl = null,
                     notes = "",
+                    directApkDownloadUrl = null,
+                    viaProxy = applyProxy,
                 )
-                if (isNewerVersion(info.tagName, BuildConfig.VERSION_NAME)) {
+                if (BuildConfig.IS_NIGHTLY_BUILD || isNewerVersion(info.tagName, BuildConfig.VERSION_NAME)) {
                     UpdateCheckResult.UpdateAvailable(info)
                 } else {
                     UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
@@ -158,6 +171,205 @@ object UpdateChecker {
         } finally {
             runCatching { conn?.disconnect() }
         }
+    }
+
+    private fun fetchStableViaGhProxy(): UpdateCheckResult {
+        for (mirror in GH_PROXY_MIRRORS) {
+            var conn: HttpURLConnection? = null
+            try {
+                val url = proxifyUrl(LATEST_WEB_URL, mirror)
+                conn = openConnection(url, method = "GET", followRedirects = true)
+                val code = conn.responseCode
+                if (code !in 200..299) continue
+                val body = conn.inputStream.bufferedReader().use { it.readText().take(64_000) }
+                val finalUrl = conn.url?.toString().orEmpty()
+                val tag = extractTagFromUrl(finalUrl)
+                    ?: RELEASE_TAG_HREF_REGEX.findAll(body)
+                        .map { it.groupValues[1].trim() }
+                        .firstOrNull { it.isNotEmpty() && !it.equals("nightly", ignoreCase = true) }
+                    ?: continue
+                val apkHrefMatch = Regex(
+                    """/Doctor1911/OriginHooks/releases/download/[^"'\s<>]+\.apk""",
+                ).find(body)
+                val directApk = apkHrefMatch?.value?.let { "https://github.com$it" }
+                val info = ReleaseInfo(
+                    tagName = tag,
+                    title = "OriginHooks $tag",
+                    isPrerelease = false,
+                    htmlUrl = "$REPO_URL/releases/tag/$tag",
+                    apkDownloadUrl = directApk?.let { proxifyUrl(it, mirror) },
+                    notes = "",
+                    directApkDownloadUrl = directApk,
+                    viaProxy = directApk != null,
+                )
+                return if (BuildConfig.IS_NIGHTLY_BUILD || isNewerVersion(info.tagName, BuildConfig.VERSION_NAME)) {
+                    UpdateCheckResult.UpdateAvailable(info)
+                } else {
+                    UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
+                }
+            } catch (_: Throwable) {
+                // Try next mirror
+            } finally {
+                runCatching { conn?.disconnect() }
+            }
+        }
+        return UpdateCheckResult.Failed("gh-proxy unreachable")
+    }
+
+    private fun fetchNightlyFromApi(useGhProxy: Boolean): UpdateCheckResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = openConnection(NIGHTLY_RELEASE_API_URL, acceptJson = true)
+            val code = conn.responseCode
+            if (code == 404) {
+                return UpdateCheckResult.UpToDate("nightly")
+            }
+            if (code !in 200..299) {
+                return UpdateCheckResult.Failed("HTTP $code")
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val obj = JSONObject(body)
+            val info = parseReleaseObject(obj, useGhProxy = useGhProxy, viaProxy = useGhProxy)
+            evaluateNightlyResult(info)
+        } catch (err: Throwable) {
+            UpdateCheckResult.Failed(err.message ?: err.javaClass.simpleName)
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+    }
+
+    private fun fetchNightlyFromWeb(useGhProxy: Boolean): UpdateCheckResult {
+        val candidates = if (useGhProxy) {
+            GH_PROXY_MIRRORS.map { proxifyUrl(NIGHTLY_WEB_URL, it) to it } + (NIGHTLY_WEB_URL to null)
+        } else {
+            listOf(NIGHTLY_WEB_URL to null) + GH_PROXY_MIRRORS.map { proxifyUrl(NIGHTLY_WEB_URL, it) to it }
+        }
+        for ((url, mirror) in candidates) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = openConnection(url, method = "GET", followRedirects = true)
+                val code = conn.responseCode
+                if (code !in 200..299) continue
+                val body = conn.inputStream.bufferedReader().use { it.readText().take(96_000) }
+                val apkMatch = NIGHTLY_APK_SHA_REGEX.find(body)
+                val sha = COMMIT_MARKER_REGEX.find(body)?.groupValues?.getOrNull(1)
+                    ?: apkMatch?.groupValues?.getOrNull(1)
+                val apkName = apkMatch?.value ?: "OriginHooks-nightly.apk"
+                val directApk = "$REPO_URL/releases/download/nightly/$apkName"
+                val applyProxy = useGhProxy || mirror != null
+                val proxyBase = mirror ?: DEFAULT_GH_PROXY
+                val info = ReleaseInfo(
+                    tagName = if (!sha.isNullOrBlank()) "nightly-$sha" else "nightly",
+                    title = if (!sha.isNullOrBlank()) "OriginHooks Nightly ($sha)" else "OriginHooks Nightly",
+                    isPrerelease = true,
+                    htmlUrl = NIGHTLY_WEB_URL,
+                    apkDownloadUrl = if (applyProxy) proxifyUrl(directApk, proxyBase) else directApk,
+                    notes = "",
+                    directApkDownloadUrl = directApk,
+                    commitSha = sha,
+                    viaProxy = applyProxy,
+                )
+                return evaluateNightlyResult(info)
+            } catch (_: Throwable) {
+                // Try next candidate
+            } finally {
+                runCatching { conn?.disconnect() }
+            }
+        }
+        return UpdateCheckResult.Failed("Nightly feed unreachable")
+    }
+
+    private fun evaluateNightlyResult(info: ReleaseInfo): UpdateCheckResult {
+        val remoteSha = info.commitSha?.trim().orEmpty()
+        val localSha = BuildConfig.GIT_SHA.trim()
+        val isSameCommit = BuildConfig.IS_NIGHTLY_BUILD &&
+            remoteSha.isNotEmpty() &&
+            localSha.isNotEmpty() &&
+            remoteSha.equals(localSha, ignoreCase = true)
+        return if (isSameCommit) {
+            UpdateCheckResult.UpToDate("nightly · $localSha")
+        } else {
+            UpdateCheckResult.UpdateAvailable(info)
+        }
+    }
+
+    private fun parseReleaseObject(
+        obj: JSONObject,
+        useGhProxy: Boolean,
+        viaProxy: Boolean,
+    ): ReleaseInfo {
+        val rawTag = obj.optString("tag_name", "").trim()
+        val name = obj.optString("name", rawTag).trim().ifEmpty { rawTag }
+        val pre = obj.optBoolean("prerelease", false)
+        val htmlUrl = obj.optString("html_url", REPO_URL)
+        val notes = obj.optString("body", "").trim()
+
+        var datedApkUrl: String? = null
+        var fallbackApkUrl: String? = null
+        var shaFromAsset: String? = null
+        val assets = obj.optJSONArray("assets")
+        if (assets != null) {
+            for (j in 0 until assets.length()) {
+                val a = assets.optJSONObject(j) ?: continue
+                val aName = a.optString("name", "")
+                if (!aName.endsWith(".apk", ignoreCase = true)) continue
+                val dl = a.optString("browser_download_url", "").takeIf { it.isNotBlank() } ?: continue
+                val m = NIGHTLY_APK_SHA_REGEX.find(aName)
+                if (m != null) {
+                    shaFromAsset = m.groupValues[1]
+                    datedApkUrl = dl
+                } else if (fallbackApkUrl == null) {
+                    fallbackApkUrl = dl
+                }
+            }
+        }
+        val directApk = datedApkUrl ?: fallbackApkUrl
+        val commitSha = COMMIT_MARKER_REGEX.find(notes)?.groupValues?.getOrNull(1) ?: shaFromAsset
+        val displayTag = if (rawTag.equals("nightly", ignoreCase = true) && !commitSha.isNullOrBlank()) {
+            "nightly-$commitSha"
+        } else {
+            rawTag
+        }
+        val resolvedDownload = if (directApk != null && useGhProxy) proxifyUrl(directApk) else directApk
+
+        return ReleaseInfo(
+            tagName = displayTag,
+            title = name,
+            isPrerelease = pre,
+            htmlUrl = htmlUrl,
+            apkDownloadUrl = resolvedDownload,
+            notes = notes,
+            directApkDownloadUrl = directApk,
+            commitSha = commitSha,
+            viaProxy = viaProxy && resolvedDownload != null,
+        )
+    }
+
+    private fun extractTagFromUrl(url: String): String? {
+        val marker = "/releases/tag/"
+        val idx = url.indexOf(marker)
+        if (idx < 0) return null
+        return url.substring(idx + marker.length)
+            .substringBefore('?')
+            .substringBefore('#')
+            .trim()
+            .takeIf { it.isNotEmpty() && !it.equals("nightly", ignoreCase = true) }
+    }
+
+    private fun openConnection(
+        url: String,
+        method: String = "GET",
+        acceptJson: Boolean = false,
+        followRedirects: Boolean = true,
+    ): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
+        requestMethod = method
+        instanceFollowRedirects = followRedirects
+        connectTimeout = 8_000
+        readTimeout = 8_000
+        if (acceptJson) {
+            setRequestProperty("Accept", "application/vnd.github+json")
+        }
+        setRequestProperty("User-Agent", "OriginHooks/${BuildConfig.VERSION_NAME}")
     }
 
     internal fun isNewerVersion(remoteTag: String, localVersion: String): Boolean {

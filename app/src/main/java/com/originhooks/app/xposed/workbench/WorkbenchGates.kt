@@ -457,12 +457,45 @@ internal object WorkbenchGates {
                 ?: return@runCatching
             method.isAccessible = true
             module.hook(method).intercept { chain ->
-                if (isEnabled(prefsProvider)) true else chain.proceed()
+                if (isEnabled(prefsProvider) && isWorkbenchSettingsCaller()) {
+                    true
+                } else {
+                    chain.proceed()
+                }
             }
-            module.log(Log.INFO, TAG, "Hooked DeviceUtils.isFoldable() -> true")
+            module.log(Log.INFO, TAG, "Hooked DeviceUtils.isFoldable() (scoped to Workbench Settings only)")
         }.onFailure { err ->
             module.log(Log.WARN, TAG, "DeviceUtils.isFoldable hook skipped: ${err.message}")
         }
+    }
+
+    /**
+     * Restricts `DeviceUtils.isFoldable() -> true` strictly to Atom Workbench / Shortcuts &
+     * Accessibility / Search Index callers inside `com.android.settings`.
+     * Returning `true` globally breaks bar-phone layouts in About Phone
+     * (`ThemeDeviceFragmentRom15`, `OriginDeviceSettingsActivity`), Display Settings,
+     * ActivityEmbedding, etc.
+     */
+    private fun isWorkbenchSettingsCaller(): Boolean {
+        val trace = Thread.currentThread().stackTrace
+        val limit = minOf(trace.size, 22)
+        for (i in 3 until limit) {
+            val cls = trace[i].className
+            if (cls.startsWith("com.vivo.settings.foldscreenarea.") ||
+                cls.startsWith("com.vivo.settings.ShortcutsAccessibilitySettings") ||
+                cls.startsWith("com.vivo.settings.vcindex.VFoldScreenAreaSettings") ||
+                cls.startsWith("com.android.settings.search.SearchIndexableResources") ||
+                cls.contains("WorkBench", ignoreCase = true) ||
+                cls.contains("MultiTask", ignoreCase = true)
+            ) {
+                return true
+            }
+            // Fast short-circuit for About Phone / DeviceInfo screens
+            if (cls.startsWith("com.vivo.settings.deviceinfo.")) {
+                return false
+            }
+        }
+        return false
     }
 
     private fun hookReturnTrue(

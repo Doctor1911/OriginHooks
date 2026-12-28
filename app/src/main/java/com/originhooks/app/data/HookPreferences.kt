@@ -111,12 +111,23 @@ object HookPreferences {
     const val KEY_ISLAND_SYS_BLUETOOTH = "island_sys_bluetooth"
     const val KEY_ISLAND_SYS_FLASHLIGHT = "island_sys_flashlight"
     const val KEY_ISLAND_SYS_PRIVACY = "island_sys_privacy"
+    const val KEY_ISLAND_SYS_BATTERY_STYLE = "island_sys_battery_style"
+    const val ISLAND_SYS_BATTERY_CIRCLE = "circle"
+    const val ISLAND_SYS_BATTERY_HORIZONTAL = "horizontal"
+    const val ISLAND_SYS_BATTERY_VERTICAL = "vertical"
+    const val KEY_ISLAND_SYS_LOW_BATTERY = "island_sys_low_battery"
+    const val KEY_ISLAND_SYS_LOW_BATTERY_LEVEL = "island_sys_low_battery_level"
+    const val KEY_ISLAND_SYS_BATTERY_PREVIEW_TS = "island_sys_battery_preview_ts"
     const val KEY_ISLAND_OS7_SPRING = "island_os7_spring"
+    const val KEY_ISLAND_CONTENT_SWITCH_ANIM = "island_content_switch_anim"
     const val KEY_ISLAND_SPRING_PRESET = "island_spring_preset"
     const val KEY_ISLAND_SPRING_SPEED = "island_spring_speed"
     const val KEY_ISLAND_SPRING_BOUNCE = "island_spring_bounce"
     const val KEY_ISLAND_SWIPE_SENSITIVITY = "island_swipe_sensitivity"
     const val KEY_ISLAND_SWIPE_SWITCH = "island_swipe_switch"
+    const val KEY_BOUNCER_ELASTIC_KEY_PRESS = "bouncer_elastic_key_press"
+    const val KEY_BOUNCER_ELASTIC_APPEAR = "bouncer_elastic_appear"
+    const val KEY_BOUNCER_ELASTIC_STRENGTH = "bouncer_elastic_strength"
     const val ISLAND_SPRING_OS7 = "os7"
     const val ISLAND_SPRING_SNAPPY = "snappy"
     const val ISLAND_SPRING_ELASTIC = "elastic"
@@ -216,6 +227,7 @@ object HookPreferences {
     const val ISLAND_GLOW_STYLE_MUSIC_BEAT = "music_beat"
     const val ISLAND_GLOW_STYLE_DUAL_COMETS = "dual_comets"
     const val ISLAND_GLOW_STYLE_PRISM_CRYSTAL = "prism_crystal"
+    const val ISLAND_GLOW_STYLE_GYRO_GLASS = "gyro_glass"
     const val KEY_ISLAND_GLOW_COLOR_MODE = "island_glow_color_mode"
     const val ISLAND_GLOW_COLOR_AUTO = "auto"
     const val ISLAND_GLOW_COLOR_RGB = "rgb"
@@ -276,6 +288,7 @@ object HookPreferences {
     const val KEY_BYPASS_SCHEDULE_RULES = "bypass_schedule_rules_json"
     const val KEY_BYPASS_NODE_RECHECK_TS = "bypass_node_recheck_ts"
     const val KEY_BYPASS_LINK_NATIVE_SWITCH = "bypass_link_native_switch"
+    const val KEY_BYPASS_LINK_NATIVE_IMMEDIATE = "bypass_link_native_immediate"
     const val KEY_BYPASS_LINK_NATIVE_TARGET = "bypass_link_native_target"
     const val KEY_EXTRA_KSU_HIDE_JAILBREAK = "extra_ksu_hide_jailbreak"
     const val BYPASS_MODE_DIRECT_DRIVE = "direct_drive"
@@ -369,6 +382,8 @@ object HookPreferences {
     private const val KEY_LANGUAGE = "language"
     private const val KEY_UI_SCALE_PERCENT = "ui_scale_percent"
     private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+    private const val KEY_UPDATE_CHANNEL = "update_channel"
+    private const val KEY_UPDATE_USE_GH_PROXY = "update_use_gh_proxy"
     private const val KEY_SEEN_BADGES_PREFIX = "seen_badges_v_"
 
     // Theme Studio (ui_prefs)
@@ -459,6 +474,111 @@ object HookPreferences {
 
     // Launcher Genie Warp App Animation (com.bbk.launcher2, Perspective Genie + OS6 SF Liquid)
     const val KEY_GENIE_STYLE = "genie_anim_style"
+
+    // ---- BBK Launcher Suite (ported from OriginCeiler) ----
+    // 1. Custom Home Screen Grid
+    const val KEY_LAUNCHER_GRID_COLUMNS = "launcher_grid_columns"
+    const val KEY_LAUNCHER_GRID_ROWS = "launcher_grid_rows"
+    const val KEY_LAUNCHER_GRID_ORIG_COLUMNS = "launcher_grid_orig_columns"
+    const val KEY_LAUNCHER_GRID_ORIG_ROWS = "launcher_grid_orig_rows"
+    const val LAUNCHER_GRID_COL_MIN = 3
+    const val LAUNCHER_GRID_COL_MAX = 9
+    const val LAUNCHER_GRID_COL_DEFAULT = 5
+    const val LAUNCHER_GRID_ROW_MIN = 4
+    const val LAUNCHER_GRID_ROW_MAX = 12
+    const val LAUNCHER_GRID_ROW_DEFAULT = 7
+
+    // 2. Launcher Icon Size
+    const val KEY_LAUNCHER_ICON_SIZE_PCT = "launcher_icon_size_pct"
+    const val LAUNCHER_ICON_SIZE_MIN = 70
+    const val LAUNCHER_ICON_SIZE_MAX = 150
+    const val LAUNCHER_ICON_SIZE_DEFAULT = 100
+
+    // 4. Shake Icon Physics
+    const val KEY_LAUNCHER_SHAKE_SENSITIVITY = "launcher_shake_sensitivity"
+    const val KEY_LAUNCHER_SHAKE_TEST_TOKEN = "launcher_shake_test_token"
+    const val LAUNCHER_SHAKE_SENS_MIN = 15
+    const val LAUNCHER_SHAKE_SENS_MAX = 40
+    const val LAUNCHER_SHAKE_SENS_DEFAULT = 24 // 2.4G
+
+    // 5. Third-Party Icon Pack & Material You Monet Themed Icons
+    const val KEY_LAUNCHER_ICON_PACK_PKG = "launcher_icon_pack_pkg"
+    const val KEY_LAUNCHER_ICON_PACK_SCALE = "launcher_icon_pack_scale"
+    const val KEY_LAUNCHER_ICON_PACK_MONO = "launcher_icon_pack_mono"
+    const val KEY_LAUNCHER_ICON_PACK_INVERT = "launcher_icon_pack_invert"
+    const val KEY_LAUNCHER_ICON_PACK_TINT = "launcher_icon_pack_tint"
+    const val KEY_LAUNCHER_ICON_PACK_RECOLOR = "launcher_icon_pack_recolor"
+    const val KEY_LAUNCHER_ICON_PACK_MASK = "launcher_icon_pack_mask"
+    const val KEY_LAUNCHER_MONET_ENABLED = "launcher_monet_enabled"
+    const val KEY_LAUNCHER_MONET_SCALE = "launcher_monet_scale"
+    const val KEY_LAUNCHER_MONET_INVERT = "launcher_monet_invert"
+    const val KEY_LAUNCHER_MONET_COLOR = "launcher_monet_color"
+    const val LAUNCHER_ICON_PACK_SCALE_MIN = 65
+    const val LAUNCHER_ICON_PACK_SCALE_MAX = 150
+    const val LAUNCHER_ICON_PACK_SCALE_DEFAULT = 100
+    const val LAUNCHER_MONET_SCALE_MIN = 65
+    const val LAUNCHER_MONET_SCALE_MAX = 118
+    const val LAUNCHER_MONET_SCALE_DEFAULT = 100
+
+    // 6. Pixel Home Layout & Search Bar
+    const val KEY_LAUNCHER_PIXEL_SEARCH_TINT = "launcher_pixel_search_tint"
+
+    // ---- SystemUI Style & Control Center Suite (ported from OriginCeiler) ----
+    // 1. Centered Notification Clock
+    const val KEY_NOTIF_CLOCK_SCALE = "notif_clock_scale"
+    const val KEY_NOTIF_CLOCK_GLASS = "notif_clock_glass"
+    const val KEY_NOTIF_CLOCK_LUNAR = "notif_clock_lunar"
+    const val KEY_NOTIF_CLOCK_LUNAR_FORMAT = "notif_clock_lunar_format"
+    const val KEY_NOTIF_CLOCK_LUNAR_POSITION = "notif_clock_lunar_position"
+    const val KEY_NOTIF_CLOCK_LUNAR_SEP = "notif_clock_lunar_sep"
+    const val NOTIF_CLOCK_SCALE_MIN = 80
+    const val NOTIF_CLOCK_SCALE_MAX = 220
+    const val NOTIF_CLOCK_SCALE_DEFAULT = 140
+    const val NOTIF_CLOCK_LUNAR_FORMAT_SHORT = 0
+    const val NOTIF_CLOCK_LUNAR_FORMAT_FULL = 1
+    const val NOTIF_CLOCK_LUNAR_FORMAT_FULL_CANCHI = 2
+    const val NOTIF_CLOCK_LUNAR_FORMAT_SHORT_CANCHI = 3
+    const val NOTIF_CLOCK_LUNAR_FORMAT_DETAIL_CANCHI = 4
+    const val NOTIF_CLOCK_LUNAR_POS_SAME_LINE = 0
+    const val NOTIF_CLOCK_LUNAR_POS_BELOW_DATE = 1
+    const val NOTIF_CLOCK_LUNAR_POS_BELOW_CLOCK = 2
+    const val NOTIF_CLOCK_LUNAR_SEP_DOT = 0
+    const val NOTIF_CLOCK_LUNAR_SEP_PIPE = 1
+    const val NOTIF_CLOCK_LUNAR_SEP_DASH = 2
+    const val NOTIF_CLOCK_LUNAR_SEP_PAREN = 3
+
+    // 2. Material You Notifications
+    const val KEY_MAT_NOTIF_CORNER_DP = "mat_notif_corner_dp"
+    const val KEY_MAT_NOTIF_PADDING_DP = "mat_notif_padding_dp"
+    const val MAT_NOTIF_CORNER_MIN = 8
+    const val MAT_NOTIF_CORNER_MAX = 36
+    const val MAT_NOTIF_CORNER_DEFAULT = 18
+    const val MAT_NOTIF_PADDING_MIN = 0
+    const val MAT_NOTIF_PADDING_MAX = 48
+    const val MAT_NOTIF_PADDING_DEFAULT = 32
+
+    // 2b. Unified Volume Dialog Style (AOSP Monet / Material 3 Expressive)
+    const val KEY_VOLUME_DIALOG_STYLE = "volume_dialog_style"
+    const val VOLUME_STYLE_MATERIAL = "material3"
+    const val VOLUME_STYLE_AOSP = "aosp"
+    val VALID_VOLUME_STYLES = setOf(VOLUME_STYLE_MATERIAL, VOLUME_STYLE_AOSP)
+
+    // 3. Pop Out Buttons (iOS-style screen edge indent)
+    const val KEY_POP_OUT_DEPTH = "pop_out_depth"
+    const val KEY_POP_OUT_VOL_UP_Y = "pop_out_vol_up_y"
+    const val KEY_POP_OUT_VOL_DOWN_Y = "pop_out_vol_down_y"
+    const val KEY_POP_OUT_POWER_Y = "pop_out_power_y"
+    const val KEY_POP_OUT_LEFT_SIDE = "pop_out_left_side"
+    const val KEY_POP_OUT_EDIT_PREVIEW = "pop_out_edit_preview"
+    const val POP_OUT_DEPTH_MIN = 2
+    const val POP_OUT_DEPTH_MAX = 24
+    const val POP_OUT_DEPTH_DEFAULT = 6
+    const val POP_OUT_VOL_UP_DEFAULT = 28
+    const val POP_OUT_VOL_DOWN_DEFAULT = 38
+    const val POP_OUT_POWER_DEFAULT = 50
+
+    // 4. Freestyle Control Center
+    const val KEY_FREESTYLE_RESET_TOKEN = "freestyle_reset_token"
     const val GENIE_STYLE_AUTO = "auto"
     const val GENIE_STYLE_BOTTOM = "bottom"
     const val GENIE_STYLE_TOP = "top"
@@ -1104,6 +1224,12 @@ object HookPreferences {
 
     fun setIslandOs7SpringEnabled(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_ISLAND_OS7_SPRING, enabled)
+
+    fun isIslandContentSwitchAnimEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_CONTENT_SWITCH_ANIM, true)
+
+    fun setIslandContentSwitchAnimEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_CONTENT_SWITCH_ANIM, enabled)
 
     fun getIslandSpringPreset(context: Context, service: XposedService?): String {
         val raw = readStringPref(context, service, KEY_ISLAND_SPRING_PRESET, ISLAND_SPRING_OS7)
@@ -1793,10 +1919,10 @@ object HookPreferences {
         writeIntPref(context, service, KEY_BYPASS_TARGET_PERCENT, pct.coerceIn(20, 100))
 
     fun getBypassResumeDelta(context: Context, service: XposedService?): Int =
-        readIntPref(context, service, KEY_BYPASS_RESUME_DELTA, 3).coerceIn(1, 10)
+        readIntPref(context, service, KEY_BYPASS_RESUME_DELTA, 3).coerceIn(1, 30)
 
     fun setBypassResumeDelta(context: Context, service: XposedService?, delta: Int) =
-        writeIntPref(context, service, KEY_BYPASS_RESUME_DELTA, delta.coerceIn(1, 10))
+        writeIntPref(context, service, KEY_BYPASS_RESUME_DELTA, delta.coerceIn(1, 30))
 
     fun getBypassCutoffMode(context: Context, service: XposedService?): String =
         readStringPref(context, service, KEY_BYPASS_CUTOFF_MODE, BYPASS_MODE_DIRECT_DRIVE)
@@ -1860,7 +1986,7 @@ object HookPreferences {
                     obj.optInt("endHour", 6) * 60
                 }.coerceIn(0, 1439)
                 val targetPercent = obj.optInt("targetPercent", 80).coerceIn(20, 100)
-                val resumeDelta = obj.optInt("resumeDelta", 3).coerceIn(1, 10)
+                val resumeDelta = obj.optInt("resumeDelta", 3).coerceIn(1, 30)
                 val rawMode = obj.optString("mode", BYPASS_MODE_INPUT_SUSPEND)
                 val mode = when (rawMode) {
                     BYPASS_MODE_DIRECT_DRIVE, BYPASS_MODE_INPUT_SUSPEND, BYPASS_MODE_NORMAL -> rawMode
@@ -1898,7 +2024,7 @@ object HookPreferences {
                     put("startMinute", rule.startMinute.coerceIn(0, 1439))
                     put("endMinute", rule.endMinute.coerceIn(0, 1439))
                     put("targetPercent", rule.targetPercent.coerceIn(20, 100))
-                    put("resumeDelta", rule.resumeDelta.coerceIn(1, 10))
+                    put("resumeDelta", rule.resumeDelta.coerceIn(1, 30))
                     put("mode", rule.mode)
                     put("normalFullAction", rule.normalFullAction)
                 },
@@ -1944,11 +2070,17 @@ object HookPreferences {
     fun setBypassLinkNativeSwitch(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_BYPASS_LINK_NATIVE_SWITCH, enabled)
 
+    fun isBypassLinkNativeImmediate(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_BYPASS_LINK_NATIVE_IMMEDIATE, false)
+
+    fun setBypassLinkNativeImmediate(context: Context, service: XposedService?, immediate: Boolean) =
+        writeBoolPref(context, service, KEY_BYPASS_LINK_NATIVE_IMMEDIATE, immediate)
+
     fun getBypassLinkNativeTarget(context: Context, service: XposedService?): Int =
-        readIntPref(context, service, KEY_BYPASS_LINK_NATIVE_TARGET, 60).coerceIn(50, 80)
+        readIntPref(context, service, KEY_BYPASS_LINK_NATIVE_TARGET, 60).coerceIn(50, 70)
 
     fun setBypassLinkNativeTarget(context: Context, service: XposedService?, pct: Int) =
-        writeIntPref(context, service, KEY_BYPASS_LINK_NATIVE_TARGET, pct.coerceIn(50, 80))
+        writeIntPref(context, service, KEY_BYPASS_LINK_NATIVE_TARGET, pct.coerceIn(50, 70))
 
     fun isExtraKsuHideJailbreakEnabled(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_EXTRA_KSU_HIDE_JAILBREAK, false)
@@ -2333,6 +2465,19 @@ object HookPreferences {
         getRemotePrefs(service)?.edit()?.putBoolean(KEY_OTA_BLOCK_DEVICE_NOTIF, enabled)?.apply()
     }
 
+    private const val SYSTEMUI_RESTART_COOLDOWN_MS = 75_000L
+
+    @Volatile
+    private var lastSystemUiForceStopElapsedMs: Long = 0L
+
+    fun remainingSystemUiRestartCooldownSec(): Int {
+        val last = lastSystemUiForceStopElapsedMs
+        if (last <= 0L) return 0
+        val elapsed = android.os.SystemClock.elapsedRealtime() - last
+        if (elapsed !in 0L until SYSTEMUI_RESTART_COOLDOWN_MS) return 0
+        return (((SYSTEMUI_RESTART_COOLDOWN_MS - elapsed) + 999L) / 1000L).toInt()
+    }
+
     /**
      * Triggers ForceStopBridgeHook inside system_server via RemotePreferences.
      * Returns true if the request was dispatched to system_server; false if system scope is not granted.
@@ -2348,9 +2493,13 @@ object HookPreferences {
             (clean.size == 1 && clean[0] == FeatureRegistry.PKG_SYSTEMUI && isSystemUiScopeGranted(service))
         if (!canHandle) return false
         val token = "${clean.joinToString(",")}|${System.currentTimeMillis()}"
-        return runCatching {
+        val ok = runCatching {
             remote.edit().putString(KEY_FORCE_STOP_REQUEST, token).commit()
         }.getOrDefault(false)
+        if (ok && FeatureRegistry.PKG_SYSTEMUI in clean) {
+            lastSystemUiForceStopElapsedMs = android.os.SystemClock.elapsedRealtime()
+        }
+        return ok
     }
 
     /**
@@ -2585,6 +2734,9 @@ object HookPreferences {
                 scopes.contains(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN)
             return hasSystem && hasUi
         }
+        if (feature.id == FeatureRegistry.FEATURE_POP_OUT_BUTTONS) {
+            return hasSystem && scopes.contains(FeatureRegistry.PKG_SYSTEMUI)
+        }
         return if (feature.targetPackage == FeatureRegistry.PKG_SYSTEM) {
             hasSystem
         } else {
@@ -2604,6 +2756,17 @@ object HookPreferences {
             language = AppLanguage.fromKey(prefs.getString(KEY_LANGUAGE, AppLanguage.SYSTEM.key)),
             uiScalePercent = prefs.getInt(KEY_UI_SCALE_PERCENT, 100).coerceIn(75, 125),
             autoCheckUpdate = prefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true),
+            updateChannel = com.originhooks.app.model.UpdateChannel.fromKey(
+                prefs.getString(
+                    KEY_UPDATE_CHANNEL,
+                    if (com.originhooks.app.BuildConfig.IS_NIGHTLY_BUILD) {
+                        com.originhooks.app.model.UpdateChannel.NIGHTLY.key
+                    } else {
+                        com.originhooks.app.model.UpdateChannel.STABLE.key
+                    },
+                ),
+            ),
+            useGhProxy = prefs.getBoolean(KEY_UPDATE_USE_GH_PROXY, false),
             keyColorHex = normalizeColorHex(prefs.getString(KEY_THEME_KEY_COLOR, "").orEmpty()),
             customTextColorHex = normalizeColorHex(prefs.getString(KEY_THEME_TEXT_COLOR, "").orEmpty()),
             pureBlack = prefs.getBoolean(KEY_THEME_PURE_BLACK, false),
@@ -2652,6 +2815,8 @@ object HookPreferences {
             .putString(KEY_LANGUAGE, settings.language.key)
             .putInt(KEY_UI_SCALE_PERCENT, settings.uiScalePercent.coerceIn(75, 125))
             .putBoolean(KEY_AUTO_CHECK_UPDATE, settings.autoCheckUpdate)
+            .putString(KEY_UPDATE_CHANNEL, settings.updateChannel.key)
+            .putBoolean(KEY_UPDATE_USE_GH_PROXY, settings.useGhProxy)
             .putString(KEY_THEME_KEY_COLOR, normalizeColorHex(settings.keyColorHex))
             .putString(KEY_THEME_TEXT_COLOR, normalizeColorHex(settings.customTextColorHex))
             .putBoolean(KEY_THEME_PURE_BLACK, settings.pureBlack)
@@ -2742,6 +2907,16 @@ object HookPreferences {
     fun saveAutoCheckUpdate(context: Context, enabled: Boolean) {
         context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_AUTO_CHECK_UPDATE, enabled).apply()
+    }
+
+    fun saveUpdateChannel(context: Context, channel: com.originhooks.app.model.UpdateChannel) {
+        context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(KEY_UPDATE_CHANNEL, channel.key).apply()
+    }
+
+    fun saveUseGhProxy(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_UPDATE_USE_GH_PROXY, enabled).apply()
     }
 
     fun saveUiScalePercent(context: Context, percent: Int) {
@@ -2858,6 +3033,7 @@ object HookPreferences {
         ISLAND_GLOW_STYLE_MUSIC_BEAT,
         ISLAND_GLOW_STYLE_DUAL_COMETS,
         ISLAND_GLOW_STYLE_PRISM_CRYSTAL,
+        ISLAND_GLOW_STYLE_GYRO_GLASS,
     )
 
     fun setIslandGlowStyle(context: Context, service: XposedService?, style: String) =
@@ -3083,6 +3259,59 @@ object HookPreferences {
 
     fun setIslandSysPrivacyEnabled(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_ISLAND_SYS_PRIVACY, enabled)
+
+    fun getIslandSysBatteryStyle(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_ISLAND_SYS_BATTERY_STYLE, ISLAND_SYS_BATTERY_CIRCLE).let {
+            when (it) {
+                ISLAND_SYS_BATTERY_HORIZONTAL, ISLAND_SYS_BATTERY_VERTICAL -> it
+                else -> ISLAND_SYS_BATTERY_CIRCLE
+            }
+        }
+
+    fun setIslandSysBatteryStyle(context: Context, service: XposedService?, style: String) {
+        val safe = when (style) {
+            ISLAND_SYS_BATTERY_HORIZONTAL, ISLAND_SYS_BATTERY_VERTICAL -> style
+            else -> ISLAND_SYS_BATTERY_CIRCLE
+        }
+        writeStringPref(context, service, KEY_ISLAND_SYS_BATTERY_STYLE, safe)
+    }
+
+    fun isIslandSysLowBatteryEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_SYS_LOW_BATTERY, false)
+
+    fun setIslandSysLowBatteryEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_SYS_LOW_BATTERY, enabled)
+
+    fun getIslandSysLowBatteryLevel(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_SYS_LOW_BATTERY_LEVEL, 20).coerceIn(5, 50)
+
+    fun setIslandSysLowBatteryLevel(context: Context, service: XposedService?, level: Int) =
+        writeIntPref(context, service, KEY_ISLAND_SYS_LOW_BATTERY_LEVEL, level.coerceIn(5, 50))
+
+    fun requestIslandSysBatteryPreview(context: Context, service: XposedService?) {
+        val ts = System.currentTimeMillis()
+        getLocalMirrorPrefs(context).edit().putLong(KEY_ISLAND_SYS_BATTERY_PREVIEW_TS, ts).apply()
+        getRemotePrefs(service)?.edit()?.putLong(KEY_ISLAND_SYS_BATTERY_PREVIEW_TS, ts)?.apply()
+    }
+
+    // ---- Keyguard Elastic Bouncer (OS 7) ----
+    fun isBouncerElasticKeyPressEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_BOUNCER_ELASTIC_KEY_PRESS, true)
+
+    fun setBouncerElasticKeyPressEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_BOUNCER_ELASTIC_KEY_PRESS, enabled)
+
+    fun isBouncerElasticAppearEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_BOUNCER_ELASTIC_APPEAR, true)
+
+    fun setBouncerElasticAppearEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_BOUNCER_ELASTIC_APPEAR, enabled)
+
+    fun getBouncerElasticStrength(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_BOUNCER_ELASTIC_STRENGTH, 100).coerceIn(60, 150)
+
+    fun setBouncerElasticStrength(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_BOUNCER_ELASTIC_STRENGTH, pct.coerceIn(60, 150))
 
     fun getIslandGlowColorMode(context: Context, service: XposedService?): String =
         readStringPref(context, service, KEY_ISLAND_GLOW_COLOR_MODE, ISLAND_GLOW_COLOR_AUTO).let {
@@ -3345,6 +3574,235 @@ object HookPreferences {
 
     fun setIlFixUriPermissionEnabled(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_IL_FIX_URI_PERMISSION, enabled)
+
+    // ---- BBK Launcher Suite (ported from OriginCeiler) ----
+    fun getLauncherGridColumns(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_GRID_COLUMNS, LAUNCHER_GRID_COL_DEFAULT)
+            .coerceIn(LAUNCHER_GRID_COL_MIN, LAUNCHER_GRID_COL_MAX)
+
+    fun setLauncherGridColumns(context: Context, service: XposedService?, cols: Int) =
+        writeIntPref(context, service, KEY_LAUNCHER_GRID_COLUMNS, cols.coerceIn(LAUNCHER_GRID_COL_MIN, LAUNCHER_GRID_COL_MAX))
+
+    fun getLauncherGridRows(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_GRID_ROWS, LAUNCHER_GRID_ROW_DEFAULT)
+            .coerceIn(LAUNCHER_GRID_ROW_MIN, LAUNCHER_GRID_ROW_MAX)
+
+    fun setLauncherGridRows(context: Context, service: XposedService?, rows: Int) =
+        writeIntPref(context, service, KEY_LAUNCHER_GRID_ROWS, rows.coerceIn(LAUNCHER_GRID_ROW_MIN, LAUNCHER_GRID_ROW_MAX))
+
+    fun getLauncherGridOrigColumns(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_GRID_ORIG_COLUMNS, 4).coerceIn(3, 6)
+
+    fun setLauncherGridOrigColumns(context: Context, service: XposedService?, cols: Int) =
+        writeIntPref(context, service, KEY_LAUNCHER_GRID_ORIG_COLUMNS, cols.coerceIn(3, 6))
+
+    fun getLauncherGridOrigRows(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_GRID_ORIG_ROWS, 7).coerceIn(4, 10)
+
+    fun setLauncherGridOrigRows(context: Context, service: XposedService?, rows: Int) =
+        writeIntPref(context, service, KEY_LAUNCHER_GRID_ORIG_ROWS, rows.coerceIn(4, 10))
+
+    fun getLauncherIconSizePct(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_ICON_SIZE_PCT, LAUNCHER_ICON_SIZE_DEFAULT)
+            .coerceIn(LAUNCHER_ICON_SIZE_MIN, LAUNCHER_ICON_SIZE_MAX)
+
+    fun setLauncherIconSizePct(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_LAUNCHER_ICON_SIZE_PCT, pct.coerceIn(LAUNCHER_ICON_SIZE_MIN, LAUNCHER_ICON_SIZE_MAX))
+
+    fun getLauncherShakeSensitivity(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_SHAKE_SENSITIVITY, LAUNCHER_SHAKE_SENS_DEFAULT)
+            .coerceIn(LAUNCHER_SHAKE_SENS_MIN, LAUNCHER_SHAKE_SENS_MAX)
+
+    fun setLauncherShakeSensitivity(context: Context, service: XposedService?, value: Int) =
+        writeIntPref(context, service, KEY_LAUNCHER_SHAKE_SENSITIVITY, value.coerceIn(LAUNCHER_SHAKE_SENS_MIN, LAUNCHER_SHAKE_SENS_MAX))
+
+    fun triggerLauncherShakeTest(context: Context, service: XposedService?) {
+        val token = System.currentTimeMillis()
+        getLocalMirrorPrefs(context).edit().putLong(KEY_LAUNCHER_SHAKE_TEST_TOKEN, token).apply()
+        getRemotePrefs(service)?.edit()?.putLong(KEY_LAUNCHER_SHAKE_TEST_TOKEN, token)?.commit()
+    }
+
+    fun getLauncherIconPackPkg(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_LAUNCHER_ICON_PACK_PKG, "")
+
+    fun setLauncherIconPackPkg(context: Context, service: XposedService?, pkg: String) =
+        writeStringPref(context, service, KEY_LAUNCHER_ICON_PACK_PKG, pkg.trim())
+
+    fun getLauncherIconPackScale(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_ICON_PACK_SCALE, LAUNCHER_ICON_PACK_SCALE_DEFAULT)
+            .coerceIn(LAUNCHER_ICON_PACK_SCALE_MIN, LAUNCHER_ICON_PACK_SCALE_MAX)
+
+    fun setLauncherIconPackScale(context: Context, service: XposedService?, scale: Int) =
+        writeIntPref(context, service, KEY_LAUNCHER_ICON_PACK_SCALE, scale.coerceIn(LAUNCHER_ICON_PACK_SCALE_MIN, LAUNCHER_ICON_PACK_SCALE_MAX))
+
+    fun isLauncherIconPackMono(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LAUNCHER_ICON_PACK_MONO, false)
+
+    fun setLauncherIconPackMono(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LAUNCHER_ICON_PACK_MONO, enabled)
+
+    fun isLauncherIconPackInvert(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LAUNCHER_ICON_PACK_INVERT, false)
+
+    fun setLauncherIconPackInvert(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LAUNCHER_ICON_PACK_INVERT, enabled)
+
+    fun getLauncherIconPackTint(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_ICON_PACK_TINT, 0)
+
+    fun setLauncherIconPackTint(context: Context, service: XposedService?, color: Int) =
+        writeIntPref(context, service, KEY_LAUNCHER_ICON_PACK_TINT, color)
+
+    fun isLauncherIconPackRecolor(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LAUNCHER_ICON_PACK_RECOLOR, false)
+
+    fun setLauncherIconPackRecolor(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LAUNCHER_ICON_PACK_RECOLOR, enabled)
+
+    fun isLauncherIconPackMask(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LAUNCHER_ICON_PACK_MASK, true)
+
+    fun setLauncherIconPackMask(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LAUNCHER_ICON_PACK_MASK, enabled)
+
+    fun isLauncherMonetEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LAUNCHER_MONET_ENABLED, true)
+
+    fun setLauncherMonetEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LAUNCHER_MONET_ENABLED, enabled)
+
+    fun getLauncherMonetScale(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_MONET_SCALE, LAUNCHER_MONET_SCALE_DEFAULT)
+            .coerceIn(LAUNCHER_MONET_SCALE_MIN, LAUNCHER_MONET_SCALE_MAX)
+
+    fun setLauncherMonetScale(context: Context, service: XposedService?, scale: Int) =
+        writeIntPref(context, service, KEY_LAUNCHER_MONET_SCALE, scale.coerceIn(LAUNCHER_MONET_SCALE_MIN, LAUNCHER_MONET_SCALE_MAX))
+
+    fun isLauncherMonetInvert(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LAUNCHER_MONET_INVERT, false)
+
+    fun setLauncherMonetInvert(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LAUNCHER_MONET_INVERT, enabled)
+
+    fun getLauncherMonetColor(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_MONET_COLOR, 0)
+
+    fun setLauncherMonetColor(context: Context, service: XposedService?, color: Int) =
+        writeIntPref(context, service, KEY_LAUNCHER_MONET_COLOR, color)
+
+    fun getLauncherPixelSearchTint(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_PIXEL_SEARCH_TINT, 0)
+
+    fun setLauncherPixelSearchTint(context: Context, service: XposedService?, color: Int) =
+        writeIntPref(context, service, KEY_LAUNCHER_PIXEL_SEARCH_TINT, color)
+
+    // ---- SystemUI Style & Control Center Suite (ported from OriginCeiler) ----
+    fun getNotifClockScale(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_NOTIF_CLOCK_SCALE, NOTIF_CLOCK_SCALE_DEFAULT)
+            .coerceIn(NOTIF_CLOCK_SCALE_MIN, NOTIF_CLOCK_SCALE_MAX)
+
+    fun setNotifClockScale(context: Context, service: XposedService?, scale: Int) =
+        writeIntPref(context, service, KEY_NOTIF_CLOCK_SCALE, scale.coerceIn(NOTIF_CLOCK_SCALE_MIN, NOTIF_CLOCK_SCALE_MAX))
+
+    fun isNotifClockGlassEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_NOTIF_CLOCK_GLASS, true)
+
+    fun setNotifClockGlassEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_NOTIF_CLOCK_GLASS, enabled)
+
+    fun isNotifClockLunarEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_NOTIF_CLOCK_LUNAR, false)
+
+    fun setNotifClockLunarEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_NOTIF_CLOCK_LUNAR, enabled)
+
+    fun getNotifClockLunarFormat(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_NOTIF_CLOCK_LUNAR_FORMAT, NOTIF_CLOCK_LUNAR_FORMAT_SHORT)
+            .coerceIn(0, NOTIF_CLOCK_LUNAR_FORMAT_DETAIL_CANCHI)
+
+    fun setNotifClockLunarFormat(context: Context, service: XposedService?, format: Int) =
+        writeIntPref(context, service, KEY_NOTIF_CLOCK_LUNAR_FORMAT, format.coerceIn(0, NOTIF_CLOCK_LUNAR_FORMAT_DETAIL_CANCHI))
+
+    fun getNotifClockLunarPosition(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_NOTIF_CLOCK_LUNAR_POSITION, NOTIF_CLOCK_LUNAR_POS_SAME_LINE)
+            .coerceIn(0, NOTIF_CLOCK_LUNAR_POS_BELOW_CLOCK)
+
+    fun setNotifClockLunarPosition(context: Context, service: XposedService?, pos: Int) =
+        writeIntPref(context, service, KEY_NOTIF_CLOCK_LUNAR_POSITION, pos.coerceIn(0, NOTIF_CLOCK_LUNAR_POS_BELOW_CLOCK))
+
+    fun getNotifClockLunarSep(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_NOTIF_CLOCK_LUNAR_SEP, NOTIF_CLOCK_LUNAR_SEP_DOT)
+            .coerceIn(0, NOTIF_CLOCK_LUNAR_SEP_PAREN)
+
+    fun setNotifClockLunarSep(context: Context, service: XposedService?, sep: Int) =
+        writeIntPref(context, service, KEY_NOTIF_CLOCK_LUNAR_SEP, sep.coerceIn(0, NOTIF_CLOCK_LUNAR_SEP_PAREN))
+
+    fun getMatNotifCornerDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_MAT_NOTIF_CORNER_DP, MAT_NOTIF_CORNER_DEFAULT)
+            .coerceIn(MAT_NOTIF_CORNER_MIN, MAT_NOTIF_CORNER_MAX)
+
+    fun setMatNotifCornerDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_MAT_NOTIF_CORNER_DP, dp.coerceIn(MAT_NOTIF_CORNER_MIN, MAT_NOTIF_CORNER_MAX))
+
+    fun getMatNotifPaddingDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_MAT_NOTIF_PADDING_DP, MAT_NOTIF_PADDING_DEFAULT)
+            .coerceIn(MAT_NOTIF_PADDING_MIN, MAT_NOTIF_PADDING_MAX)
+
+    fun setMatNotifPaddingDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_MAT_NOTIF_PADDING_DP, dp.coerceIn(MAT_NOTIF_PADDING_MIN, MAT_NOTIF_PADDING_MAX))
+
+    fun getVolumeDialogStyle(context: Context, service: XposedService?): String {
+        val raw = readStringPref(context, service, KEY_VOLUME_DIALOG_STYLE, VOLUME_STYLE_MATERIAL)
+        return if (raw in VALID_VOLUME_STYLES) raw else VOLUME_STYLE_MATERIAL
+    }
+
+    fun setVolumeDialogStyle(context: Context, service: XposedService?, style: String) {
+        val valid = if (style in VALID_VOLUME_STYLES) style else VOLUME_STYLE_MATERIAL
+        writeStringPref(context, service, KEY_VOLUME_DIALOG_STYLE, valid)
+    }
+
+    fun getPopOutDepth(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_POP_OUT_DEPTH, POP_OUT_DEPTH_DEFAULT)
+            .coerceIn(POP_OUT_DEPTH_MIN, POP_OUT_DEPTH_MAX)
+
+    fun setPopOutDepth(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(context, service, KEY_POP_OUT_DEPTH, dp.coerceIn(POP_OUT_DEPTH_MIN, POP_OUT_DEPTH_MAX))
+
+    fun getPopOutVolUpY(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_POP_OUT_VOL_UP_Y, POP_OUT_VOL_UP_DEFAULT).coerceIn(5, 95)
+
+    fun setPopOutVolUpY(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_POP_OUT_VOL_UP_Y, pct.coerceIn(5, 95))
+
+    fun getPopOutVolDownY(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_POP_OUT_VOL_DOWN_Y, POP_OUT_VOL_DOWN_DEFAULT).coerceIn(5, 95)
+
+    fun setPopOutVolDownY(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_POP_OUT_VOL_DOWN_Y, pct.coerceIn(5, 95))
+
+    fun getPopOutPowerY(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_POP_OUT_POWER_Y, POP_OUT_POWER_DEFAULT).coerceIn(5, 95)
+
+    fun setPopOutPowerY(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(context, service, KEY_POP_OUT_POWER_Y, pct.coerceIn(5, 95))
+
+    fun isPopOutLeftSide(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_POP_OUT_LEFT_SIDE, false)
+
+    fun setPopOutLeftSide(context: Context, service: XposedService?, left: Boolean) =
+        writeBoolPref(context, service, KEY_POP_OUT_LEFT_SIDE, left)
+
+    fun isPopOutEditPreview(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_POP_OUT_EDIT_PREVIEW, false)
+
+    fun setPopOutEditPreview(context: Context, service: XposedService?, preview: Boolean) =
+        writeBoolPref(context, service, KEY_POP_OUT_EDIT_PREVIEW, preview)
+
+    fun triggerFreestyleReset(context: Context, service: XposedService?) {
+        val token = System.currentTimeMillis()
+        getLocalMirrorPrefs(context).edit().putLong(KEY_FREESTYLE_RESET_TOKEN, token).apply()
+        getRemotePrefs(service)?.edit()?.putLong(KEY_FREESTYLE_RESET_TOKEN, token)?.commit()
+    }
 
     fun setFeatureEnabled(
         context: Context,

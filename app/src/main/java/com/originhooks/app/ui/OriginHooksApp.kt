@@ -41,6 +41,7 @@ import com.originhooks.app.model.FeatureRuntimeState
 import com.originhooks.app.model.HomeCardSticker
 import com.originhooks.app.model.ThemeColorSpecOption
 import com.originhooks.app.model.ThemeMode
+import com.originhooks.app.model.UpdateChannel
 import com.originhooks.app.model.ThemePaletteStyleOption
 import com.originhooks.app.theme.ThemeMediaStorage
 import com.originhooks.app.theme.ThemePackageResult
@@ -153,6 +154,8 @@ data class OriginHooksActions(
     val onChangeLanguage: (AppLanguage) -> Unit,
     val onChangeUiScalePercent: (Int) -> Unit,
     val onChangeAutoCheckUpdate: (Boolean) -> Unit,
+    val onChangeUpdateChannel: (UpdateChannel) -> Unit = {},
+    val onChangeUseGhProxy: (Boolean) -> Unit = {},
     val onUpdateUiSettings: (AppUiSettings) -> Unit,
     val onPickStaticBg: () -> Unit,
     val onPickDynamicBg: () -> Unit,
@@ -700,12 +703,16 @@ fun OriginHooksApp() {
         }
     }
 
-    fun runUpdateCheck(manual: Boolean) {
+    fun runUpdateCheck(
+        manual: Boolean,
+        channelOverride: UpdateChannel = settings.updateChannel,
+        proxyOverride: Boolean = settings.useGhProxy,
+    ) {
         if (isCheckingUpdate) return
         isCheckingUpdate = true
         if (manual) updateStatusMessage = strings.updateChecking
         coroutineScope.launch {
-            when (val res = UpdateChecker.checkForUpdates()) {
+            when (val res = UpdateChecker.checkForUpdates(channel = channelOverride, useGhProxy = proxyOverride)) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     updateAvailable = res.release
                     updateStatusMessage = "${strings.updateAvailablePrefix} ${res.release.tagName}"
@@ -978,21 +985,34 @@ fun OriginHooksApp() {
         onForceStopPackages = { packages ->
             val clean = packages.filter { it.isNotBlank() }.distinct()
             if (clean.isNotEmpty()) {
-                val dispatched = HookPreferences.requestForceStop(xposedService, clean)
-                if (dispatched) {
+                val sysUiCooldown = if (FeatureRegistry.PKG_SYSTEMUI in clean) {
+                    HookPreferences.remainingSystemUiRestartCooldownSec()
+                } else {
+                    0
+                }
+                if (sysUiCooldown > 0) {
                     Toast.makeText(
                         context,
-                        "${strings.actionForceStopSentPrefix} ${clean.joinToString(", ")}",
-                        Toast.LENGTH_SHORT,
+                        strings.sysUiRestartCooldownFmt.format(sysUiCooldown),
+                        Toast.LENGTH_LONG,
                     ).show()
                 } else {
-                    Toast.makeText(context, strings.actionForceStopFallbackToast, Toast.LENGTH_LONG).show()
-                    runCatching {
-                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                            data = Uri.fromParts("package", clean.first(), null)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val dispatched = HookPreferences.requestForceStop(xposedService, clean)
+                    if (dispatched) {
+                        Toast.makeText(
+                            context,
+                            "${strings.actionForceStopSentPrefix} ${clean.joinToString(", ")}",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        Toast.makeText(context, strings.actionForceStopFallbackToast, Toast.LENGTH_LONG).show()
+                        runCatching {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", clean.first(), null)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
                         }
-                        context.startActivity(intent)
                     }
                 }
             }
@@ -1025,6 +1045,25 @@ fun OriginHooksApp() {
         onChangeAutoCheckUpdate = { enabled ->
             HookPreferences.saveAutoCheckUpdate(context, enabled)
             settings = settings.copy(autoCheckUpdate = enabled)
+        },
+        onChangeUpdateChannel = { channel ->
+            HookPreferences.saveUpdateChannel(context, channel)
+            settings = settings.copy(updateChannel = channel)
+            updateAvailable = null
+            updateStatusMessage = null
+        },
+        onChangeUseGhProxy = { enabled ->
+            HookPreferences.saveUseGhProxy(context, enabled)
+            settings = settings.copy(useGhProxy = enabled)
+            updateAvailable?.let { rel ->
+                val direct = rel.directApkDownloadUrl
+                if (direct != null) {
+                    updateAvailable = rel.copy(
+                        apkDownloadUrl = if (enabled) UpdateChecker.proxifyUrl(direct) else direct,
+                        viaProxy = enabled,
+                    )
+                }
+            }
         },
         onUpdateUiSettings = { next ->
             applyAndPersistUiSettings(next)
@@ -1133,6 +1172,8 @@ fun OriginHooksApp() {
                 useMonet = false,
                 language = settings.language,
                 autoCheckUpdate = settings.autoCheckUpdate,
+                updateChannel = settings.updateChannel,
+                useGhProxy = settings.useGhProxy,
                 keyColorHex = "",
                 customTextColorHex = "",
                 pureBlack = false,

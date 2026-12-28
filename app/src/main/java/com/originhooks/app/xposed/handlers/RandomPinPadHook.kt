@@ -99,8 +99,12 @@ class RandomPinPadHook(
         tornDown = false
         reloadConfig()
         resolveNumPadKeyFields(classLoader)
+        // OriginOS 6 & 7: com.android.keyguard.vivo.bouncer.*
         hookVivoPinClass(classLoader, "com.android.keyguard.vivo.bouncer.VivoPinView")
         hookVivoPinClass(classLoader, "com.android.keyguard.vivo.bouncer.VivoPinViewComplex")
+        // OriginOS 5: com.android.keyguard.*
+        hookVivoPinClass(classLoader, "com.android.keyguard.VivoPinView")
+        hookVivoPinClass(classLoader, "com.android.keyguard.VivoPinViewComplex")
         hookAospPinClass(classLoader)
     }
 
@@ -188,10 +192,18 @@ class RandomPinPadHook(
 
     @SuppressLint("PrivateApi")
     private fun resolveNumPadKeyFields(cl: ClassLoader) {
-        runCatching {
-            val cls = Class.forName("com.android.keyguard.vivo.bouncer.VivoNumPadKey", false, cl)
-            vivoNumDigitField = findField(cls, "mDigit")
-            vivoNumDigitTextField = findField(cls, "mDigitText")
+        val vivoNumPadCandidates = arrayOf(
+            "com.android.keyguard.vivo.bouncer.VivoNumPadKey", // OriginOS 6 & 7
+            "com.android.keyguard.VivoNumPadKey",              // OriginOS 5
+        )
+        for (clsName in vivoNumPadCandidates) {
+            val ok = runCatching {
+                val cls = Class.forName(clsName, false, cl)
+                vivoNumDigitField = findField(cls, "mDigit")
+                vivoNumDigitTextField = findField(cls, "mDigitText")
+                vivoNumDigitField != null && vivoNumDigitTextField != null
+            }.getOrDefault(false)
+            if (ok) break
         }
         runCatching {
             val cls = Class.forName("com.android.keyguard.NumPadKey", false, cl)

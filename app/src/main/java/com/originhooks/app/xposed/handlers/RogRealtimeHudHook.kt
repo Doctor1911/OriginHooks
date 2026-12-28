@@ -162,7 +162,9 @@ class RogRealtimeHudHook(
     @Volatile private var batLevel: Int = -1
     @Volatile private var batTempC: Float = 0f
     @Volatile private var batVoltageMv: Int = 0
+    @Volatile private var batStatus: Int = -1
     @Volatile private var batCharging: Boolean = false
+    @Volatile private var chargingSignPositive: Boolean? = null
 
     private var gameModeObserverRegistered: Boolean = false
     private val gameModeObserver = object : ContentObserver(mainHandler) {
@@ -534,7 +536,7 @@ class RogRealtimeHudHook(
                 }
             }
         }.onFailure { err ->
-            module.log(Log.WARN, TAG, "FpsManager hook skipped: ${err.message}")
+            module.log(Log.INFO, TAG, "FpsManager not present (expected on OS 7): ${err.message}")
         }
     }
 
@@ -1100,6 +1102,8 @@ class RogRealtimeHudHook(
         enabled = false
         hudUserVisible = false
         inGameSession = false
+        batStatus = -1
+        chargingSignPositive = null
         GameCubeSidebarInjector.unregister(rogTileProvider.id)
         mainHandler.removeCallbacksAndMessages(null)
         workerHandler?.removeCallbacksAndMessages(null)
@@ -1177,6 +1181,7 @@ class RogRealtimeHudHook(
         }
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+        batStatus = status
         batFull = status == BatteryManager.BATTERY_STATUS_FULL
         batPlugged = plugged != 0
         batCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || (batFull && batPlugged)
@@ -1720,11 +1725,38 @@ class RogRealtimeHudHook(
         val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return (0f to 0)
         val rawNow = runCatching { bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) }.getOrDefault(0)
         if (rawNow == 0 || rawNow == Int.MIN_VALUE) return (0f to 0)
-        val absMa = if (abs(rawNow) > 25_000) abs(rawNow) / 1000 else abs(rawNow)
+        // Android Health HAL / BatteryManager.BATTERY_PROPERTY_CURRENT_NOW always reports in µA
+        // on API 29+ (OriginOS 5 & 6). Never skip /1000 for small values like -7000 µA (-7 mA)
+        // during bypass charging or trickle charging.
+        val absMaDouble = abs(rawNow.toLong()) / 1000.0
+        val absMa = absMaDouble.roundToInt()
+        if (absMa == 0) return (0f to 0)
         if (batFull && batPlugged && absMa < 5) return (0f to 0)
-        val signedMa = if (batCharging) absMa else -absMa
+        // Auto-calibrate kernel current sign polarity from unambiguous discharge/charge states
+        // so bypass charging / 100% discharge always shows negative current even if plugged in.
+        if (!batPlugged && batStatus == BatteryManager.BATTERY_STATUS_DISCHARGING && absMa >= 20) {
+            chargingSignPositive = rawNow < 0
+        } else if (
+            chargingSignPositive == null &&
+            batPlugged &&
+            batStatus == BatteryManager.BATTERY_STATUS_CHARGING &&
+            absMa >= 150
+        ) {
+            chargingSignPositive = rawNow > 0
+        }
+        val posMeansCharging = chargingSignPositive
+        val isReceivingCharge = when {
+            !batPlugged -> false
+            batStatus == BatteryManager.BATTERY_STATUS_DISCHARGING ||
+                batStatus == BatteryManager.BATTERY_STATUS_NOT_CHARGING -> false
+            posMeansCharging != null -> if (posMeansCharging) rawNow > 0 else rawNow < 0
+            batStatus == BatteryManager.BATTERY_STATUS_CHARGING -> true
+            else -> rawNow > 0
+        }
+        val signedMa = if (isReceivingCharge) absMa else -absMa
         val voltV = if (batVoltageMv > 0) batVoltageMv / 1000f else 3.85f
-        val watts = (signedMa / 1000f) * voltV
+        val signedMaPrecise = if (isReceivingCharge) absMaDouble.toFloat() else -absMaDouble.toFloat()
+        val watts = (signedMaPrecise / 1000f) * voltV
         return watts to signedMa
     }
 
@@ -2054,8 +2086,9 @@ class RogRealtimeHudHook(
             if (showPower) {
                 val pwr = formatPower()
                 val txt = if (pwr.isNotEmpty()) pwr else "0"
-                val bolt = if (data.batteryCharging && pwr.isNotEmpty()) "⚡" else ""
-                items.add(Triple("PWR", "$bolt$txt", if (data.batteryCharging) Color.parseColor("#00E676") else Color.WHITE))
+                val pwrCharging = data.currentMa > 0
+                val bolt = if (pwrCharging && pwr.isNotEmpty()) "⚡" else ""
+                items.add(Triple("PWR", "$bolt$txt", if (pwrCharging) Color.parseColor("#00E676") else Color.WHITE))
             }
             if (showRam) {
                 items.add(Triple("RAM", "${data.ramPercent}%", Color.WHITE))
@@ -2299,13 +2332,14 @@ class RogRealtimeHudHook(
                 )
             }
             if (showPower) {
-                val bolt = if (data.batteryCharging) "⚡" else ""
                 val pwr = formatPower()
+                val pwrCharging = data.currentMa > 0
+                val bolt = if (pwrCharging && pwr.isNotEmpty()) "⚡" else ""
                 drawRow(
                     "POWER",
                     if (pwr.isNotEmpty()) "$bolt$pwr" else "0",
                     "",
-                    if (data.batteryCharging) Color.parseColor("#00E676") else Color.WHITE,
+                    if (pwrCharging) Color.parseColor("#00E676") else Color.WHITE,
                     null,
                     accentColor(),
                 )
@@ -2403,7 +2437,8 @@ class RogRealtimeHudHook(
             if (showBattery) parts.add("${data.batteryPercent}%" to if (data.batteryCharging) Color.parseColor("#00E676") else Color.parseColor("#E5E7EB"))
             if (showPower) {
                 val pwr = formatPower()
-                if (pwr.isNotEmpty()) parts.add(pwr to if (data.batteryCharging) Color.parseColor("#00E676") else Color.parseColor("#E5E7EB"))
+                val pwrCharging = data.currentMa > 0
+                if (pwr.isNotEmpty()) parts.add(pwr to if (pwrCharging) Color.parseColor("#00E676") else Color.parseColor("#E5E7EB"))
             }
             if (showRam) parts.add("R:${data.ramPercent}%" to Color.parseColor("#CBD5E1"))
 

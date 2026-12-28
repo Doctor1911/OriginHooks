@@ -63,12 +63,18 @@ import com.originhooks.app.xposed.handlers.StatusBarDoubleTapHook
 import com.originhooks.app.xposed.handlers.CleanPackageInstallerHook
 import com.originhooks.app.xposed.handlers.CrtScreenOffHook
 import com.originhooks.app.xposed.handlers.GameCubeFiCustomHook
+import com.originhooks.app.xposed.handlers.freestyle.FreestyleControlCenterHook
+import com.originhooks.app.xposed.handlers.sysui.CenteredNotifClockHook
+import com.originhooks.app.xposed.handlers.sysui.MaterialNotificationsHook
+import com.originhooks.app.xposed.handlers.sysui.PopOutButtonsHook
+import com.originhooks.app.xposed.handlers.sysui.VolumeDialogStyleHook
 import com.originhooks.app.xposed.handlers.GameCubePanelTempsHook
 import com.originhooks.app.xposed.handlers.GameCubePerfStatsHook
 import com.originhooks.app.xposed.handlers.GameCubeSrCustomHook
 import com.originhooks.app.xposed.handlers.GameCubeUnlockHook
 import com.originhooks.app.xposed.handlers.DualSimSignalStackHook
 import com.originhooks.app.xposed.handlers.AodMusicCoverHook
+import com.originhooks.app.xposed.handlers.CustomFingerprintIconHook
 import com.originhooks.app.xposed.handlers.ExtinguishGameCubeHook
 import com.originhooks.app.xposed.handlers.ExtinguishSystemHook
 import com.originhooks.app.xposed.handlers.ExtinguishUiHook
@@ -77,6 +83,7 @@ import com.originhooks.app.xposed.handlers.IslandLauncherHook
 import com.originhooks.app.xposed.handlers.LauncherGenieAnimHook
 import com.originhooks.app.xposed.handlers.IslandLyricStripHook
 import com.originhooks.app.xposed.handlers.IslandSystemEventsHook
+import com.originhooks.app.xposed.handlers.KeyguardBouncerElasticHook
 import com.originhooks.app.xposed.handlers.KsuHideJailbreakHook
 import com.originhooks.app.xposed.handlers.LsposedIslandHook
 import com.originhooks.app.xposed.handlers.MusicCoverFlipHook
@@ -125,6 +132,10 @@ class OriginHooksModule : XposedModule() {
     private var loadedPackageClassLoader: ClassLoader? = null
     @Volatile
     private var loadedAppInfo: ApplicationInfo? = null
+    @Volatile
+    private var fingerprintUiClassLoader: ClassLoader? = null
+    @Volatile
+    private var fingerprintUiAppInfo: ApplicationInfo? = null
     private val discoveredSystemUiPluginClassLoaders: MutableSet<ClassLoader> =
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     private val discoveredMusicWidgetClassLoaders: MutableMap<ClassLoader, String> =
@@ -188,6 +199,7 @@ class OriginHooksModule : XposedModule() {
     private var lsposedIslandHook: LsposedIslandHook? = null
     private var notificationGapFixHook: NotificationGapFixHook? = null
     private var musicCoverFlipHook: MusicCoverFlipHook? = null
+    private var keyguardElasticHook: KeyguardBouncerElasticHook? = null
     private var musicPlayPanelHook: MusicPlayPanelHook? = null
     private var islandMusicWaveRealHook: IslandMusicWaveRealHook? = null
     private var safeMediaVolumeHook: SafeMediaVolumeUnlockHook? = null
@@ -201,7 +213,14 @@ class OriginHooksModule : XposedModule() {
     private var islandSystemEventsHook: IslandSystemEventsHook? = null
     private var islandLauncherHook: IslandLauncherHook? = null
     private var launcherGenieAnimHook: LauncherGenieAnimHook? = null
+    private var centeredNotifClockHook: CenteredNotifClockHook? = null
+    private var materialNotificationsHook: MaterialNotificationsHook? = null
+    private var volumeDialogStyleHook: VolumeDialogStyleHook? = null
+    private var popOutButtonsSystemHook: PopOutButtonsHook? = null
+    private var popOutButtonsSysUiHook: PopOutButtonsHook? = null
+    private var freestyleControlCenterHook: FreestyleControlCenterHook? = null
     private var aodMusicCoverHook: AodMusicCoverHook? = null
+    private var customFingerprintIconHook: CustomFingerprintIconHook? = null
 
     private val diagPrefListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         if (key == HookPreferences.KEY_DIAG_PROBE_REQUEST) {
@@ -257,6 +276,7 @@ class OriginHooksModule : XposedModule() {
         keepAccessibilityHook?.onRemotePrefsChanged(key)
         disableHdrBoostHook?.onRemotePrefsChanged(key)
         randomPinPadHook?.onRemotePrefsChanged(key)
+        keyguardElasticHook?.onRemotePrefsChanged(key)
         statusBarDoubleTapHook?.onRemotePrefsChanged(key)
         cleanPackageInstallerHook?.onRemotePrefsChanged(key)
         systemFontHook?.onRemotePrefsChanged(key)
@@ -276,7 +296,14 @@ class OriginHooksModule : XposedModule() {
         islandSystemEventsHook?.onRemotePrefsChanged(key)
         islandLauncherHook?.onRemotePrefsChanged(key)
         launcherGenieAnimHook?.onRemotePrefsChanged(key)
+        centeredNotifClockHook?.onRemotePrefsChanged(key)
+        materialNotificationsHook?.onRemotePrefsChanged(key)
+        volumeDialogStyleHook?.onRemotePrefsChanged(key)
+        popOutButtonsSystemHook?.onRemotePrefsChanged(key)
+        popOutButtonsSysUiHook?.onRemotePrefsChanged(key)
+        freestyleControlCenterHook?.onRemotePrefsChanged(key)
         aodMusicCoverHook?.onRemotePrefsChanged(key)
+        customFingerprintIconHook?.onRemotePrefsChanged(key)
     }
 
     private fun ensureRemotePrefs(): SharedPreferences? {
@@ -381,6 +408,9 @@ class OriginHooksModule : XposedModule() {
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN) ||
             param.processName == FeatureRegistry.PKG_VIVO_MUSIC_WIDGET ||
             param.processName == FeatureRegistry.PKG_VIVO_AOD ||
+            param.processName == FeatureRegistry.PKG_VIVO_FINGERPRINTUI ||
+            param.processName == FeatureRegistry.PROC_VIVO_BIOMETRICS ||
+            param.processName.startsWith("${FeatureRegistry.PROC_VIVO_BIOMETRICS}:") ||
             param.processName == FeatureRegistry.PKG_BBK_LAUNCHER ||
             param.processName == FeatureRegistry.PKG_VIVO_SMARTSHOT ||
             param.processName == FeatureRegistry.PKG_VIVO_UPSLIDE ||
@@ -410,6 +440,24 @@ class OriginHooksModule : XposedModule() {
         super.onPackageLoaded(param)
         HookDiagnosticTracker.registerClassLoader(param.defaultClassLoader)
         if (!param.isFirstPackage) {
+            if (param.packageName == FeatureRegistry.PKG_VIVO_FINGERPRINTUI) {
+                if (loadedPackageName == null) {
+                    loadedPackageName = param.packageName
+                    loadedPackageClassLoader = param.defaultClassLoader
+                    loadedAppInfo = param.applicationInfo
+                }
+                HookDiagnosticTracker.recordPackageLoaded(param.packageName)
+                if (!shouldListenPrefs) {
+                    attachRemotePrefs(registerSystemListener = true)
+                } else {
+                    ensureRemotePrefs()
+                }
+                installFingerprintUiHooks(param.defaultClassLoader, param.applicationInfo, savedState = null)
+                HookDiagnosticTracker.scheduleCheckinAsync({
+                    runCatching { ensureRemotePrefs()?.all?.size ?: -1 }.getOrDefault(-1)
+                })
+                return
+            }
             applySystemUiPluginHooks(param.defaultClassLoader)
             return
         }
@@ -442,10 +490,12 @@ class OriginHooksModule : XposedModule() {
         prefListenerRegistered = false
         diagListenerRegistered = false
         touchDotHook?.cleanupForHotReload()
+        forceStopHook?.cleanupForHotReload()
         autoEnableShowTouchesHook?.cleanupForHotReload()
         ctsFrameworkHook?.cleanupForHotReload()
         customStatusBarHook?.cleanupForHotReload()
         randomPinPadHook?.cleanupForHotReload()
+        keyguardElasticHook?.cleanupForHotReload()
         statusBarDoubleTapHook?.cleanupForHotReload()
         flashNotifHook?.cleanupForHotReload()
         autoBypassChargeHook?.cleanupForHotReload()
@@ -471,13 +521,21 @@ class OriginHooksModule : XposedModule() {
         islandSystemEventsHook?.cleanupForHotReload()
         islandLauncherHook?.cleanupForHotReload()
         launcherGenieAnimHook?.cleanupForHotReload()
+        centeredNotifClockHook?.cleanupForHotReload()
+        materialNotificationsHook?.cleanupForHotReload()
+        volumeDialogStyleHook?.cleanupForHotReload()
+        popOutButtonsSystemHook?.cleanupForHotReload()
+        popOutButtonsSysUiHook?.cleanupForHotReload()
+        freestyleControlCenterHook?.cleanupForHotReload()
         aodMusicCoverHook?.cleanupForHotReload()
+        customFingerprintIconHook?.cleanupForHotReload()
         islandAllAppsHook?.cleanupForHotReload()
         islandSpringAnimHook?.cleanupForHotReload()
         chatBubblesSystemHook?.cleanupForHotReload()
         chatBubblesSystemUiHook?.cleanupForHotReload()
         hideRotationSuggestionHook?.cleanupForHotReload()
         hideDeviceAdminsHook?.cleanupForHotReload()
+        vivoPrivacyControlHook?.cleanupForHotReload()
         corePatchHook?.cleanupForHotReload()
         installerLockerHook?.cleanupForHotReload()
 
@@ -488,6 +546,8 @@ class OriginHooksModule : XposedModule() {
         loadedPackageName?.let { saved["pkg_name"] = it }
         loadedPackageClassLoader?.let { saved["pkg_cl"] = it }
         loadedAppInfo?.let { saved["app_info"] = it }
+        fingerprintUiClassLoader?.let { saved["fpui_cl"] = it }
+        fingerprintUiAppInfo?.let { saved["fpui_app_info"] = it }
         synchronized(discoveredSystemUiPluginClassLoaders) {
             if (discoveredSystemUiPluginClassLoaders.isNotEmpty()) {
                 saved["sysui_plugin_cls"] = discoveredSystemUiPluginClassLoaders.toList()
@@ -513,6 +573,8 @@ class OriginHooksModule : XposedModule() {
         customStatusBarHook?.exportState(saved)
         systemFontHook?.exportState(saved)
         extinguishSystemHook?.exportState(saved)
+        customFingerprintIconHook?.exportState(saved)
+        volumeDialogStyleHook?.exportState(saved)
         param.setSavedInstanceState(saved)
         return true
     }
@@ -549,6 +611,9 @@ class OriginHooksModule : XposedModule() {
             pkgName == FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN ||
             pkgName == FeatureRegistry.PKG_VIVO_MUSIC_WIDGET ||
             pkgName == FeatureRegistry.PKG_VIVO_AOD ||
+            pkgName == FeatureRegistry.PKG_VIVO_FINGERPRINTUI ||
+            procName == FeatureRegistry.PROC_VIVO_BIOMETRICS ||
+            procName.startsWith("${FeatureRegistry.PROC_VIVO_BIOMETRICS}:") ||
             pkgName == FeatureRegistry.PKG_BBK_LAUNCHER ||
             pkgName == FeatureRegistry.PKG_VIVO_SMARTSHOT ||
             pkgName == FeatureRegistry.PKG_VIVO_UPSLIDE ||
@@ -564,7 +629,23 @@ class OriginHooksModule : XposedModule() {
         } else if (pkgName != null) {
             HookDiagnosticTracker.registerClassLoader(pkgCl)
             installPackageHooks(pkgName, pkgCl, appInfo, procName.ifEmpty { pkgName }, saved)
+            if (pkgName != FeatureRegistry.PKG_VIVO_FINGERPRINTUI) {
+                (saved?.get("fpui_cl") as? ClassLoader)?.let { fpuiCl ->
+                    val fpuiAppInfo = saved["fpui_app_info"] as? ApplicationInfo
+                    HookDiagnosticTracker.registerClassLoader(fpuiCl)
+                    installFingerprintUiHooks(fpuiCl, fpuiAppInfo, saved)
+                }
+            }
             if (!(pkgName == FeatureRegistry.PKG_VIVO_GAMECUBE && procName.endsWith(":daemon"))) {
+                HookDiagnosticTracker.scheduleCheckinAsync({
+                    runCatching { ensureRemotePrefs()?.all?.size ?: -1 }.getOrDefault(-1)
+                }, delayMs = 800L)
+            }
+        } else {
+            (saved?.get("fpui_cl") as? ClassLoader)?.let { fpuiCl ->
+                val fpuiAppInfo = saved["fpui_app_info"] as? ApplicationInfo
+                HookDiagnosticTracker.registerClassLoader(fpuiCl)
+                installFingerprintUiHooks(fpuiCl, fpuiAppInfo, saved)
                 HookDiagnosticTracker.scheduleCheckinAsync({
                     runCatching { ensureRemotePrefs()?.all?.size ?: -1 }.getOrDefault(-1)
                 }, delayMs = 800L)
@@ -789,6 +870,27 @@ class OriginHooksModule : XposedModule() {
             if (savedState != null) extHook.restoreState(savedState)
             extHook.install(classLoader)
         }
+
+        runHookInstall(FeatureRegistry.FEATURE_POP_OUT_BUTTONS) { m ->
+            val popOutHook = PopOutButtonsHook(m) { ensureRemotePrefs() }
+            popOutButtonsSystemHook = popOutHook
+            popOutHook.installSystemServer(classLoader)
+        }
+    }
+
+    private fun installFingerprintUiHooks(
+        cl: ClassLoader,
+        appInfo: ApplicationInfo?,
+        savedState: Map<*, *>?,
+    ) {
+        fingerprintUiClassLoader = cl
+        if (appInfo != null) fingerprintUiAppInfo = appInfo
+        runHookInstall(FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON) { m ->
+            val fpHook = CustomFingerprintIconHook(m) { ensureRemotePrefs() }
+            customFingerprintIconHook = fpHook
+            fpHook.install(cl, appInfo)
+            if (savedState != null) fpHook.restoreState(savedState)
+        }
     }
 
     private fun installPackageHooks(
@@ -933,6 +1035,38 @@ class OriginHooksModule : XposedModule() {
                         extinguishUiHook = extUiHook
                         extUiHook.install(cl)
                     }
+
+                    runHookInstall(FeatureRegistry.FEATURE_POP_OUT_BUTTONS) { m ->
+                        val popOutUi = PopOutButtonsHook(m) { ensureRemotePrefs() }
+                        popOutButtonsSysUiHook = popOutUi
+                        popOutUi.installSystemUi()
+                    }
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK) { m ->
+                    val clockHook = CenteredNotifClockHook(m) { ensureRemotePrefs() }
+                    centeredNotifClockHook = clockHook
+                    clockHook.installSystemUi()
+                    clockHook.installPlugin(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS) { m ->
+                    val matNotifHook = MaterialNotificationsHook(m) { ensureRemotePrefs() }
+                    materialNotificationsHook = matNotifHook
+                    matNotifHook.install(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_AOSP_VOLUME_BAR) { m ->
+                    val volHook = VolumeDialogStyleHook(m) { ensureRemotePrefs() }
+                    volumeDialogStyleHook = volHook
+                    if (savedState != null) volHook.restoreState(savedState)
+                    volHook.install(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER) { m ->
+                    val fsHook = FreestyleControlCenterHook(m) { ensureRemotePrefs() }
+                    freestyleControlCenterHook = fsHook
+                    fsHook.installSystemUi(cl)
                 }
 
                 listenForSystemUiPluginClassLoader()
@@ -979,6 +1113,12 @@ class OriginHooksModule : XposedModule() {
                     val pinHook = RandomPinPadHook(m) { ensureRemotePrefs() }
                     randomPinPadHook = pinHook
                     pinHook.install(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_KEYGUARD_ELASTIC_BOUNCER) { m ->
+                    val elasticHook = KeyguardBouncerElasticHook(m) { ensureRemotePrefs() }
+                    keyguardElasticHook = elasticHook
+                    elasticHook.install(cl)
                 }
 
                 runHookInstall(FeatureRegistry.FEATURE_STATUS_BAR_DOUBLE_TAP) { m ->
@@ -1131,6 +1271,10 @@ class OriginHooksModule : XposedModule() {
                     aodHook.installAod(cl)
                 }
             }
+            FeatureRegistry.PKG_VIVO_FINGERPRINTUI -> {
+                val cl = classLoader ?: return
+                installFingerprintUiHooks(cl, appInfo, savedState)
+            }
             FeatureRegistry.PKG_VIVO_MUSIC_WIDGET -> {
                 val cl = classLoader ?: return
                 runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
@@ -1224,7 +1368,7 @@ class OriginHooksModule : XposedModule() {
 
                     val srHook = GameCubeSrCustomHook(m) { ensureRemotePrefs() }
                     gameCubeSrCustomHook = srHook
-                    srHook.install(cl)
+                    srHook.install(cl, appInfo)
                 }
                 runHookInstall(FeatureRegistry.FEATURE_GAMECUBE_PANEL_TEMPS) { m ->
                     val tempsHook = GameCubePanelTempsHook(m) { ensureRemotePrefs() }
@@ -1275,6 +1419,8 @@ class OriginHooksModule : XposedModule() {
         aodMusicCoverHook?.installKeyguardPlugin(pluginCl)
         musicCoverFlipHook?.install(pluginCl)
         powerMenuHook?.install(pluginCl)
+        centeredNotifClockHook?.installPlugin(pluginCl)
+        freestyleControlCenterHook?.installPlugin(pluginCl)
     }
 
     private fun applyMusicWidgetPluginHooks(pluginCl: ClassLoader, dexPath: String?) {

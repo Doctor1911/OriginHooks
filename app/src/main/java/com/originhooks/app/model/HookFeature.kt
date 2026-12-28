@@ -5,6 +5,7 @@ import com.originhooks.app.ui.AppStrings
 enum class FeatureCategory {
     UI_STATUSBAR,
     ISLAND,
+    LAUNCHER,
     GAMES,
     SYSTEM_NETWORK,
     CN_RESTRICTIONS,
@@ -16,6 +17,7 @@ enum class FeatureBadge {
     NONE,
     NEW,
     FIX,
+    TEST,
 }
 
 data class HookFeature(

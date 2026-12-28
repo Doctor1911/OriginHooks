@@ -1011,8 +1011,14 @@ private object MusicWaveCapture {
     private var lastReopenAt = 0L
     private var appContext: android.content.Context? = null
     private var watchdogStarted = false
+    private const val AGC_INITIAL = 14f
+    private const val AGC_MIN = 4.5f
+    private const val AGC_DECAY = 0.978f
+    private const val NOISE_FLOOR = 0.8f
+    private const val SILENCE_THRESHOLD = 0.6f
+
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val agcHolder = floatArrayOf(24f)
+    private val agcHolder = floatArrayOf(AGC_INITIAL)
 
     private data class CaptureConfig(
         val count: Int,
@@ -1043,7 +1049,7 @@ private object MusicWaveCapture {
             if (old.count == safeCount && old.frequencies.contentEquals(safeFreqs)) return
             config = createConfig(safeCount, safeFreqs)
             bands = FloatArray(safeCount)
-            agcHolder[0] = 24f
+            agcHolder[0] = AGC_INITIAL
             feed.clear(safeCount)
         }
     }
@@ -1095,6 +1101,7 @@ private object MusicWaveCapture {
             viz = null
             session = -1
             sessionCursor = 0
+            agcHolder[0] = AGC_INITIAL
             feed.clear(config.count)
             frames = 0L
             lastCallbackAt = 0L
@@ -1190,8 +1197,9 @@ private object MusicWaveCapture {
         }
         runCatching { v.captureSize = Visualizer.getCaptureSizeRange()[1] }
         runCatching {
-            // SCALING_MODE_NORMALIZED (API 31+)
-            v.javaClass.getMethod("setScalingMode", Int::class.javaPrimitiveType).invoke(v, 1)
+            // SCALING_MODE_NORMALIZED (0) normalizes capture independently of playback volume;
+            // passing 1 was SCALING_MODE_AS_PLAYED, which crushed FFT amplitude at low volume.
+            v.scalingMode = Visualizer.SCALING_MODE_NORMALIZED
         }
         val res = runCatching {
             v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
@@ -1222,8 +1230,9 @@ private object MusicWaveCapture {
         lastCallbackAt = now
         lastSoundAt = 0L
         backoff = 400L
-        agcHolder[0] = 24f
-        logSink?.invoke("visualizer opened session=$s size=${v.captureSize}")
+        agcHolder[0] = AGC_INITIAL
+        val scaling = runCatching { v.scalingMode }.getOrDefault(-1)
+        logSink?.invoke("visualizer opened session=$s size=${v.captureSize} scaling=$scaling")
     }
 
     private fun onOpenFailed(s: Int, e: Throwable) {
@@ -1273,9 +1282,9 @@ private object MusicWaveCapture {
             val s = max(1, Math.ceil(b0.toDouble()).toInt())
             val e = min(bins - 1, Math.floor(b1.toDouble()).toInt())
             val gain = MusicWaveTuning.tilt(j, count)
-            if (e < s) {
+            val rawMag = if (e < s) {
                 val mid = max(1, min(bins - 1, ((b0 + b1) / 2f).toInt()))
-                scratch[j] = mags[mid] * gain
+                mags[mid]
             } else {
                 var sum = 0f
                 var cnt = 0
@@ -1285,14 +1294,18 @@ private object MusicWaveCapture {
                     cnt++
                     k++
                 }
-                scratch[j] = (if (cnt > 0) sum / cnt else 0f) * gain
+                if (cnt > 0) sum / cnt else 0f
             }
-            if (scratch[j] > frameMax) frameMax = scratch[j]
+            // Subtract ~1-LSB FFT quantization floor before tilt so low-volume AGC boost
+            // does not lift silent high-frequency bands into a flat wall.
+            val eff = max(0f, rawMag - NOISE_FLOOR) * gain
+            scratch[j] = eff
+            if (eff > frameMax) frameMax = eff
         }
         val now = System.currentTimeMillis()
         lastCallbackAt = now
         frames++
-        if (frameMax < 1.5f) {
+        if (frameMax < SILENCE_THRESHOLD) {
             synchronized(this) {
                 if (bands.size != count) bands = FloatArray(count)
                 for (j in 0 until count) bands[j] *= 0.55f
@@ -1301,14 +1314,14 @@ private object MusicWaveCapture {
             return
         }
         lastSoundAt = now
-        val agc = max(frameMax, agcHolder[0] * 0.985f)
+        val agc = max(frameMax, agcHolder[0] * AGC_DECAY)
         agcHolder[0] = agc
-        val norm = max(agc, 24f)
+        val norm = max(agc, AGC_MIN)
         synchronized(this) {
             if (bands.size != count) bands = FloatArray(count)
             for (j in 0 until count) {
                 val x = min(1f, scratch[j] / norm)
-                bands[j] = Math.pow(x.toDouble(), 0.75).toFloat()
+                bands[j] = Math.pow(x.toDouble(), 0.72).toFloat()
             }
             feed.set(bands)
         }

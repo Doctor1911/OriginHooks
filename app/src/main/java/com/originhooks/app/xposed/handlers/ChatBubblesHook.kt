@@ -56,6 +56,24 @@ class ChatBubblesSystemHook(
     @Volatile private var recordGetNotifMethod: Method? = null
     @Volatile private var recordSetAllowBubbleMethod: Method? = null
     @Volatile private var recordIsFlagBubbleRemovedMethod: Method? = null
+    @Volatile private var pendingSyncDesired: Int? = null
+    @Volatile private var bootSyncRetries: Int = 0
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val bootSyncRunnable = object : Runnable {
+        override fun run() {
+            val desired = pendingSyncDesired ?: return
+            if (writeGlobalBubbleSetting(desired, quietOnFailure = bootSyncRetries < MAX_BOOT_SYNC_RETRIES)) {
+                pendingSyncDesired = null
+                bootSyncRetries = 0
+                return
+            }
+            if (bootSyncRetries < MAX_BOOT_SYNC_RETRIES) {
+                bootSyncRetries++
+                mainHandler.postDelayed(this, BOOT_SYNC_RETRY_MS)
+            }
+        }
+    }
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     fun install(classLoader: ClassLoader) {
@@ -75,6 +93,9 @@ class ChatBubblesSystemHook(
 
     fun cleanupForHotReload() {
         enabled = false
+        pendingSyncDesired = null
+        bootSyncRetries = 0
+        mainHandler.removeCallbacksAndMessages(null)
         prefsHelperInstance = null
         prefsHelperContextField = null
         updateBubblesEnabledMethod = null
@@ -308,27 +329,58 @@ class ChatBubblesSystemHook(
         if (!enabled) return
         val desired = if (mode == HookPreferences.BUBBLE_MODE_OFF) 0 else 1
         forcedBubblesOff = (desired == 0)
-        writeGlobalBubbleSetting(desired)
+        scheduleOrWriteGlobalBubbleSetting(desired)
+    }
+
+    private fun scheduleOrWriteGlobalBubbleSetting(desired: Int) {
+        mainHandler.removeCallbacks(bootSyncRunnable)
+        pendingSyncDesired = desired
+        bootSyncRetries = 0
+        if (writeGlobalBubbleSetting(desired, quietOnFailure = true)) {
+            pendingSyncDesired = null
+        } else {
+            bootSyncRetries = 1
+            mainHandler.postDelayed(bootSyncRunnable, BOOT_SYNC_RETRY_MS)
+        }
     }
 
     @SuppressLint("PrivateApi")
-    private fun writeGlobalBubbleSetting(desired: Int) {
+    private fun isActivityManagerReady(): Boolean = runCatching {
+        Class.forName("android.app.ActivityManager")
+            .getMethod("getService")
+            .invoke(null) != null
+    }.getOrDefault(false)
+
+    @SuppressLint("PrivateApi")
+    private fun writeGlobalBubbleSetting(desired: Int, quietOnFailure: Boolean = false): Boolean {
+        if (!isActivityManagerReady()) return false
         val ph = prefsHelperInstance
         val ctx = runCatching {
             (ph?.let { prefsHelperContextField?.get(it) as? Context }) ?: run {
                 val at = Class.forName("android.app.ActivityThread")
-                at.getMethod("currentApplication").invoke(null) as? Context
+                (at.getMethod("currentApplication").invoke(null) as? Context) ?: run {
+                    val cur = at.getMethod("currentActivityThread").invoke(null)
+                    at.getMethod("getSystemContext").invoke(cur) as? Context
+                }
             }
-        }.getOrNull() ?: return
+        }.getOrNull() ?: return false
 
         val token = Binder.clearCallingIdentity()
-        try {
-            Settings.Secure.putInt(ctx.contentResolver, "notification_bubbles", desired)
+        return try {
+            val current = runCatching {
+                Settings.Secure.getInt(ctx.contentResolver, "notification_bubbles", -1)
+            }.getOrDefault(-1)
+            if (current != desired) {
+                Settings.Secure.putInt(ctx.contentResolver, "notification_bubbles", desired)
+            }
             if (ph != null) {
                 runCatching { updateBubblesEnabledMethod?.invoke(ph) }
             }
+            true
         } catch (err: Throwable) {
-            module.log(Log.WARN, TAG, "Failed to sync notification_bubbles=$desired: ${err.message}")
+            val level = if (quietOnFailure) Log.INFO else Log.WARN
+            module.log(level, TAG, "Failed to sync notification_bubbles=$desired: ${err.message}")
+            false
         } finally {
             Binder.restoreCallingIdentity(token)
         }
@@ -346,6 +398,8 @@ class ChatBubblesSystemHook(
 
     companion object {
         private const val TAG = "OriginHooks/ChatBubbles"
+        private const val BOOT_SYNC_RETRY_MS = 4_000L
+        private const val MAX_BOOT_SYNC_RETRIES = 15
         private const val BUBBLE_PREFERENCE_NONE = 0
         private const val BUBBLE_PREFERENCE_ALL = 1
         private const val BUBBLE_PREFERENCE_SELECTED = 2

@@ -98,6 +98,7 @@ fun AutoBypassChargeSettingsScreen(
     var cutoffMode by remember { mutableStateOf(HookPreferences.getBypassCutoffMode(context, service)) }
     var normalFullAction by remember { mutableStateOf(HookPreferences.getBypassNormalFullAction(context, service)) }
     var linkNativeSwitch by remember { mutableStateOf(HookPreferences.isBypassLinkNativeSwitch(context, service)) }
+    var linkNativeImmediate by remember { mutableStateOf(HookPreferences.isBypassLinkNativeImmediate(context, service)) }
     var linkNativeTarget by remember { mutableIntStateOf(HookPreferences.getBypassLinkNativeTarget(context, service)) }
     var rules by remember { mutableStateOf(HookPreferences.getBypassScheduleRules(context, service)) }
     var editingRule by remember { mutableStateOf<BypassScheduleRule?>(null) }
@@ -332,14 +333,13 @@ fun AutoBypassChargeSettingsScreen(
                         Slider(
                             value = resumeDelta.toFloat(),
                             onValueChange = { raw ->
-                                val next = raw.roundToInt().coerceIn(1, 10)
+                                val next = raw.roundToInt().coerceIn(1, 30)
                                 if (next != resumeDelta) {
                                     resumeDelta = next
                                     HookPreferences.setBypassResumeDelta(context, service, next)
                                 }
                             },
-                            valueRange = 1f..10f,
-                            steps = 8,
+                            valueRange = 1f..30f,
                         )
                     }
                 }
@@ -359,46 +359,68 @@ fun AutoBypassChargeSettingsScreen(
                     )
                     if (linkNativeSwitch) {
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                        BypassModeOptionRow(
+                            title = strings.bypassLinkNativeModeImmediateTitle,
+                            summary = strings.bypassLinkNativeModeImmediateDesc,
+                            selected = linkNativeImmediate,
+                            onClick = {
+                                linkNativeImmediate = true
+                                HookPreferences.setBypassLinkNativeImmediate(context, service, true)
+                            },
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        BypassModeOptionRow(
+                            title = strings.bypassLinkNativeModeThresholdTitle,
+                            summary = strings.bypassLinkNativeModeThresholdDesc,
+                            selected = !linkNativeImmediate,
+                            onClick = {
+                                linkNativeImmediate = false
+                                HookPreferences.setBypassLinkNativeImmediate(context, service, false)
+                            },
+                        )
+                        if (!linkNativeImmediate) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                             ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = strings.bypassLinkNativeTargetTitle,
+                                        style = MiuixTheme.textStyles.body1,
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "$linkNativeTarget%",
+                                        style = MiuixTheme.textStyles.body2,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.primary,
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = strings.bypassLinkNativeTargetTitle,
-                                    style = MiuixTheme.textStyles.body1,
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "$linkNativeTarget%",
+                                    text = strings.bypassLinkNativeTargetDesc,
                                     style = MiuixTheme.textStyles.body2,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MiuixTheme.colorScheme.primary,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Slider(
+                                    value = linkNativeTarget.toFloat().coerceIn(50f, 70f),
+                                    onValueChange = { raw ->
+                                        val next = raw.roundToInt().coerceIn(50, 70)
+                                        if (next != linkNativeTarget) {
+                                            linkNativeTarget = next
+                                            HookPreferences.setBypassLinkNativeTarget(context, service, next)
+                                        }
+                                    },
+                                    valueRange = 50f..70f,
                                 )
                             }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = strings.bypassLinkNativeTargetDesc,
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Slider(
-                                value = linkNativeTarget.toFloat(),
-                                onValueChange = { raw ->
-                                    val next = raw.roundToInt().coerceIn(50, 80)
-                                    if (next != linkNativeTarget) {
-                                        linkNativeTarget = next
-                                        HookPreferences.setBypassLinkNativeTarget(context, service, next)
-                                    }
-                                },
-                                valueRange = 50f..80f,
-                            )
                         }
                     }
                 }
@@ -850,10 +872,9 @@ private fun BypassRuleEditorDialog(
                     )
                 }
                 Slider(
-                    value = resumeDelta.toFloat(),
-                    onValueChange = { resumeDelta = it.roundToInt().coerceIn(1, 10) },
-                    valueRange = 1f..10f,
-                    steps = 8,
+                    value = resumeDelta.toFloat().coerceIn(1f, 30f),
+                    onValueChange = { resumeDelta = it.roundToInt().coerceIn(1, 30) },
+                    valueRange = 1f..30f,
                 )
             }
 

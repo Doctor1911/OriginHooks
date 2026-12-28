@@ -2,7 +2,19 @@ package com.originhooks.app.xposed.handlers
 
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
+import android.view.View
+import android.view.animation.PathInterpolator
+import android.widget.ImageView
+import android.widget.TextView
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
@@ -34,6 +46,7 @@ class IslandSpringAnimHook(
 
     @Volatile private var featureEnabled: Boolean = false
     @Volatile private var springEnabled: Boolean = true
+    @Volatile private var contentSwitchAnimEnabled: Boolean = true
     @Volatile private var preset: String = HookPreferences.ISLAND_SPRING_OS7
     @Volatile private var springSpeedPct: Int = 100
     @Volatile private var springBouncePct: Int = 100
@@ -42,6 +55,17 @@ class IslandSpringAnimHook(
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     private val hookedCapsuleClasses: MutableSet<Class<*>> =
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val hookedContentClasses: MutableSet<Class<*>> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val animatedContentViews: MutableSet<View> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val lastTextByView: MutableMap<View, String> =
+        Collections.synchronizedMap(WeakHashMap())
+    private val lastAnimMsByView: MutableMap<View, Long> =
+        Collections.synchronizedMap(WeakHashMap())
+    private val lastIconSigByView: MutableMap<View, Int> =
+        Collections.synchronizedMap(WeakHashMap())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val loadClassHookInstalled = AtomicBoolean(false)
 
     private val fieldCache = Collections.synchronizedMap(HashMap<String, Field?>())
@@ -55,6 +79,28 @@ class IslandSpringAnimHook(
     fun cleanupForHotReload() {
         featureEnabled = false
         springEnabled = false
+        contentSwitchAnimEnabled = false
+        val views = synchronized(animatedContentViews) { animatedContentViews.toList() }
+        val resetBlock = {
+            for (v in views) {
+                runCatching {
+                    v.animate().cancel()
+                    v.alpha = 1f
+                    v.scaleX = 1f
+                    v.scaleY = 1f
+                    v.translationY = 0f
+                }
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            resetBlock()
+        } else {
+            mainHandler.post(resetBlock)
+        }
+        animatedContentViews.clear()
+        lastTextByView.clear()
+        lastAnimMsByView.clear()
+        lastIconSigByView.clear()
         fieldCache.clear()
         methodCache.clear()
     }
@@ -63,6 +109,7 @@ class IslandSpringAnimHook(
         if (key == null ||
             key == enabledKey ||
             key == HookPreferences.KEY_ISLAND_OS7_SPRING ||
+            key == HookPreferences.KEY_ISLAND_CONTENT_SWITCH_ANIM ||
             key == HookPreferences.KEY_ISLAND_SPRING_PRESET ||
             key == HookPreferences.KEY_ISLAND_SPRING_SPEED ||
             key == HookPreferences.KEY_ISLAND_SPRING_BOUNCE
@@ -81,6 +128,9 @@ class IslandSpringAnimHook(
         springEnabled = runCatching {
             prefs.getBoolean(HookPreferences.KEY_ISLAND_OS7_SPRING, true)
         }.getOrDefault(true)
+        contentSwitchAnimEnabled = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_ISLAND_CONTENT_SWITCH_ANIM, true)
+        }.getOrDefault(true)
         preset = runCatching {
             prefs.getString(HookPreferences.KEY_ISLAND_SPRING_PRESET, HookPreferences.ISLAND_SPRING_OS7)
         }.getOrNull().takeIf {
@@ -98,6 +148,8 @@ class IslandSpringAnimHook(
 
     private fun isActive(): Boolean = featureEnabled && springEnabled
 
+    private fun isContentSwitchActive(): Boolean = featureEnabled && contentSwitchAnimEnabled
+
     private fun tryHookIn(cl: ClassLoader) {
         runCatching {
             val cfgCls = Class.forName(CLASS_ISLAND_ANIM_CONFIGS, false, cl)
@@ -107,6 +159,251 @@ class IslandSpringAnimHook(
             val capCls = Class.forName(CLASS_DYNAMIC_CAPSULE, false, cl)
             hookDynamicCapsuleClass(capCls)
         }
+        runCatching {
+            val tvCls = Class.forName(CLASS_ISLAND_TEXT_VIEW, false, cl)
+            hookIslandTextView(tvCls)
+        }
+        runCatching {
+            val ivCls = Class.forName(CLASS_ISLAND_IMAGE_VIEW, false, cl)
+            hookIslandImageView(ivCls)
+        }
+    }
+
+    /**
+     * OriginOS 7 `IslandTextSwitcher` backport for OS 5 & OS 6:
+     * Hooks `com.vivo.island.widget.IslandTextView.setContent(CharSequence)` to animate
+     * real text updates (track changes, notification title updates) with a crisp upward
+     * slide + fade morph. Automatically skips OS 7 native `IslandTextSwitcher` children,
+     * active chronometers (`mRunning == true`), and first-bind / identical text calls.
+     */
+    private fun hookIslandTextView(tvCls: Class<*>) {
+        if (!hookedContentClasses.add(tvCls)) return
+        var hooked = 0
+        for (m in tvCls.declaredMethods) {
+            val isSetContent = m.name == "setContent" && m.parameterCount == 1
+            val isSetText = m.name == "setText" && m.parameterCount == 2 &&
+                m.parameterTypes[0] == CharSequence::class.java
+            if (isSetContent || isSetText) {
+                m.isAccessible = true
+                module.hook(m)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val view = chain.thisObject as? TextView
+                        val incoming = (chain.getArg(0) as? CharSequence)?.toString()?.trim().orEmpty()
+                        val res = chain.proceed()
+                        if (view != null && isContentSwitchActive()) {
+                            maybeAnimateIslandText(view, incoming)
+                        }
+                        res
+                    }
+                hooked++
+            }
+        }
+        if (hooked > 0) {
+            module.log(Log.INFO, TAG, "Hooked IslandTextView OS 7 content morph ($hooked methods)")
+        }
+    }
+
+    /**
+     * OriginOS 7 `IslandImageSwitcher` backport for OS 5 & OS 6:
+     * Hooks `com.vivo.island.view.IslandAnimatableImageView` icon/drawable/bitmap updates
+     * to animate cover/icon transitions with a subtle elastic pop-in. Skips OS 7 native
+     * `IslandImageSwitcher` children and first-bind / unchanged icons.
+     */
+    private fun hookIslandImageView(ivCls: Class<*>) {
+        if (!hookedContentClasses.add(ivCls)) return
+        var hooked = 0
+        for (m in ivCls.declaredMethods) {
+            val isIconSetter = m.name == "setImageFromIcon" && m.parameterCount >= 1
+            val isStdSetter = (m.name == "setImageBitmap" || m.name == "setImageDrawable") && m.parameterCount == 1
+            if (isIconSetter || isStdSetter) {
+                m.isAccessible = true
+                module.hook(m)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val view = chain.thisObject as? ImageView
+                        val arg0 = chain.getArg(0)
+                        val res = chain.proceed()
+                        if (view != null && isContentSwitchActive() && arg0 != null) {
+                            maybeAnimateIslandImage(view, arg0)
+                        }
+                        res
+                    }
+                hooked++
+            }
+        }
+        if (hooked > 0) {
+            module.log(Log.INFO, TAG, "Hooked IslandAnimatableImageView OS 7 image morph ($hooked methods)")
+        }
+    }
+
+    private fun isInsideNativeOs7Switcher(view: View): Boolean {
+        val parentName = view.parent?.javaClass?.name ?: return false
+        return parentName.contains("IslandTextSwitcher") ||
+            parentName.contains("IslandImageSwitcher") ||
+            parentName.contains("ViewSwitcher")
+    }
+
+    private fun maybeAnimateIslandText(view: TextView, newText: String) {
+        if (Looper.myLooper() != Looper.getMainLooper()) return
+        if (newText.isEmpty() || isInsideNativeOs7Switcher(view)) return
+        val prev = lastTextByView.put(view, newText)
+        if (prev == null || prev == newText) return
+        if (!view.isAttachedToWindow) return
+
+        // Skip live chronometer ticking (SuperXChronometer.mRunning == true)
+        val running = resolveField(view.javaClass, "mRunning")?.let { f ->
+            runCatching { f.getBoolean(view) }.getOrDefault(false)
+        } ?: false
+        if (running) return
+
+        if (view.isShown && view.width > 0) {
+            playIslandTextMorph(view)
+        } else {
+            // On OriginOS 6, VivoTextSwitcher populates the incoming child (e.g. left2) while
+            // it is still GONE right before revealing it; animate on the reveal frame.
+            view.post {
+                if (isContentSwitchActive() && view.isAttachedToWindow && view.isShown && view.width > 0) {
+                    playIslandTextMorph(view)
+                }
+            }
+        }
+    }
+
+    private fun playIslandTextMorph(view: TextView) {
+        val now = SystemClock.uptimeMillis()
+        val lastMs = lastAnimMsByView[view] ?: 0L
+        if (now - lastMs < 180L) return
+        lastAnimMsByView[view] = now
+        animatedContentViews.add(view)
+
+        val density = view.resources.displayMetrics.density.takeIf { it > 0f } ?: 3f
+        val speedMul = (springSpeedPct / 100f).coerceIn(0.60f, 1.60f)
+        val duration = (300f / speedMul).toLong().coerceIn(170L, 460L)
+
+        view.animate().cancel()
+        view.translationY = density * 10f
+        view.alpha = 0.10f
+        view.scaleX = 0.88f
+        view.scaleY = 0.88f
+        view.animate()
+            .translationY(0f)
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(duration)
+            .setInterpolator(OS7_CONTENT_INTERPOLATOR)
+            .withEndAction {
+                view.translationY = 0f
+                view.alpha = 1f
+                view.scaleX = 1f
+                view.scaleY = 1f
+            }
+            .start()
+    }
+
+    private fun maybeAnimateIslandImage(view: ImageView, payload: Any) {
+        if (Looper.myLooper() != Looper.getMainLooper()) return
+        if (isInsideNativeOs7Switcher(view)) return
+        val sig = computeIconSignature(payload)
+        val prevSig = lastIconSigByView.put(view, sig)
+        if (prevSig == null || prevSig == sig) return
+        if (!view.isAttachedToWindow) return
+
+        if (view.isShown && view.width > 0) {
+            playIslandImageMorph(view)
+        } else {
+            view.post {
+                if (isContentSwitchActive() && view.isAttachedToWindow && view.isShown && view.width > 0) {
+                    playIslandImageMorph(view)
+                }
+            }
+        }
+    }
+
+    private fun playIslandImageMorph(view: ImageView) {
+        val now = SystemClock.uptimeMillis()
+        val lastMs = lastAnimMsByView[view] ?: 0L
+        if (now - lastMs < 220L) return
+        lastAnimMsByView[view] = now
+        animatedContentViews.add(view)
+
+        val density = view.resources.displayMetrics.density.takeIf { it > 0f } ?: 3f
+        val speedMul = (springSpeedPct / 100f).coerceIn(0.60f, 1.60f)
+        val duration = (320f / speedMul).toLong().coerceIn(190L, 480L)
+
+        view.animate().cancel()
+        view.translationY = density * 5f
+        view.scaleX = 0.55f
+        view.scaleY = 0.55f
+        view.alpha = 0.15f
+        view.animate()
+            .translationY(0f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .alpha(1f)
+            .setDuration(duration)
+            .setInterpolator(OS7_IMAGE_OVERSHOOT)
+            .withEndAction {
+                view.translationY = 0f
+                view.scaleX = 1f
+                view.scaleY = 1f
+                view.alpha = 1f
+            }
+            .start()
+    }
+
+    private fun computeIconSignature(payload: Any): Int = when (payload) {
+        is Bitmap -> computeBitmapSignature(payload)
+        is BitmapDrawable -> payload.bitmap?.let { computeBitmapSignature(it) } ?: System.identityHashCode(payload)
+        is Icon -> computeAndroidIconSignature(payload)
+        else -> System.identityHashCode(payload)
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun computeAndroidIconSignature(icon: Icon): Int {
+        // Never use icon.toString(): TYPE_BITMAP returns identical "Icon(typ=BITMAP size=96x96)"
+        // for every same-sized icon/cover and silently suppressed icon morph animations.
+        return runCatching {
+            when (icon.type) {
+                Icon.TYPE_RESOURCE -> {
+                    val pkg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) icon.resPackage else ""
+                    val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) icon.resId else 0
+                    (pkg.hashCode() * 31) xor id
+                }
+                Icon.TYPE_URI, Icon.TYPE_URI_ADAPTIVE_BITMAP -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) icon.uri.toString().hashCode()
+                    else System.identityHashCode(icon)
+                }
+                Icon.TYPE_BITMAP, Icon.TYPE_ADAPTIVE_BITMAP -> {
+                    val bmp = resolveMethod(Icon::class.java, "getBitmap")?.invoke(icon) as? Bitmap
+                    if (bmp != null && !bmp.isRecycled) {
+                        computeBitmapSignature(bmp)
+                    } else {
+                        System.identityHashCode(icon)
+                    }
+                }
+                else -> System.identityHashCode(icon)
+            }
+        }.getOrElse { System.identityHashCode(icon) }
+    }
+
+    private fun computeBitmapSignature(bmp: Bitmap): Int {
+        if (bmp.isRecycled) return System.identityHashCode(bmp)
+        var h = (bmp.width shl 16) xor bmp.height
+        if (bmp.config != Bitmap.Config.HARDWARE && bmp.width >= 4 && bmp.height >= 4) {
+            runCatching {
+                val w = bmp.width
+                val ht = bmp.height
+                h = h * 31 xor bmp.getPixel(w / 2, ht / 2)
+                h = h * 31 xor bmp.getPixel(w / 4, ht / 4)
+                h = h * 31 xor bmp.getPixel((w * 3) / 4, (ht * 3) / 4)
+                h = h * 31 xor bmp.getPixel(w / 4, (ht * 3) / 4)
+                h = h * 31 xor bmp.getPixel((w * 3) / 4, ht / 4)
+            }
+            return h
+        }
+        return h xor System.identityHashCode(bmp)
     }
 
     /**
@@ -642,5 +939,9 @@ class IslandSpringAnimHook(
         private const val TAG = "OriginHooks/IslandSpring"
         private const val CLASS_ISLAND_ANIM_CONFIGS = "com.vivo.island.animation.IslandAnimConfigsCommon"
         private const val CLASS_DYNAMIC_CAPSULE = "com.vivo.island.widget.DynamicCapsule"
+        private const val CLASS_ISLAND_TEXT_VIEW = "com.vivo.island.widget.IslandTextView"
+        private const val CLASS_ISLAND_IMAGE_VIEW = "com.vivo.island.view.IslandAnimatableImageView"
+        private val OS7_CONTENT_INTERPOLATOR = PathInterpolator(0.17f, 0f, 0.13f, 1f)
+        private val OS7_IMAGE_OVERSHOOT = PathInterpolator(0.34f, 1.32f, 0.64f, 1f)
     }
 }

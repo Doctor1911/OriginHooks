@@ -16,6 +16,20 @@ val keystoreProps = Properties().apply {
     }
 }
 
+val isNightlyBuild: Boolean = providers.gradleProperty("originhooks.nightly")
+    .map { it.equals("true", ignoreCase = true) }
+    .getOrElse(false)
+
+val gitCommitSha: String = providers.gradleProperty("originhooks.gitSha")
+    .orElse(
+        providers.exec {
+            commandLine("git", "rev-parse", "--short=7", "HEAD")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.map { it.trim() },
+    )
+    .map { raw -> raw.filter { it.isLetterOrDigit() }.take(12).ifEmpty { "local" } }
+    .getOrElse("local")
+
 android {
     namespace = "com.originhooks.app"
     compileSdk {
@@ -30,6 +44,9 @@ android {
         targetSdk = 35
         versionCode = 80
         versionName = "3.6.0"
+
+        buildConfigField("Boolean", "IS_NIGHTLY_BUILD", isNightlyBuild.toString())
+        buildConfigField("String", "GIT_SHA", "\"$gitCommitSha\"")
 
         ndk {
             abiFilters += "arm64-v8a"

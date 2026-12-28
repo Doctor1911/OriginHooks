@@ -145,6 +145,8 @@ class IslandAllAppsHook(
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     private val hookedAnimatorClasses: MutableSet<Class<*>> =
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val hookedSuperXPolicyClasses: MutableSet<Class<*>> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     private val stockSwipeSlopsByHelper: MutableMap<Any, IntArray> =
         Collections.synchronizedMap(WeakHashMap())
     @Volatile private var swipeTouchSlopField: java.lang.reflect.Field? = null
@@ -176,6 +178,7 @@ class IslandAllAppsHook(
     fun installPlugin(classLoader: ClassLoader) {
         reloadConfig()
         tryHookClassesIn(classLoader)
+        hookLiveSuperXNotificationPolicy(classLoader)
         installMediaDedupeHook(classLoader)
         installNotificationListenerWithPluginsHook(classLoader)
         runCatching {
@@ -720,6 +723,87 @@ class IslandAllAppsHook(
             val animCls = Class.forName(CLASS_CONTAINER_ANIMATOR_COMMON, false, cl)
             hookContainerAnimatorSwipeFeel(animCls)
         }
+        runCatching {
+            val policyCls = Class.forName(CLASS_SUPERX_NOTIFICATION_POLICY, false, cl)
+            hookSuperXNotificationPolicy(policyCls)
+        }
+    }
+
+    /**
+     * Also discovers the live `VivoSuperXNotificationPolicy` instance attached to
+     * `NotifCollection.mVivoNotificationPolicy` inside `com.android.systemui` (OS 5, 6 & 7)
+     * so Hot Reload always attaches the `shouldFilterOut` guard even if the plugin ClassLoader
+     * was already loaded prior to module activation.
+     */
+    @SuppressLint("PrivateApi")
+    private fun hookLiveSuperXNotificationPolicy(cl: ClassLoader) {
+        val notifCollectionCls = runCatching {
+            Class.forName(CLASS_NOTIF_COLLECTION, false, cl)
+        }.getOrNull() ?: return
+        val policy = runCatching {
+            notifCollectionCls.getDeclaredField("mVivoNotificationPolicy")
+                .apply { isAccessible = true }
+                .get(null)
+        }.getOrNull() ?: return
+        hookSuperXNotificationPolicy(policy.javaClass)
+    }
+
+    /**
+     * Prevents Vivo's `VivoSuperXNotificationPolicy.shouldFilterOut(StatusBarNotification)`
+     * (identical across OriginOS 5, 6 & 7) from hiding real third-party app notifications from
+     * the Status Bar and Notification Shade when `applyExpandableCardExtras()` sets
+     * `notification.superx.islandNotify = true` + `notification.superx.operation = 0` for
+     * expandable Atomic Island Big Cards.
+     *
+     * Native Vivo Island-only notifications (e.g. LowPowerIsland, MediaProjection) and our own
+     * synthetic Island-only pills (e.g. secondary media side bubble, Flashlight/Charging events)
+     * do NOT match `shouldKeepSyntheticNotifInShade`, so they remain cleanly hidden from shade.
+     */
+    @SuppressLint("PrivateApi")
+    private fun hookSuperXNotificationPolicy(policyCls: Class<*>) {
+        if (!hookedSuperXPolicyClasses.add(policyCls)) return
+        var hooked = 0
+        for (m in policyCls.declaredMethods) {
+            if (m.name == "shouldFilterOut" &&
+                m.parameterCount == 1 &&
+                StatusBarNotification::class.java.isAssignableFrom(m.parameterTypes[0]) &&
+                m.returnType == Boolean::class.javaPrimitiveType
+            ) {
+                runCatching {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val sbn = chain.getArg(0) as? StatusBarNotification
+                            if (shouldKeepSyntheticNotifInShade(sbn)) {
+                                return@intercept false
+                            }
+                            chain.proceed()
+                        }
+                    hooked++
+                }
+            }
+        }
+        if (hooked > 0) {
+            module.log(
+                Log.INFO,
+                TAG,
+                "Hooked VivoSuperXNotificationPolicy.shouldFilterOut ($hooked) to keep expandable Island notifs in StatusBar/Shade",
+            )
+        }
+    }
+
+    private fun shouldKeepSyntheticNotifInShade(sbn: StatusBarNotification?): Boolean {
+        val extras = sbn?.notification?.extras ?: return false
+        if (extras.getBoolean(KEY_KEEP_IN_SHADE, false)) return true
+        // Also protect real app notifications that already received synthetic island extras
+        // before Hot Reload (excluding our synthetic Island-only secondary media bubble).
+        val pkg = sbn.packageName
+        val isSecondaryMedia = (pkg == FeatureRegistry.PKG_SYSTEMUI || pkg == FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN) &&
+            sbn.id == NOTIF_ID_SECONDARY_MEDIA
+        return extras.getBoolean(KEY_SYNTHETIC_ISLAND, false) &&
+            !isSecondaryMedia &&
+            !isSecondaryMediaIslandId(sbn.key)
     }
 
     /**
@@ -2448,6 +2532,7 @@ class IslandAllAppsHook(
         }
         extras.putInt("notification.superx.operation", 0)
         extras.putBoolean("notification.superx.islandNotify", true)
+        extras.putBoolean(KEY_KEEP_IN_SHADE, true)
     }
 
     private fun createCardActionIcon(actionLabel: String): Icon {
@@ -3921,12 +4006,17 @@ class IslandAllAppsHook(
             "com.vivo.island.view.CapsuleSwipeHelper"
         private const val CLASS_CONTAINER_ANIMATOR_COMMON =
             "com.vivo.island.animation.ContainerAnimatorCommon"
+        private const val CLASS_SUPERX_NOTIFICATION_POLICY =
+            "com.vivo.systemuiplugin.notification.superx.policy.VivoSuperXNotificationPolicy"
+        private const val CLASS_NOTIF_COLLECTION =
+            "com.android.systemui.statusbar.notification.collection.NotifCollection"
         private const val PAUSED_TIMER_SHOW_SEC = 15
         private const val PAUSED_TIMER_COLLAPSE_GRACE_MS = 8_000L
         private const val PAUSED_MEDIA_GRACE_MS = 8_000L
         private const val KEY_SUPERX_ISLAND = "notification.superx.island"
         private const val KEY_SUPERX_DISPLAYS = "notification.superx.displays"
         private const val KEY_SYNTHETIC_ISLAND = "originhooks.synthetic.island"
+        private const val KEY_KEEP_IN_SHADE = "originhooks.keep_in_shade"
         private const val KEY_SYNTHETIC_PROCESSED = "originhooks.synthetic.processed"
         private const val ACTION_COPY_OTP = "com.originhooks.action.COPY_OTP"
         private const val ACTION_SWAP_PINNED_MEDIA = "com.originhooks.action.SWAP_PINNED_MEDIA"

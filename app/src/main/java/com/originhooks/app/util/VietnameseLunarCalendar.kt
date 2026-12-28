@@ -103,6 +103,71 @@ object VietnameseLunarCalendar {
         return String.format(Locale.US, "%02d/%02d%s ÂL", lunar.day, lunar.month, leapSuffix)
     }
 
+    private val CAN = arrayOf("Giáp", "Ất", "Bính", "Đinh", "Mậu", "Kỷ", "Canh", "Tân", "Nhâm", "Quý")
+    private val CHI = arrayOf("Tý", "Sửu", "Dần", "Mão", "Thìn", "Tỵ", "Ngọ", "Mùi", "Thân", "Dậu", "Tuất", "Hợi")
+
+    fun canChiYear(lunarYear: Int): String =
+        "${CAN[(lunarYear + 6).mod(10)]} ${CHI[(lunarYear + 8).mod(12)]}"
+
+    fun canChiDay(dd: Int, mm: Int, yy: Int): String {
+        val jd = jdFromDate(dd, mm, yy)
+        return "${CAN[(jd + 9).mod(10)]} ${CHI[(jd + 1).mod(12)]}"
+    }
+
+    /**
+     * Formats lunar date for Centered Notification Clock according to preset [formatIdx]:
+     * 0 = Short (`20/11 ÂL`), 1 = Full (`20 tháng 11 ÂL`),
+     * 2 = Full + Year Can Chi (`20 tháng 11, Bính Ngọ`),
+     * 3 = Short + Year Can Chi (`20/11 ÂL • Bính Ngọ`),
+     * 4 = Full Can Chi (`20/11 ÂL • Ngày ... • Bính Ngọ`).
+     */
+    fun formatLunarPreset(cal: Calendar, formatIdx: Int): String {
+        val d = cal.get(Calendar.DAY_OF_MONTH)
+        val m = cal.get(Calendar.MONTH) + 1
+        val y = cal.get(Calendar.YEAR)
+        val lunar = solarToLunar(d, m, y, 7.0)
+        val leapShort = if (lunar.isLeap) "N" else ""
+        val leapFull = if (lunar.isLeap) " nhuận" else ""
+        val yearCC = canChiYear(lunar.year)
+        return when (formatIdx) {
+            1 -> "${lunar.day} tháng ${lunar.month}$leapFull ÂL"
+            2 -> "${lunar.day} tháng ${lunar.month}$leapFull, $yearCC"
+            3 -> String.format(Locale.US, "%02d/%02d%s ÂL • %s", lunar.day, lunar.month, leapShort, yearCC)
+            4 -> String.format(
+                Locale.US,
+                "%02d/%02d%s ÂL • Ngày %s • %s",
+                lunar.day,
+                lunar.month,
+                leapShort,
+                canChiDay(d, m, y),
+                yearCC,
+            )
+            else -> String.format(Locale.US, "%02d/%02d%s ÂL", lunar.day, lunar.month, leapShort)
+        }
+    }
+
+    /**
+     * Combines a solar date line with a lunar string using separator preset [sepIdx]:
+     * 0 = ` • `, 1 = ` | `, 2 = ` - `, 3 = ` (...)`.
+     */
+    fun joinSolarAndLunar(solarLine: String, lunarText: String, sepIdx: Int): String = when (sepIdx) {
+        1 -> "$solarLine | $lunarText"
+        2 -> "$solarLine - $lunarText"
+        3 -> "$solarLine ($lunarText)"
+        else -> "$solarLine • $lunarText"
+    }
+
+    /**
+     * Expands abbreviated Vietnamese weekdays (`Th 2`..`Th 7`, `CN`) into full names
+     * (`Thứ 2`..`Thứ 7`, `Chủ nhật`). Non-Vietnamese text is returned unchanged.
+     */
+    fun expandVietnameseWeekdays(text: String): String {
+        if (text.isEmpty()) return text
+        var out = text.replace(Regex("""(?<![\p{L}\d])Th\s*([2-7])(?![\p{L}\d])"""), "Thứ $1")
+        out = out.replace(Regex("""(?<![\p{L}\d])CN(?![\p{L}\d])"""), "Chủ nhật")
+        return out
+    }
+
     fun formatSolarAndLunar(cal: Calendar): String {
         val d = cal.get(Calendar.DAY_OF_MONTH)
         val m = cal.get(Calendar.MONTH) + 1

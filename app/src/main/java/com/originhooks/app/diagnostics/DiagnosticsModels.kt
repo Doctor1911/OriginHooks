@@ -258,7 +258,14 @@ object FeatureScopeCatalog {
         )
         FeatureRegistry.FEATURE_MUSIC_COVER_FLIP -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_VIVO_MUSIC_WIDGET),
-            optionalScopes = listOf(FeatureRegistry.PKG_VIVO_SPS),
+            optionalScopes = listOf(
+                FeatureRegistry.PKG_VIVO_SPS,
+                FeatureRegistry.PKG_SYSTEMUI,
+                FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN,
+            ),
+        )
+        FeatureRegistry.FEATURE_KEYGUARD_ELASTIC_BOUNCER -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
         )
         FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEM),
@@ -271,12 +278,28 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_VIVO_AOD),
         )
+        FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_VIVO_FINGERPRINTUI),
+        )
         FeatureRegistry.FEATURE_ISLAND_GLOW -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
             optionalScopes = listOf(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN),
         )
         FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
+        )
+        FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK,
+        FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER,
+        FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
+            optionalScopes = listOf(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN),
+        )
+        FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS,
+        FeatureRegistry.FEATURE_AOSP_VOLUME_BAR -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
+        )
+        FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_SYSTEM, FeatureRegistry.PKG_SYSTEMUI),
         )
         HookPreferences.KEY_EXTRA_KSU_HIDE_JAILBREAK -> FeatureScopeSpec(
             requiredScopes = emptyList(),
@@ -292,6 +315,12 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_SYSTEM_FONT -> listOf("OriginHooks/SystemFont")
         FeatureRegistry.FEATURE_CRT_SCREEN_OFF -> listOf("OriginHooks/CrtScreenOff")
         FeatureRegistry.FEATURE_LAUNCHER_GENIE_ANIM -> listOf("OriginHooks/LauncherGenie")
+        FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK -> listOf("OriginHooks/CenteredNotifClock")
+        FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS -> listOf("OriginHooks/MaterialNotif")
+        FeatureRegistry.FEATURE_AOSP_VOLUME_BAR -> listOf("OriginHooks/VolumeStyle")
+        FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> listOf("OriginHooks/PopOutButtons")
+        FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER,
+        FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER -> listOf("OriginHooks/FreestyleCC")
         FeatureRegistry.FEATURE_CORE_PATCH -> listOf("OriginHooks/CorePatch")
         FeatureRegistry.FEATURE_INSTALLER_LOCKER -> listOf("OriginHooks/InstallerLocker")
         FeatureRegistry.FEATURE_ROG_REALTIME_HUD -> listOf("OriginHooks/RogHud")
@@ -302,11 +331,13 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_ISLAND_LSPOSED_NOTIF -> listOf("OriginHooks/LsposedIsland")
         FeatureRegistry.FEATURE_NOTIF_GAP_FIX -> listOf("OriginHooks/NotifGapFix")
         FeatureRegistry.FEATURE_MUSIC_COVER_FLIP -> listOf("OriginHooks/MusicCoverFlip")
+        FeatureRegistry.FEATURE_KEYGUARD_ELASTIC_BOUNCER -> listOf("OriginHooks/KeyguardElastic")
         FeatureRegistry.FEATURE_SETTINGS_HOME_ENTRY -> listOf("OriginHooks/SettingsEntry")
         FeatureRegistry.FEATURE_DUAL_SIM_SIGNAL_STACK -> listOf("OriginHooks/SignalStack")
         FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF -> listOf("OriginHooks/Extinguish", "OriginHooks/ExtinguishUi", "OriginHooks/ExtinguishGC")
         FeatureRegistry.FEATURE_ISLAND_SYSTEM_EVENTS -> listOf("OriginHooks/IslandSysEvents")
         FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC -> listOf("OriginHooks/AodMusic")
+        FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON -> listOf("OriginHooks/FpIcon")
         FeatureRegistry.FEATURE_ISLAND_GLOW -> listOf("OriginHooks/IslandGlow")
         FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> listOf("OriginHooks/LyricStrip")
         HookPreferences.KEY_EXTRA_KSU_HIDE_JAILBREAK -> listOf("OriginHooks/KsuHideJailbreak")
@@ -331,6 +362,11 @@ object FeatureScopeCatalog {
             scope == FeatureRegistry.PKG_VIVO_GAMECUBE ->
                 (snap.packageName == scope || snap.processName == scope || snap.processName.startsWith("$scope:")) &&
                     !snap.processName.endsWith(":daemon")
+            scope == FeatureRegistry.PKG_VIVO_FINGERPRINTUI ->
+                snap.packageName == scope ||
+                    snap.processName == scope ||
+                    snap.processName == FeatureRegistry.PROC_VIVO_BIOMETRICS ||
+                    snap.processName.startsWith("$scope:")
             else ->
                 snap.packageName == scope || snap.processName == scope || snap.processName.startsWith("$scope:")
         }

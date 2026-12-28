@@ -69,6 +69,14 @@ object FeatureRegistry {
     const val FEATURE_ISLAND_LYRIC_STRIP = "island_lyric_strip"
     const val FEATURE_ISLAND_SYSTEM_EVENTS = "island_system_events"
     const val FEATURE_ISLAND_AOD_MUSIC = "island_aod_music"
+    const val FEATURE_CUSTOM_FINGERPRINT_ICON = "custom_fingerprint_icon"
+    const val FEATURE_KEYGUARD_ELASTIC_BOUNCER = "keyguard_elastic_bouncer"
+    const val FEATURE_CENTERED_NOTIF_CLOCK = "centered_notif_clock"
+    const val FEATURE_MATERIAL_NOTIFICATIONS = "material_notifications"
+    const val FEATURE_AOSP_VOLUME_BAR = "aosp_volume_bar"
+    const val FEATURE_POP_OUT_BUTTONS = "pop_out_buttons"
+    const val FEATURE_FREESTYLE_CONTROL_CENTER = "freestyle_control_center"
+    const val FEATURE_IOS26_CONTROL_CENTER = "ios26_control_center"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -86,6 +94,8 @@ object FeatureRegistry {
     const val PKG_VIVO_SPS = "com.vivo.sps"
     const val PKG_VIVO_MUSIC_WIDGET = "com.vivo.musicwidgetmix"
     const val PKG_VIVO_AOD = "com.vivo.aod"
+    const val PKG_VIVO_FINGERPRINTUI = "com.vivo.fingerprintui"
+    const val PROC_VIVO_BIOMETRICS = "com.vivo.biometrics"
     const val PKG_VIVO_GAMECUBE = "com.vivo.gamecube"
     const val PKG_PACKAGE_INSTALLER = "com.android.packageinstaller"
 
@@ -224,7 +234,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_UNLOCK_THIRD_PARTY_LAUNCHER,
-            category = FeatureCategory.CN_RESTRICTIONS,
+            category = FeatureCategory.LAUNCHER,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -632,7 +642,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_LAUNCHER_GENIE_ANIM,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.LAUNCHER,
             targetPackage = PKG_BBK_LAUNCHER,
             targetAppLabel = "OriginOS Launcher",
             requiresLsposed = true,
@@ -642,6 +652,32 @@ object FeatureRegistry {
             titleProvider = { it.featLauncherGenieTitle },
             descriptionProvider = { it.featLauncherGenieDesc },
             lsposedInstructionProvider = { it.featLauncherGenieLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_CUSTOM_FINGERPRINT_ICON,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_VIVO_FINGERPRINTUI,
+            targetAppLabel = "FingerprintUI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featCustomFpIconTitle },
+            descriptionProvider = { it.featCustomFpIconDesc },
+            lsposedInstructionProvider = { it.featCustomFpIconLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_KEYGUARD_ELASTIC_BOUNCER,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featKeyguardElasticTitle },
+            descriptionProvider = { it.featKeyguardElasticDesc },
+            lsposedInstructionProvider = { it.featKeyguardElasticLsposedHint },
         ),
         HookFeature(
             id = FEATURE_CORE_PATCH,
@@ -802,6 +838,84 @@ object FeatureRegistry {
             titleProvider = { it.featLyricStripTitle },
             descriptionProvider = { it.featLyricStripDesc },
             lsposedInstructionProvider = { it.featLyricStripLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_CENTERED_NOTIF_CLOCK,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.TEST,
+            defaultEnabled = false,
+            titleProvider = { it.featCenteredNotifClockTitle },
+            descriptionProvider = { it.featCenteredNotifClockDesc },
+            lsposedInstructionProvider = { it.featCenteredNotifClockLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_MATERIAL_NOTIFICATIONS,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.TEST,
+            defaultEnabled = false,
+            titleProvider = { it.featMaterialNotifTitle },
+            descriptionProvider = { it.featMaterialNotifDesc },
+            lsposedInstructionProvider = { it.featMaterialNotifLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_AOSP_VOLUME_BAR,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.TEST,
+            defaultEnabled = false,
+            titleProvider = { it.featAospVolumeBarTitle },
+            descriptionProvider = { it.featAospVolumeBarDesc },
+            lsposedInstructionProvider = { it.featAospVolumeBarLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_POP_OUT_BUTTONS,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework + System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.TEST,
+            defaultEnabled = false,
+            titleProvider = { it.featPopOutButtonsTitle },
+            descriptionProvider = { it.featPopOutButtonsDesc },
+            lsposedInstructionProvider = { it.featPopOutButtonsLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_FREESTYLE_CONTROL_CENTER,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.TEST,
+            defaultEnabled = false,
+            titleProvider = { it.featFreestyleCcTitle },
+            descriptionProvider = { it.featFreestyleCcDesc },
+            lsposedInstructionProvider = { it.featFreestyleCcLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_IOS26_CONTROL_CENTER,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.TEST,
+            defaultEnabled = false,
+            titleProvider = { it.featIos26CcTitle },
+            descriptionProvider = { it.featIos26CcDesc },
+            lsposedInstructionProvider = { it.featIos26CcLsposedHint },
         ),
     )
 

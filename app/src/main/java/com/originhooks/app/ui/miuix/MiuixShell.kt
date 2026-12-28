@@ -72,6 +72,7 @@ import com.originhooks.app.model.FeatureCategory
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.model.FeatureRuntimeState
 import com.originhooks.app.model.ThemeMode
+import com.originhooks.app.model.UpdateChannel
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
 import com.originhooks.app.ui.OriginHooksActions
@@ -261,6 +262,21 @@ private fun MiuixShellContent(
 
             FeatureRegistry.FEATURE_TOUCHDOT_CUSTOM_POINTER -> {
                 TouchDotSettingsScreen(onBack = actions.onCloseFeatureSettings)
+                return
+            }
+
+            FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON }
+                    ?.isEnabled == true
+                FingerprintIconSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isFingerprintUiScopeGranted = state.grantedScopes.contains(
+                        FeatureRegistry.PKG_VIVO_FINGERPRINTUI,
+                    ),
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
                 return
             }
 
@@ -704,6 +720,18 @@ private fun MiuixShellContent(
                 return
             }
 
+            FeatureRegistry.FEATURE_KEYGUARD_ELASTIC_BOUNCER -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_KEYGUARD_ELASTIC_BOUNCER }
+                    ?.isEnabled == true
+                KeyguardBouncerElasticSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
             FeatureRegistry.FEATURE_STATUS_BAR_DOUBLE_TAP -> {
                 val isEnabled = state.features
                     .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_STATUS_BAR_DOUBLE_TAP }
@@ -762,6 +790,98 @@ private fun MiuixShellContent(
                         actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_GENIE_ANIM, checked)
                     },
                     onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK }
+                    ?.isEnabled == true
+                CenteredNotifClockSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS }
+                    ?.isEnabled == true
+                MaterialNotificationsSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_AOSP_VOLUME_BAR -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_AOSP_VOLUME_BAR }
+                    ?.isEnabled == true
+                VolumeDialogStyleSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_AOSP_VOLUME_BAR, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_POP_OUT_BUTTONS }
+                    ?.isEnabled == true
+                PopOutButtonsSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_POP_OUT_BUTTONS, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER }
+                    ?.isEnabled == true
+                FreestyleControlCenterSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER }
+                    ?.isEnabled == true
+                Ios26ControlCenterSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER, checked)
+                    },
                     onBack = actions.onCloseFeatureSettings,
                 )
                 return
@@ -1482,7 +1602,7 @@ private fun UpdateReleaseDialog(
                 modifier = Modifier.weight(1f),
             )
             TextButton(
-                text = strings.updateDownloadBtn,
+                text = if (release.viaProxy) strings.updateDownloadProxyBtn else strings.updateDownloadBtn,
                 onClick = { onDownload(release.apkDownloadUrl ?: release.htmlUrl) },
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.weight(1f),
@@ -1713,6 +1833,7 @@ private fun MiuixInfoRow(label: String, value: String) {
 internal fun categoryTitle(strings: com.originhooks.app.ui.AppStrings, category: FeatureCategory): String = when (category) {
     FeatureCategory.UI_STATUSBAR -> strings.catUiStatusBar
     FeatureCategory.ISLAND -> strings.catIsland
+    FeatureCategory.LAUNCHER -> strings.catLauncher
     FeatureCategory.GAMES -> strings.catGames
     FeatureCategory.SYSTEM_NETWORK -> strings.catSystemNetwork
     FeatureCategory.CN_RESTRICTIONS -> strings.catCnRestrictions
@@ -1723,6 +1844,7 @@ internal fun categoryTitle(strings: com.originhooks.app.ui.AppStrings, category:
 internal fun categoryIcon(category: FeatureCategory): ImageVector = when (category) {
     FeatureCategory.UI_STATUSBAR -> AppIcons.Smartphone
     FeatureCategory.ISLAND -> AppIcons.OriginRing
+    FeatureCategory.LAUNCHER -> AppIcons.Home
     FeatureCategory.GAMES -> AppIcons.Gamepad
     FeatureCategory.SYSTEM_NETWORK -> AppIcons.Globe
     FeatureCategory.CN_RESTRICTIONS -> AppIcons.LockOpen
@@ -1733,6 +1855,7 @@ internal fun categoryIcon(category: FeatureCategory): ImageVector = when (catego
 internal fun categoryAccent(category: FeatureCategory): Color = when (category) {
     FeatureCategory.UI_STATUSBAR -> Color(0xFF60A5FA)
     FeatureCategory.ISLAND -> Color(0xFF38BDF8)
+    FeatureCategory.LAUNCHER -> Color(0xFFFB923C)
     FeatureCategory.GAMES -> Color(0xFFA78BFA)
     FeatureCategory.SYSTEM_NETWORK -> Color(0xFF22D3EE)
     FeatureCategory.CN_RESTRICTIONS -> Color(0xFFFBBF24)
@@ -1962,9 +2085,10 @@ private fun MiuixFeaturesTab(
                             items.forEachIndexed { idx, item ->
                                 SplitFeatureRow(
                                     item = item,
-                                    showBadge = state.settings.showNewFixBadges &&
-                                        item.feature.badge != FeatureBadge.NONE &&
-                                        item.feature.id !in state.seenBadgeFeatureIds,
+                                    showBadge = item.feature.badge == FeatureBadge.TEST ||
+                                        (state.settings.showNewFixBadges &&
+                                            item.feature.badge != FeatureBadge.NONE &&
+                                            item.feature.id !in state.seenBadgeFeatureIds),
                                     onOpenSettings = {
                                         if (item.feature.hasSettings) {
                                             actions.onOpenFeatureSettings(item.feature.id)
@@ -2050,9 +2174,10 @@ private fun MiuixFeaturesTab(
                     categoryItems.forEachIndexed { idx, item ->
                         SplitFeatureRow(
                             item = item,
-                            showBadge = state.settings.showNewFixBadges &&
-                                item.feature.badge != FeatureBadge.NONE &&
-                                item.feature.id !in state.seenBadgeFeatureIds,
+                            showBadge = item.feature.badge == FeatureBadge.TEST ||
+                                (state.settings.showNewFixBadges &&
+                                    item.feature.badge != FeatureBadge.NONE &&
+                                    item.feature.id !in state.seenBadgeFeatureIds),
                             onOpenSettings = {
                                 if (item.feature.hasSettings) {
                                     actions.onOpenFeatureSettings(item.feature.id)
@@ -2204,8 +2329,11 @@ private fun SplitFeatureRow(
             )
             if (showBadge) {
                 Spacer(Modifier.width(6.dp))
-                val isNew = item.feature.badge == FeatureBadge.NEW
-                val badgeColor = if (isNew) MiuixTheme.colorScheme.primary else Color(0xFFD97706)
+                val (badgeLabel, badgeColor) = when (item.feature.badge) {
+                    FeatureBadge.TEST -> "TEST" to Color(0xFF9333EA)
+                    FeatureBadge.NEW -> strings.badgeNew to MiuixTheme.colorScheme.primary
+                    else -> strings.badgeFix to Color(0xFFD97706)
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
@@ -2213,7 +2341,7 @@ private fun SplitFeatureRow(
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        text = if (isNew) strings.badgeNew else strings.badgeFix,
+                        text = badgeLabel,
                         style = MiuixTheme.textStyles.footnote2,
                         fontWeight = FontWeight.Bold,
                         color = badgeColor,
@@ -2430,13 +2558,44 @@ private fun MiuixSettingsTab(
         item {
             MiuixSectionTitle(text = strings.aboutSection)
             Card(modifier = Modifier.fillMaxWidth()) {
-                MiuixInfoRow(strings.versionTitle, "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                val versionDisplay = if (BuildConfig.IS_NIGHTLY_BUILD) {
+                    "${BuildConfig.VERSION_NAME}-nightly · ${BuildConfig.GIT_SHA} (${BuildConfig.VERSION_CODE})"
+                } else {
+                    "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                }
+                MiuixInfoRow(strings.versionTitle, versionDisplay)
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 SwitchPreference(
                     title = strings.autoUpdateCheckTitle,
                     summary = strings.autoUpdateCheckDesc,
                     checked = state.settings.autoCheckUpdate,
                     onCheckedChange = actions.onChangeAutoCheckUpdate,
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                val channelDropdownColors = if (state.settings.hasGlobalBackground) {
+                    DropdownDefaults.dropdownColors(
+                        containerColor = MiuixTheme.colorScheme.background,
+                    )
+                } else {
+                    DropdownDefaults.dropdownColors()
+                }
+                OverlayDropdownPreference(
+                    title = strings.updateChannelTitle,
+                    summary = strings.updateChannelDesc,
+                    items = listOf(strings.updateChannelStable, strings.updateChannelNightly),
+                    selectedIndex = if (state.settings.updateChannel == UpdateChannel.NIGHTLY) 1 else 0,
+                    dropdownColors = channelDropdownColors,
+                    onSelectedIndexChange = { idx ->
+                        val next = if (idx == 1) UpdateChannel.NIGHTLY else UpdateChannel.STABLE
+                        actions.onChangeUpdateChannel(next)
+                    },
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                SwitchPreference(
+                    title = strings.updateGhProxyTitle,
+                    summary = strings.updateGhProxyDesc,
+                    checked = state.settings.useGhProxy,
+                    onCheckedChange = actions.onChangeUseGhProxy,
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 AppPickerEntryRow(

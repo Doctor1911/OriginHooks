@@ -7,6 +7,7 @@ import android.os.Binder
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
@@ -28,6 +29,8 @@ class ForceStopBridgeHook(
     @Volatile private var amsInstance: Any? = null
     @Volatile private var forceStopMethod: Method? = null
     @Volatile private var lastProcessedToken: String? = null
+    @Volatile private var lastSystemUiRestartElapsedMs: Long = 0L
+    @Volatile private var cleanedUp: Boolean = false
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
@@ -80,14 +83,23 @@ class ForceStopBridgeHook(
 
     fun exportState(out: MutableMap<String, Any>) {
         amsInstance?.let { out["fs_ams"] = it }
+        if (lastSystemUiRestartElapsedMs > 0L) {
+            out["fs_last_sysui_ms"] = lastSystemUiRestartElapsedMs
+        }
     }
 
     fun restoreState(saved: Map<*, *>) {
         amsInstance = saved["fs_ams"]
+        (saved["fs_last_sysui_ms"] as? Long)?.let { lastSystemUiRestartElapsedMs = it }
+    }
+
+    fun cleanupForHotReload() {
+        cleanedUp = true
+        mainHandler.removeCallbacksAndMessages(null)
     }
 
     fun onRemotePrefsChanged(key: String?) {
-        if (key != HookPreferences.KEY_FORCE_STOP_REQUEST) return
+        if (cleanedUp || key != HookPreferences.KEY_FORCE_STOP_REQUEST) return
         val raw = runCatching {
             prefsProvider()?.getString(HookPreferences.KEY_FORCE_STOP_REQUEST, null)
         }.getOrNull() ?: return
@@ -102,9 +114,12 @@ class ForceStopBridgeHook(
 
         if (abs(System.currentTimeMillis() - ts) > 30_000L) return
 
-        val targets = pkgPart.split(',')
-            .map { it.trim() }
-            .filter { it in ALLOWED_PACKAGES }
+        val allRequested = pkgPart.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val targets = allRequested.filter { it in ALLOWED_PACKAGES }
+        val rejected = allRequested.filterNot { it in ALLOWED_PACKAGES }
+        if (rejected.isNotEmpty()) {
+            module.log(Log.WARN, TAG, "Ignored non-whitelisted forceStop packages: $rejected")
+        }
         if (targets.isEmpty()) return
 
         mainHandler.post {
@@ -140,10 +155,25 @@ class ForceStopBridgeHook(
             for (pkg in packages) {
                 if (pkg == FeatureRegistry.PKG_SYSTEMUI) {
                     // SystemUI is android:persistent="true", so forceStopPackage() ignores it.
+                    // Guard against rapid consecutive kills which trip LSPosed's SafeMode watchdog
+                    // ("System UI crashed too many times, stop all modules and enter safe mode").
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    val sinceLast = nowElapsed - lastSystemUiRestartElapsedMs
+                    if (lastSystemUiRestartElapsedMs > 0L && sinceLast in 0L until SYSTEMUI_RESTART_COOLDOWN_MS) {
+                        val remainSec = ((SYSTEMUI_RESTART_COOLDOWN_MS - sinceLast) + 999L) / 1000L
+                        module.log(
+                            Log.WARN,
+                            TAG,
+                            "Skipped SystemUI restart (cooldown ${remainSec}s remaining) to prevent LSPosed Safe Mode",
+                        )
+                        continue
+                    }
+                    lastSystemUiRestartElapsedMs = nowElapsed
                     // Record current PID and kill only if SystemUiBlurHook didn't already self-restart it.
                     val pidBefore = findRunningProcessPids(ams, FeatureRegistry.PKG_SYSTEMUI).firstOrNull() ?: -1
                     if (pidBefore > 0) {
                         mainHandler.postDelayed({
+                            if (cleanedUp) return@postDelayed
                             val innerToken = Binder.clearCallingIdentity()
                             try {
                                 val pidsNow = findRunningProcessPids(ams, FeatureRegistry.PKG_SYSTEMUI)
@@ -155,6 +185,23 @@ class ForceStopBridgeHook(
                                 Binder.restoreCallingIdentity(innerToken)
                             }
                         }, 400L)
+                    }
+                    continue
+                }
+
+                if (pkg == FeatureRegistry.PKG_VIVO_FINGERPRINTUI) {
+                    // FingerprintUI is android:persistent="true" running inside shared process "com.vivo.biometrics"
+                    // (together with FaceUI). forceStopPackage() ignores persistent apps, so kill the process directly
+                    // and let ActivityManagerService immediately respawn it with LSPosed hooks attached.
+                    val pids = findRunningProcessPids(ams, pkg) +
+                        findRunningProcessPids(ams, FeatureRegistry.PROC_VIVO_BIOMETRICS)
+                    for (pid in pids.distinct()) {
+                        if (pid > 0 && pid != Process.myPid()) {
+                            runCatching {
+                                Process.killProcess(pid)
+                                module.log(Log.INFO, TAG, "Restarted persistent FingerprintUI / com.vivo.biometrics (pid=$pid)")
+                            }
+                        }
                     }
                     continue
                 }
@@ -231,13 +278,26 @@ class ForceStopBridgeHook(
     companion object {
         private const val TAG = "OriginHooks/ForceStop"
         private const val USER_ALL = -1
+        private const val SYSTEMUI_RESTART_COOLDOWN_MS = 12_000L
 
         private val ALLOWED_PACKAGES: Set<String> = setOf(
             FeatureRegistry.PKG_VIVO_SMARTSHOT,
             FeatureRegistry.PKG_BBK_UPDATER,
             FeatureRegistry.PKG_VIVO_DAEMON,
             FeatureRegistry.PKG_SYSTEMUI,
+            FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN,
             FeatureRegistry.PKG_VIVO_GAMECUBE,
+            FeatureRegistry.PKG_VIVO_FINGERPRINTUI,
+            FeatureRegistry.PKG_BBK_LAUNCHER,
+            FeatureRegistry.PKG_AOSP_LAUNCHER,
+            FeatureRegistry.PKG_VIVO_UPSLIDE,
+            FeatureRegistry.PKG_VIVO_RECENTS,
+            FeatureRegistry.PKG_SETTINGS,
+            FeatureRegistry.PKG_VIVO_SPS,
+            FeatureRegistry.PKG_VIVO_MUSIC_WIDGET,
+            FeatureRegistry.PKG_VIVO_AOD,
+            FeatureRegistry.PKG_PACKAGE_INSTALLER,
+            FeatureRegistry.PKG_GOOGLE_APP,
         )
     }
 }

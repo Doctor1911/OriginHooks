@@ -51,6 +51,8 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_RANDOM_PIN_PAD -> listOf(
             "com.android.keyguard.vivo.bouncer.VivoPinView",
             "com.android.keyguard.vivo.bouncer.VivoPinViewComplex",
+            "com.android.keyguard.VivoPinView",
+            "com.android.keyguard.VivoPinViewComplex",
             "com.android.keyguard.KeyguardPINView",
         )
         FeatureRegistry.FEATURE_KEEP_LOCKSCREEN_NOTIF -> listOf(
@@ -124,6 +126,14 @@ object FeatureClassTargets {
             "com.vivo.musicwidgetmix.view.steep.island.IslandMusicWidget",
             "com.vivo.musicwidgetmix.view.steep.MusicControlPanelView",
         )
+        FeatureRegistry.FEATURE_KEYGUARD_ELASTIC_BOUNCER -> listOf(
+            "com.android.keyguard.vivo.bouncer.VivoNumPadKey",
+            "com.android.keyguard.vivo.bouncer.VivoPinView",
+            "com.android.keyguard.vivo.bouncer.VivoLockPatternView",
+            "com.android.keyguard.VivoNumPadKey",
+            "com.android.keyguard.VivoPinView",
+            "com.android.keyguard.vivo.VivoLockPatternView",
+        )
         FeatureRegistry.FEATURE_SETTINGS_HOME_ENTRY -> listOf(
             "com.vivo.settings.settingslib.drawer.Tile",
             "com.vivo.settings.dashboard.DashboardRecyclerAdapter",
@@ -149,6 +159,15 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC -> listOf(
             "com.vivo.aod.manager.AodMediaManager",
             "com.vivo.aod.widget.AodMusicView",
+        )
+        FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON -> listOf(
+            "com.vivo.fingerprintui.FingerprintUiService",
+            "com.vivo.fingerprint.vkrenderer.VkRootView",
+            "com.vivo.fingerprint.vkrenderer.VkImageView",
+            "com.vivo.fingerprint.vkrenderer.Renderer",
+            "com.vivo.fingerprint.fswappy.VkRootView",
+            "com.vivo.fingerprint.fswappy.VkImageView",
+            "com.vivo.fingerprint.fswappy.Renderer",
         )
         FeatureRegistry.FEATURE_ISLAND_GLOW -> listOf(
             "com.vivo.island.view.DynamicCapsuleContainer",
@@ -237,6 +256,28 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_LAUNCHER_GENIE_ANIM -> listOf(
             "apptransition.sfanim.WindowTransition",
             "apptransition.sfanim.LauncherAppTransition",
+        )
+        FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK -> listOf(
+            "com.vivo.systemuiplugin.systemui.statusbar.header.VivoQSHeader",
+            "com.vivo.systemuiplugin.android.systemui.statusbar.policy.Clock",
+        )
+        FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS -> listOf(
+            "android.content.res.Resources",
+        )
+        FeatureRegistry.FEATURE_AOSP_VOLUME_BAR -> listOf(
+            "com.android.systemui.volume.VolumeDialogComponent",
+            "com.android.systemui.volume.VolumeDialogImpl",
+        )
+        FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> listOf(
+            "com.android.server.policy.PhoneWindowManager",
+            "android.app.Application",
+        )
+        FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER,
+        FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER -> listOf(
+            "com.vivo.systemuiplugin.systemui.vivoqscenter.VivoSuperQSPanel",
+            "com.vivo.systemuiplugin.systemui.vivoqscenter.VivoSuperQSTileLayout",
+            "com.vivo.systemuiplugin.systemui.vivoqscenter.VivoSuperQSFixTileLayout",
+            "com.vivo.systemuiplugin.systemui.vivoqscenter.VivoSuperQSCustomTileLayout",
         )
         FeatureRegistry.FEATURE_CORE_PATCH -> listOf(
             "com.android.server.pm.PackageManagerServiceUtils",

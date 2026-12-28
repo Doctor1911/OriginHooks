@@ -721,6 +721,9 @@ fun IslandAllAppsSettingsScreen(
     var os7SpringEnabled by remember {
         mutableStateOf(HookPreferences.isIslandOs7SpringEnabled(context, service))
     }
+    var contentSwitchAnimEnabled by remember {
+        mutableStateOf(HookPreferences.isIslandContentSwitchAnimEnabled(context, service))
+    }
     var springPreset by remember {
         mutableStateOf(HookPreferences.getIslandSpringPreset(context, service))
     }
@@ -1199,6 +1202,16 @@ fun IslandAllAppsSettingsScreen(
                         onCheckedChange = { checked ->
                             os7SpringEnabled = checked
                             HookPreferences.setIslandOs7SpringEnabled(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.islandContentSwitchAnimTitle,
+                        summary = strings.islandContentSwitchAnimDesc,
+                        checked = contentSwitchAnimEnabled,
+                        onCheckedChange = { checked ->
+                            contentSwitchAnimEnabled = checked
+                            HookPreferences.setIslandContentSwitchAnimEnabled(context, service, checked)
                         },
                     )
                     if (os7SpringEnabled) {
@@ -2242,15 +2255,21 @@ internal fun SimpleStatusRow(label: String, value: String, color: Color) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
         Text(
             text = value,
             style = MiuixTheme.textStyles.body2,
             fontWeight = FontWeight.SemiBold,
             color = color,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
         )
     }
 }

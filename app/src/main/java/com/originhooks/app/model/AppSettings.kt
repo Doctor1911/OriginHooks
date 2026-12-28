@@ -94,6 +94,16 @@ enum class AppLanguage(val key: String) {
     }
 }
 
+enum class UpdateChannel(val key: String) {
+    STABLE("stable"),
+    NIGHTLY("nightly");
+
+    companion object {
+        fun fromKey(key: String?): UpdateChannel =
+            entries.firstOrNull { it.key == key } ?: STABLE
+    }
+}
+
 data class AppUiSettings(
     val uiStyle: AppUiStyle = AppUiStyle.MIUIX,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -101,6 +111,8 @@ data class AppUiSettings(
     val language: AppLanguage = AppLanguage.SYSTEM,
     val uiScalePercent: Int = 100,
     val autoCheckUpdate: Boolean = true,
+    val updateChannel: UpdateChannel = UpdateChannel.STABLE,
+    val useGhProxy: Boolean = false,
     // Theme Studio — Colors & Palette
     val keyColorHex: String = "",
     val customTextColorHex: String = "",

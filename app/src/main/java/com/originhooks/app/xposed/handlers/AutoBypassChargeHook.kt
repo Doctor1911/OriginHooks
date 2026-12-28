@@ -52,8 +52,10 @@ class AutoBypassChargeHook(
     @Volatile private var normalFullAction: String = HookPreferences.NORMAL_FULL_KEEP
     @Volatile private var scheduleRules: List<BypassScheduleRule> = emptyList()
     @Volatile private var linkNativeSwitch: Boolean = true
+    @Volatile private var linkNativeImmediate: Boolean = false
     @Volatile private var nativeSwitchTargetPercent: Int = 60
     @Volatile private var lastNativeTarget: Int = -1
+    @Volatile private var lastNativeImmediate: Boolean? = null
     @Volatile private var activeFromNativeSwitch: Boolean = false
     @Volatile private var nativeSwitchObserverRegistered: Boolean = false
     @Volatile private var activeCutoffMode: String? = null
@@ -113,7 +115,9 @@ class AutoBypassChargeHook(
 
     fun cleanupForHotReload() {
         tornDown = true
+        lastNativeImmediate = null
         mainHandler.removeCallbacksAndMessages(null)
+        lastWriteFailLogMs.clear()
         if (scheduleReceiverRegistered) {
             runCatching { getSystemContext()?.unregisterReceiver(scheduleReceiver) }
             scheduleReceiverRegistered = false
@@ -212,6 +216,7 @@ class AutoBypassChargeHook(
             key == HookPreferences.KEY_BYPASS_SCHEDULE_MODE ||
             key == HookPreferences.KEY_BYPASS_NODE_RECHECK_TS ||
             key == HookPreferences.KEY_BYPASS_LINK_NATIVE_SWITCH ||
+            key == HookPreferences.KEY_BYPASS_LINK_NATIVE_IMMEDIATE ||
             key == HookPreferences.KEY_BYPASS_LINK_NATIVE_TARGET
         ) {
             reloadConfig()
@@ -242,7 +247,7 @@ class AutoBypassChargeHook(
         }.getOrDefault(90).coerceIn(20, 100)
         resumeDelta = runCatching {
             prefs.getInt(HookPreferences.KEY_BYPASS_RESUME_DELTA, 3)
-        }.getOrDefault(3).coerceIn(1, 10)
+        }.getOrDefault(3).coerceIn(1, 30)
         cutoffMode = runCatching {
             prefs.getString(HookPreferences.KEY_BYPASS_CUTOFF_MODE, HookPreferences.BYPASS_MODE_DIRECT_DRIVE)
         }.getOrNull().orEmpty().ifEmpty { HookPreferences.BYPASS_MODE_DIRECT_DRIVE }
@@ -252,9 +257,12 @@ class AutoBypassChargeHook(
         linkNativeSwitch = runCatching {
             prefs.getBoolean(HookPreferences.KEY_BYPASS_LINK_NATIVE_SWITCH, true)
         }.getOrDefault(true)
+        linkNativeImmediate = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_BYPASS_LINK_NATIVE_IMMEDIATE, false)
+        }.getOrDefault(false)
         nativeSwitchTargetPercent = runCatching {
             prefs.getInt(HookPreferences.KEY_BYPASS_LINK_NATIVE_TARGET, 60)
-        }.getOrDefault(60).coerceIn(50, 80)
+        }.getOrDefault(60).coerceIn(50, 70)
 
         val rawRules = runCatching {
             prefs.getString(HookPreferences.KEY_BYPASS_SCHEDULE_RULES, "")
@@ -340,6 +348,7 @@ class AutoBypassChargeHook(
     }
 
     @Volatile private var lastPublishedNodeState: String? = null
+    private val lastWriteFailLogMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private fun publishNodeAccessState(): Boolean {
         val ctx = getSystemContext() ?: return false
@@ -385,7 +394,7 @@ class AutoBypassChargeHook(
         rawNormalFullAction: String,
         matchedRule: String?,
     ): ActivePolicy {
-        val delta = rawResumeDelta.coerceIn(1, 10)
+        val delta = rawResumeDelta.coerceIn(1, 30)
         if (rawMode == HookPreferences.BYPASS_MODE_NORMAL) {
             return when (rawNormalFullAction) {
                 HookPreferences.NORMAL_FULL_DIRECT -> ActivePolicy(
@@ -552,7 +561,7 @@ class AutoBypassChargeHook(
 
         val policy = resolveActivePolicy()
         val target = policy.targetPercent.coerceIn(20, 100)
-        val resumeAt = (target - policy.resumeDelta.coerceIn(1, 10)).coerceAtLeast(15)
+        val resumeAt = (target - policy.resumeDelta.coerceIn(1, 30)).coerceAtLeast(15)
         val desired = policy.mode
         val currentRuleKey = policy.matchedRule ?: "default"
         val isInputSuspendActive = activeCutoffMode == HookPreferences.BYPASS_MODE_INPUT_SUSPEND
@@ -564,6 +573,7 @@ class AutoBypassChargeHook(
                 activeCutoffMode = null
                 activeFromNativeSwitch = false
                 lastNativeTarget = -1
+                lastNativeImmediate = null
                 module.log(
                     Log.INFO,
                     TAG,
@@ -576,24 +586,55 @@ class AutoBypassChargeHook(
         }
 
         // Native OriginOS "Sạc nhánh" switch hook (Quick Settings tile & GameCube sidebar):
-        // When ON + plugged (> 15%), charge up to nativeSwitchTargetPercent (50-80%) then hold via
-        // hardware Direct Drive (disable_charge=1), overriding stock iqoo.powersaving and auto-pausing Charge Boost.
+        // - Immediate mode: cut charging immediately via hardware Direct Drive (disable_charge=1)
+        //   at any battery level > 15%.
+        // - Threshold mode: charge up to nativeSwitchTargetPercent (50-70%) then hold via Direct Drive,
+        //   overriding stock iqoo.powersaving and auto-pausing Charge Boost.
         val nativeSwitchOn = linkNativeSwitch && isNativeDirectChargeSwitchOn()
         if (nativeSwitchOn && plugged) {
-            val nativeTarget = nativeSwitchTargetPercent.coerceIn(50, 80)
-            val nativeResumeAt = (nativeTarget - policy.resumeDelta.coerceIn(1, 10)).coerceAtLeast(15)
+            val immediate = linkNativeImmediate
+            val nativeTarget = nativeSwitchTargetPercent.coerceIn(50, 70)
+            val nativeResumeAt = (nativeTarget - policy.resumeDelta.coerceIn(1, 30)).coerceAtLeast(15)
 
-            // If user raised nativeTarget above current level while already active, release to charge up
-            if (activeFromNativeSwitch && lastNativeTarget in 50..80 && nativeTarget > lastNativeTarget && level < nativeTarget) {
+            if (immediate) {
+                lastNativeImmediate = true
+                lastNativeTarget = nativeTarget
+                val needsReapply = activeCutoffMode != HookPreferences.BYPASS_MODE_DIRECT_DRIVE ||
+                    !activeFromNativeSwitch ||
+                    readNodeInt(NODE_DISABLE_CHARGE) != 1 ||
+                    isInputSuspendNodeActive()
+                if (needsReapply) {
+                    writeInputSuspendNode(false)
+                    if (writeNode(NODE_DISABLE_CHARGE, "1")) {
+                        activeCutoffMode = HookPreferences.BYPASS_MODE_DIRECT_DRIVE
+                        activeFromNativeSwitch = true
+                        module.log(
+                            Log.INFO,
+                            TAG,
+                            "Direct Drive ON immediately via native Sạc nhánh switch at $level%",
+                        )
+                    }
+                }
+                lastAppliedRuleKey = currentRuleKey
+                lastAppliedTarget = target
+                return
+            }
+
+            // If user switched live from Immediate -> Threshold mode (or raised nativeTarget above level),
+            // release bypass so battery can charge up to nativeTarget.
+            if (activeFromNativeSwitch && level < nativeTarget &&
+                (lastNativeImmediate == true || (lastNativeTarget in 50..70 && nativeTarget > lastNativeTarget))
+            ) {
                 clearAllCutoffNodes()
                 activeCutoffMode = null
                 activeFromNativeSwitch = false
                 module.log(
                     Log.INFO,
                     TAG,
-                    "Native Sạc nhánh target raised ($lastNativeTarget% -> $nativeTarget%) at $level% -> resuming charge",
+                    "Native Sạc nhánh threshold mode ($lastNativeTarget% -> $nativeTarget%) at $level% -> resuming charge",
                 )
             }
+            lastNativeImmediate = false
             lastNativeTarget = nativeTarget
 
             if (level >= nativeTarget) {
@@ -635,12 +676,13 @@ class AutoBypassChargeHook(
             lastAppliedRuleKey = currentRuleKey
             lastAppliedTarget = target
             return
-        } else if (activeFromNativeSwitch || lastNativeTarget != -1) {
+        } else if (activeFromNativeSwitch || lastNativeTarget != -1 || lastNativeImmediate != null) {
             // Native switch was just turned OFF (or unplugged) -> release manual override immediately
             // if current battery is below the auto-bypass target or in Normal Charging mode.
             val wasNativeActive = activeFromNativeSwitch
             activeFromNativeSwitch = false
             lastNativeTarget = -1
+            lastNativeImmediate = null
             if (wasNativeActive && (!plugged || desired == HookPreferences.BYPASS_MODE_NORMAL || level < target)) {
                 clearAllCutoffNodes()
                 activeCutoffMode = null
@@ -804,11 +846,17 @@ class AutoBypassChargeHook(
                 out.write(value.toByteArray())
                 out.flush()
             }
+            lastWriteFailLogMs.remove(path)
             true
         }.onFailure { err ->
-            lastPublishedNodeState = null
-            publishNodeAccessState()
-            module.log(Log.WARN, TAG, "Cannot write $path (grant su permission in OriginHooks UI): ${err.message}")
+            val now = android.os.SystemClock.elapsedRealtime()
+            val prevLog = lastWriteFailLogMs[path] ?: 0L
+            if (prevLog == 0L || now - prevLog >= WRITE_FAIL_LOG_COOLDOWN_MS) {
+                lastWriteFailLogMs[path] = now
+                lastPublishedNodeState = null
+                publishNodeAccessState()
+                module.log(Log.WARN, TAG, "Cannot write $path (grant su permission in OriginHooks UI): ${err.message}")
+            }
         }.getOrDefault(false)
     }
 
@@ -826,6 +874,7 @@ class AutoBypassChargeHook(
         private const val TAG = "OriginHooks/AutoBypass"
         private const val ACTION_SCHEDULE_TICK = "io.github.doctor1911.originhooks.ACTION_BYPASS_SCHEDULE_TICK"
         private const val SCHEDULE_ALARM_REQ_CODE = 3106
+        private const val WRITE_FAIL_LOG_COOLDOWN_MS = 15 * 60 * 1000L
         private const val SETTING_VIVO_DIRECT_CHARGE = "settings_battery_charge_director"
         private const val PROP_VIVO_GAME_BYPASS_FLAG = "persist.vivo.game_bypass_charge_flag"
         private val BOOTSTRAP_RETRY_DELAYS_MS = longArrayOf(20_000L, 40_000L, 60_000L)

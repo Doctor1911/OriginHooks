@@ -117,6 +117,7 @@ import com.originhooks.app.model.FeatureCategory
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.model.FeatureRuntimeState
 import com.originhooks.app.model.ThemeMode
+import com.originhooks.app.model.UpdateChannel
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
 import com.originhooks.app.ui.OriginHooksActions
@@ -1332,9 +1333,10 @@ private fun MaterialFeaturesTab(
                                 ) {
                                     MaterialSplitFeatureRow(
                                         item = item,
-                                        showBadge = state.settings.showNewFixBadges &&
-                                            item.feature.badge != FeatureBadge.NONE &&
-                                            item.feature.id !in state.seenBadgeFeatureIds,
+                                        showBadge = item.feature.badge == FeatureBadge.TEST ||
+                                            (state.settings.showNewFixBadges &&
+                                                item.feature.badge != FeatureBadge.NONE &&
+                                                item.feature.id !in state.seenBadgeFeatureIds),
                                         onOpenSettings = {
                                             if (item.feature.hasSettings) {
                                                 actions.onOpenFeatureSettings(item.feature.id)
@@ -1509,9 +1511,10 @@ private fun MaterialFeaturesTab(
                     NovaSegmentedSurface(index = idx, count = categoryItems.size) {
                         MaterialSplitFeatureRow(
                             item = item,
-                            showBadge = state.settings.showNewFixBadges &&
-                                item.feature.badge != FeatureBadge.NONE &&
-                                item.feature.id !in state.seenBadgeFeatureIds,
+                            showBadge = item.feature.badge == FeatureBadge.TEST ||
+                                (state.settings.showNewFixBadges &&
+                                    item.feature.badge != FeatureBadge.NONE &&
+                                    item.feature.id !in state.seenBadgeFeatureIds),
                             onOpenSettings = {
                                 if (item.feature.hasSettings) {
                                     actions.onOpenFeatureSettings(item.feature.id)
@@ -1662,23 +1665,21 @@ private fun MaterialSplitFeatureRow(
             )
             if (showBadge) {
                 Spacer(Modifier.width(8.dp))
-                val isNew = item.feature.badge == FeatureBadge.NEW
-                val badgeBg = if (isNew) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    Color(0xFFD97706).copy(alpha = 0.16f)
-                }
-                val badgeFg = if (isNew) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    Color(0xFFD97706)
+                val (badgeLabel, badgeBg, badgeFg) = when (item.feature.badge) {
+                    FeatureBadge.TEST -> Triple("TEST", Color(0xFF9333EA).copy(alpha = 0.16f), Color(0xFF9333EA))
+                    FeatureBadge.NEW -> Triple(
+                        strings.badgeNew,
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    else -> Triple(strings.badgeFix, Color(0xFFD97706).copy(alpha = 0.16f), Color(0xFFD97706))
                 }
                 Surface(
                     shape = CircleShape,
                     color = badgeBg,
                 ) {
                     Text(
-                        text = if (isNew) strings.badgeNew else strings.badgeFix,
+                        text = badgeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = badgeFg,
@@ -2159,24 +2160,64 @@ private fun MaterialSettingsTab(
         item(key = "m3_set_about") {
             Column {
                 NovaSectionHeader(text = strings.aboutSection)
+                val versionDisplay = if (BuildConfig.IS_NIGHTLY_BUILD) {
+                    "${BuildConfig.VERSION_NAME}-nightly · ${BuildConfig.GIT_SHA} (${BuildConfig.VERSION_CODE})"
+                } else {
+                    "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     MaterialSettingsInfoRow(
                         index = 0,
-                        count = 4,
+                        count = 6,
                         label = strings.versionTitle,
-                        value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        value = versionDisplay,
                     )
                     MaterialSettingsSwitchRow(
                         index = 1,
-                        count = 4,
+                        count = 6,
                         title = strings.autoUpdateCheckTitle,
                         summary = strings.autoUpdateCheckDesc,
                         checked = state.settings.autoCheckUpdate,
                         onCheckedChange = actions.onChangeAutoCheckUpdate,
                     )
+                    NovaSegmentedSurface(index = 2, count = 6) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = strings.updateChannelTitle,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = strings.updateChannelDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            NovaSegmentedChoices(
+                                options = listOf(strings.updateChannelStable, strings.updateChannelNightly),
+                                selectedIndex = if (state.settings.updateChannel == UpdateChannel.NIGHTLY) 1 else 0,
+                                onSelect = { idx ->
+                                    val next = if (idx == 1) UpdateChannel.NIGHTLY else UpdateChannel.STABLE
+                                    actions.onChangeUpdateChannel(next)
+                                },
+                            )
+                        }
+                    }
+                    MaterialSettingsSwitchRow(
+                        index = 3,
+                        count = 6,
+                        title = strings.updateGhProxyTitle,
+                        summary = strings.updateGhProxyDesc,
+                        checked = state.settings.useGhProxy,
+                        onCheckedChange = actions.onChangeUseGhProxy,
+                    )
                     MaterialSettingsEntryRow(
-                        index = 2,
-                        count = 4,
+                        index = 4,
+                        count = 6,
                         title = strings.updateCheckTitle,
                         summary = state.updateStatusMessage ?: strings.updateCheckDesc,
                         valueText = when {
@@ -2192,7 +2233,7 @@ private fun MaterialSettingsTab(
                             }
                         },
                     )
-                    NovaSegmentedSurface(index = 3, count = 4) {
+                    NovaSegmentedSurface(index = 5, count = 6) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2340,7 +2381,7 @@ private fun MaterialSettingsTab(
                         actions.onOpenUrl(rel.apkDownloadUrl ?: rel.htmlUrl)
                     },
                 ) {
-                    Text(strings.updateDownloadBtn)
+                    Text(if (rel.viaProxy) strings.updateDownloadProxyBtn else strings.updateDownloadBtn)
                 }
             },
         )

@@ -80,6 +80,7 @@ import com.originhooks.app.ui.adaptive.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import com.originhooks.app.ui.adaptive.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -100,6 +101,10 @@ internal data class ExtraCatalogItem(
     val assetPath: String? = null,
     val githubRawUrl: String? = null,
     val githubPageUrl: String? = null,
+    val packageName: String? = null,
+    val githubLatestReleaseApiUrl: String? = null,
+    val githubRepoUrl: String? = null,
+    val badgeProvider: ((AppStrings) -> String)? = null,
     val companionApkFileName: String? = null,
     val companionApkRawUrl: String? = null,
     val companionApkPageUrl: String? = null,
@@ -110,7 +115,7 @@ internal data class ExtraCatalogItem(
 )
 
 internal val EXTRA_CATALOG_ITEMS: List<ExtraCatalogItem> = listOf(
-    // Companion APKs (hosted on GitHub `extras` branch, downloaded on demand)
+    // Companion APKs (downloaded on demand from GitHub)
     ExtraCatalogItem(
         id = "apk_gamecube_unlock",
         kind = ExtraKind.APK,
@@ -123,6 +128,23 @@ internal val EXTRA_CATALOG_ITEMS: List<ExtraCatalogItem> = listOf(
         subtitleProvider = { it.extrasGameCubeSubtitle },
         descProvider = { it.extrasGameCubeDesc },
         noteProvider = { it.extrasGameCubeNote },
+    ),
+    ExtraCatalogItem(
+        id = "apk_about_phone",
+        kind = ExtraKind.APK,
+        version = "v3.7.0",
+        fileName = "AboutPhone_v3.7.0_OS5_OS6_OS7_huyzxr.apk",
+        drawableIconRes = R.drawable.ic_ext_about_phone,
+        githubRawUrl = "https://github.com/huyzxr/About-Phone/releases/download/v3.7.0/AboutPhone_v3.7.0_OS5_OS6_OS7_huyzxr.apk",
+        githubPageUrl = "https://github.com/huyzxr/About-Phone/releases/latest",
+        packageName = "com.vivo.aboutphonevideo",
+        githubLatestReleaseApiUrl = "https://api.github.com/repos/huyzxr/About-Phone/releases/latest",
+        githubRepoUrl = "https://github.com/huyzxr/About-Phone",
+        badgeProvider = { it.badgeNew },
+        titleProvider = { it.extrasAboutPhoneTitle },
+        subtitleProvider = { it.extrasAboutPhoneSubtitle },
+        descProvider = { it.extrasAboutPhoneDesc },
+        noteProvider = { it.extrasAboutPhoneNote },
     ),
     // Bundled TempRoot Modules (ZIPs stored inside app assets)
     ExtraCatalogItem(
@@ -432,6 +454,21 @@ private fun ExtraCatalogRow(
                         color = MiuixTheme.colorScheme.primary,
                     )
                 }
+                item.badgeProvider?.invoke(strings)?.let { badgeLabel ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color(0xFF16A34A).copy(alpha = 0.16f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF16A34A),
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(3.dp))
             Text(
@@ -457,6 +494,15 @@ private data class DeployResult(
     val log: String,
 )
 
+private data class ExtraGitHubReleaseInfo(
+    val tagName: String,
+    val releaseName: String,
+    val htmlUrl: String,
+    val apkFileName: String?,
+    val apkDownloadUrl: String?,
+    val publishedDate: String,
+)
+
 @Composable
 fun ExtraItemDetailScreen(
     itemId: String,
@@ -480,6 +526,55 @@ fun ExtraItemDetailScreen(
     var busyAction by remember { mutableStateOf<String?>(null) } // "download", "export", "deploy"
     var downloadProgress by remember { mutableIntStateOf(-1) }
     var operationLog by remember { mutableStateOf("") }
+
+    var installedVersion by remember(item.id) {
+        mutableStateOf(item.packageName?.let { readInstalledPackageVersion(context, it) })
+    }
+    var checkingUpdate by remember(item.id) { mutableStateOf(false) }
+    var latestRelease by remember(item.id) { mutableStateOf<ExtraGitHubReleaseInfo?>(null) }
+    var updateCheckError by remember(item.id) { mutableStateOf<String?>(null) }
+
+    fun triggerUpdateCheck(showToastOnResult: Boolean) {
+        val apiUrl = item.githubLatestReleaseApiUrl ?: return
+        if (checkingUpdate) return
+        checkingUpdate = true
+        updateCheckError = null
+        scope.launch {
+            val currentInstalled = withContext(Dispatchers.IO) {
+                item.packageName?.let { readInstalledPackageVersion(context, it) }
+            }
+            val result = withContext(Dispatchers.IO) {
+                fetchExtraLatestGitHubRelease(apiUrl)
+            }
+            installedVersion = currentInstalled
+            checkingUpdate = false
+            if (result.isSuccess) {
+                val rel = result.getOrThrow()
+                latestRelease = rel
+                if (showToastOnResult) {
+                    val hasUpdate = currentInstalled != null && compareExtraVersions(currentInstalled, rel.tagName) < 0
+                    val msg = when {
+                        hasUpdate -> "${strings.extrasUpdateAvailableLabel}: ${rel.tagName}"
+                        currentInstalled != null -> "${strings.extrasUpToDateLabel} (${rel.tagName})"
+                        else -> "${strings.extrasLatestVerLabel}: ${rel.tagName}"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                val errMsg = result.exceptionOrNull()?.message ?: "network error"
+                updateCheckError = errMsg
+                if (showToastOnResult) {
+                    Toast.makeText(context, "${strings.extrasUpdateCheckFailed}: $errMsg", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(item.id) {
+        if (item.githubLatestReleaseApiUrl != null) {
+            triggerUpdateCheck(showToastOnResult = false)
+        }
+    }
 
     BackHandler(onBack = onBack)
 
@@ -547,7 +642,7 @@ fun ExtraItemDetailScreen(
                                         .padding(horizontal = 8.dp, vertical = 3.dp),
                                 ) {
                                     Text(
-                                        text = item.version,
+                                        text = latestRelease?.tagName ?: item.version,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MiuixTheme.colorScheme.primary,
@@ -603,6 +698,111 @@ fun ExtraItemDetailScreen(
                 }
             }
 
+            // Live GitHub Update Check Section (for partner APKs with GitHub Releases API)
+            if (item.githubLatestReleaseApiUrl != null) {
+                item {
+                    val rel = latestRelease
+                    val hasUpdate = rel != null && installedVersion != null &&
+                        compareExtraVersions(installedVersion!!, rel.tagName) < 0
+                    val isUpToDate = rel != null && installedVersion != null && !hasUpdate
+                    SmallTitle(text = strings.extrasUpdateSection)
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.extrasInstalledVerLabel,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                Text(
+                                    text = installedVersion?.let { v ->
+                                        if (v.startsWith("v", ignoreCase = true)) v else "v$v"
+                                    } ?: strings.extrasNotInstalledLabel,
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (installedVersion != null) {
+                                        MiuixTheme.colorScheme.onSurface
+                                    } else {
+                                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    },
+                                )
+                            }
+                            HorizontalDivider()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.extrasLatestVerLabel,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                val latestText = when {
+                                    checkingUpdate && rel == null -> strings.extrasCheckingUpdateBtn
+                                    rel != null -> buildString {
+                                        append(rel.tagName)
+                                        if (rel.publishedDate.isNotEmpty()) append(" · ").append(rel.publishedDate)
+                                    }
+                                    updateCheckError != null -> strings.extrasUpdateCheckFailed
+                                    else -> item.version
+                                }
+                                Text(
+                                    text = latestText,
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = when {
+                                        hasUpdate -> Color(0xFF16A34A)
+                                        updateCheckError != null && rel == null -> Color(0xFFD97706)
+                                        else -> MiuixTheme.colorScheme.primary
+                                    },
+                                )
+                            }
+                            if (hasUpdate || isUpToDate) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (hasUpdate) {
+                                                Color(0xFF16A34A).copy(alpha = 0.14f)
+                                            } else {
+                                                MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                            },
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = if (hasUpdate) {
+                                            "${strings.extrasUpdateAvailableLabel}: ${rel!!.tagName}"
+                                        } else {
+                                            strings.extrasUpToDateLabel
+                                        },
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (hasUpdate) Color(0xFF16A34A) else MiuixTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                            TextButton(
+                                text = if (checkingUpdate) strings.extrasCheckingUpdateBtn else strings.extrasCheckUpdateBtn,
+                                enabled = !checkingUpdate && busyAction == null,
+                                onClick = { triggerUpdateCheck(showToastOnResult = true) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+
             // Download / Deploy Section
             item {
                 SmallTitle(text = strings.extrasDownloadSection)
@@ -614,8 +814,9 @@ fun ExtraItemDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (item.kind == ExtraKind.APK) {
-                            val rawUrl = item.githubRawUrl.orEmpty()
-                            val pageUrl = item.githubPageUrl ?: rawUrl
+                            val resolvedRawUrl = latestRelease?.apkDownloadUrl ?: item.githubRawUrl.orEmpty()
+                            val resolvedFileName = latestRelease?.apkFileName ?: item.fileName
+                            val pageUrl = latestRelease?.htmlUrl ?: item.githubPageUrl ?: item.githubRepoUrl ?: resolvedRawUrl
 
                             Row(
                                 modifier = Modifier
@@ -635,7 +836,7 @@ fun ExtraItemDetailScreen(
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = item.fileName,
+                                        text = resolvedFileName,
                                         fontSize = 12.5.sp,
                                         fontFamily = FontFamily.Monospace,
                                         color = MiuixTheme.colorScheme.primary,
@@ -657,13 +858,15 @@ fun ExtraItemDetailScreen(
                                 } else {
                                     strings.extrasDownloadingBtn
                                 }
+                            } else if (latestRelease?.apkDownloadUrl != null) {
+                                "${strings.extrasDownloadLatestBtn} (${latestRelease!!.tagName})"
                             } else {
                                 strings.extrasDownloadBtn
                             }
 
                             TextButton(
                                 text = dlLabel,
-                                enabled = busyAction == null && rawUrl.isNotBlank(),
+                                enabled = busyAction == null && resolvedRawUrl.isNotBlank(),
                                 onClick = {
                                     busyAction = "download"
                                     downloadProgress = 0
@@ -671,8 +874,8 @@ fun ExtraItemDetailScreen(
                                         val res = withContext(Dispatchers.IO) {
                                             downloadUrlToDownloads(
                                                 context = context,
-                                                urlStr = rawUrl,
-                                                fileName = item.fileName,
+                                                urlStr = resolvedRawUrl,
+                                                fileName = resolvedFileName,
                                                 mimeType = "application/vnd.android.package-archive",
                                                 onProgress = { pct ->
                                                     downloadProgress = pct
@@ -924,6 +1127,77 @@ private fun openUrlInBrowser(context: Context, url: String) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
+    }
+}
+
+private fun readInstalledPackageVersion(context: Context, packageName: String): String? =
+    runCatching {
+        val pi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(packageName, 0)
+        }
+        pi.versionName?.trim()?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+private fun compareExtraVersions(a: String, b: String): Int {
+    val numsA = Regex("\\d+").findAll(a).mapNotNull { it.value.toIntOrNull() }.toList()
+    val numsB = Regex("\\d+").findAll(b).mapNotNull { it.value.toIntOrNull() }.toList()
+    val n = maxOf(numsA.size, numsB.size)
+    for (i in 0 until n) {
+        val va = numsA.getOrElse(i) { 0 }
+        val vb = numsB.getOrElse(i) { 0 }
+        if (va != vb) return va.compareTo(vb)
+    }
+    return 0
+}
+
+private fun fetchExtraLatestGitHubRelease(apiUrl: String): Result<ExtraGitHubReleaseInfo> {
+    return runCatching {
+        val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 12_000
+            instanceFollowRedirects = true
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "OriginHooks-Android")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) error("HTTP $code")
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(body)
+            val tag = json.optString("tag_name").trim().ifEmpty { error("Missing tag_name") }
+            val name = json.optString("name").trim().ifEmpty { tag }
+            val htmlUrl = json.optString("html_url").trim()
+            val publishedRaw = json.optString("published_at").trim()
+            val publishedDate = if (publishedRaw.length >= 10) publishedRaw.substring(0, 10) else ""
+            var apkName: String? = null
+            var apkUrl: String? = null
+            val assets = json.optJSONArray("assets")
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    val aName = asset.optString("name")
+                    val aUrl = asset.optString("browser_download_url")
+                    if (aName.endsWith(".apk", ignoreCase = true) && aUrl.isNotBlank()) {
+                        apkName = aName
+                        apkUrl = aUrl
+                        break
+                    }
+                }
+            }
+            ExtraGitHubReleaseInfo(
+                tagName = tag,
+                releaseName = name,
+                htmlUrl = htmlUrl,
+                apkFileName = apkName,
+                apkDownloadUrl = apkUrl,
+                publishedDate = publishedDate,
+            )
+        } finally {
+            conn.disconnect()
+        }
     }
 }
 
