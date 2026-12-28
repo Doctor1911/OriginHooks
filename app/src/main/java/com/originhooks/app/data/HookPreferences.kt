@@ -2744,6 +2744,10 @@ object HookPreferences {
         if (feature.id == FeatureRegistry.FEATURE_POP_OUT_BUTTONS) {
             return hasSystem && scopes.contains(FeatureRegistry.PKG_SYSTEMUI)
         }
+        if (feature.id == FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS) {
+            return scopes.contains(FeatureRegistry.PKG_BBK_LAUNCHER) &&
+                scopes.contains(FeatureRegistry.PKG_SYSTEMUI)
+        }
         return if (feature.targetPackage == FeatureRegistry.PKG_SYSTEM) {
             hasSystem
         } else {

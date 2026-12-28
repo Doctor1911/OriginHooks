@@ -74,6 +74,7 @@ import com.originhooks.app.model.FeatureRuntimeState
 import com.originhooks.app.model.FeatureUnavailableReason
 import com.originhooks.app.model.ThemeMode
 import com.originhooks.app.model.UpdateChannel
+import com.originhooks.app.xposed.handlers.WindowStyleDialog
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
 import com.originhooks.app.ui.OriginHooksActions
@@ -993,6 +994,14 @@ private fun MiuixShellContent(
                     isFeatureEnabled = isEnabled,
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
                     onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS -> {
+                LaunchFanSettingsDialog(
+                    show = { ctx, done -> WindowStyleDialog.show(ctx, done) },
+                    onClose = actions.onCloseFeatureSettings,
                 )
                 return
             }
@@ -2761,5 +2770,26 @@ private fun MiuixSettingsTab(
                 )
             }
         }
+    }
+}
+
+/**
+ * Opens a self-contained Android settings dialog on top of the app, then leaves the feature
+ * sub-screen so the user returns to the feature list once the dialog is dismissed.
+ */
+@Composable
+private fun LaunchFanSettingsDialog(
+    show: (android.content.Context, Runnable) -> Unit,
+    onClose: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.surface),
+    )
+    LaunchedEffect(Unit) {
+        val ok = runCatching { show(context, Runnable { onClose() }) }.isSuccess
+        if (!ok) onClose()
     }
 }

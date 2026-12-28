@@ -257,6 +257,24 @@ object FeatureClassTargets {
             "apptransition.sfanim.WindowTransition",
             "apptransition.sfanim.LauncherAppTransition",
         )
+        FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS -> listOf(
+            "com.android.systemui.shade.NotificationShadeWindowView",
+            "com.android.systemui.shade.ShadeExpansionStateManager",
+            "com.vivo.systemui.statusbar.phone.VivoPanelHolderState",
+            "com.android.systemui.statusbar.StatusBarStateControllerImpl",
+            "com.android.systemui.statusbar.policy.KeyguardStateControllerImpl",
+            "com.android.systemui.shade.NotificationShadeWindowControllerImpl",
+            "com.vivo.systemuiplugin.systemui.vivoqscenter.QSCenterWindowView",
+            "com.bbk.launcher2.Launcher",
+            "com.vivo.moodcube.ui.deformer.WallPaperDeformPanel",
+            "com.vivo.moodcube.ui.deformer.DeformGridView",
+            "com.vivo.moodcube.ui.deformer.d",
+            "com.vivo.moodcube.ui.deformer.c",
+            "t4.f",
+            "x5.i",
+            "a5.b",
+            "e6.b",
+        )
         FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK -> listOf(
             "com.vivo.systemuiplugin.systemui.statusbar.header.VivoQSHeader",
             "com.vivo.systemuiplugin.android.systemui.statusbar.policy.Clock",

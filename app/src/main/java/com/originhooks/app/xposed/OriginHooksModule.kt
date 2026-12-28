@@ -93,6 +93,9 @@ import com.originhooks.app.xposed.handlers.SettingsHomeEntryHook
 import com.originhooks.app.xposed.handlers.SoftRebootFrameworkHook
 import com.originhooks.app.xposed.handlers.SystemFontHook
 import com.originhooks.app.xposed.handlers.VivoPrivacyControlHook
+import com.originhooks.app.xposed.handlers.WindowStyleLauncherHook
+import com.originhooks.app.xposed.handlers.WindowStyleLockscreenHook
+import com.originhooks.app.xposed.handlers.WindowStyleMoodCubeHook
 import com.originhooks.app.xposed.diag.DiagnosticXposedInterface
 import com.originhooks.app.xposed.diag.HookDiagnosticTracker
 import com.originhooks.app.xposed.workbench.WorkbenchDesktopEntry
@@ -221,6 +224,9 @@ class OriginHooksModule : XposedModule() {
     private var freestyleControlCenterHook: FreestyleControlCenterHook? = null
     private var aodMusicCoverHook: AodMusicCoverHook? = null
     private var customFingerprintIconHook: CustomFingerprintIconHook? = null
+    private var windowStyleLauncherHook: WindowStyleLauncherHook? = null
+    private var windowStyleLockscreenHook: WindowStyleLockscreenHook? = null
+    private var windowStyleMoodCubeHook: WindowStyleMoodCubeHook? = null
 
     private val diagPrefListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         if (key == HookPreferences.KEY_DIAG_PROBE_REQUEST) {
@@ -304,6 +310,9 @@ class OriginHooksModule : XposedModule() {
         freestyleControlCenterHook?.onRemotePrefsChanged(key)
         aodMusicCoverHook?.onRemotePrefsChanged(key)
         customFingerprintIconHook?.onRemotePrefsChanged(key)
+        windowStyleLauncherHook?.onRemotePrefsChanged(key)
+        windowStyleLockscreenHook?.onRemotePrefsChanged(key)
+        windowStyleMoodCubeHook?.onRemotePrefsChanged(key)
     }
 
     private fun ensureRemotePrefs(): SharedPreferences? {
@@ -422,6 +431,7 @@ class OriginHooksModule : XposedModule() {
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_SPS) ||
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_GAMECUBE) ||
             param.processName == FeatureRegistry.PKG_PACKAGE_INSTALLER ||
+            param.processName == FeatureRegistry.PKG_VIVO_MOODCUBE ||
             param.processName == FeatureRegistry.PKG_SETTINGS
         attachRemotePrefs(registerSystemListener = shouldListenPrefs)
         if (WorkbenchGates.isWorkbenchProcess(param.isSystemServer, param.processName)) {
@@ -544,6 +554,9 @@ class OriginHooksModule : XposedModule() {
         vivoPrivacyControlHook?.cleanupForHotReload()
         corePatchHook?.cleanupForHotReload()
         installerLockerHook?.cleanupForHotReload()
+        windowStyleLauncherHook?.cleanupForHotReload()
+        windowStyleLockscreenHook?.cleanupForHotReload()
+        windowStyleMoodCubeHook?.cleanupForHotReload()
 
         val saved = HashMap<String, Any>()
         saved["is_system_server"] = isSystemServerProcess
@@ -1156,6 +1169,14 @@ class OriginHooksModule : XposedModule() {
                     WorkbenchGates.installUi(m, cl) { ensureRemotePrefs() }
                     WorkbenchDesktopEntry.install(m, cl) { ensureRemotePrefs() }
                 }
+
+                if (!processName.contains(":")) {
+                    runHookInstall(FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS) { m ->
+                        val wsHook = WindowStyleLockscreenHook(m)
+                        windowStyleLockscreenHook = wsHook
+                        wsHook.install(cl)
+                    }
+                }
             }
             FeatureRegistry.PKG_VIVO_UPSLIDE -> {
                 val cl = classLoader ?: return
@@ -1196,6 +1217,21 @@ class OriginHooksModule : XposedModule() {
                         WorkbenchGates.installUi(m, cl) { ensureRemotePrefs() }
                         WorkbenchLauncherEntryHook.install(m, cl) { ensureRemotePrefs() }
                     }
+                }
+                if (!processName.contains(":")) {
+                    runHookInstall(FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS) { m ->
+                        val wsHook = WindowStyleLauncherHook(m)
+                        windowStyleLauncherHook = wsHook
+                        wsHook.install(cl)
+                    }
+                }
+            }
+            FeatureRegistry.PKG_VIVO_MOODCUBE -> {
+                val cl = classLoader ?: return
+                runHookInstall(FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS) { m ->
+                    val wsHook = WindowStyleMoodCubeHook(m)
+                    windowStyleMoodCubeHook = wsHook
+                    wsHook.install(cl)
                 }
             }
             FeatureRegistry.PKG_VIVO_RECENTS -> {
