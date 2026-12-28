@@ -87,6 +87,7 @@ import com.originhooks.app.xposed.handlers.ExtinguishSystemHook
 import com.originhooks.app.xposed.handlers.ExtinguishUiHook
 import com.originhooks.app.xposed.handlers.IslandGlowHook
 import com.originhooks.app.xposed.handlers.IslandLauncherHook
+import com.originhooks.app.xposed.handlers.LauncherCylinderHook
 import com.originhooks.app.xposed.handlers.LauncherGenieAnimHook
 import com.originhooks.app.xposed.handlers.IslandLyricStripHook
 import com.originhooks.app.xposed.handlers.IslandSystemEventsHook
@@ -232,6 +233,7 @@ class OriginHooksModule : XposedModule() {
     private var launcherIconPackMonetHook: LauncherIconPackMonetHook? = null
     private var launcherPixelHomeHook: LauncherPixelHomeHook? = null
     private var launcherWorkProfileFixHook: LauncherWorkProfileFixHook? = null
+    private var launcherCylinderHook: LauncherCylinderHook? = null
     private var centeredNotifClockHook: CenteredNotifClockHook? = null
     private var materialNotificationsHook: MaterialNotificationsHook? = null
     private var volumeDialogStyleHook: VolumeDialogStyleHook? = null
@@ -325,6 +327,7 @@ class OriginHooksModule : XposedModule() {
         launcherShakePhysicsHook?.onRemotePrefsChanged(key)
         launcherIconPackMonetHook?.onRemotePrefsChanged(key)
         launcherPixelHomeHook?.onRemotePrefsChanged(key)
+        launcherCylinderHook?.onRemotePrefsChanged(key)
         centeredNotifClockHook?.onRemotePrefsChanged(key)
         materialNotificationsHook?.onRemotePrefsChanged(key)
         volumeDialogStyleHook?.onRemotePrefsChanged(key)
@@ -585,6 +588,7 @@ class OriginHooksModule : XposedModule() {
         vivoPrivacyControlHook?.cleanupForHotReload()
         corePatchHook?.cleanupForHotReload()
         installerLockerHook?.cleanupForHotReload()
+        launcherCylinderHook?.cleanupForHotReload()
         windowStyleLauncherHook?.cleanupForHotReload()
         windowStyleLockscreenHook?.cleanupForHotReload()
         windowStyleMoodCubeHook?.cleanupForHotReload()
@@ -1291,6 +1295,11 @@ class OriginHooksModule : XposedModule() {
                         val wsHook = WindowStyleLauncherHook(m)
                         windowStyleLauncherHook = wsHook
                         wsHook.install(cl)
+                    }
+                    runHookInstall(FeatureRegistry.FEATURE_LAUNCHER_CYLINDER_FX) { m ->
+                        val cylinderHook = LauncherCylinderHook(m) { ensureRemotePrefs() }
+                        launcherCylinderHook = cylinderHook
+                        cylinderHook.install(cl)
                     }
                 }
             }

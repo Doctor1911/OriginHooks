@@ -1101,6 +1101,21 @@ private fun MiuixShellContent(
                 )
                 return
             }
+
+            FeatureRegistry.FEATURE_LAUNCHER_CYLINDER_FX -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LAUNCHER_CYLINDER_FX }
+                    ?.isEnabled == true
+                LauncherCylinderSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_CYLINDER_FX, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
         }
 
         val activeCategory = if (state.selectedTab == 1 && state.settings.featuresGridLayout) selectedCategory else null
