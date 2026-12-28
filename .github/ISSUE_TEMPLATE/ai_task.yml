@@ -1,0 +1,89 @@
+name: "🤖 Задача для ИИ-помощника / Việc giao cho AI"
+description: "Готовая задача: цель, файлы, критерии готовности и план проверки / Task rõ ràng cho AI: mục tiêu, file, tiêu chí và cách kiểm thử"
+title: "[AI] "
+labels: ["ai-ready"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **RU:** Перед выполнением задачи ИИ-агент обязан прочитать `AGENTS.md`, `docs/COORDINATION.md` и `docs/AI_WORKFLOW.md`.
+        **VI:** Trước khi làm, AI phải đọc `AGENTS.md`, `docs/COORDINATION.md`, `docs/AI_WORKFLOW.md` (hoặc bản tiếng Việt `docs/AI_WORKFLOW_VI.md`). Có thể viết bằng tiếng Việt hoặc tiếng Nga.
+        Hãy mô tả thật cụ thể để AI không phải đoán. / Mô tả càng cụ thể càng tốt.
+  - type: textarea
+    id: goal
+    attributes:
+      label: "Цель / Mục tiêu"
+      description: "Что нужно сделать и какой результат ожидается? / Cần làm gì và kết quả mong đợi là gì?"
+      placeholder: "VD: Trên OriginOS 5, Workbench không được cài hook và không ghi lỗi vào log; trên OS 6+ giữ nguyên hành vi."
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: "Контекст и текущее поведение / Bối cảnh & hiện trạng"
+      description: "Что сейчас происходит, какие логи/ошибки/скриншоты есть. Без IMEI, серийников и номеров. / Hiện đang lỗi thế nào, log/ảnh chụp (không kèm IMEI, số máy, số điện thoại)."
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: "Целевые версии OriginOS / Phiên bản OriginOS cần hỗ trợ"
+      multiple: true
+      options:
+        - "OriginOS 5 (Android 15, SDK 35)"
+        - "OriginOS 6 (Android 16, SDK 36)"
+        - "OriginOS 7 (Android 17, SDK 37)"
+    validations:
+      required: true
+  - type: input
+    id: feature_id
+    attributes:
+      label: "Feature ID / khóa cài đặt"
+      description: "ID trong FeatureRegistry.kt и затронутые префы (если известны) / ID trong FeatureRegistry.kt và khóa cài đặt liên quan"
+      placeholder: "atom_workbench; originhooks_*"
+  - type: textarea
+    id: files
+    attributes:
+      label: "Где искать (файлы/классы) / File liên quan"
+      description: "Основные файлы или классы, которые, вероятно, нужно изменить. / Các file/class có thể cần sửa."
+      placeholder: "app/src/main/java/com/originhooks/app/xposed/workbench/..."
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: "Критерии готовности / Tiêu chí hoàn thành"
+      description: "Что должно быть верно после выполнения задачи (проверяемые пункты). / Sau khi xong cần đạt những gì?"
+      placeholder: "- Trên OS 5 không cài hook, log không có ERROR\n- Trên OS 6+ hành vi không đổi\n- Project build thành công"
+    validations:
+      required: true
+  - type: textarea
+    id: test_plan
+    attributes:
+      label: "План проверки на устройстве / Cách kiểm thử trên máy thật"
+      description: "Как тестировщик поймёт, что всё работает? / Tester làm theo các bước nào để biết đã chạy đúng?"
+      placeholder: "1. Cài APK\n2. Mở Cài đặt → ...\n3. Xem logcat theo tag OriginHooks..."
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: "Ограничения и обязательные требования / Giới hạn & yêu cầu bắt buộc"
+      options:
+        - label: "Не менять versionCode и versionName / Không đổi versionCode và versionName"
+          required: true
+        - label: "Не трогать LICENSE, NOTICE, upstream/OriginHooks-3.6.0/** и чужие функции / Không sửa LICENSE, NOTICE, upstream/OriginHooks-3.6.0/** và tính năng của người khác"
+          required: true
+        - label: "Безопасное поведение или отключение на OriginOS 5/6/7 / Hoạt động an toàn hoặc tự tắt trên OriginOS 5/6/7"
+          required: true
+        - label: "Не менять FeatureBadge.NEW/FIX и не создавать теги/релизы / Không gắn FeatureBadge.NEW/FIX, không tạo tag/release"
+          required: true
+        - label: "Поддержка LSPosed Hot Reload: cleanupForHotReload() и onRemotePrefsChanged() / Hỗ trợ Hot Reload: cleanupForHotReload() và onRemotePrefsChanged()"
+          required: true
+        - label: "Проверка: ./gradlew :app:detekt :app:compileDebugKotlin :app:assembleDebug без ошибок / Chạy Gradle kiểm tra 0 lỗi"
+          required: true
+        - label: "Обновить docs/COMPATIBILITY.md, если меняется поддержка ОС / Cập nhật docs/COMPATIBILITY.md nếu thay đổi hỗ trợ OS"
+        - label: "Добавить/обновить строки и реальное превью в OriginPreview.kt / Thêm/cập nhật chuỗi và preview thật trong OriginPreview.kt"
+  - type: textarea
+    id: notes
+    attributes:
+      label: "Дополнительно / Ghi chú thêm"
+      description: "Ссылки, ограничения, известные обходные пути / Link tham khảo, lưu ý, cách xử lý tạm."
