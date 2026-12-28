@@ -162,4 +162,12 @@
     <td><a href="https://github.com/Doctor1911"><img src="https://github.com/Doctor1911.png?size=160" width="72" alt="Doctor1911"></a></td>
     <td><b>Đoctor (<a href="https://github.com/Doctor1911">@Doctor1911</a> · <a href="https://t.me/The_Doctor_N">Telegram</a>)</b> — <i>Tác giả &amp; Phát triển chính</i><br>Đồng phát triển cùng <b>Antigravity AI (Google DeepMind)</b> · Mã nguồn mở theo giấy phép <a href="LICENSE">MIT</a>.</td>
   </tr>
+  <tr>
+    <td><a href="https://github.com/Vaccinator424"><img src="https://github.com/Vaccinator424.png?size=160" width="72" alt="Vaccinator424"></a></td>
+    <td><b><a href="https://github.com/Vaccinator424">@Vaccinator424</a></b> — <i>Cộng tác viên (Phụ trách OriginOS 5)</i><br>Tương thích OriginOS 5 &amp; khóa Workbench OS 5, tài liệu quy trình AI, Menu nguồn mở rộng, gộp cột sóng 2 SIM, lật bìa nhạc 3D &amp; thông báo LSPosed trên Đảo.</td>
+  </tr>
+  <tr>
+    <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="72" alt="huyzxr"></a></td>
+    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b> — <i>Cộng tác viên</i><br>Cải tiến Thermal Killer <code>v2.9.12-unlock</code>, tích hợp <a href="https://github.com/huyzxr/About-Phone">About Phone Studio</a> &amp; kiến trúc tự dò R8 OriginOS 5/6 (<a href="https://github.com/huyzxr/OriginGenie-OS6">OriginGenie-OS6</a>).</td>
+  </tr>
 </table>

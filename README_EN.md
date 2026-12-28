@@ -162,4 +162,12 @@
     <td><a href="https://github.com/Doctor1911"><img src="https://github.com/Doctor1911.png?size=160" width="72" alt="Doctor1911"></a></td>
     <td><b>Đoctor (<a href="https://github.com/Doctor1911">@Doctor1911</a> · <a href="https://t.me/The_Doctor_N">Telegram</a>)</b> — <i>Author &amp; Lead Maintainer</i><br>Co-developed with <b>Antigravity AI (Google DeepMind)</b> · Open-source under the <a href="https://github.com/Doctor1911/OriginHooks/blob/main/LICENSE">MIT License</a>.</td>
   </tr>
+  <tr>
+    <td><a href="https://github.com/Vaccinator424"><img src="https://github.com/Vaccinator424.png?size=160" width="72" alt="Vaccinator424"></a></td>
+    <td><b><a href="https://github.com/Vaccinator424">@Vaccinator424</a></b> — <i>Contributor (OriginOS 5 Maintainer)</i><br>OriginOS 5 compatibility &amp; Workbench gating, AI workflow &amp; contributor docs, Power Menu Plus, Dual SIM signal stack, 3D album flip &amp; Island alerts.</td>
+  </tr>
+  <tr>
+    <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="72" alt="huyzxr"></a></td>
+    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b> — <i>Contributor</i><br>Thermal Killer <code>v2.9.12-unlock</code> improvements, <a href="https://github.com/huyzxr/About-Phone">About Phone Studio</a> integration &amp; OriginOS 5/6 R8 discovery reference (<a href="https://github.com/huyzxr/OriginGenie-OS6">OriginGenie-OS6</a>).</td>
+  </tr>
 </table>
