@@ -150,9 +150,10 @@
 ## Credits
 
 - **[OriginCTS](https://github.com/bonelag/origincts)** (bonelag) · **[NeOrigin](https://github.com/NeFaniZzz/NeOrigin)** (NeFaniZzz) · **[Extinguish](https://github.com/Moderpach/Extinguish)** (Moderpach) · **[ColorIsland](https://github.com/victhorcaius/ColorIsland)** (victhorcaius) · **DynamicAperture** · **MiCTS** · **FCMFix** · **FuckWB** · **Vivo Tool** · **Mooga**
-- **[OriginHooks-Fork](https://github.com/Vaccinator424/OriginHooks-Fork)** (Vaccinator424) — Power Menu Plus, Dual SIM signal stack, 3D album flip, notification gap patch & LSPosed Island alerts
+- **[OriginHooks-Fork](https://github.com/Vaccinator424/OriginHooks-Fork)** (Vaccinator424) — Power Menu Plus, Dual SIM signal stack, 3D album flip, notification gap patch, LSPosed Island alerts & OriginOS 5 compatibility
+- **OriginCeiler** (unvoid) — SystemUI styles (Centered Clock, Material Notifications, AOSP/Material 3 Volume, Pop Out Buttons) & Freestyle / iOS 26 Control Center
 - **[SukiSU Nova](https://github.com/SukiSU-Nova/SukiSU-Nova)** (SukiSU-Nova) — Material 3 Expressive UI, Theme Studio, dynamic wallpaper & sticker inspiration
-- **[@huyzxr](https://github.com/huyzxr/vivo-iqoo-thermal-killer)** — Thermal Killer `v2.9.12-unlock` improvements & OriginOS 5/6 R8 discovery reference (MIT) from [OriginGenie-OS6](https://github.com/huyzxr/OriginGenie-OS6)
+- **[@huyzxr](https://github.com/huyzxr/vivo-iqoo-thermal-killer)** — Thermal Killer `v2.9.12-unlock`, [About Phone Studio](https://github.com/huyzxr/About-Phone) & OriginOS 5/6 R8 discovery reference (MIT) from [OriginGenie-OS6](https://github.com/huyzxr/OriginGenie-OS6)
 - **[ViPERFX_RE](https://github.com/likelikeslike/ViPERFX_RE)** · **[Miuix](https://github.com/compose-miuix-ui/miuix)** (YuKongA) · **[DexKit](https://github.com/LuckyPray/DexKit)** (LuckyPray) · **Coil** · **libxposed API 102 (LSPosed)**
 
 ## 👤 Author &amp; Contributors
@@ -161,5 +162,13 @@
   <tr>
     <td><a href="https://github.com/Doctor1911"><img src="https://github.com/Doctor1911.png?size=160" width="72" alt="Doctor1911"></a></td>
     <td><b>Đoctor (<a href="https://github.com/Doctor1911">@Doctor1911</a> · <a href="https://t.me/The_Doctor_N">Telegram</a>)</b> — <i>Author &amp; Lead Maintainer</i><br>Co-developed with <b>Antigravity AI (Google DeepMind)</b> · Open-source under the <a href="https://github.com/Doctor1911/OriginHooks/blob/main/LICENSE">MIT License</a>.</td>
+  </tr>
+  <tr>
+    <td><a href="https://github.com/Vaccinator424"><img src="https://github.com/Vaccinator424.png?size=160" width="72" alt="Vaccinator424"></a></td>
+    <td><b><a href="https://github.com/Vaccinator424">@Vaccinator424</a></b> — <i>Contributor (OriginOS 5 Maintainer)</i><br>OriginOS 5 compatibility &amp; Workbench gating, AI workflow &amp; contributor docs, Power Menu Plus, Dual SIM signal stack, 3D album flip &amp; Island alerts.</td>
+  </tr>
+  <tr>
+    <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="72" alt="huyzxr"></a></td>
+    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b> — <i>Contributor</i><br>Thermal Killer <code>v2.9.12-unlock</code> improvements, <a href="https://github.com/huyzxr/About-Phone">About Phone Studio</a> integration &amp; OriginOS 5/6 R8 discovery reference (<a href="https://github.com/huyzxr/OriginGenie-OS6">OriginGenie-OS6</a>).</td>
   </tr>
 </table>

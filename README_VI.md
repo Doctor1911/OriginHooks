@@ -150,9 +150,10 @@
 ## Cảm ơn & Nguồn tham khảo
 
 - **[OriginCTS](https://github.com/bonelag/origincts)** (bonelag) · **[NeOrigin](https://github.com/NeFaniZzz/NeOrigin)** (NeFaniZzz) · **[Extinguish](https://github.com/Moderpach/Extinguish)** (Moderpach) · **[ColorIsland](https://github.com/victhorcaius/ColorIsland)** (victhorcaius) · **DynamicAperture** · **MiCTS** · **FCMFix** · **FuckWB** · **Vivo Tool** · **Mooga**
-- **[OriginHooks-Fork](https://github.com/Vaccinator424/OriginHooks-Fork)** (Vaccinator424) — Menu nguồn mở rộng, gộp cột sóng 2 SIM, lật bìa nhạc 3D, vá khoảng trống thông báo & thông báo LSPosed trên Đảo
+- **[OriginHooks-Fork](https://github.com/Vaccinator424/OriginHooks-Fork)** (Vaccinator424) — Menu nguồn mở rộng, gộp cột sóng 2 SIM, lật bìa nhạc 3D, vá khoảng trống thông báo, thông báo LSPosed trên Đảo & tương thích OriginOS 5
+- **OriginCeiler** (unvoid) — Bộ giao diện SystemUI (Đồng hồ giữa, Thông báo Material, Thanh âm lượng AOSP/Material 3, Nút nổi Pop Out) & Trung tâm điều khiển Freestyle / iOS 26
 - **[SukiSU Nova](https://github.com/SukiSU-Nova/SukiSU-Nova)** (SukiSU-Nova) — Cảm hứng giao diện Material 3 Expressive, Studio Giao diện, nền động & sticker
-- **[@huyzxr](https://github.com/huyzxr/vivo-iqoo-thermal-killer)** — Cải tiến Thermal Killer `v2.9.12-unlock` & kiến trúc tự dò R8 OriginOS 5/6 (MIT) trong [OriginGenie-OS6](https://github.com/huyzxr/OriginGenie-OS6)
+- **[@huyzxr](https://github.com/huyzxr/vivo-iqoo-thermal-killer)** — Cải tiến Thermal Killer `v2.9.12-unlock`, [About Phone Studio](https://github.com/huyzxr/About-Phone) & kiến trúc tự dò R8 OriginOS 5/6 (MIT) trong [OriginGenie-OS6](https://github.com/huyzxr/OriginGenie-OS6)
 - **[ViPERFX_RE](https://github.com/likelikeslike/ViPERFX_RE)** · **[Miuix](https://github.com/compose-miuix-ui/miuix)** (YuKongA) · **[DexKit](https://github.com/LuckyPray/DexKit)** (LuckyPray) · **Coil** · **libxposed API 102 (LSPosed)**
 
 ## 👤 Tác giả &amp; Đóng góp
@@ -161,5 +162,13 @@
   <tr>
     <td><a href="https://github.com/Doctor1911"><img src="https://github.com/Doctor1911.png?size=160" width="72" alt="Doctor1911"></a></td>
     <td><b>Đoctor (<a href="https://github.com/Doctor1911">@Doctor1911</a> · <a href="https://t.me/The_Doctor_N">Telegram</a>)</b> — <i>Tác giả &amp; Phát triển chính</i><br>Đồng phát triển cùng <b>Antigravity AI (Google DeepMind)</b> · Mã nguồn mở theo giấy phép <a href="LICENSE">MIT</a>.</td>
+  </tr>
+  <tr>
+    <td><a href="https://github.com/Vaccinator424"><img src="https://github.com/Vaccinator424.png?size=160" width="72" alt="Vaccinator424"></a></td>
+    <td><b><a href="https://github.com/Vaccinator424">@Vaccinator424</a></b> — <i>Cộng tác viên (Phụ trách OriginOS 5)</i><br>Tương thích OriginOS 5 &amp; khóa Workbench OS 5, tài liệu quy trình AI, Menu nguồn mở rộng, gộp cột sóng 2 SIM, lật bìa nhạc 3D &amp; thông báo LSPosed trên Đảo.</td>
+  </tr>
+  <tr>
+    <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="72" alt="huyzxr"></a></td>
+    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b> — <i>Cộng tác viên</i><br>Cải tiến Thermal Killer <code>v2.9.12-unlock</code>, tích hợp <a href="https://github.com/huyzxr/About-Phone">About Phone Studio</a> &amp; kiến trúc tự dò R8 OriginOS 5/6 (<a href="https://github.com/huyzxr/OriginGenie-OS6">OriginGenie-OS6</a>).</td>
   </tr>
 </table>
