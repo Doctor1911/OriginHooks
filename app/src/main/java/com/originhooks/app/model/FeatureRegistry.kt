@@ -276,6 +276,7 @@ object FeatureRegistry {
             requiresLsposed = true,
             hasSettings = true,
             defaultEnabled = false,
+            requiresOriginOs6Plus = true,
             titleProvider = { it.featWbTitle },
             descriptionProvider = { it.featWbDesc },
             lsposedInstructionProvider = { it.featWbLsposedHint },

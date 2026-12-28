@@ -395,6 +395,7 @@ interface AppStrings {
     val featWbTitle: String
     val featWbDesc: String
     val featWbLsposedHint: String
+    val featWbOs6Restriction: String get() = "Requires OriginOS 6+"
     val wbEditorTitle: String
     val wbOptionsSection: String
     val wbShowExitBtnTitle: String
@@ -2276,6 +2277,7 @@ object VietnameseStrings : AppStrings {
     override val featWbTitle = "Bàn làm việc Origin (Workbench)"
     override val featWbDesc = "Mở khóa chế độ đa nhiệm chia nhiều khung kiểu máy gập ngay trên điện thoại thường (dành cho OriginOS 6)."
     override val featWbLsposedHint = "Yêu cầu LSPosed • Phạm vi: system, com.android.systemui, com.bbk.launcher2, com.vivo.upslide, com.android.settings"
+    override val featWbOs6Restriction = "Yêu cầu OriginOS 6 trở lên"
     override val wbEditorTitle = "Bàn làm việc Origin"
     override val wbOptionsSection = "Tùy chỉnh hiển thị"
     override val wbShowExitBtnTitle = "Hiện nút \"Thoát khỏi bàn làm việc\""
@@ -4115,6 +4117,7 @@ object EnglishStrings : AppStrings {
     override val featWbTitle = "Origin Workbench"
     override val featWbDesc = "Unlocks the foldable-style multi-window Workbench mode on regular bar phones (OriginOS 6)."
     override val featWbLsposedHint = "Requires LSPosed • Scopes: system, com.android.systemui, com.bbk.launcher2, com.vivo.upslide, com.android.settings"
+    override val featWbOs6Restriction = "Requires OriginOS 6+"
     override val wbEditorTitle = "Origin Workbench"
     override val wbOptionsSection = "Display Options"
     override val wbShowExitBtnTitle = "Show \"Exit Workbench\" button"

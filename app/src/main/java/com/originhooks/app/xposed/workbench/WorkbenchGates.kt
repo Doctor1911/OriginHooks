@@ -3,6 +3,7 @@ package com.originhooks.app.xposed.workbench
 import android.content.ContentResolver
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
@@ -61,12 +62,17 @@ internal object WorkbenchGates {
             processName.contains("recents")
     }
 
+    /** Origin Workbench relies on OriginOS 6+ framework classes (Android 16 / API 36+). */
+    fun isSupported(): Boolean = Build.VERSION.SDK_INT >= 36
+
     fun isEnabled(prefsProvider: () -> SharedPreferences?): Boolean {
+        if (!isSupported()) return false
         val key = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_ATOM_WORKBENCH)
         return prefsProvider()?.getBoolean(key, false) == true
     }
 
     fun isLayoutActive(prefsProvider: () -> SharedPreferences?): Boolean {
+        if (!isSupported()) return false
         return sessionUnlocked || isEnabled(prefsProvider)
     }
 
@@ -84,7 +90,7 @@ internal object WorkbenchGates {
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
-        if (!isEnabled(prefsProvider)) return
+        if (!isSupported() || !isEnabled(prefsProvider)) return
         sessionUnlocked = true
         installFeatureFlagHook(module, classLoader, prefsProvider)
         WorkbenchFlagForcer.forceIfLoaded(
@@ -157,7 +163,7 @@ internal object WorkbenchGates {
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
-        if (!isEnabled(prefsProvider)) return
+        if (!isSupported() || !isEnabled(prefsProvider)) return
         sessionUnlocked = true
         installCore(module, classLoader, prefsProvider)
         WorkbenchFlagForcer.forceIfLoaded(
@@ -256,6 +262,7 @@ internal object WorkbenchGates {
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
+        if (!isSupported()) return
         if (isEnabled(prefsProvider)) {
             sessionUnlocked = true
         }
@@ -450,7 +457,7 @@ internal object WorkbenchGates {
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
-        if (!isEnabled(prefsProvider)) return
+        if (!isSupported() || !isEnabled(prefsProvider)) return
         runCatching {
             val cls = Class.forName("com.vivo.settings.utils.DeviceUtils", false, classLoader)
             val method = cls.declaredMethods.firstOrNull { it.name == "isFoldable" && it.parameterCount == 0 }

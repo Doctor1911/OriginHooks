@@ -116,6 +116,7 @@ import com.originhooks.app.model.FeatureBadge
 import com.originhooks.app.model.FeatureCategory
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.model.FeatureRuntimeState
+import com.originhooks.app.model.FeatureUnavailableReason
 import com.originhooks.app.model.ThemeMode
 import com.originhooks.app.model.UpdateChannel
 import com.originhooks.app.ui.AppIcons
@@ -1345,7 +1346,7 @@ private fun MaterialFeaturesTab(
                                                 item.feature.badge != FeatureBadge.NONE &&
                                                 item.feature.id !in state.seenBadgeFeatureIds),
                                         onOpenSettings = {
-                                            if (item.feature.hasSettings) {
+                                            if (item.feature.hasSettings && item.unavailableReason == null) {
                                                 actions.onOpenFeatureSettings(item.feature.id)
                                             }
                                         },
@@ -1523,7 +1524,7 @@ private fun MaterialFeaturesTab(
                                     item.feature.badge != FeatureBadge.NONE &&
                                     item.feature.id !in state.seenBadgeFeatureIds),
                             onOpenSettings = {
-                                if (item.feature.hasSettings) {
+                                if (item.feature.hasSettings && item.unavailableReason == null) {
                                     actions.onOpenFeatureSettings(item.feature.id)
                                 }
                             },
@@ -1575,7 +1576,7 @@ private fun MaterialFeaturesTab(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (activeInfo.feature.requiresLsposed) {
+                    if (activeInfo.feature.requiresLsposed && activeInfo.unavailableReason == null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -1605,6 +1606,15 @@ private fun MaterialFeaturesTab(
                         text = activeInfo.feature.descriptionProvider(strings),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    if (activeInfo.unavailableReason != null) {
+                        Text(
+                            text = when (activeInfo.unavailableReason) {
+                                FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = warnAmber,
+                        )
+                    }
                     if (activeInfo.feature.requiresLsposed) {
                         Text(
                             text = activeInfo.feature.lsposedInstructionProvider(strings),
@@ -1642,7 +1652,7 @@ private fun MaterialSplitFeatureRow(
 ) {
     val strings = LocalAppStrings.current
     val warnAmber = Color(0xFFD97706)
-    val needsAttention = item.feature.requiresLsposed && !item.isHookConfirmed
+    val needsAttention = item.feature.requiresLsposed && !item.isHookConfirmed && item.unavailableReason == null
 
     Row(
         modifier = Modifier
@@ -1663,34 +1673,48 @@ private fun MaterialSplitFeatureRow(
                 .padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = item.feature.titleProvider(strings),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (showBadge) {
-                Spacer(Modifier.width(8.dp))
-                val (badgeLabel, badgeBg, badgeFg) = when (item.feature.badge) {
-                    FeatureBadge.TEST -> Triple("TEST", Color(0xFF9333EA).copy(alpha = 0.16f), Color(0xFF9333EA))
-                    FeatureBadge.NEW -> Triple(
-                        strings.badgeNew,
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    else -> Triple(strings.badgeFix, Color(0xFFD97706).copy(alpha = 0.16f), Color(0xFFD97706))
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = badgeBg,
-                ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = badgeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeFg,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        text = item.feature.titleProvider(strings),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (showBadge) {
+                        Spacer(Modifier.width(8.dp))
+                        val (badgeLabel, badgeBg, badgeFg) = when (item.feature.badge) {
+                            FeatureBadge.TEST -> Triple("TEST", Color(0xFF9333EA).copy(alpha = 0.16f), Color(0xFF9333EA))
+                            FeatureBadge.NEW -> Triple(
+                                strings.badgeNew,
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            else -> Triple(strings.badgeFix, Color(0xFFD97706).copy(alpha = 0.16f), Color(0xFFD97706))
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = badgeBg,
+                        ) {
+                            Text(
+                                text = badgeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeFg,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+                if (item.unavailableReason != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = when (item.unavailableReason) {
+                            FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = warnAmber,
                     )
                 }
             }
@@ -1720,9 +1744,9 @@ private fun MaterialSplitFeatureRow(
             NovaExpressiveSwitch(
                 checked = item.isEnabled,
                 onCheckedChange = { checked ->
-                    if (item.isHookConfirmed) onToggle(checked)
+                    if (item.isHookConfirmed && item.unavailableReason == null) onToggle(checked)
                 },
-                enabled = item.isHookConfirmed,
+                enabled = item.isHookConfirmed && item.unavailableReason == null,
             )
         }
     }

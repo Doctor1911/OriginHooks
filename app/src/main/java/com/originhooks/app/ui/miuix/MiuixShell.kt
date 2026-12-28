@@ -71,6 +71,7 @@ import com.originhooks.app.model.FeatureBadge
 import com.originhooks.app.model.FeatureCategory
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.model.FeatureRuntimeState
+import com.originhooks.app.model.FeatureUnavailableReason
 import com.originhooks.app.model.ThemeMode
 import com.originhooks.app.model.UpdateChannel
 import com.originhooks.app.ui.AppIcons
@@ -2122,7 +2123,7 @@ private fun MiuixFeaturesTab(
                                             item.feature.badge != FeatureBadge.NONE &&
                                             item.feature.id !in state.seenBadgeFeatureIds),
                                     onOpenSettings = {
-                                        if (item.feature.hasSettings) {
+                                        if (item.feature.hasSettings && item.unavailableReason == null) {
                                             actions.onOpenFeatureSettings(item.feature.id)
                                         }
                                     },
@@ -2211,7 +2212,7 @@ private fun MiuixFeaturesTab(
                                     item.feature.badge != FeatureBadge.NONE &&
                                     item.feature.id !in state.seenBadgeFeatureIds),
                             onOpenSettings = {
-                                if (item.feature.hasSettings) {
+                                if (item.feature.hasSettings && item.unavailableReason == null) {
                                     actions.onOpenFeatureSettings(item.feature.id)
                                 }
                             },
@@ -2253,7 +2254,7 @@ private fun MiuixFeaturesTab(
             show = true,
             onDismissRequest = { infoDialogFeature = null },
         ) {
-            if (activeInfo.feature.requiresLsposed) {
+            if (activeInfo.feature.requiresLsposed && activeInfo.unavailableReason == null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -2285,6 +2286,16 @@ private fun MiuixFeaturesTab(
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurface,
             )
+            if (activeInfo.unavailableReason != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = when (activeInfo.unavailableReason) {
+                        FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                    },
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = warnAmber,
+                )
+            }
             if (activeInfo.feature.requiresLsposed) {
                 Spacer(Modifier.height(10.dp))
                 Text(
@@ -2330,7 +2341,7 @@ private fun SplitFeatureRow(
 ) {
     val strings = LocalAppStrings.current
     val warnAmber = Color(0xFFD97706)
-    val needsAttention = item.feature.requiresLsposed && !item.isHookConfirmed
+    val needsAttention = item.feature.requiresLsposed && !item.isHookConfirmed && item.unavailableReason == null
 
     Row(
         modifier = Modifier
@@ -2352,31 +2363,45 @@ private fun SplitFeatureRow(
                 .padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = item.feature.titleProvider(strings),
-                style = MiuixTheme.textStyles.body1,
-                fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (showBadge) {
-                Spacer(Modifier.width(6.dp))
-                val (badgeLabel, badgeColor) = when (item.feature.badge) {
-                    FeatureBadge.TEST -> "TEST" to Color(0xFF9333EA)
-                    FeatureBadge.NEW -> strings.badgeNew to MiuixTheme.colorScheme.primary
-                    else -> strings.badgeFix to Color(0xFFD97706)
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(badgeColor.copy(alpha = 0.14f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = badgeLabel,
-                        style = MiuixTheme.textStyles.footnote2,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeColor,
+                        text = item.feature.titleProvider(strings),
+                        style = MiuixTheme.textStyles.body1,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (showBadge) {
+                        Spacer(Modifier.width(6.dp))
+                        val (badgeLabel, badgeColor) = when (item.feature.badge) {
+                            FeatureBadge.TEST -> "TEST" to Color(0xFF9333EA)
+                            FeatureBadge.NEW -> strings.badgeNew to MiuixTheme.colorScheme.primary
+                            else -> strings.badgeFix to Color(0xFFD97706)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(badgeColor.copy(alpha = 0.14f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = badgeLabel,
+                                style = MiuixTheme.textStyles.footnote2,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeColor,
+                            )
+                        }
+                    }
+                }
+                if (item.unavailableReason != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = when (item.unavailableReason) {
+                            FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                        },
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = warnAmber,
                     )
                 }
             }
@@ -2413,9 +2438,9 @@ private fun SplitFeatureRow(
             Switch(
                 checked = item.isEnabled,
                 onCheckedChange = { checked ->
-                    if (item.isHookConfirmed) onToggle(checked)
+                    if (item.isHookConfirmed && item.unavailableReason == null) onToggle(checked)
                 },
-                enabled = item.isHookConfirmed,
+                enabled = item.isHookConfirmed && item.unavailableReason == null,
             )
         }
     }
