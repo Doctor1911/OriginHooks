@@ -1743,10 +1743,14 @@ interface AppStrings {
     val launcherGridSection: String get() = "Custom Grid Dimensions"
     val launcherGridColsTitle: String get() = "Columns"
     val launcherGridRowsTitle: String get() = "Rows"
+    val launcherGridRowSpacingTitle: String get() = "Row Spacing"
+    val launcherSearchPillSection: String get() = "Bottom Search Button"
+    val launcherSearchOffsetTitle: String get() = "Vertical Offset (up / down)"
+    val launcherSearchScaleTitle: String get() = "Search Button Size"
     val launcherGridStockSection: String get() = "Stock Reference Grid (Auto-Fit)"
     val launcherGridOrigColsTitle: String get() = "Stock Columns"
     val launcherGridOrigRowsTitle: String get() = "Stock Rows"
-    val launcherGridNote: String get() = "Set your Launcher's stock grid as reference so cells, folders, and widgets scale cleanly when adding more columns/rows. Force stop Launcher after changing grid dimensions."
+    val launcherGridNote: String get() = "Automatically matches OriginOS Launcher's native density profile (4x6 / 4x7 / 5x9) and fits cells, outlines, folders, and widgets cleanly without corrupting stock layout settings. Force stop Launcher if icons need a full database reflow."
 
     // 2. Launcher Icon Size
     val featLauncherIconSizeTitle: String get() = "Launcher Icon Size"
@@ -1754,6 +1758,7 @@ interface AppStrings {
     val featLauncherIconSizeLsposedHint: String get() = "Enable scope: OriginOS Launcher (com.bbk.launcher2)."
     val launcherIconSizeSection: String get() = "Icon Scale"
     val launcherIconSizeSliderTitle: String get() = "Home & Dock Icon Size"
+    val launcherIconLabelSizeSliderTitle: String get() = "Icon Label Font Size"
     val launcherIconSizeNote: String get() = "Applies immediately while dragging the slider without restarting Launcher, preserving native open/close scale animations."
 
     // 3. Hide Home Pill on Home Screen
@@ -3597,16 +3602,21 @@ object VietnameseStrings : AppStrings {
     override val launcherGridSection = "Kích thước lưới tùy chỉnh"
     override val launcherGridColsTitle = "Số cột"
     override val launcherGridRowsTitle = "Số hàng"
+    override val launcherGridRowSpacingTitle = "Khoảng cách giữa các hàng"
+    override val launcherSearchPillSection = "Nút Tìm kiếm ở dưới"
+    override val launcherSearchOffsetTitle = "Vị trí lên / xuống"
+    override val launcherSearchScaleTitle = "Kích thước nút Tìm kiếm"
     override val launcherGridStockSection = "Lưới gốc tham chiếu (Tự căn vừa)"
     override val launcherGridOrigColsTitle = "Số cột gốc"
     override val launcherGridOrigRowsTitle = "Số hàng gốc"
-    override val launcherGridNote = "Chọn đúng lưới gốc hiện tại để hệ thống tính tỷ lệ co giãn ô, thư mục và tiện ích chuẩn khi tăng số cột/hàng. Sau khi đổi lưới cần bấm Buộc dừng Launcher."
+    override val launcherGridNote = "Tự động ghép hồ sơ mật độ gốc của OriginOS Launcher (4x6 / 4x7 / 5x9), căn vừa khít ô lưới, khung viền lưới, thư mục và tiện ích mà không làm hỏng lưới gốc. Bấm Buộc dừng Launcher nếu cần sắp xếp lại hoàn toàn dữ liệu màn hình."
 
     override val featLauncherIconSizeTitle = "Tùy chỉnh kích thước biểu tượng"
     override val featLauncherIconSizeDesc = "Phóng to/thu nhỏ biểu tượng trên màn hình chính và thanh Dock từ 70% đến 150% theo thời gian thực không bị cắt viền."
     override val featLauncherIconSizeLsposedHint = "Bật phạm vi: Màn hình chính OriginOS (com.bbk.launcher2)."
     override val launcherIconSizeSection = "Tỷ lệ biểu tượng"
     override val launcherIconSizeSliderTitle = "Kích thước icon màn hình chính & Dock"
+    override val launcherIconLabelSizeSliderTitle = "Cỡ chữ tên ứng dụng"
     override val launcherIconSizeNote = "Áp dụng tức thì khi kéo thanh trượt mà không cần khởi động lại Launcher, vẫn giữ nguyên hiệu ứng phóng to/thu nhỏ khi mở app."
 
     override val featLauncherHidePillTitle = "Ẩn thanh cử chỉ trên Màn hình chính"

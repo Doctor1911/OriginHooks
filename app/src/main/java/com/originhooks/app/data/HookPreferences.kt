@@ -489,12 +489,28 @@ object HookPreferences {
     const val LAUNCHER_GRID_ROW_MIN = 4
     const val LAUNCHER_GRID_ROW_MAX = 12
     const val LAUNCHER_GRID_ROW_DEFAULT = 7
+    const val KEY_LAUNCHER_GRID_ROW_SPACING_PCT = "launcher_grid_row_spacing_pct"
+    const val LAUNCHER_GRID_ROW_SPACING_MIN = 50
+    const val LAUNCHER_GRID_ROW_SPACING_MAX = 130
+    const val LAUNCHER_GRID_ROW_SPACING_DEFAULT = 100
+    const val KEY_LAUNCHER_SEARCH_OFFSET_DP = "launcher_search_offset_dp"
+    const val LAUNCHER_SEARCH_OFFSET_MIN = -40
+    const val LAUNCHER_SEARCH_OFFSET_MAX = 40
+    const val LAUNCHER_SEARCH_OFFSET_DEFAULT = 0
+    const val KEY_LAUNCHER_SEARCH_SCALE_PCT = "launcher_search_scale_pct"
+    const val LAUNCHER_SEARCH_SCALE_MIN = 70
+    const val LAUNCHER_SEARCH_SCALE_MAX = 130
+    const val LAUNCHER_SEARCH_SCALE_DEFAULT = 100
 
     // 2. Launcher Icon Size
     const val KEY_LAUNCHER_ICON_SIZE_PCT = "launcher_icon_size_pct"
     const val LAUNCHER_ICON_SIZE_MIN = 70
     const val LAUNCHER_ICON_SIZE_MAX = 150
     const val LAUNCHER_ICON_SIZE_DEFAULT = 100
+    const val KEY_LAUNCHER_ICON_LABEL_SIZE_PCT = "launcher_icon_label_size_pct"
+    const val LAUNCHER_ICON_LABEL_SIZE_MIN = 65
+    const val LAUNCHER_ICON_LABEL_SIZE_MAX = 125
+    const val LAUNCHER_ICON_LABEL_SIZE_DEFAULT = 100
 
     // 4. Shake Icon Physics
     const val KEY_LAUNCHER_SHAKE_SENSITIVITY = "launcher_shake_sensitivity"
@@ -2741,6 +2757,10 @@ object HookPreferences {
                 scopes.contains(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN)
             return hasSystem && hasUi
         }
+        if (feature.id == FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL) {
+            return scopes.contains(FeatureRegistry.PKG_BBK_LAUNCHER) &&
+                scopes.contains(FeatureRegistry.PKG_VIVO_UPSLIDE)
+        }
         if (feature.id == FeatureRegistry.FEATURE_POP_OUT_BUTTONS) {
             return hasSystem && scopes.contains(FeatureRegistry.PKG_SYSTEMUI)
         }
@@ -3613,12 +3633,60 @@ object HookPreferences {
     fun setLauncherGridOrigRows(context: Context, service: XposedService?, rows: Int) =
         writeIntPref(context, service, KEY_LAUNCHER_GRID_ORIG_ROWS, rows.coerceIn(4, 10))
 
+    fun getLauncherGridRowSpacingPct(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_GRID_ROW_SPACING_PCT, LAUNCHER_GRID_ROW_SPACING_DEFAULT)
+            .coerceIn(LAUNCHER_GRID_ROW_SPACING_MIN, LAUNCHER_GRID_ROW_SPACING_MAX)
+
+    fun setLauncherGridRowSpacingPct(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_LAUNCHER_GRID_ROW_SPACING_PCT,
+            pct.coerceIn(LAUNCHER_GRID_ROW_SPACING_MIN, LAUNCHER_GRID_ROW_SPACING_MAX),
+        )
+
+    fun getLauncherSearchOffsetDp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_SEARCH_OFFSET_DP, LAUNCHER_SEARCH_OFFSET_DEFAULT)
+            .coerceIn(LAUNCHER_SEARCH_OFFSET_MIN, LAUNCHER_SEARCH_OFFSET_MAX)
+
+    fun setLauncherSearchOffsetDp(context: Context, service: XposedService?, dp: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_LAUNCHER_SEARCH_OFFSET_DP,
+            dp.coerceIn(LAUNCHER_SEARCH_OFFSET_MIN, LAUNCHER_SEARCH_OFFSET_MAX),
+        )
+
+    fun getLauncherSearchScalePct(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_SEARCH_SCALE_PCT, LAUNCHER_SEARCH_SCALE_DEFAULT)
+            .coerceIn(LAUNCHER_SEARCH_SCALE_MIN, LAUNCHER_SEARCH_SCALE_MAX)
+
+    fun setLauncherSearchScalePct(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_LAUNCHER_SEARCH_SCALE_PCT,
+            pct.coerceIn(LAUNCHER_SEARCH_SCALE_MIN, LAUNCHER_SEARCH_SCALE_MAX),
+        )
+
     fun getLauncherIconSizePct(context: Context, service: XposedService?): Int =
         readIntPref(context, service, KEY_LAUNCHER_ICON_SIZE_PCT, LAUNCHER_ICON_SIZE_DEFAULT)
             .coerceIn(LAUNCHER_ICON_SIZE_MIN, LAUNCHER_ICON_SIZE_MAX)
 
     fun setLauncherIconSizePct(context: Context, service: XposedService?, pct: Int) =
         writeIntPref(context, service, KEY_LAUNCHER_ICON_SIZE_PCT, pct.coerceIn(LAUNCHER_ICON_SIZE_MIN, LAUNCHER_ICON_SIZE_MAX))
+
+    fun getLauncherIconLabelSizePct(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_LAUNCHER_ICON_LABEL_SIZE_PCT, LAUNCHER_ICON_LABEL_SIZE_DEFAULT)
+            .coerceIn(LAUNCHER_ICON_LABEL_SIZE_MIN, LAUNCHER_ICON_LABEL_SIZE_MAX)
+
+    fun setLauncherIconLabelSizePct(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_LAUNCHER_ICON_LABEL_SIZE_PCT,
+            pct.coerceIn(LAUNCHER_ICON_LABEL_SIZE_MIN, LAUNCHER_ICON_LABEL_SIZE_MAX),
+        )
 
     fun getLauncherShakeSensitivity(context: Context, service: XposedService?): Int =
         readIntPref(context, service, KEY_LAUNCHER_SHAKE_SENSITIVITY, LAUNCHER_SHAKE_SENS_DEFAULT)

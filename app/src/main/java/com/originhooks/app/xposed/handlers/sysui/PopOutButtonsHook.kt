@@ -72,10 +72,10 @@ class PopOutButtonsHook(
 
     // SystemUI state
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var sysUiContext: Context? = null
-    private var keyReceiver: BroadcastReceiver? = null
-    private var windowManager: WindowManager? = null
-    private var bulgeView: BulgeView? = null
+    @Volatile private var sysUiContext: Context? = null
+    @Volatile private var keyReceiver: BroadcastReceiver? = null
+    @Volatile private var windowManager: WindowManager? = null
+    @Volatile private var bulgeView: BulgeView? = null
     private val editTimeoutRunnable = Runnable {
         editOverlay = false
         bulgeView?.setEditing(false)
@@ -136,18 +136,20 @@ class PopOutButtonsHook(
 
         val app = currentApplication()
         if (app != null && app.packageName == FeatureRegistry.PKG_SYSTEMUI) {
-            mainHandler.post { attachSystemUi(app) }
+            mainHandler.post { if (!cleanedUp) attachSystemUi(app) }
         }
 
         runCatching {
             val m = Instrumentation::class.java.getDeclaredMethod("callApplicationOnCreate", Application::class.java)
             module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val res = chain.proceed()
-                val created = chain.args.firstOrNull() as? Application
-                if (created != null && created.packageName == FeatureRegistry.PKG_SYSTEMUI) {
-                    val proc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) Application.getProcessName() else created.packageName
-                    if (proc == FeatureRegistry.PKG_SYSTEMUI) {
-                        mainHandler.post { attachSystemUi(created) }
+                if (!cleanedUp) {
+                    val created = chain.args.firstOrNull() as? Application
+                    if (created != null && created.packageName == FeatureRegistry.PKG_SYSTEMUI) {
+                        val proc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) Application.getProcessName() else created.packageName
+                        if (proc == FeatureRegistry.PKG_SYSTEMUI) {
+                            mainHandler.post { if (!cleanedUp) attachSystemUi(created) }
+                        }
                     }
                 }
                 res
@@ -157,13 +159,18 @@ class PopOutButtonsHook(
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key == null ||
             key == enabledKey ||
             key.startsWith("pop_out_")
         ) {
             refreshPrefs()
-            if (!isSystemServerRole) {
-                mainHandler.post { applySystemUiConfigUpdate(key) }
+            if (isSystemServerRole) {
+                if (!enabled) {
+                    keyHandler?.post { lastDown.fill(false) }
+                }
+            } else {
+                mainHandler.post { if (!cleanedUp) applySystemUiConfigUpdate(key) }
             }
         }
     }
@@ -231,6 +238,7 @@ class PopOutButtonsHook(
         runCatching {
             val intent = Intent(ACTION_KEY)
                 .setPackage(FeatureRegistry.PKG_SYSTEMUI)
+                .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY or Intent.FLAG_RECEIVER_FOREGROUND)
                 .putExtra(EXTRA_KEY, keyIdx)
                 .putExtra(EXTRA_DOWN, down)
             val userAll = UserHandle::class.java.getField("ALL").get(null) as UserHandle
@@ -355,7 +363,7 @@ class PopOutButtonsHook(
         var releasePending = false
 
         val isResting: Boolean
-            get() = target == 0f && abs(value) < 0.05f && abs(velocity) < 0.5f
+            get() = abs(value - target) < 0.01f && abs(velocity) < 0.2f
     }
 
     private class BulgeView(context: Context) : View(context) {
@@ -376,6 +384,9 @@ class PopOutButtonsHook(
             private set
 
         private val frameCallback = Choreographer.FrameCallback { now -> onFrame(now) }
+        private val previewReleaseRunnables = Array(3) { idx ->
+            Runnable { onKey(idx, false) }
+        }
 
         init {
             setLayerType(LAYER_TYPE_HARDWARE, null)
@@ -419,13 +430,16 @@ class PopOutButtonsHook(
 
         fun preview(key: Int) {
             if (isEditing) return
+            removeCallbacks(previewReleaseRunnables[key])
             onKey(key, true)
-            postDelayed({ onKey(key, false) }, 260L)
+            postDelayed(previewReleaseRunnables[key], 260L)
         }
 
         fun reset() {
             isEditing = false
-            removeCallbacks(null)
+            for (r in previewReleaseRunnables) {
+                removeCallbacks(r)
+            }
             for (s in springs) {
                 s.value = 0f
                 s.velocity = 0f
@@ -470,7 +484,7 @@ class PopOutButtonsHook(
                     s.value += s.velocity * subDt
                 }
                 if (s.isResting) {
-                    s.value = 0f
+                    s.value = s.target
                     s.velocity = 0f
                 } else {
                     allResting = false
@@ -479,7 +493,9 @@ class PopOutButtonsHook(
             invalidate()
             if (allResting) {
                 running = false
-                visibility = GONE
+                if (!isEditing && springs.all { it.value <= 0.01f }) {
+                    visibility = GONE
+                }
             } else {
                 Choreographer.getInstance().postFrameCallback(frameCallback)
             }

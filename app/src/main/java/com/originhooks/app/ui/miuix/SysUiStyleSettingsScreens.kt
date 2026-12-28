@@ -209,8 +209,10 @@ fun CenteredNotifClockSettingsScreen(
                         range = HookPreferences.NOTIF_CLOCK_SCALE_MIN.toFloat()..HookPreferences.NOTIF_CLOCK_SCALE_MAX.toFloat(),
                         onValueChange = { raw ->
                             val snapped = (raw / 5f).roundToInt() * 5
-                            scalePct = snapped
-                            HookPreferences.setNotifClockScale(context, service, snapped)
+                            if (snapped != scalePct) {
+                                scalePct = snapped
+                                HookPreferences.setNotifClockScale(context, service, snapped)
+                            }
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -446,8 +448,10 @@ fun MaterialNotificationsSettingsScreen(
                         range = HookPreferences.MAT_NOTIF_CORNER_MIN.toFloat()..HookPreferences.MAT_NOTIF_CORNER_MAX.toFloat(),
                         onValueChange = { raw ->
                             val v = raw.roundToInt()
-                            cornerDp = v
-                            HookPreferences.setMatNotifCornerDp(context, service, v)
+                            if (v != cornerDp) {
+                                cornerDp = v
+                                HookPreferences.setMatNotifCornerDp(context, service, v)
+                            }
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -458,8 +462,10 @@ fun MaterialNotificationsSettingsScreen(
                         range = HookPreferences.MAT_NOTIF_PADDING_MIN.toFloat()..HookPreferences.MAT_NOTIF_PADDING_MAX.toFloat(),
                         onValueChange = { raw ->
                             val v = raw.roundToInt()
-                            paddingDp = v
-                            HookPreferences.setMatNotifPaddingDp(context, service, v)
+                            if (v != paddingDp) {
+                                paddingDp = v
+                                HookPreferences.setMatNotifPaddingDp(context, service, v)
+                            }
                         },
                     )
                 }
@@ -695,8 +701,10 @@ fun PopOutButtonsSettingsScreen(
                         range = HookPreferences.POP_OUT_DEPTH_MIN.toFloat()..HookPreferences.POP_OUT_DEPTH_MAX.toFloat(),
                         onValueChange = { raw ->
                             val v = raw.roundToInt()
-                            depthDp = v
-                            HookPreferences.setPopOutDepth(context, service, v)
+                            if (v != depthDp) {
+                                depthDp = v
+                                HookPreferences.setPopOutDepth(context, service, v)
+                            }
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -707,8 +715,10 @@ fun PopOutButtonsSettingsScreen(
                         range = 5f..95f,
                         onValueChange = { raw ->
                             val v = raw.roundToInt()
-                            volUpY = v
-                            HookPreferences.setPopOutVolUpY(context, service, v)
+                            if (v != volUpY) {
+                                volUpY = v
+                                HookPreferences.setPopOutVolUpY(context, service, v)
+                            }
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -719,8 +729,10 @@ fun PopOutButtonsSettingsScreen(
                         range = 5f..95f,
                         onValueChange = { raw ->
                             val v = raw.roundToInt()
-                            volDownY = v
-                            HookPreferences.setPopOutVolDownY(context, service, v)
+                            if (v != volDownY) {
+                                volDownY = v
+                                HookPreferences.setPopOutVolDownY(context, service, v)
+                            }
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -731,8 +743,10 @@ fun PopOutButtonsSettingsScreen(
                         range = 5f..95f,
                         onValueChange = { raw ->
                             val v = raw.roundToInt()
-                            powerY = v
-                            HookPreferences.setPopOutPowerY(context, service, v)
+                            if (v != powerY) {
+                                powerY = v
+                                HookPreferences.setPopOutPowerY(context, service, v)
+                            }
                         },
                     )
                 }

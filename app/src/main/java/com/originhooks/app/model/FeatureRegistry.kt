@@ -71,6 +71,11 @@ object FeatureRegistry {
     const val FEATURE_ISLAND_AOD_MUSIC = "island_aod_music"
     const val FEATURE_CUSTOM_FINGERPRINT_ICON = "custom_fingerprint_icon"
     const val FEATURE_KEYGUARD_ELASTIC_BOUNCER = "keyguard_elastic_bouncer"
+    const val FEATURE_LAUNCHER_ICON_SIZE = "launcher_icon_size"
+    const val FEATURE_LAUNCHER_HIDE_HOME_PILL = "launcher_hide_home_pill"
+    const val FEATURE_LAUNCHER_SHAKE_PHYSICS = "launcher_shake_physics"
+    const val FEATURE_LAUNCHER_ICON_PACK = "launcher_icon_pack"
+    const val FEATURE_LAUNCHER_PIXEL_HOME = "launcher_pixel_home"
     const val FEATURE_CENTERED_NOTIF_CLOCK = "centered_notif_clock"
     const val FEATURE_MATERIAL_NOTIFICATIONS = "material_notifications"
     const val FEATURE_AOSP_VOLUME_BAR = "aosp_volume_bar"
@@ -842,6 +847,71 @@ object FeatureRegistry {
             titleProvider = { it.featLyricStripTitle },
             descriptionProvider = { it.featLyricStripDesc },
             lsposedInstructionProvider = { it.featLyricStripLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LAUNCHER_ICON_SIZE,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.TEST,
+            defaultEnabled = false,
+            titleProvider = { it.featLauncherIconSizeTitle },
+            descriptionProvider = { it.featLauncherIconSizeDesc },
+            lsposedInstructionProvider = { it.featLauncherIconSizeLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LAUNCHER_HIDE_HOME_PILL,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.TEST,
+            defaultEnabled = false,
+            titleProvider = { it.featLauncherHidePillTitle },
+            descriptionProvider = { it.featLauncherHidePillDesc },
+            lsposedInstructionProvider = { it.featLauncherHidePillLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LAUNCHER_SHAKE_PHYSICS,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.TEST,
+            defaultEnabled = false,
+            titleProvider = { it.featLauncherShakeTitle },
+            descriptionProvider = { it.featLauncherShakeDesc },
+            lsposedInstructionProvider = { it.featLauncherShakeLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LAUNCHER_ICON_PACK,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.TEST,
+            defaultEnabled = false,
+            titleProvider = { it.featLauncherIconPackTitle },
+            descriptionProvider = { it.featLauncherIconPackDesc },
+            lsposedInstructionProvider = { it.featLauncherIconPackLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LAUNCHER_PIXEL_HOME,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.TEST,
+            defaultEnabled = false,
+            titleProvider = { it.featLauncherPixelHomeTitle },
+            descriptionProvider = { it.featLauncherPixelHomeDesc },
+            lsposedInstructionProvider = { it.featLauncherPixelHomeLsposedHint },
         ),
         HookFeature(
             id = FEATURE_CENTERED_NOTIF_CLOCK,

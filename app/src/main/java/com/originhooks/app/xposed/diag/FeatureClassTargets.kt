@@ -275,6 +275,28 @@ object FeatureClassTargets {
             "a5.b",
             "e6.b",
         )
+        FeatureRegistry.FEATURE_LAUNCHER_ICON_SIZE -> listOf(
+            "com.bbk.launcher2.launcherIcon.ui.icon.ItemIcon",
+            "com.bbk.launcher2.icon.ItemIcon",
+            "com.bbk.launcher2.ui.icon.ItemIcon",
+        )
+        FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL -> listOf(
+            "com.vivo.upslide.navigation.homeindicator.HomeIndicatorView",
+        )
+        FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS -> listOf(
+            "com.bbk.launcher2.ui.Workspace",
+            "com.bbk.launcher2.ui.hotseat.Hotseat",
+        )
+        FeatureRegistry.FEATURE_LAUNCHER_ICON_PACK -> listOf(
+            "com.android.launcher3.icons.BitmapInfo",
+            "com.bbk.launcher2.launcherIcon.data.iconcache.IconManager",
+            "com.bbk.launcher2.icon.data.iconcache.IconManager",
+            "com.bbk.launcher2.data.iconcache.IconManager",
+        )
+        FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME -> listOf(
+            "com.bbk.launcher2.ui.Workspace",
+            "com.bbk.launcher2.ui.hotseat.Hotseat",
+        )
         FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK -> listOf(
             "com.vivo.systemuiplugin.systemui.statusbar.header.VivoQSHeader",
             "com.vivo.systemuiplugin.android.systemui.statusbar.policy.Clock",

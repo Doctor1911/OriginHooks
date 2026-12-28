@@ -798,6 +798,81 @@ private fun MiuixShellContent(
                 return
             }
 
+            FeatureRegistry.FEATURE_LAUNCHER_ICON_SIZE -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LAUNCHER_ICON_SIZE }
+                    ?.isEnabled == true
+                LauncherIconSizeSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_ICON_SIZE, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL }
+                    ?.isEnabled == true
+                LauncherHideHomePillSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS }
+                    ?.isEnabled == true
+                LauncherShakePhysicsSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LAUNCHER_ICON_PACK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LAUNCHER_ICON_PACK }
+                    ?.isEnabled == true
+                LauncherIconPackSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_ICON_PACK, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME }
+                    ?.isEnabled == true
+                LauncherPixelHomeSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
             FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK -> {
                 val isEnabled = state.features
                     .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK }

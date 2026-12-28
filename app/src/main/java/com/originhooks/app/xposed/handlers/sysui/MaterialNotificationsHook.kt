@@ -37,6 +37,8 @@ class MaterialNotificationsHook(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val trackedStackLayouts = Collections.synchronizedMap(WeakHashMap<View, Boolean>())
     private val trackedOutlineViews = Collections.synchronizedMap(WeakHashMap<View, Boolean>())
+    private val originalMaxRadii = Collections.synchronizedMap(WeakHashMap<View, Float>())
+    private val dimenKindCache = java.util.concurrent.ConcurrentHashMap<Int, Int>()
 
     fun install(classLoader: ClassLoader? = null) {
         refreshPrefs()
@@ -115,16 +117,26 @@ class MaterialNotificationsHook(
         mainHandler.removeCallbacksAndMessages(null)
         val outlines = synchronized(trackedOutlineViews) { trackedOutlineViews.keys.toList() }
         val stacks = synchronized(trackedStackLayouts) { trackedStackLayouts.keys.toList() }
+        val savedRadii = synchronized(originalMaxRadii) { HashMap(originalMaxRadii) }
         trackedOutlineViews.clear()
         trackedStackLayouts.clear()
+        originalMaxRadii.clear()
+        dimenKindCache.clear()
         val restore = {
             for (v in outlines) {
                 if (v.isAttachedToWindow) {
-                    restoreOutlineView(v)
+                    restoreOutlineView(v, savedRadii[v])
                 }
             }
             for (v in stacks) {
                 if (v.isAttachedToWindow) {
+                    runCatching {
+                        val m = v.javaClass.methods.firstOrNull {
+                            (it.name == "onDensityOrFontScaleChanged" || it.name == "initDimens") &&
+                                it.parameterTypes.isEmpty()
+                        }
+                        m?.invoke(v)
+                    }
                     v.requestLayout()
                     v.invalidate()
                 }
@@ -248,6 +260,18 @@ class MaterialNotificationsHook(
         runCatching {
             val state = findField(v.javaClass, "mRoundableState")?.get(v)
             if (state != null) {
+                if (!originalMaxRadii.containsKey(v)) {
+                    val cur = runCatching {
+                        state.javaClass.methods.firstOrNull {
+                            it.name == "getMaxRadius" && it.parameterCount == 0
+                        }?.invoke(state) as? Float
+                    }.getOrNull() ?: runCatching {
+                        findField(state.javaClass, "maxRadius")?.get(state) as? Float
+                    }.getOrNull()
+                    if (cur != null && cur >= 0f) {
+                        originalMaxRadii[v] = cur
+                    }
+                }
                 val setMax = state.javaClass.methods.firstOrNull {
                     it.name == "setMaxRadius" && it.parameterCount == 1
                 }
@@ -265,22 +289,51 @@ class MaterialNotificationsHook(
         }
     }
 
-    private fun restoreOutlineView(v: View) {
+    private fun restoreOutlineView(v: View, savedRadius: Float? = originalMaxRadii[v]) {
         runCatching {
-            val init = v.javaClass.declaredMethods.firstOrNull {
-                it.name.startsWith("initDimens") && it.parameterCount == 0
-            }?.apply { isAccessible = true }
+            val init = findZeroArgMethod(v.javaClass, "initDimens", preferDeclaring = OUTLINE_VIEW_CLASS)
             if (init != null) {
                 init.invoke(v)
                 v.javaClass.methods.firstOrNull {
                     it.name == "applyRoundnessAndInvalidate" && it.parameterCount == 0
                 }?.invoke(v)
-            } else {
-                v.javaClass.methods.firstOrNull {
-                    it.name == "onSystemFilletChanged" && it.parameterCount == 2
-                }?.invoke(v, -1, 1)
+                return
+            }
+            if (savedRadius != null && savedRadius >= 0f) {
+                val state = findField(v.javaClass, "mRoundableState")?.get(v)
+                val setMax = state?.javaClass?.methods?.firstOrNull {
+                    it.name == "setMaxRadius" && it.parameterCount == 1
+                }
+                if (state != null && setMax != null) {
+                    setMax.invoke(state, savedRadius)
+                    v.javaClass.methods.firstOrNull {
+                        it.name == "applyRoundnessAndInvalidate" && it.parameterCount == 0
+                    }?.invoke(v)
+                    return
+                }
             }
         }
+    }
+
+    private fun findZeroArgMethod(
+        start: Class<*>,
+        prefix: String,
+        preferDeclaring: String? = null,
+    ): java.lang.reflect.Method? {
+        var fallback: java.lang.reflect.Method? = null
+        var cur: Class<*>? = start
+        while (cur != null && cur != Any::class.java) {
+            val m = cur.declaredMethods.firstOrNull {
+                it.name.startsWith(prefix) && it.parameterCount == 0 && !Modifier.isAbstract(it.modifiers)
+            }
+            if (m != null) {
+                m.isAccessible = true
+                if (preferDeclaring == null || cur.name == preferDeclaring) return m
+                if (fallback == null) fallback = m
+            }
+            cur = cur.superclass
+        }
+        return fallback
     }
 
     private fun findField(start: Class<*>, name: String): java.lang.reflect.Field? {
@@ -349,23 +402,36 @@ class MaterialNotificationsHook(
 
     private fun targetDp(resources: Resources, id: Int): Float? {
         if (id ushr 24 != 0x7f) return null
-        val pkg = runCatching { resources.getResourcePackageName(id) }.getOrNull()
-        if (pkg != FeatureRegistry.PKG_SYSTEMUI && pkg != FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN) return null
-        return when (runCatching { resources.getResourceEntryName(id) }.getOrNull()) {
-            "notification_side_paddings" -> sidePaddingDp.toFloat()
-            "notification_corner_radius",
-            "notification_shadow_radius",
-            "notification_shadow_radius_default",
-            "notification_shadow_radius_mellow",
-            "notification_shadow_radius_sharp",
-            "notification_shadow_radius_smooth",
-            -> cornerRadiusDp.toFloat()
+        val kind = dimenKindCache.getOrPut(id) {
+            val pkg = runCatching { resources.getResourcePackageName(id) }.getOrNull()
+            if (pkg != FeatureRegistry.PKG_SYSTEMUI && pkg != FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN) {
+                DIMEN_NONE
+            } else {
+                when (runCatching { resources.getResourceEntryName(id) }.getOrNull()) {
+                    "notification_side_paddings" -> DIMEN_SIDE_PADDING
+                    "notification_corner_radius",
+                    "notification_shadow_radius",
+                    "notification_shadow_radius_default",
+                    "notification_shadow_radius_mellow",
+                    "notification_shadow_radius_sharp",
+                    "notification_shadow_radius_smooth",
+                    -> DIMEN_CORNER_RADIUS
+                    else -> DIMEN_NONE
+                }
+            }
+        }
+        return when (kind) {
+            DIMEN_SIDE_PADDING -> sidePaddingDp.toFloat()
+            DIMEN_CORNER_RADIUS -> cornerRadiusDp.toFloat()
             else -> null
         }
     }
 
     companion object {
         private const val TAG = "OriginHooks/MaterialNotif"
+        private const val DIMEN_NONE = 0
+        private const val DIMEN_SIDE_PADDING = 1
+        private const val DIMEN_CORNER_RADIUS = 2
         private const val NSSL_CLASS = "com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout"
         private const val OUTLINE_VIEW_CLASS = "com.android.systemui.statusbar.notification.row.ExpandableOutlineView"
         private const val VIVO_CORNER_PICKER_CLASS = "com.vivo.systemui.statusbar.utils.VivoColorAndCornerPicker"

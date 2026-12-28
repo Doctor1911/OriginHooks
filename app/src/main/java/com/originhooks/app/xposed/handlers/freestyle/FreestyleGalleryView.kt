@@ -66,6 +66,8 @@ internal class FreestyleGalleryView(
 
     private val d = resources.displayMetrics.density
     private val sp = resources.displayMetrics.scaledDensity
+    @Volatile private var cachedThirdParty: List<Entry>? = null
+    @Volatile private var loadingThirdParty: Boolean = false
     private val vivo = FreestyleVivoTiles(panel) { post { rebuild() } }
 
     private var all: List<Section> = buildSections()
@@ -166,7 +168,7 @@ internal class FreestyleGalleryView(
 
         val currentList = engine.tileList().toSet()
         val stock = if (vivo.systemDone && vivo.available.isNotEmpty()) {
-            vivo.available.toList()
+            synchronized(vivo.available) { vivo.available.toList() }
         } else {
             engine.stockList()
         }
@@ -178,21 +180,47 @@ internal class FreestyleGalleryView(
         }
         if (primary.isNotEmpty()) out.add(Section(null, primary))
 
-        val thirdParty = thirdPartyTiles(currentList + activeSpecs)
+        val thirdParty = thirdPartyTilesAsync(currentList + activeSpecs)
         if (thirdParty.isNotEmpty()) out.add(Section(FsText.sectionApps, thirdParty))
         return out
     }
 
-    private fun thirdPartyTiles(current: Set<String>): List<Entry> {
-        val pm = context.packageManager
-        val existingComponents = current.mapNotNull { spec ->
-            if (spec.startsWith("custom(")) {
-                ComponentName.unflattenFromString(spec.removePrefix("custom(").removeSuffix(")"))
-            } else {
-                null
+    private fun thirdPartyTilesAsync(current: Set<String>): List<Entry> {
+        val cached = cachedThirdParty
+        if (cached != null) {
+            val existingComponents = current.mapNotNull { spec ->
+                if (spec.startsWith("custom(")) {
+                    ComponentName.unflattenFromString(spec.removePrefix("custom(").removeSuffix(")"))
+                } else {
+                    null
+                }
+            }.toSet()
+            return cached.filter { entry ->
+                val cn = ComponentName.unflattenFromString(
+                    entry.spec.removePrefix("custom(").removeSuffix(")"),
+                )
+                cn == null || !existingComponents.contains(cn)
             }
-        }.toSet()
+        }
+        if (!loadingThirdParty) {
+            loadingThirdParty = true
+            Thread {
+                val loaded = queryAllThirdPartyTiles()
+                cachedThirdParty = loaded
+                loadingThirdParty = false
+                post {
+                    if (isAttachedToWindow) {
+                        rebuild()
+                        invalidate()
+                    }
+                }
+            }.start()
+        }
+        return emptyList()
+    }
 
+    private fun queryAllThirdPartyTiles(): List<Entry> {
+        val pm = context.packageManager
         val services = runCatching {
             pm.queryIntentServices(Intent("android.service.quicksettings.action.QS_TILE"), 128)
         }.getOrNull().orEmpty()
@@ -202,7 +230,6 @@ internal class FreestyleGalleryView(
             val si = ri.serviceInfo ?: continue
             if (si.permission != "android.permission.BIND_QUICK_SETTINGS_TILE") continue
             val cn = ComponentName(si.packageName, si.name)
-            if (existingComponents.contains(cn)) continue
             val label = runCatching { si.loadLabel(pm).toString() }.getOrNull()
                 ?.takeIf { it.isNotBlank() } ?: si.packageName
             val icon = runCatching { si.loadIcon(pm)?.mutate() }.getOrNull()?.apply {

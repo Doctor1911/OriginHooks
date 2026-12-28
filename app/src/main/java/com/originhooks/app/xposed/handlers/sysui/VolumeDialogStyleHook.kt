@@ -152,11 +152,34 @@ class VolumeDialogStyleHook(
         aospEnabled = false
         materialEnabled = false
         mainHandler.removeCallbacksAndMessages(null)
+        val seekBars = synchronized(styledSeekBars) { styledSeekBars.keys.toList() }
+        val aospDlg = aospDialogRef?.get()
         aospDialogs.clear()
         styledSeekBars.clear()
         hookedImplClasses.clear()
+        resDimenCache.clear()
+        resColorCache.clear()
         inUpdateBgGuard.remove()
         progressHookInstalled.set(false)
+        val detachDrawables = {
+            for (sb in seekBars) {
+                if (sb.progressDrawable is ExpressiveVolumeDrawable) {
+                    runCatching { sb.progressDrawable = null }
+                }
+            }
+            if (aospDlg != null) {
+                (readField(aospDlg, "mRingerAndDrawerContainer") as? View)?.let { v ->
+                    if (v.background is ExpressiveRingerLayerDrawable) {
+                        runCatching { v.background = null }
+                    }
+                }
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            detachDrawables()
+        } else {
+            mainHandler.post(detachDrawables)
+        }
     }
 
     private fun refreshPrefs() {
@@ -253,7 +276,8 @@ class VolumeDialogStyleHook(
             val controller = readField(vivoDialog, "mController")
             val cb = readField(vivoDialog, "mControllerCallbackH")
             val handler = readField(vivoDialog, "mHandler") as? Handler
-            if (controller != null && cb != null && handler != null) {
+            val nativeWindow = readField(vivoDialog, "mDialog")
+            if (nativeWindow != null && controller != null && cb != null && handler != null) {
                 // Re-attach controller callback without re-running Vivo's initDialog() so
                 // VivoVolumeDialogImpl's window, rows, and offsets remain completely intact.
                 controller.javaClass.methods
@@ -484,12 +508,17 @@ class VolumeDialogStyleHook(
                         if (classId == 0) {
                             val comp = readField(self, "f\$0")
                             val incoming = chain.args.firstOrNull()
-                            if (comp != null) componentRef = WeakReference(comp)
+                            val isVolComp = comp != null && comp.javaClass.name == VOLUME_COMPONENT_CLASS
+                            val isDialogArg = incoming == null ||
+                                isVivoPluginDialog(incoming) ||
+                                incoming.javaClass.name == VOLUME_DIALOG_IMPL_CLASS ||
+                                incoming.javaClass.interfaces.any { it.name.endsWith(".VolumeDialog") }
+                            if (isVolComp) componentRef = WeakReference(comp!!)
                             if (isVivoPluginDialog(incoming)) {
                                 vivoDialogRef = WeakReference(incoming!!)
                             }
-                            if (isAospActive && comp != null) {
-                                val aosp = resolveOrCreateAospDialog(comp)
+                            if (isAospActive && isVolComp && isDialogArg) {
+                                val aosp = resolveOrCreateAospDialog(comp!!)
                                 if (aosp != null) {
                                     hookVolumeDialogImplClass(aosp.javaClass)
                                     if (readField(comp, "mDialog") !== aosp) {
@@ -614,7 +643,7 @@ class VolumeDialogStyleHook(
         var count = 0
         for (m in Resources::class.java.declaredMethods) {
             if (m.name != methodName || Modifier.isAbstract(m.modifiers)) continue
-            if (m.parameterTypes.firstOrNull() != Int::class.javaPrimitiveType) continue
+            if (m.parameterTypes.size != 2 || m.parameterTypes[0] != Int::class.javaPrimitiveType) continue
             module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val res = chain.proceed()
                 if (cleanedUp || !materialEnabled) return@intercept res
@@ -628,11 +657,20 @@ class VolumeDialogStyleHook(
         return count
     }
 
+    private val resDimenCache = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    private val resColorCache = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
+
     private fun materialVolumeDp(resources: Resources, id: Int): Float? {
         if (id ushr 24 != 0x7f) return null
-        val pkg = runCatching { resources.getResourcePackageName(id) }.getOrNull()
-        if (pkg != FeatureRegistry.PKG_SYSTEMUI) return null
-        val entry = runCatching { resources.getResourceEntryName(id) }.getOrNull() ?: return null
+        val entry = resDimenCache.getOrPut(id) {
+            val pkg = runCatching { resources.getResourcePackageName(id) }.getOrNull()
+            if (pkg != FeatureRegistry.PKG_SYSTEMUI) {
+                ""
+            } else {
+                runCatching { resources.getResourceEntryName(id) }.getOrNull().orEmpty()
+            }
+        }
+        if (entry.isEmpty()) return null
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         return when (entry) {
             "volume_dialog_background_corner_radius" -> 24f
@@ -650,12 +688,16 @@ class VolumeDialogStyleHook(
 
     private fun materialVolumeColor(resources: Resources, id: Int): Int? {
         if (id ushr 24 != 0x7f) return null
-        val pkg = runCatching { resources.getResourcePackageName(id) }.getOrNull()
-        if (pkg != FeatureRegistry.PKG_SYSTEMUI) return null
-        val entry = runCatching { resources.getResourceEntryName(id) }.getOrNull() ?: return null
-        if (entry != "volume_dialog_background_color" && entry != "volume_dialog_background_color_above_blur") {
-            return null
+        val match = resColorCache.getOrPut(id) {
+            val pkg = runCatching { resources.getResourcePackageName(id) }.getOrNull()
+            if (pkg != FeatureRegistry.PKG_SYSTEMUI) {
+                false
+            } else {
+                val entry = runCatching { resources.getResourceEntryName(id) }.getOrNull()
+                entry == "volume_dialog_background_color" || entry == "volume_dialog_background_color_above_blur"
+            }
         }
+        if (!match) return null
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         return if (night) COLOR_SURFACE_DARK else COLOR_SURFACE_LIGHT
     }
@@ -723,8 +765,20 @@ class VolumeDialogStyleHook(
                     module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                         val res = chain.proceed()
                         if (!cleanedUp && materialEnabled) {
+                            if (m.name == "updateBackgroundForDrawerClosedAmount" && inUpdateBgGuard.get() == true) {
+                                return@intercept res
+                            }
                             chain.thisObject?.let { dlg ->
-                                styleDialog(dlg)
+                                if (m.name == "updateBackgroundForDrawerClosedAmount") {
+                                    inUpdateBgGuard.set(true)
+                                    try {
+                                        styleDialog(dlg)
+                                    } finally {
+                                        inUpdateBgGuard.remove()
+                                    }
+                                } else {
+                                    styleDialog(dlg)
+                                }
                                 if (m.name == "initDialog") {
                                     (readField(dlg, "mDialogView") as? View)?.post {
                                         if (!cleanedUp && materialEnabled) styleDialog(dlg)
@@ -818,7 +872,7 @@ class VolumeDialogStyleHook(
         }
 
         (readField(dialog, "mDialogRowsView") as? ViewGroup)?.let { vg ->
-            vg.background = makeRoundedPill(surface, pillRadius)
+            applyRoundedPillBg(vg, surface, pillRadius)
             for (i in 0 until vg.childCount) {
                 val rowView = vg.getChildAt(i)
                 rowView.background = null
@@ -897,7 +951,7 @@ class VolumeDialogStyleHook(
             }
         }
         (readField(dialog, "mSelectedRingerContainer") as? View)?.let { v ->
-            v.background = makeRoundedPill(active, 999f)
+            applyRoundedPillBg(v, active, 999f)
             enforceSquare(v, itemSizePx)
         }
         (readField(dialog, "mSelectedRingerIcon") as? android.widget.ImageView)?.let { iv ->
@@ -907,11 +961,11 @@ class VolumeDialogStyleHook(
             ib.imageTintList = ColorStateList.valueOf(onActive)
         }
         (readField(dialog, "mRingerDrawerNewSelectionBg") as? View)?.let { v ->
-            v.background = makeRoundedPill(active, 999f)
+            applyRoundedPillBg(v, active, 999f)
             enforceSquare(v, itemSizePx)
         }
         (readField(dialog, "mSettingsView") as? View)?.let { v ->
-            v.background = makeRoundedPill(surface, 999f)
+            applyRoundedPillBg(v, surface, 999f)
             // Reset XML's asymmetric padding (paddingTop=0, paddingBottom=6dp) to symmetric 3dp
             // and enforce a 48x48dp circle right-aligned with the 48dp slider & ringer pills.
             if (v.paddingLeft != circlePadPx || v.paddingTop != circlePadPx ||
@@ -981,6 +1035,16 @@ class VolumeDialogStyleHook(
         }
     }
 
+    private fun applyRoundedPillBg(v: View, color: Int, radiusPx: Float) {
+        val cur = v.background as? GradientDrawable
+        if (cur != null && cur.shape == GradientDrawable.RECTANGLE) {
+            cur.cornerRadius = radiusPx
+            cur.setColor(color)
+        } else {
+            v.background = makeRoundedPill(color, radiusPx)
+        }
+    }
+
     private fun makeRoundedPill(color: Int, radiusPx: Float): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -1018,8 +1082,9 @@ class VolumeDialogStyleHook(
         val curLevel = (((slider.progress - slider.min).toFloat() / range) * 10000f).roundToInt().coerceIn(0, 10000)
 
         val existing = styledSeekBars[slider]
-        if (existing == null || existing.icon !== icon) {
-            val drawable = ExpressiveVolumeDrawable(app.resources.displayMetrics.density, active, inactive, icon)
+        val effectiveIcon = icon ?: existing?.icon
+        if (existing == null || existing.icon !== effectiveIcon) {
+            val drawable = ExpressiveVolumeDrawable(app.resources.displayMetrics.density, active, inactive, effectiveIcon)
             if (prevBounds != null) {
                 drawable.bounds = prevBounds
             }

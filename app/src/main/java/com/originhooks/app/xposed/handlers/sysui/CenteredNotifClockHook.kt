@@ -86,7 +86,7 @@ class CenteredNotifClockHook(
                 val m = View::class.java.getDeclaredMethod(setter, Float::class.javaPrimitiveType)
                 module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                     val view = chain.thisObject as? View
-                    if (enabled && view != null && view.javaClass.name == CLOCK_CLASS) {
+                    if (!cleanedUp && enabled && view != null && originalClockSizes.containsKey(view)) {
                         val v = chain.args.firstOrNull() as? Float
                         if (v != null && v < 1f) {
                             return@intercept chain.proceed(arrayOf(1f))
@@ -238,7 +238,15 @@ class CenteredNotifClockHook(
         if (Looper.myLooper() == Looper.getMainLooper()) {
             restore()
         } else {
-            mainHandler.post(restore)
+            val latch = java.util.concurrent.CountDownLatch(1)
+            mainHandler.post {
+                try {
+                    restore()
+                } finally {
+                    latch.countDown()
+                }
+            }
+            runCatching { latch.await(200L, java.util.concurrent.TimeUnit.MILLISECONDS) }
         }
         hookedHeaderLoaders.clear()
         viewHooksInstalled.set(false)
@@ -445,7 +453,11 @@ class CenteredNotifClockHook(
             }
         }
         if (changed) {
-            header.requestLayout()
+            if (header.isInLayout) {
+                header.post { if (!cleanedUp && header.isAttachedToWindow) header.requestLayout() }
+            } else {
+                header.requestLayout()
+            }
         }
     }
 
@@ -470,7 +482,8 @@ class CenteredNotifClockHook(
             restoreView(clock, snap?.clockSnap)
         }
         if (date != null) {
-            val raw = trackedDateViews[date] ?: (date.getTag(TAG_RAW_DATE) as? String)
+            val raw = trackedDateViews.remove(date) ?: (date.getTag(TAG_RAW_DATE) as? String)
+            date.setTag(TAG_RAW_DATE, null)
             if (!raw.isNullOrEmpty() && date.text?.toString() != raw) {
                 setDateTextInternal(date, raw)
             }
@@ -607,11 +620,15 @@ class CenteredNotifClockHook(
     }
 
     private fun restoreContainerSpace(container: ViewGroup) {
-        val called = runCatching {
-            container.javaClass.methods
+        var called = false
+        runCatching {
+            val m = container.javaClass.methods
                 .firstOrNull { it.name == "updateSpaceViewVisibility" && it.parameterTypes.isEmpty() }
-                ?.invoke(container) != null
-        }.getOrDefault(false)
+            if (m != null) {
+                m.invoke(container)
+                called = true
+            }
+        }
         if (!called) {
             setContainerSpaceVisible(container, visible = true)
         }

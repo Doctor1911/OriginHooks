@@ -5,6 +5,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -98,10 +99,18 @@ class FreestyleControlCenterHook(
     private var enabled = false
 
     @Volatile
+    private var wasActive = false
+
+    @Volatile
     private var lastResetToken = 0L
 
     @Volatile
+    private var resetTokenInitialized = false
+
+    @Volatile
     private var cleanedUp = false
+
+    private val tileWriteExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     @Volatile
     private var appContext: Context? = null
@@ -128,6 +137,9 @@ class FreestyleControlCenterHook(
     private var editor: FreestyleEditorView? = null
 
     @Volatile
+    private var editorAppear = 0f
+
+    @Volatile
     private var iosHeader: FreestyleIosHeader? = null
 
     @Volatile
@@ -146,6 +158,11 @@ class FreestyleControlCenterHook(
 
     private val fieldCache = ConcurrentHashMap<String, Field>()
     private val missingFields = Collections.synchronizedSet(HashSet<String>())
+    private val methodCache = ConcurrentHashMap<String, Method>()
+    private val missingMethods = Collections.synchronizedSet(HashSet<String>())
+    private val updateClipPathCache = ConcurrentHashMap<Class<*>, Method>()
+    private val missingUpdateClipPath = Collections.synchronizedSet(HashSet<Class<*>>())
+    private val resIdCache = ConcurrentHashMap<String, Int>()
     private val recordFields = ConcurrentHashMap<Class<*>, RecordFields>()
 
     private val nativeSizes = WeakHashMap<View, IntArray>()
@@ -156,8 +173,18 @@ class FreestyleControlCenterHook(
     private val treeDecors = WeakHashMap<View, TreeDecor>()
     private val mediaDecors = WeakHashMap<View, MediaDecor>()
     private val seekBarCache = WeakHashMap<View, WeakReference<View>>()
+    private val focusViewsCache = WeakHashMap<View, Pair<View, View>>()
+    private val clipRadiusCache = WeakHashMap<View, Float>()
+    private val clipRadiusMisses = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
     private val viewRows = WeakHashMap<View, Int>()
+    private val vivoSpringViews = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
     private val springRows = HashMap<Int, Float>()
+    private var springMaxKey = -1
+    private var lastPropagatedSpringRaw = Float.NaN
+
+    private val tmpLocA = IntArray(2)
+    private val tmpLocB = IntArray(2)
+    private var dragViewRef = WeakReference<View>(null)
 
     private val targets = LinkedHashMap<String, Rect>()
     private val targetSizes = LinkedHashMap<String, FsSize>()
@@ -185,7 +212,11 @@ class FreestyleControlCenterHook(
         }.getOrNull()
     }
 
-    fun isEditorOpen(): Boolean = editor != null
+    fun isEditorOpen(): Boolean = editor != null && editor?.isClosing != true
+    internal fun editorAppearProgress(): Float = editorAppear
+    internal fun setEditorAppear(progress: Float) {
+        editorAppear = progress.coerceIn(0f, 1f)
+    }
 
     fun installSystemUi(classLoader: ClassLoader) {
         refreshPrefs(notifyLayout = false)
@@ -249,7 +280,13 @@ class FreestyleControlCenterHook(
             key == HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER) ||
             key == HookPreferences.KEY_FREESTYLE_RESET_TOKEN
         ) {
-            refreshPrefs(notifyLayout = true)
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                refreshPrefs(notifyLayout = true)
+            } else {
+                mainHandler.post {
+                    if (!cleanedUp) refreshPrefs(notifyLayout = true)
+                }
+            }
         }
     }
 
@@ -270,8 +307,17 @@ class FreestyleControlCenterHook(
         enabled = freestyleEnabled || isIosStyle
 
         val resetToken = prefs?.getLong(HookPreferences.KEY_FREESTYLE_RESET_TOKEN, 0L) ?: 0L
-        val didReset = resetToken != 0L && resetToken != lastResetToken
-        lastResetToken = resetToken
+        val didReset = if (!resetTokenInitialized) {
+            if (prefs != null) {
+                resetTokenInitialized = true
+                lastResetToken = resetToken
+            }
+            false
+        } else {
+            val changed = resetToken != 0L && resetToken != lastResetToken
+            lastResetToken = resetToken
+            changed
+        }
 
         if (prevIos != isIosStyle) {
             metrics = null
@@ -280,39 +326,52 @@ class FreestyleControlCenterHook(
 
         if (didReset) {
             clearPersistedLayout()
-            layout = null
             targetSignature = ""
-        } else if (freestyleEnabled && !prevFreestyle && layout == null) {
+        } else if (freestyleEnabled && !prevFreestyle) {
+            layout = null
             loadPersistedLayout()
         } else if (!freestyleEnabled && prevFreestyle) {
+            editor?.close(save = false, immediate = true)
+            editor = null
             layout = null
         }
 
         if (!notifyLayout) return
-        mainHandler.post {
-            if (cleanedUp) return@post
-            if (prevEnabled && !enabled) {
-                editor?.close(save = false, immediate = true)
-                editor = null
-                restoreAll()
-            } else if (didReset && enabled) {
-                reset()
+        val apply = {
+            if (!cleanedUp) {
+                if (prevEnabled && !enabled) {
+                    editor?.close(save = false, immediate = true)
+                    editor = null
+                    restoreAll()
+                } else if (!freestyleEnabled && prevFreestyle && enabled) {
+                    restoreAll()
+                    captureDefault()
+                } else if (didReset && enabled) {
+                    reset()
+                }
+                targetSignature = ""
+                requestLayoutAll()
+                syncIosHeader()
+                syncLabelLayer()
             }
-            targetSignature = ""
-            requestLayoutAll()
-            syncIosHeader()
-            syncLabelLayer()
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            apply()
+        } else {
+            mainHandler.post(apply)
         }
     }
 
     fun cleanupForHotReload() {
         cleanedUp = true
         mainHandler.removeCallbacksAndMessages(null)
+        runCatching { tileWriteExecutor.shutdownNow() }
         val teardown = {
             runCatching { morphAnimator?.cancel() }
             morphAnimator = null
             runCatching { editor?.close(save = false, immediate = true) }
             editor = null
+            editorAppear = 0f
             runCatching {
                 iosHeader?.let { h ->
                     h.restore()
@@ -325,13 +384,23 @@ class FreestyleControlCenterHook(
             }
             labelLayer = null
             runCatching { restoreAll() }
+            runCatching { requestLayoutAll() }
+            dragSpec = null
+            dragViewRef.get()?.translationZ = 0f
+            dragViewRef = WeakReference(null)
             tileDecors.clear()
             treeDecors.clear()
             mediaDecors.clear()
             seekBarCache.clear()
+            focusViewsCache.clear()
+            clipRadiusCache.clear()
+            clipRadiusMisses.clear()
             labelDecors.clear()
             viewRows.clear()
+            vivoSpringViews.clear()
             springRows.clear()
+            springMaxKey = -1
+            lastPropagatedSpringRaw = Float.NaN
             targets.clear()
             targetSizes.clear()
             fromRects.clear()
@@ -340,7 +409,15 @@ class FreestyleControlCenterHook(
         if (Looper.myLooper() == Looper.getMainLooper()) {
             teardown()
         } else {
-            mainHandler.post(teardown)
+            val latch = java.util.concurrent.CountDownLatch(1)
+            mainHandler.post {
+                try {
+                    teardown()
+                } finally {
+                    latch.countDown()
+                }
+            }
+            runCatching { latch.await(200L, java.util.concurrent.TimeUnit.MILLISECONDS) }
         }
     }
 
@@ -358,11 +435,20 @@ class FreestyleControlCenterHook(
                         module.hook(m)
                             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                             .intercept { chain ->
+                                val vg = if (!cleanedUp) chain.thisObject as? ViewGroup else null
+                                if (vg != null) {
+                                    remember(vg, isFixed)
+                                    if (wasActive && !isActive()) {
+                                        runCatching { handleInactiveTransition() }
+                                    }
+                                }
                                 val res = chain.proceed()
-                                if (!cleanedUp) {
-                                    (chain.thisObject as? ViewGroup)?.let { vg ->
-                                        remember(vg, isFixed)
+                                if (!cleanedUp && vg != null) {
+                                    if (isActive()) {
+                                        wasActive = true
                                         runCatching { afterGridMeasure(vg) }
+                                    } else if (wasActive) {
+                                        runCatching { handleInactiveTransition() }
                                     }
                                 }
                                 res
@@ -526,7 +612,8 @@ class FreestyleControlCenterHook(
                 module.hook(m)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
-                        if (!cleanedUp && editor != null) {
+                        val ed = if (!cleanedUp) editor else null
+                        if (ed != null && !ed.isClosing) {
                             val ev = chain.args.getOrNull(1) as? MotionEvent
                             val clsName = chain.thisObject?.javaClass?.name.orEmpty()
                             if (ev != null && !clsName.contains("ViewRootImpl")) {
@@ -547,7 +634,7 @@ class FreestyleControlCenterHook(
                     .intercept { chain ->
                         val ed = if (!cleanedUp) editor else null
                         val v = chain.thisObject as? View
-                        if (ed != null && v != null && ed.isAttachedToWindow && ed.rootView === v) {
+                        if (ed != null && !ed.isClosing && v != null && ed.isAttachedToWindow && ed.rootView === v) {
                             val ev = chain.args.firstOrNull() as? MotionEvent
                             if (ev != null) {
                                 forwardToEditor(ed, ev)
@@ -670,8 +757,34 @@ class FreestyleControlCenterHook(
         val fixed = fixedRef.get() ?: return false
         val custom = customRef.get() ?: return false
         if (!enabled || layout == null) return false
+        if (fixed.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return false
         val p = fixed.parent ?: return false
-        return p === custom.parent && p.javaClass === scrollContainerClass
+        return p === custom.parent && scrollContainerClass?.isInstance(p) == true
+    }
+
+    private fun handleInactiveTransition() {
+        if (!wasActive) return
+        wasActive = false
+        morphAnimator?.cancel()
+        // Phase 1 (synchronous inside onMeasure/onLayout): restore LayoutParams, clipPaths,
+        // outlines, and visibility ONLY — NEVER call addView()/removeView() during a
+        // ViewGroup measure/layout traversal (mutating parent's child list mid-pass causes
+        // NullPointerException in Framework ViewGroup.onMeasure and triggers LSPosed Safe Mode).
+        editor?.visibility = View.GONE
+        iosHeader?.let { hdr ->
+            hdr.restoreVisuals()
+            hdr.visibility = View.GONE
+        }
+        labelLayer?.visibility = View.GONE
+        restoreAll(detachViews = false)
+        // Phase 2 (after measure/layout finishes): safely detach overlay views from host.
+        mainHandler.post {
+            if (cleanedUp || isActive()) return@post
+            editor?.close(save = false, immediate = true)
+            mediaDecors.values.toList().forEach { runCatching { it.detachOverlay() } }
+            syncIosHeader()
+            syncLabelLayer()
+        }
     }
 
     internal fun items(): List<Item> {
@@ -686,9 +799,8 @@ class FreestyleControlCenterHook(
     }
 
     private fun readRecords(grid: ViewGroup, isFixed: Boolean, out: MutableList<Item>, seen: MutableSet<String>) {
-        val list = runCatching {
-            grid.javaClass.getMethod("getTileRecords").invoke(grid) as? List<*>
-        }.getOrNull() ?: return
+        val getRecs = findNoArgMethod(grid.javaClass, "getTileRecords") ?: return
+        val list = runCatching { getRecs.invoke(grid) as? List<*> }.getOrNull() ?: return
         for (rec in list) {
             if (rec == null) continue
             val rf = recordFields.getOrPut(rec.javaClass) {
@@ -697,9 +809,11 @@ class FreestyleControlCenterHook(
             val view = runCatching { rf.view?.get(rec) as? View }.getOrNull() ?: continue
             if (view.parent !== grid) continue
             val tileObj = runCatching { rf.tile?.get(rec) }.getOrNull()
-            val rawSpec = runCatching {
-                tileObj?.javaClass?.getMethod("getTileSpec")?.invoke(tileObj) as? String
-            }.getOrNull()
+            val rawSpec = tileObj?.let { obj ->
+                findNoArgMethod(obj.javaClass, "getTileSpec")?.let { m ->
+                    runCatching { m.invoke(obj) as? String }.getOrNull()
+                }
+            }
             val baseSpec = if (rawSpec.isNullOrEmpty() || rawSpec.contains(';') || rawSpec.contains('=')) {
                 "view:${view.javaClass.simpleName}"
             } else {
@@ -923,7 +1037,9 @@ class FreestyleControlCenterHook(
             val w = max(0, rf.width().roundToInt())
             val h = max(0, rf.height().roundToInt())
             applySize(item, w, h, targetSizes[item.spec])
-            item.view.measure(exactly(w), exactly(h))
+            if (item.view.measuredWidth != w || item.view.measuredHeight != h || item.view.isLayoutRequested) {
+                item.view.measure(exactly(w), exactly(h))
+            }
         }
         setMeasured(
             grid,
@@ -940,7 +1056,11 @@ class FreestyleControlCenterHook(
             return
         }
         val m = metrics ?: return
-        if (!isActive()) return
+        if (!isActive()) {
+            if (wasActive) handleInactiveTransition()
+            return
+        }
+        wasActive = true
         for (item in items()) {
             if (item.inFixed != isFixed) continue
             val rf = currentRect(item.spec) ?: continue
@@ -956,12 +1076,22 @@ class FreestyleControlCenterHook(
             if (item.kind == FsKind.FOCUS) focusFix(item, w)
             trackRow(item, m)
         }
-        editor?.invalidate()
+        editor?.let { ed ->
+            ed.markPositionsDirty()
+            ed.invalidate()
+        }
         if (isFixed) {
-            mainHandler.post {
-                if (cleanedUp) return@post
-                syncIosHeader()
-                syncLabelLayer()
+            val host = panelRef.get()?.parent
+            val hdrOk = iosHeader?.let { it.isAttachedToWindow && it.parent === host && it.visibility == View.VISIBLE } == true
+            val needHeaderSync = isIosStyle != hdrOk
+            val lblOk = labelLayer?.let { it.isAttachedToWindow && it.parent === host && it.visibility == View.VISIBLE } == true
+            val needLabelSync = !lblOk
+            if (needHeaderSync || needLabelSync) {
+                mainHandler.post {
+                    if (cleanedUp) return@post
+                    if (needHeaderSync) syncIosHeader()
+                    if (needLabelSync) syncLabelLayer()
+                }
             }
         }
     }
@@ -1067,8 +1197,8 @@ class FreestyleControlCenterHook(
     }
 
     internal fun springFor(row: Int): Float? {
-        if (springRows.isEmpty()) return null
-        val maxKey = springRows.keys.maxOrNull() ?: return null
+        val maxKey = springMaxKey
+        if (maxKey < 0 || springRows.isEmpty()) return null
         val mapped = (row.toFloat() / max(1, targetRows - 1)) * maxKey
         val i = mapped.toInt()
         val a = springAt(i) ?: return null
@@ -1100,14 +1230,36 @@ class FreestyleControlCenterHook(
                                 val row = if (!cleanedUp && v != null) viewRows[v] else null
                                 if (v != null && row != null && isActive()) {
                                     val raw = chain.args[0] as? Float ?: 0f
+                                    vivoSpringViews.add(v)
                                     val idx = callInt(v, "getAnimAreaIndex")
-                                    if (idx >= 0) springRows[idx] = raw
-                                    v.translationY = springFor(row) ?: raw
-                                    // Propagate updated spring offsets to trailing rows Vivo's
-                                    // stock spring animator skips (e.g. Row 6+ in iOS 26/Freestyle).
-                                    for ((other, otherRow) in viewRows) {
-                                        if (other !== v && other.isAttachedToWindow) {
-                                            springFor(otherRow)?.let { other.translationY = it }
+                                    if (idx >= 0) {
+                                        springRows[idx] = raw
+                                        if (idx > springMaxKey) springMaxKey = idx
+                                    }
+                                    val myTy = springFor(row) ?: raw
+                                    if (abs(v.translationY - myTy) > 0.1f) {
+                                        v.translationY = myTy
+                                        editor?.let { ed ->
+                                            ed.markPositionsDirty()
+                                            ed.invalidate()
+                                        }
+                                    }
+                                    // Propagate once per frame when the bottom-most animated area updates,
+                                    // only to trailing rows Vivo's stock spring animator skips (O(N) instead of O(N^2)).
+                                    if (idx >= 0 && idx == springMaxKey &&
+                                        (lastPropagatedSpringRaw.isNaN() ||
+                                            abs(raw - lastPropagatedSpringRaw) > 0.05f ||
+                                            (raw == 0f && lastPropagatedSpringRaw != 0f))
+                                    ) {
+                                        lastPropagatedSpringRaw = raw
+                                        for ((other, otherRow) in viewRows) {
+                                            if (other !== v && !vivoSpringViews.contains(other) && other.isAttachedToWindow) {
+                                                springFor(otherRow)?.let { targetTy ->
+                                                    if (abs(other.translationY - targetTy) > 0.1f) {
+                                                        other.translationY = targetTy
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                     return@intercept null
@@ -1135,12 +1287,17 @@ class FreestyleControlCenterHook(
 
     private fun focusFix(item: Item, w: Int) {
         val m = metrics ?: return
-        val group = findByIdName(item.view, "super_qs_tile_group") as? ViewGroup ?: return
-        val zen = findByIdName(group, "zen_mode_container") ?: return
-        val content = findByIdName(group, "qs_focus_content_container") ?: return
+        val pair = focusViewsCache[item.view] ?: run {
+            val group = findByIdName(item.view, "super_qs_tile_group") as? ViewGroup ?: return
+            val zen = findByIdName(group, "zen_mode_container") ?: return
+            val content = findByIdName(group, "qs_focus_content_container") ?: return
+            (zen to content).also { focusViewsCache[item.view] = it }
+        }
+        val (zen, content) = pair
         val grown = ((w - m.cell).toFloat() / (m.w(2) - m.cell).coerceAtLeast(1)).coerceIn(0f, 1f)
-        content.alpha = grown
-        zen.translationX = lerp((w - zen.width) / 2f - zen.left, 0f, grown)
+        if (abs(content.alpha - grown) > 0.005f) content.alpha = grown
+        val tx = lerp((w - zen.width) / 2f - zen.left, 0f, grown)
+        if (abs(zen.translationX - tx) > 0.2f) zen.translationX = tx
     }
 
     private fun tileDecor(view: View): TileDecor? {
@@ -1182,11 +1339,11 @@ class FreestyleControlCenterHook(
         private val iconGravity = iconLp.gravity
         private val iconMarginL = iconLp.leftMargin
         private val iconMarginT = iconLp.topMargin
-        private val nativeW = if (frameW > 0) frameW else tile.width
-        private val nativeH = if (frameH > 0) frameH else tile.height
+        private var nativeW = if (frameW > 0) frameW else tile.width
+        private var nativeH = if (frameH > 0) frameH else tile.height
         private val origOutline: ViewOutlineProvider? = bg.outlineProvider
         private val origClip = bg.clipToOutline
-        private val origFrameRadius: Float = readClipRadius(tile) ?: (min(nativeW, nativeH) / 2f)
+        private var origFrameRadius: Float = readClipRadius(tile) ?: (min(nativeW, nativeH) / 2f)
         private val vivoLabel: View? = runCatching { findField(tile.javaClass, "mLabel")?.get(tile) as? View }.getOrNull()
         private val origLabelVis: Int = vivoLabel?.visibility ?: View.VISIBLE
 
@@ -1198,6 +1355,9 @@ class FreestyleControlCenterHook(
         var radius = 0f
             private set
         var cellSide = min(nativeW, nativeH)
+        private var lastAppliedW = -1
+        private var lastAppliedH = -1
+        private var lastAppliedCellSide = -1
 
         fun enforceLabelHidden() {
             if (vivoLabel != null && vivoLabel.visibility != View.GONE) {
@@ -1208,7 +1368,19 @@ class FreestyleControlCenterHook(
 
         fun apply(w: Int, h: Int, targetSize: FsSize) {
             val m = metrics ?: return
+            if (nativeW <= 0 && tile.width > 0) {
+                nativeW = tile.width
+            }
+            if (nativeH <= 0 && tile.height > 0) {
+                nativeH = tile.height
+            }
             if (nativeW <= 0 || nativeH <= 0) return
+            if (cellSide <= 0) {
+                cellSide = min(nativeW, nativeH)
+                if (origFrameRadius <= 0f) {
+                    origFrameRadius = readClipRadius(tile) ?: (cellSide / 2f)
+                }
+            }
             // In Freestyle (non-iOS) mode, a 1x1 tile at (m.cell, m.cellH) keeps frame & mBg
             // at their native square dimensions while hiding Vivo's below-tile label so rows
             // stay square and match connect_group/sliders without vertical stretching.
@@ -1224,7 +1396,30 @@ class FreestyleControlCenterHook(
             }
             val wide = ((w - m.cell).toFloat() / (m.cell + m.gapH).coerceAtLeast(1)).coerceIn(0f, 1f)
             val tall = ((h - m.cellH).toFloat() / (m.cellH + m.gapV).coerceAtLeast(1)).coerceIn(0f, 1f)
-            cellSide = min(m.cell, m.cellH)
+            val newCellSide = min(m.cell, m.cellH)
+            val newGrow = max(wide, tall)
+            if (newGrow > 0.01f) {
+                labelDecors.add(this)
+            } else {
+                labelDecors.remove(this)
+            }
+            if (resized &&
+                lastAppliedW == w &&
+                lastAppliedH == h &&
+                lastAppliedCellSide == newCellSide
+            ) {
+                if (abs(label.grow - newGrow) > 0.005f || abs(label.tall - tall) > 0.005f) {
+                    label.grow = newGrow
+                    label.tall = tall
+                    label.w = w
+                    label.h = h
+                }
+                return
+            }
+            lastAppliedW = w
+            lastAppliedH = h
+            lastAppliedCellSide = newCellSide
+            cellSide = newCellSide
             frame.layoutParams.width = w
             frame.layoutParams.height = h
             bg.layoutParams.width = w
@@ -1249,14 +1444,13 @@ class FreestyleControlCenterHook(
                 }
                 bg.clipToOutline = true
             }
-            labelDecors.add(this)
             updateIconFrameClip(frame, w.toFloat(), h.toFloat(), radius)
             bg.invalidateOutline()
-            label.grow = max(wide, tall)
+            label.grow = newGrow
             label.tall = tall
             label.w = w
             label.h = h
-            label.invalidateSelf()
+            if (newGrow > 0.01f) label.invalidateSelf()
             forceLayoutAll(tile, frame, bg, icon)
         }
 
@@ -1265,12 +1459,18 @@ class FreestyleControlCenterHook(
                 labelHidden = false
                 vivoLabel?.visibility = origLabelVis
             }
+            labelDecors.remove(this)
             if (!resized) return
+            val prevW = lastAppliedW
+            val prevH = lastAppliedH
             resized = false
-            frame.layoutParams.width = frameW
-            frame.layoutParams.height = frameH
-            bg.layoutParams.width = bgW
-            bg.layoutParams.height = bgH
+            lastAppliedW = -1
+            lastAppliedH = -1
+            lastAppliedCellSide = -1
+            if (prevW <= 0 || frame.layoutParams.width == prevW) frame.layoutParams.width = frameW
+            if (prevH <= 0 || frame.layoutParams.height == prevH) frame.layoutParams.height = frameH
+            if (prevW <= 0 || bg.layoutParams.width == prevW) bg.layoutParams.width = bgW
+            if (prevH <= 0 || bg.layoutParams.height == prevH) bg.layoutParams.height = bgH
             (bg.layoutParams as? FrameLayout.LayoutParams)?.gravity = bgGravity
             iconLp.width = iconW
             iconLp.height = iconH
@@ -1279,8 +1479,15 @@ class FreestyleControlCenterHook(
             iconLp.topMargin = iconMarginT
             bg.outlineProvider = origOutline
             bg.clipToOutline = origClip
-            updateIconFrameClip(frame, nativeW.toFloat(), nativeH.toFloat(), origFrameRadius)
-            labelDecors.remove(this)
+            val restoreW = frame.layoutParams.width.takeIf { it > 0 }?.toFloat() ?: nativeW.toFloat()
+            val restoreH = frame.layoutParams.height.takeIf { it > 0 }?.toFloat() ?: nativeH.toFloat()
+            val restoreR = if (abs(restoreW - nativeW) <= 2f && abs(restoreH - nativeH) <= 2f) {
+                origFrameRadius
+            } else {
+                min(restoreW, restoreH) / 2f
+            }
+            updateIconFrameClip(frame, restoreW, restoreH, restoreR)
+            bg.invalidateOutline()
             forceLayoutAll(tile, frame, bg, icon)
         }
     }
@@ -1356,9 +1563,18 @@ class FreestyleControlCenterHook(
         private val layerMatrix = Matrix()
         private val inverse = Matrix()
         private val values = FloatArray(9)
+        private val snapshotBuf = ArrayList<TileDecor>(8)
         private var signature = 0L
 
         private val preDraw = ViewTreeObserver.OnPreDrawListener {
+            if (visibility != VISIBLE) return@OnPreDrawListener true
+            if (labelDecors.isEmpty()) {
+                if (signature != 0L) {
+                    signature = 0L
+                    invalidate()
+                }
+                return@OnPreDrawListener true
+            }
             val sig = computeSignature()
             if (sig != signature) {
                 signature = sig
@@ -1401,15 +1617,28 @@ class FreestyleControlCenterHook(
             }
         }
 
+        private fun fillSnapshot() {
+            snapshotBuf.clear()
+            synchronized(labelDecors) {
+                for (d in labelDecors) {
+                    if (d.label.grow > 0.01f) snapshotBuf.add(d)
+                }
+            }
+        }
+
         private fun computeSignature(): Long {
-            toWindow(this, layerMatrix)
             val stopAt = parent as? View
+            if (panelEffectiveAlpha(stopAt) <= 0.005f) return 0L
+            fillSnapshot()
+            if (snapshotBuf.isEmpty()) return 0L
+            toWindow(this, layerMatrix)
             var h = 17L
-            val snapshot = synchronized(labelDecors) { labelDecors.toList() }
-            for (d in snapshot) {
+            for (i in 0 until snapshotBuf.size) {
+                val d = snapshotBuf[i]
                 val t = d.tile
                 if (!t.isAttachedToWindow) continue
                 val effAlpha = effectiveAlpha(t, stopAt)
+                if (effAlpha <= 0.005f) continue
                 toWindow(t, tileMatrix)
                 tileMatrix.getValues(values)
                 for (f in values) h = h * 31L + (f * 100f).toLong()
@@ -1428,11 +1657,24 @@ class FreestyleControlCenterHook(
         }
 
         override fun onDraw(canvas: Canvas) {
+            if (labelDecors.isEmpty()) return
+            val stopAt = parent as? View
+            if (panelEffectiveAlpha(stopAt) <= 0.005f) return
+            fillSnapshot()
+            if (snapshotBuf.isEmpty()) return
             toWindow(this, layerMatrix)
             if (!layerMatrix.invert(inverse)) inverse.reset()
-            val stopAt = parent as? View
-            val snapshot = synchronized(labelDecors) { labelDecors.toList() }
-            for (d in snapshot) {
+            val scroller = fixedRef.get()?.parent as? View
+            val outerSave = canvas.save()
+            if (scroller != null && scroller.width > 0 && scroller.height > 0) {
+                scroller.getLocationInWindow(tmpLocA)
+                getLocationInWindow(tmpLocB)
+                val cl = (tmpLocA[0] - tmpLocB[0]).toFloat()
+                val ct = (tmpLocA[1] - tmpLocB[1]).toFloat()
+                canvas.clipRect(cl, ct, cl + scroller.width, ct + scroller.height)
+            }
+            for (i in 0 until snapshotBuf.size) {
+                val d = snapshotBuf[i]
                 val t = d.tile
                 val effAlpha = effectiveAlpha(t, stopAt)
                 if (effAlpha <= 0.005f) continue
@@ -1443,6 +1685,7 @@ class FreestyleControlCenterHook(
                 withoutNightMode(canvas) { d.label.drawWithAlpha(canvas, effAlpha) }
                 canvas.restoreToCount(save)
             }
+            canvas.restoreToCount(outerSave)
         }
     }
 
@@ -1471,8 +1714,16 @@ class FreestyleControlCenterHook(
         private val iconFrame: View? = runCatching { findField(root.javaClass, "mIconFrame")?.get(root) as? View }.getOrNull()
         private val bgView: View? = runCatching { findField(root.javaClass, "mBg")?.get(root) as? View }.getOrNull()
         private val origClipRadius: Float? = readClipRadius(root)
+        private val clipTarget: View? = if (kind == FsKind.FOCUS) (iconFrame ?: bgView) else null
+        private val origOutline: ViewOutlineProvider? = clipTarget?.outlineProvider
+        private val origClip: Boolean = clipTarget?.clipToOutline ?: false
+        private var outlineApplied = false
+        private var currentOutlineRadius = 0f
         private var collected = false
         private var resized = false
+        private var lastW = -1
+        private var lastH = -1
+        private var lastClipR = -1f
 
         private fun collect(v: View, depth: Int) {
             if (v !== root) {
@@ -1490,27 +1741,72 @@ class FreestyleControlCenterHook(
 
         fun apply(w: Int, h: Int, clipRadius: Float? = null) {
             val isNative = abs(w - nativeW) <= 1 && abs(h - nativeH) <= 1
-            if (isNative && !resized) return
-            if (!collected) {
-                collected = true
-                collect(root, 0)
-            }
-            resized = !isNative
-            for (e in entries) {
-                val lp = e.view.layoutParams ?: continue
-                if (e.matchW) lp.width = if (isNative) e.w else w
-                if (e.matchH) lp.height = if (isNative) e.h else h
-                e.view.forceLayout()
-            }
-            if (iconFrame != null && kind != FsKind.SLIDER) {
-                val r = if (isNative) {
+            if (isNative && !resized && !outlineApplied) return
+            val targetR = if ((iconFrame != null || clipTarget != null) && kind != FsKind.SLIDER) {
+                if (isNative) {
                     origClipRadius ?: (min(nativeW, nativeH) / 2f)
                 } else {
                     clipRadius ?: origClipRadius ?: (min(w, h) / 2f)
                 }
+            } else {
+                -1f
+            }
+            val lpStillMatches = collected && entries.all { e ->
+                val lp = e.view.layoutParams ?: return@all true
+                (!e.matchW || lp.width == w) && (!e.matchH || lp.height == h)
+            }
+            if (!isNative && resized && lpStillMatches && lastW == w && lastH == h && abs(lastClipR - targetR) < 0.25f) {
+                return
+            }
+            if (!collected) {
+                collected = true
+                collect(root, 0)
+            }
+            val prevW = lastW
+            val prevH = lastH
+            resized = !isNative
+            lastW = if (isNative) -1 else w
+            lastH = if (isNative) -1 else h
+            lastClipR = if (isNative) -1f else targetR
+            for (e in entries) {
+                val lp = e.view.layoutParams ?: continue
+                if (e.matchW) {
+                    if (!isNative) lp.width = w
+                    else if (prevW <= 0 || lp.width == prevW) lp.width = e.w
+                }
+                if (e.matchH) {
+                    if (!isNative) lp.height = h
+                    else if (prevH <= 0 || lp.height == prevH) lp.height = e.h
+                }
+                e.view.forceLayout()
+            }
+            if (iconFrame != null && kind != FsKind.SLIDER && targetR >= 0f) {
                 val cw = if (isNative) nativeW.toFloat() else w.toFloat()
                 val ch = if (isNative) nativeH.toFloat() else h.toFloat()
-                updateIconFrameClip(iconFrame, cw, ch, r)
+                updateIconFrameClip(iconFrame, cw, ch, targetR)
+            }
+            if (clipTarget != null) {
+                if (isNative) {
+                    if (outlineApplied) {
+                        outlineApplied = false
+                        clipTarget.outlineProvider = origOutline
+                        clipTarget.clipToOutline = origClip
+                        clipTarget.invalidateOutline()
+                    }
+                } else if (targetR >= 0f) {
+                    currentOutlineRadius = targetR
+                    if (!outlineApplied) {
+                        outlineApplied = true
+                        clipTarget.outlineProvider = object : ViewOutlineProvider() {
+                            override fun getOutline(view: View, outline: Outline) {
+                                val r = currentOutlineRadius.coerceIn(0f, min(view.width, view.height) / 2f)
+                                outline.setRoundRect(0, 0, view.width, view.height, r)
+                            }
+                        }
+                        clipTarget.clipToOutline = true
+                    }
+                    clipTarget.invalidateOutline()
+                }
             }
             root.forceLayout()
         }
@@ -1518,40 +1814,61 @@ class FreestyleControlCenterHook(
 
     private fun updateIconFrameClip(frame: View, w: Float, h: Float, radius: Float) {
         if (w <= 0f || h <= 0f) return
+        val cls = frame.javaClass
+        if (missingUpdateClipPath.contains(cls)) return
+        val m = updateClipPathCache[cls] ?: run {
+            val found = runCatching {
+                cls.getMethod(
+                    "updateClipPath",
+                    Float::class.javaPrimitiveType,
+                    Float::class.javaPrimitiveType,
+                    Float::class.javaPrimitiveType,
+                )
+            }.getOrNull()
+            if (found != null) {
+                updateClipPathCache[cls] = found
+                found
+            } else {
+                missingUpdateClipPath.add(cls)
+                return
+            }
+        }
         val clampedR = radius.coerceIn(0f, min(w, h) / 2f)
         runCatching {
-            val m = frame.javaClass.methods.firstOrNull {
-                it.name == "updateClipPath" &&
-                    it.parameterTypes.size == 3 &&
-                    it.parameterTypes[0] == Float::class.javaPrimitiveType &&
-                    it.parameterTypes[1] == Float::class.javaPrimitiveType &&
-                    it.parameterTypes[2] == Float::class.javaPrimitiveType
-            }
-            if (m != null) {
-                m.invoke(frame, w, h, clampedR)
-                frame.invalidate()
-            }
+            m.invoke(frame, w, h, clampedR)
+            frame.invalidate()
         }
     }
 
     private fun readClipRadius(view: View): Float? {
+        clipRadiusCache[view]?.let { return it }
+        if (clipRadiusMisses.contains(view)) return null
+        var resolved: Float? = null
         runCatching {
             val f = findField(view.javaClass, "mBgRadius")
             if (f != null) {
                 val v = f.get(view)
-                if (v is Number && v.toFloat() > 0f) return v.toFloat()
+                if (v is Number && v.toFloat() > 0f) resolved = v.toFloat()
             }
         }
-        runCatching {
-            val params = findField(view.javaClass, "mParams")?.get(view) ?: return@runCatching
-            val shape = findField(params.javaClass, "mQSTileBgShapeParams")?.get(params) ?: return@runCatching
-            val r = findField(shape.javaClass, "mBgClipRadius")?.get(shape) as? Number
-            if (r != null && r.toFloat() > 0f) return r.toFloat()
+        if (resolved == null) {
+            runCatching {
+                val params = findField(view.javaClass, "mParams")?.get(view) ?: return@runCatching
+                val shape = findField(params.javaClass, "mQSTileBgShapeParams")?.get(params) ?: return@runCatching
+                val r = findField(shape.javaClass, "mBgClipRadius")?.get(shape) as? Number
+                if (r != null && r.toFloat() > 0f) resolved = r.toFloat()
+            }
         }
-        return null
+        if (resolved != null) {
+            clipRadiusCache[view] = resolved!!
+        } else {
+            clipRadiusMisses.add(view)
+        }
+        return resolved
     }
 
     private fun findSeekBarRadius(root: View): Float? {
+        clipRadiusCache[root]?.let { return it }
         val cached = seekBarCache[root]?.get()
         val sb = cached ?: findDescendant(root, 0) {
             val n = it.javaClass.simpleName
@@ -1560,7 +1877,7 @@ class FreestyleControlCenterHook(
         return runCatching {
             val v = findField(sb.javaClass, "mRadiusX")?.get(sb) as? Number
             v?.toFloat()?.takeIf { it > 0f }
-        }.getOrNull()
+        }.getOrNull()?.also { clipRadiusCache[root] = it }
     }
 
     private fun findDescendant(v: View, depth: Int, pred: (View) -> Boolean): View? {
@@ -1585,7 +1902,7 @@ class FreestyleControlCenterHook(
         // Also guard against horizontal page swipe translating Control Center off-screen
         val screenW = view.resources.displayMetrics.widthPixels
         if (screenW > 0 && view.width > 0) {
-            val loc = IntArray(2)
+            val loc = if (Looper.myLooper() == Looper.getMainLooper()) tmpLocA else IntArray(2)
             view.getLocationInWindow(loc)
             if (loc[0] + view.width <= 0 || loc[0] >= screenW) return 0f
         }
@@ -1626,9 +1943,19 @@ class FreestyleControlCenterHook(
             val host = (0 until vg.childCount).map { vg.getChildAt(it) }.firstOrNull { it is FrameLayout } as? FrameLayout
                 ?: (vg as? FrameLayout)
                 ?: return
-            val ov = overlay ?: FreestyleMediaView(root.context, this@FreestyleControlCenterHook).also {
-                overlay = it
-                host.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            val ov = overlay ?: FreestyleMediaView(root.context, this@FreestyleControlCenterHook).also { created ->
+                overlay = created
+                mainHandler.post {
+                    if (cleanedUp || overlay !== created) return@post
+                    if (created.parent == null && host.isAttachedToWindow) {
+                        runCatching {
+                            host.addView(
+                                created,
+                                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+                            )
+                        }
+                    }
+                }
             }
             ov.sizeClass = target
             ov.metrics = m
@@ -1637,21 +1964,30 @@ class FreestyleControlCenterHook(
             contentViews.forEach { it.alpha = 1f - frac }
         }
 
-        fun restore() {
+        fun restore(detachView: Boolean = true) {
             tree.apply(nativeW, nativeH)
+            overlay?.visibility = View.GONE
+            if (detachView) detachOverlay()
+            contentViews.forEach { it.alpha = 1f }
+        }
+
+        fun detachOverlay() {
             overlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
             overlay = null
-            contentViews.forEach { it.alpha = 1f }
         }
     }
 
-    private fun restoreAll() {
+    private fun restoreAll(detachViews: Boolean = true) {
+        wasActive = false
+        dragSpec = null
+        dragViewRef.get()?.translationZ = 0f
+        dragViewRef = WeakReference(null)
         tileDecors.values.toList().forEach { runCatching { it.restore() } }
         for ((v, td) in treeDecors) {
             val sz = nativeSizes[v]
             if (sz != null) runCatching { td.apply(sz[0], sz[1]) }
         }
-        mediaDecors.values.toList().forEach { runCatching { it.restore() } }
+        mediaDecors.values.toList().forEach { runCatching { it.restore(detachView = detachViews) } }
         for (item in items()) {
             item.view.translationY = 0f
             item.view.translationX = 0f
@@ -1660,7 +1996,10 @@ class FreestyleControlCenterHook(
                 findByIdName(item.view, "zen_mode_container")?.translationX = 0f
             }
         }
+        vivoSpringViews.clear()
         springRows.clear()
+        springMaxKey = -1
+        lastPropagatedSpringRaw = Float.NaN
         targets.clear()
         shownRects.clear()
         targetSignature = ""
@@ -1680,6 +2019,8 @@ class FreestyleControlCenterHook(
             val layer = LabelLayer(host.context)
             host.addView(layer, host.indexOfChild(panel) + 1, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             labelLayer = layer
+        } else if (cur.visibility != View.VISIBLE) {
+            cur.visibility = View.VISIBLE
         }
     }
 
@@ -1695,7 +2036,10 @@ class FreestyleControlCenterHook(
             }
             return
         }
-        if (cur != null && cur.isAttachedToWindow && cur.parent === panel!!.parent) return
+        if (cur != null && cur.isAttachedToWindow && cur.parent === panel!!.parent) {
+            if (cur.visibility != View.VISIBLE) cur.visibility = View.VISIBLE
+            return
+        }
         if (cur != null) {
             cur.restore()
             (cur.parent as? ViewGroup)?.removeView(cur)
@@ -1736,7 +2080,7 @@ class FreestyleControlCenterHook(
                             .intercept { chain ->
                                 val ed = if (!cleanedUp && !forwarding) editor else null
                                 val v = chain.thisObject as? View
-                                if (ed != null && v != null && v === ed.rootView && ed.isAttachedToWindow) {
+                                if (ed != null && !ed.isClosing && v != null && v === ed.rootView && ed.isAttachedToWindow) {
                                     val ev = chain.args.firstOrNull() as? MotionEvent
                                     if (ev != null) {
                                         forwardToEditor(ed, ev)
@@ -1766,9 +2110,15 @@ class FreestyleControlCenterHook(
         }
     }
 
-    internal fun editorClosed(view: FreestyleEditorView, save: Boolean) {
-        if (editor === view) editor = null
-        if (save) persist()
+    internal fun editorClosing(view: FreestyleEditorView, save: Boolean) {
+        if (editor === view && save) persist()
+    }
+
+    internal fun editorClosed(view: FreestyleEditorView) {
+        if (editor === view) {
+            editor = null
+            editorAppear = 0f
+        }
     }
 
     internal fun openVivoEditor(panel: ViewGroup) {
@@ -1798,14 +2148,20 @@ class FreestyleControlCenterHook(
         return true
     }
 
-    internal fun gridOrigin(target: View): FloatArray? {
+    internal fun gridOrigin(target: View, out: FloatArray = FloatArray(2)): FloatArray? {
         val fixed = fixedRef.get() ?: return null
-        val a = IntArray(2)
-        val b = IntArray(2)
+        val onMain = Looper.myLooper() == Looper.getMainLooper()
+        val a = if (onMain) tmpLocA else IntArray(2)
+        val b = if (onMain) tmpLocB else IntArray(2)
         fixed.getLocationInWindow(a)
         target.getLocationInWindow(b)
-        return floatArrayOf((a[0] - b[0] + fixed.paddingLeft).toFloat(), (a[1] - b[1] + fixed.paddingTop).toFloat())
+        out[0] = (a[0] - b[0] + fixed.paddingLeft).toFloat()
+        out[1] = (a[1] - b[1] + fixed.paddingTop).toFloat()
+        return out
     }
+
+    internal fun fixedGrid(): ViewGroup? = fixedRef.get()
+    internal fun customGrid(): ViewGroup? = customRef.get()
 
     internal fun targetSize(spec: String): FsSize? = targetSizes[spec]
 
@@ -1855,11 +2211,28 @@ class FreestyleControlCenterHook(
         val rf = currentRect(spec) ?: return
         dragRect.set(rf)
         dragSpec = spec
+        val v = items().firstOrNull { it.spec == spec }?.view
+        dragViewRef = WeakReference(v)
+        v?.translationZ = 8f
     }
 
     internal fun dragBy(dx: Float, dy: Float, base: RectF) {
         dragRect.set(base.left + dx, base.top + dy, base.right + dx, base.bottom + dy)
-        requestLayoutAll()
+        val v = dragViewRef.get()
+        val parent = v?.parent as? ViewGroup
+        if (v != null && parent != null && (parent === fixedRef.get() || parent === customRef.get())) {
+            val w = max(0, dragRect.width().roundToInt())
+            val h = max(0, dragRect.height().roundToInt())
+            val l = parent.paddingLeft + dragRect.left.roundToInt()
+            val t = parent.paddingTop + dragRect.top.roundToInt()
+            v.layout(l, t, l + w, t + h)
+            editor?.let { ed ->
+                ed.markPositionsDirty()
+                ed.invalidate()
+            }
+        } else {
+            requestLayoutAll()
+        }
     }
 
     internal fun gridRect(spec: String): RectF? = currentRect(spec)?.let { RectF(it) }
@@ -1869,6 +2242,8 @@ class FreestyleControlCenterHook(
         val snap = HashMap<String, RectF>()
         for (k in targets.keys) currentRect(k)?.let { snap[k] = RectF(it) }
         dragSpec = null
+        dragViewRef.get()?.translationZ = 0f
+        dragViewRef = WeakReference(null)
         fromRects.clear()
         fromRects.putAll(snap)
         snap[spec]?.let { fromRects[spec] = it }
@@ -1882,10 +2257,12 @@ class FreestyleControlCenterHook(
         if (item.kind != FsKind.TILE || item.spec.startsWith("view:")) return
         mainHandler.postDelayed({
             if (cleanedUp) return@postDelayed
-            editTileList { it.remove(item.spec) }
-            l.hidden.remove(item.spec)
-            l.order.remove(item.spec)
-            l.sizes.remove(item.spec)
+            if (editTileList { it.remove(item.spec) }) {
+                l.hidden.remove(item.spec)
+                l.order.remove(item.spec)
+                l.sizes.remove(item.spec)
+                if (freestyleEnabled) persist()
+            }
         }, ANIM_MS)
     }
 
@@ -1904,11 +2281,15 @@ class FreestyleControlCenterHook(
     }
 
     internal fun reset() {
-        if (layout == null) return
         val orderRef = if (isIosStyle) IOS_ORDER else DEFAULT_FIXED_ORDER
         val sorted = items().sortedWith(
             compareBy({ !it.inFixed }, { if (it.inFixed) orderRef.indexOf(it.spec).let { i -> if (i >= 0) i else 99 } else 0 }),
         )
+        if (sorted.isEmpty()) {
+            layout = null
+            clearPersistedLayout()
+            return
+        }
         val fresh = FsLayout()
         for (item in sorted) {
             fresh.order.add(item.spec)
@@ -1934,18 +2315,45 @@ class FreestyleControlCenterHook(
         return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    private fun editTileList(change: (MutableList<String>) -> Unit) {
-        val cr = appContext?.contentResolver ?: return
-        val list = tileList()
-        if (list.isEmpty()) return
-        change(list)
-        val joined = list.joinToString(",")
-        Thread {
-            runCatching { Settings.Secure.putString(cr, TILES_SETTING, joined) }
-        }.start()
+    private fun editTileList(change: (MutableList<String>) -> Unit): Boolean {
+        val cr = appContext?.contentResolver ?: return false
+        val current = tileList()
+        if (current.isEmpty()) return false
+        runCatching {
+            tileWriteExecutor.execute {
+                runCatching {
+                    val fresh = tileList()
+                    if (fresh.isNotEmpty()) {
+                        change(fresh)
+                        Settings.Secure.putString(cr, TILES_SETTING, fresh.joinToString(","))
+                    }
+                }
+            }
+        }
+        return true
     }
 
-    internal fun findByIdName(root: View, name: String): View? = walkById(root, name, 0)
+    internal fun findByIdName(root: View, name: String): View? {
+        val res = root.resources
+        val rootPkg = root.context?.packageName
+        val pkgs = arrayOf("com.vivo.systemuiplugin", rootPkg, "com.android.systemui")
+        for (pkg in pkgs) {
+            if (pkg.isNullOrEmpty()) continue
+            val cacheKey = "$pkg:$name"
+            val cachedId = resIdCache[cacheKey]
+            val id = if (cachedId != null) {
+                cachedId
+            } else {
+                val resolved = runCatching { res.getIdentifier(name, "id", pkg) }.getOrDefault(0)
+                resIdCache[cacheKey] = resolved
+                resolved
+            }
+            if (id != 0) {
+                root.findViewById<View>(id)?.let { return it }
+            }
+        }
+        return walkById(root, name, 0)
+    }
 
     private fun walkById(v: View, name: String, depth: Int): View? {
         if (v.id != View.NO_ID) {
@@ -1956,6 +2364,24 @@ class FreestyleControlCenterHook(
         for (i in 0 until v.childCount) {
             walkById(v.getChildAt(i), name, depth + 1)?.let { return it }
         }
+        return null
+    }
+
+    private fun findNoArgMethod(cls: Class<*>, name: String): Method? {
+        val key = "${cls.name}#$name"
+        methodCache[key]?.let { return it }
+        if (missingMethods.contains(key)) return null
+        var cur: Class<*>? = cls
+        while (cur != null && cur != Any::class.java) {
+            val m = runCatching { cur.getDeclaredMethod(name) }.getOrNull()
+            if (m != null) {
+                m.isAccessible = true
+                methodCache[key] = m
+                return m
+            }
+            cur = cur.superclass
+        }
+        missingMethods.add(key)
         return null
     }
 
@@ -1989,18 +2415,16 @@ class FreestyleControlCenterHook(
     private fun intField(obj: Any, name: String): Int =
         runCatching { findField(obj.javaClass, name)?.getInt(obj) }.getOrNull() ?: -1
 
-    private fun callInt(obj: Any, name: String): Int = runCatching {
-        var cur: Class<*>? = obj.javaClass
-        while (cur != null && cur != Any::class.java) {
-            val m = runCatching { cur.getDeclaredMethod(name) }.getOrNull()
-            if (m != null) {
-                m.isAccessible = true
-                return@runCatching (m.invoke(obj) as? Int) ?: -1
-            }
-            cur = cur.superclass
-        }
-        -1
-    }.getOrDefault(-1)
+    internal fun floatField(obj: Any, name: String): Float? =
+        runCatching { findField(obj.javaClass, name)?.getFloat(obj) }.getOrNull()
+
+    internal fun boolField(obj: Any, name: String): Boolean? =
+        runCatching { findField(obj.javaClass, name)?.getBoolean(obj) }.getOrNull()
+
+    private fun callInt(obj: Any, name: String): Int {
+        val m = findNoArgMethod(obj.javaClass, name) ?: return -1
+        return runCatching { (m.invoke(obj) as? Int) ?: -1 }.getOrDefault(-1)
+    }
 
     private fun tileState(tile: View): Any? =
         runCatching { findField(tile.javaClass, "mQSTileState")?.get(tile) }.getOrNull()

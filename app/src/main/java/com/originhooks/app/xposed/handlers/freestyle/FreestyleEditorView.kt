@@ -49,6 +49,7 @@ internal class FreestyleEditorView(
     private var appear = 0f
     private var appearAnim: ValueAnimator? = null
     private var closing = false
+    internal val isClosing: Boolean get() = closing
 
     private val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF04A4A4E.toInt() }
     private val badgeRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -69,25 +70,39 @@ internal class FreestyleEditorView(
         style = Paint.Style.STROKE
         color = Color.WHITE
     }
+    private val liftGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = 0x55FFFFFF
+    }
 
     private val rect = RectF()
     private val arcRect = RectF()
+    private val tmpSelfLoc = IntArray(2)
+    private val tmpFixedLoc = IntArray(2)
+    private val tmpCustomLoc = IntArray(2)
+    private val tmpOrigin = FloatArray(2)
 
     private val doneBtn = ChromeButton(context, FsText.done, bold = true) { close(save = true) }
     private val resetBtn = ChromeButton(context, FsText.reset, bold = false) {
         engine.reset()
         haptic(0)
+        positionsDirty = true
         invalidate()
     }
     private val addBtn = ChromeButton(context, "+  ${FsText.addControl}", bold = true) { openGallery() }
+    private val chromeButtons = arrayOf(doneBtn, resetBtn, addBtn)
 
     private var gallery: FreestyleGalleryView? = null
     private var header: View? = null
+    private var cachedEditIcon: View? = null
+    private var cachedScroller: View? = null
     private var headerAlpha = 1f
     private var backCallback: Any? = null
 
     private var shown: List<Shown> = emptyList()
-    private val openedAt = SystemClock.uptimeMillis()
+    @Volatile
+    private var positionsDirty = true
+    private var openedAt = SystemClock.uptimeMillis()
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
 
     private var mode = Mode.NONE
@@ -124,35 +139,75 @@ internal class FreestyleEditorView(
         addView(addBtn, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
 
+    fun markPositionsDirty() {
+        positionsDirty = true
+    }
+
     fun open() {
         post { registerBack() }
         val parentVg = panel.parent as? ViewGroup
         header = parentVg?.let { engine.findByIdName(it, "qs_header") }
+        cachedEditIcon = parentVg?.let { engine.findByIdName(it, "vivo_icon_edit") }
+            ?: panel.rootView?.let { engine.findByIdName(it, "vivo_icon_edit") }
+        cachedScroller = engine.findByIdName(panel, "vivo_super_qs_tile_layout_parent_scroller")
         headerAlpha = header?.alpha ?: 1f
+        positionsDirty = true
+        openedAt = SystemClock.uptimeMillis()
         requestFocus()
         haptic(0)
-        animateAppear(1f, 480L, OvershootInterpolator(1.05f), null)
+        animateAppear(1f, 260L, DecelerateInterpolator(1.6f), null)
         post(watchdog)
     }
 
     fun close(save: Boolean, immediate: Boolean = false) {
-        if (closing) return
+        if (closing) {
+            if (immediate) {
+                removeCallbacks(watchdog)
+                unregisterBack()
+                engine.endDrag()
+                appearAnim?.cancel()
+                appearAnim = null
+                for (btn in chromeButtons) btn.animate().cancel()
+                finishDetach()
+            }
+            return
+        }
         closing = true
         removeCallbacks(watchdog)
         unregisterBack()
+        engine.endDrag()
         gallery?.dismiss(true)
         gallery = null
-        engine.editorClosed(this, save)
+        engine.editorClosing(this, save)
         if (immediate) {
             appearAnim?.cancel()
-            listOf(doneBtn, resetBtn, addBtn).forEach { it.animate().cancel() }
+            appearAnim = null
+            for (btn in chromeButtons) btn.animate().cancel()
             finishDetach()
             return
         }
-        animateAppear(0f, 240L, DecelerateInterpolator()) { finishDetach() }
+        animateAppear(0f, 200L, DecelerateInterpolator(1.4f)) { finishDetach() }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE && !closing) {
+            close(save = true, immediate = true)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(watchdog)
+        unregisterBack()
+        engine.endDrag()
+        appearAnim?.cancel()
+        appearAnim = null
+        super.onDetachedFromWindow()
     }
 
     private fun finishDetach() {
+        engine.setEditorAppear(0f)
+        engine.editorClosed(this)
         header?.alpha = headerAlpha
         (parent as? ViewGroup)?.removeView(this)
     }
@@ -185,10 +240,11 @@ internal class FreestyleEditorView(
         va.addUpdateListener {
             appear = it.animatedValue as Float
             val clamped = appear.coerceIn(0f, 1f)
+            engine.setEditorAppear(clamped)
             header?.alpha = headerAlpha * (1f - clamped)
-            for (btn in listOf(doneBtn, resetBtn, addBtn)) {
+            val s = 0.88f + clamped * 0.12f
+            for (btn in chromeButtons) {
                 btn.alpha = clamped
-                val s = 0.82f + appear * 0.18f
                 btn.scaleX = s
                 btn.scaleY = s
             }
@@ -196,7 +252,13 @@ internal class FreestyleEditorView(
         }
         if (end != null) {
             va.addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) = end()
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: Animator) {
+                    if (!cancelled) end()
+                }
             })
         }
         appearAnim = va
@@ -216,19 +278,18 @@ internal class FreestyleEditorView(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        val origin = engine.gridOrigin(this)
+        positionsDirty = true
+        val origin = engine.gridOrigin(this, tmpOrigin)
         val m = engine.metrics
         val gx = origin?.get(0) ?: dp(38f)
         val gr = if (m != null) gx + m.gridW else width - dp(38f)
 
-        val editIcon = panel.rootView?.let { engine.findByIdName(it, "vivo_icon_edit") }
+        val editIcon = cachedEditIcon
         var topY = dp(96f)
-        if (editIcon != null && editIcon.height > 0) {
-            val a = IntArray(2)
-            val b = IntArray(2)
-            editIcon.getLocationInWindow(a)
-            getLocationInWindow(b)
-            topY = (a[1] - b[1]) + editIcon.height / 2f
+        if (editIcon != null && editIcon.height > 0 && editIcon.isAttachedToWindow) {
+            editIcon.getLocationInWindow(tmpFixedLoc)
+            getLocationInWindow(tmpSelfLoc)
+            topY = (tmpFixedLoc[1] - tmpSelfLoc[1]) + editIcon.height / 2f
         }
         val chromeY = if (engine.isIosStyle) dp(46f) else topY - dp(16f)
 
@@ -248,26 +309,64 @@ internal class FreestyleEditorView(
     }
 
     private fun collect(): List<Shown> {
-        val out = ArrayList<Shown>()
-        for (item in engine.items()) {
-            val rf = RectF()
-            if (engine.rectIn(item, this, rf) && rf.width() >= 2f && rf.height() >= 2f) {
-                out.add(Shown(item, rf, engine.cornerRadius(item, rf.width(), rf.height())))
+        val items = engine.items()
+        if (items.isEmpty()) return emptyList()
+        val fixed = engine.fixedGrid()
+        val custom = engine.customGrid()
+        getLocationInWindow(tmpSelfLoc)
+        val hasFixed = fixed != null && fixed.isAttachedToWindow
+        val hasCustom = custom != null && custom.isAttachedToWindow
+        if (hasFixed) fixed!!.getLocationInWindow(tmpFixedLoc)
+        if (hasCustom) custom!!.getLocationInWindow(tmpCustomLoc)
+        val fOffX = tmpFixedLoc[0] - tmpSelfLoc[0]
+        val fOffY = tmpFixedLoc[1] - tmpSelfLoc[1]
+        val cOffX = tmpCustomLoc[0] - tmpSelfLoc[0]
+        val cOffY = tmpCustomLoc[1] - tmpSelfLoc[1]
+
+        val out = ArrayList<Shown>(items.size)
+        for (i in 0 until items.size) {
+            val item = items[i]
+            val v = item.view
+            if (v.width < 2 || v.height < 2 || !v.isAttachedToWindow) continue
+            val p = v.parent as? View ?: continue
+            val offX: Int
+            val offY: Int
+            if (hasFixed && p === fixed) {
+                offX = fOffX
+                offY = fOffY
+            } else if (hasCustom && p === custom) {
+                offX = cOffX
+                offY = cOffY
+            } else {
+                val rf = RectF()
+                if (engine.rectIn(item, this, rf) && rf.width() >= 2f && rf.height() >= 2f) {
+                    out.add(Shown(item, rf, engine.cornerRadius(item, rf.width(), rf.height())))
+                }
+                continue
             }
+            val l = offX + v.left + v.translationX
+            val t = offY + v.top + v.translationY
+            val w = v.width.toFloat()
+            val h = v.height.toFloat()
+            out.add(Shown(item, RectF(l, t, l + w, t + h), engine.cornerRadius(item, w, h)))
         }
         return out
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        shown = collect()
+        if (positionsDirty || shown.isEmpty()) {
+            shown = collect()
+            positionsDirty = false
+        }
         if (appear <= 0.001f) return
         val cell = engine.metrics?.cell?.toFloat() ?: dp(56f)
         val now = SystemClock.uptimeMillis()
 
-        shown.forEachIndexed { idx, s ->
-            val pop = popFor(idx)
-            if (pop <= 0.001f) return@forEachIndexed
+        for (idx in 0 until shown.size) {
+            val s = shown[idx]
+            val pop = popFor(idx, now)
+            if (pop <= 0.001f) continue
             val rad = s.radius
             val r = s.rect
             val isDrag = s.item.spec == dragSpec
@@ -277,11 +376,10 @@ internal class FreestyleEditorView(
             canvas.drawRoundRect(r, rad, rad, outlinePaint)
 
             if (isDrag) {
+                liftGlowPaint.strokeWidth = dp(5.5f)
+                canvas.drawRoundRect(r, rad, rad, liftGlowPaint)
                 liftPaint.strokeWidth = dp(2f)
-                liftPaint.alpha = 210
-                if (Build.VERSION.SDK_INT >= 28) {
-                    liftPaint.setShadowLayer(dp(14f), 0f, dp(4f), 0x66000000)
-                }
+                liftPaint.alpha = 220
                 canvas.drawRoundRect(r, rad, rad, liftPaint)
             }
 
@@ -313,17 +411,18 @@ internal class FreestyleEditorView(
             }
         }
 
-        if (!closing && (appear < 1f || now - openedAt < 1200L || dragSpec != null || resizeSpec != null)) {
+        val popEndMs = (220f * (1f + min((shown.size - 1).coerceAtLeast(0) * 0.005f, 0.08f))).toLong() + 32L
+        if (!closing && (appear < 1f || now - openedAt < popEndMs || dragSpec != null || resizeSpec != null)) {
             postInvalidateOnAnimation()
         }
     }
 
-    private fun popFor(index: Int): Float {
+    private fun popFor(index: Int, now: Long): Float {
         if (closing) return appear.coerceIn(0f, 1f)
-        val delay = min(index * 0.025f, 0.4f)
-        val t = (((SystemClock.uptimeMillis() - openedAt) / 420f) - delay).coerceIn(0f, 1f) - 1f
-        val overshoot = t * t * (2.7f * t + 1.7f) + 1f
-        return overshoot * appear.coerceIn(0f, 1f)
+        val delay = min(index * 0.005f, 0.08f)
+        val t = (((now - openedAt) / 220f) - delay).coerceIn(0f, 1f) - 1f
+        val overshoot = t * t * (2.2f * t + 1.2f) + 1f
+        return (overshoot * appear.coerceIn(0f, 1f)).coerceAtLeast(0f)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -485,11 +584,14 @@ internal class FreestyleEditorView(
     }
 
     private fun scroll(dy: Float) {
-        val scroller = engine.findByIdName(panel, "vivo_super_qs_tile_layout_parent_scroller") ?: return
+        val scroller = cachedScroller?.takeIf { it.isAttachedToWindow }
+            ?: engine.findByIdName(panel, "vivo_super_qs_tile_layout_parent_scroller")?.also { cachedScroller = it }
+            ?: return
         val delta = (-dy).toInt()
         if (delta == 0) return
         if (scroller.canScrollVertically(if (delta > 0) 1 else -1)) {
             scroller.scrollBy(0, delta)
+            positionsDirty = true
             invalidate()
         }
     }

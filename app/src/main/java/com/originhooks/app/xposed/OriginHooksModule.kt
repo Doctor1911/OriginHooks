@@ -63,6 +63,13 @@ import com.originhooks.app.xposed.handlers.StatusBarDoubleTapHook
 import com.originhooks.app.xposed.handlers.CleanPackageInstallerHook
 import com.originhooks.app.xposed.handlers.CrtScreenOffHook
 import com.originhooks.app.xposed.handlers.GameCubeFiCustomHook
+import com.originhooks.app.xposed.handlers.launcher.LauncherCompatResolver
+import com.originhooks.app.xposed.handlers.launcher.LauncherHomePillHook
+import com.originhooks.app.xposed.handlers.launcher.LauncherIconPackMonetHook
+import com.originhooks.app.xposed.handlers.launcher.LauncherIconSizeHook
+import com.originhooks.app.xposed.handlers.launcher.LauncherPixelHomeHook
+import com.originhooks.app.xposed.handlers.launcher.LauncherShakePhysicsHook
+import com.originhooks.app.xposed.handlers.launcher.LauncherWorkProfileFixHook
 import com.originhooks.app.xposed.handlers.freestyle.FreestyleControlCenterHook
 import com.originhooks.app.xposed.handlers.sysui.CenteredNotifClockHook
 import com.originhooks.app.xposed.handlers.sysui.MaterialNotificationsHook
@@ -218,6 +225,13 @@ class OriginHooksModule : XposedModule() {
     private var islandSystemEventsHook: IslandSystemEventsHook? = null
     private var islandLauncherHook: IslandLauncherHook? = null
     private var launcherGenieAnimHook: LauncherGenieAnimHook? = null
+    private var launcherIconSizeHook: LauncherIconSizeHook? = null
+    private var launcherHomePillLauncherHook: LauncherHomePillHook? = null
+    private var launcherHomePillUpslideHook: LauncherHomePillHook? = null
+    private var launcherShakePhysicsHook: LauncherShakePhysicsHook? = null
+    private var launcherIconPackMonetHook: LauncherIconPackMonetHook? = null
+    private var launcherPixelHomeHook: LauncherPixelHomeHook? = null
+    private var launcherWorkProfileFixHook: LauncherWorkProfileFixHook? = null
     private var centeredNotifClockHook: CenteredNotifClockHook? = null
     private var materialNotificationsHook: MaterialNotificationsHook? = null
     private var volumeDialogStyleHook: VolumeDialogStyleHook? = null
@@ -305,6 +319,12 @@ class OriginHooksModule : XposedModule() {
         islandSystemEventsHook?.onRemotePrefsChanged(key)
         islandLauncherHook?.onRemotePrefsChanged(key)
         launcherGenieAnimHook?.onRemotePrefsChanged(key)
+        launcherIconSizeHook?.onRemotePrefsChanged(key)
+        launcherHomePillLauncherHook?.onRemotePrefsChanged(key)
+        launcherHomePillUpslideHook?.onRemotePrefsChanged(key)
+        launcherShakePhysicsHook?.onRemotePrefsChanged(key)
+        launcherIconPackMonetHook?.onRemotePrefsChanged(key)
+        launcherPixelHomeHook?.onRemotePrefsChanged(key)
         centeredNotifClockHook?.onRemotePrefsChanged(key)
         materialNotificationsHook?.onRemotePrefsChanged(key)
         volumeDialogStyleHook?.onRemotePrefsChanged(key)
@@ -541,6 +561,13 @@ class OriginHooksModule : XposedModule() {
         islandSystemEventsHook?.cleanupForHotReload()
         islandLauncherHook?.cleanupForHotReload()
         launcherGenieAnimHook?.cleanupForHotReload()
+        launcherIconSizeHook?.cleanupForHotReload()
+        launcherHomePillLauncherHook?.cleanupForHotReload()
+        launcherHomePillUpslideHook?.cleanupForHotReload()
+        launcherShakePhysicsHook?.cleanupForHotReload()
+        launcherIconPackMonetHook?.cleanupForHotReload()
+        launcherPixelHomeHook?.cleanupForHotReload()
+        launcherWorkProfileFixHook?.cleanupForHotReload()
         centeredNotifClockHook?.cleanupForHotReload()
         materialNotificationsHook?.cleanupForHotReload()
         volumeDialogStyleHook?.cleanupForHotReload()
@@ -1199,11 +1226,18 @@ class OriginHooksModule : XposedModule() {
                 runWorkbenchHookInstall { m ->
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
                 }
+
+                runHookInstall(FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL) { m ->
+                    val pillHook = LauncherHomePillHook(m) { ensureRemotePrefs() }
+                    launcherHomePillUpslideHook = pillHook
+                    pillHook.installUpslide(cl)
+                }
             }
             FeatureRegistry.PKG_BBK_LAUNCHER,
             FeatureRegistry.PKG_AOSP_LAUNCHER -> {
                 val cl = classLoader ?: return
                 if (packageName == FeatureRegistry.PKG_BBK_LAUNCHER) {
+                    LauncherCompatResolver.primeApkPath(appInfo?.sourceDir)
                     runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
                         val launcherHook = IslandLauncherHook(m) { ensureRemotePrefs() }
                         islandLauncherHook = launcherHook
@@ -1213,6 +1247,36 @@ class OriginHooksModule : XposedModule() {
                         val genieHook = LauncherGenieAnimHook(m) { ensureRemotePrefs() }
                         launcherGenieAnimHook = genieHook
                         genieHook.install(cl)
+                    }
+                    runHookInstall(FeatureRegistry.FEATURE_LAUNCHER_ICON_SIZE) { m ->
+                        val sizeHook = LauncherIconSizeHook(m) { ensureRemotePrefs() }
+                        launcherIconSizeHook = sizeHook
+                        sizeHook.install()
+                    }
+                    runHookInstall(FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL) { m ->
+                        val pillHook = LauncherHomePillHook(m) { ensureRemotePrefs() }
+                        launcherHomePillLauncherHook = pillHook
+                        pillHook.installLauncher()
+                    }
+                    runHookInstall(FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS) { m ->
+                        val shakeHook = LauncherShakePhysicsHook(m) { ensureRemotePrefs() }
+                        launcherShakePhysicsHook = shakeHook
+                        shakeHook.install()
+                    }
+                    runHookInstall(FeatureRegistry.FEATURE_LAUNCHER_ICON_PACK) { m ->
+                        val packHook = LauncherIconPackMonetHook(m) { ensureRemotePrefs() }
+                        launcherIconPackMonetHook = packHook
+                        packHook.install(cl)
+                    }
+                    runHookInstall(FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME) { m ->
+                        val pixelHook = LauncherPixelHomeHook(m) { ensureRemotePrefs() }
+                        launcherPixelHomeHook = pixelHook
+                        pixelHook.install()
+                    }
+                    runCatching {
+                        val wpHook = LauncherWorkProfileFixHook(this)
+                        launcherWorkProfileFixHook = wpHook
+                        wpHook.install(cl)
                     }
                 }
                 runWorkbenchHookInstall { m ->

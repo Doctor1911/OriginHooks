@@ -288,6 +288,15 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
         )
+        FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_BBK_LAUNCHER, FeatureRegistry.PKG_VIVO_UPSLIDE),
+        )
+        FeatureRegistry.FEATURE_LAUNCHER_ICON_SIZE,
+        FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS,
+        FeatureRegistry.FEATURE_LAUNCHER_ICON_PACK,
+        FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_BBK_LAUNCHER),
+        )
         FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK,
         FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER,
         FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER -> FeatureScopeSpec(
@@ -315,6 +324,11 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_SYSTEM_FONT -> listOf("OriginHooks/SystemFont")
         FeatureRegistry.FEATURE_CRT_SCREEN_OFF -> listOf("OriginHooks/CrtScreenOff")
         FeatureRegistry.FEATURE_LAUNCHER_GENIE_ANIM -> listOf("OriginHooks/LauncherGenie")
+        FeatureRegistry.FEATURE_LAUNCHER_ICON_SIZE -> listOf("OriginHooks/LauncherIconSize")
+        FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL -> listOf("OriginHooks/HomePill")
+        FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS -> listOf("OriginHooks/ShakePhysics")
+        FeatureRegistry.FEATURE_LAUNCHER_ICON_PACK -> listOf("OriginHooks/LauncherIconPack")
+        FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME -> listOf("OriginHooks/PixelHome")
         FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK -> listOf("OriginHooks/CenteredNotifClock")
         FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS -> listOf("OriginHooks/MaterialNotif")
         FeatureRegistry.FEATURE_AOSP_VOLUME_BAR -> listOf("OriginHooks/VolumeStyle")

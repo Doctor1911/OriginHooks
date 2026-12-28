@@ -54,6 +54,8 @@ internal class FreestyleMediaView(
 
     private var controller: MediaController? = null
     private var art: Bitmap? = null
+    private var cachedArtBitmap: Bitmap? = null
+    private var cachedArtShader: BitmapShader? = null
     private var artIcon: Drawable? = null
 
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -127,6 +129,11 @@ internal class FreestyleMediaView(
         runCatching { sessions?.removeOnActiveSessionsChangedListener(sessionsListener) }
         runCatching { controller?.unregisterCallback(callback) }
         controller = null
+        art = null
+        artIcon = null
+        cachedArtBitmap = null
+        cachedArtShader = null
+        artPaint.shader = null
     }
 
     private fun pick() {
@@ -288,7 +295,7 @@ internal class FreestyleMediaView(
         }
         if (needAnim) {
             postInvalidateOnAnimation()
-        } else if (isPlaying() && !trackRect.isEmpty) {
+        } else if (isPlaying() && !trackRect.isEmpty && engine.effectiveAlpha(this, null) > 0.01f) {
             postInvalidateDelayed(500L)
         }
     }
@@ -297,7 +304,14 @@ internal class FreestyleMediaView(
         val radius = artRect.width() * 0.18f
         val bmp = art
         if (bmp != null && !bmp.isRecycled) {
-            val shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            val shader = if (cachedArtBitmap === bmp && cachedArtShader != null) {
+                cachedArtShader!!
+            } else {
+                BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also {
+                    cachedArtBitmap = bmp
+                    cachedArtShader = it
+                }
+            }
             val scale = max(artRect.width() / bmp.width, artRect.height() / bmp.height)
             artMatrix.setScale(scale, scale)
             artMatrix.postTranslate(

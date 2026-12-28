@@ -17,13 +17,14 @@ internal class FreestyleVivoTiles(
 ) {
     val icons = ConcurrentHashMap<String, Drawable>()
     val labels = ConcurrentHashMap<String, String>()
-    val available = LinkedHashSet<String>()
+    val available: MutableSet<String> = java.util.Collections.synchronizedSet(LinkedHashSet())
 
     @Volatile
     var systemDone: Boolean = false
         private set
 
     private var helper: Any? = null
+    private var ownsHelper = false
     private var listenerProxy: Any? = null
     private var started = false
 
@@ -47,6 +48,7 @@ internal class FreestyleVivoTiles(
             }
 
             var instance = runCatching { depGet?.invoke(null, helperCls) }.getOrNull()
+            var createdLocally = false
             if (instance == null) {
                 val hostMgrCls = loadFirst(
                     cl,
@@ -60,6 +62,7 @@ internal class FreestyleVivoTiles(
                     null
                 }
                 instance = createHelper(helperCls, panel.context, hostMgr) ?: return
+                createdLocally = true
             }
 
             val host = readField(panel, "mHost") ?: resolveFallbackHost(cl) ?: return
@@ -97,6 +100,7 @@ internal class FreestyleVivoTiles(
             }
             registerMethod?.invoke(instance, proxy)
             helper = instance
+            ownsHelper = createdLocally
             listenerProxy = proxy
 
             val queryMethod = helperCls.methods.firstOrNull {
@@ -109,19 +113,29 @@ internal class FreestyleVivoTiles(
     fun stop() {
         val h = helper ?: return
         val listener = listenerProxy
+        val owned = ownsHelper
         helper = null
+        ownsHelper = false
         listenerProxy = null
         runCatching {
             if (listener != null) {
-                h.javaClass.methods.firstOrNull {
+                val removed = h.javaClass.methods.firstOrNull {
                     it.name == "removeListener" && it.parameterTypes.size == 1
-                }?.invoke(h, listener) ?: h.javaClass.methods.firstOrNull {
-                    it.name == "setListener" && it.parameterTypes.size == 1
-                }?.invoke(h, null)
+                }?.let { m ->
+                    m.invoke(h, listener)
+                    true
+                } ?: false
+                if (!removed && owned) {
+                    h.javaClass.methods.firstOrNull {
+                        it.name == "setListener" && it.parameterTypes.size == 1
+                    }?.invoke(h, null)
+                }
             }
-            h.javaClass.methods.firstOrNull {
-                it.name == "removeAllTileCallbacksAndClearTiles" && it.parameterTypes.isEmpty()
-            }?.invoke(h)
+            if (owned) {
+                h.javaClass.methods.firstOrNull {
+                    it.name == "removeAllTileCallbacksAndClearTiles" && it.parameterTypes.isEmpty()
+                }?.invoke(h)
+            }
         }
     }
 

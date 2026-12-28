@@ -18,6 +18,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.min
 
 /**
  * iOS 26 Control Center top header: "+" edit button on left, power button on right,
@@ -47,6 +48,9 @@ internal class FreestyleIosHeader(
     }
 
     private val pillRect = RectF()
+    private val tmpLocA = IntArray(2)
+    private val tmpLocB = IntArray(2)
+    private val tmpOrigin = FloatArray(2)
     private var plusX = 0f
     private var powerX = 0f
     private var topY = 0f
@@ -54,6 +58,8 @@ internal class FreestyleIosHeader(
     private var pressT = 0f
     private var shown = 0f
     private var cachedSafeShift = STATUS_SHIFT_DP * density
+    private var safeShiftValid = false
+    private var lastMetricsForShift: FreestyleControlCenterHook.Metrics? = null
     private var lastText: String? = null
 
     private var vivoHeader: View? = null
@@ -90,6 +96,11 @@ internal class FreestyleIosHeader(
         restore()
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        safeShiftValid = false
+    }
+
     private fun find() {
         val root = rootContainer ?: return
         vivoHeader = engine.findByIdName(root, "qs_header")
@@ -99,57 +110,93 @@ internal class FreestyleIosHeader(
         servicesIcon = engine.findByIdName(root, "front_service_image") as? ImageView
         statusContainer = engine.findByIdName(root, "vivo_split_qs_status_icons_container")
         statusRow = engine.findByIdName(root, "first_line_qs_status_icon")
+        safeShiftValid = false
     }
 
     private fun enforce() {
+        if (visibility != VISIBLE) return
         if (headerInner == null || statusContainer == null) {
             find()
         }
+        val sc = statusContainer
+        val splitParent = sc?.parent
+        val splitRatio = splitParent?.let { engine.floatField(it, "mRatio") }?.coerceIn(0f, 1f)
+        val inNotifShade = splitParent != null &&
+            engine.boolField(splitParent, "mShowNsStatusBar") == true &&
+            engine.boolField(splitParent, "mShowQsStatusBar") == false
+
+        val statusAlpha = statusRow?.let { sr ->
+            if (!sr.isShown) 0f else sr.alpha
+        } ?: vivoHeader?.alpha ?: 1f
+        val panelAlpha = engine.panelEffectiveAlpha(rootContainer)
+        val baseAlpha = (statusAlpha * panelAlpha).coerceIn(0f, 1f)
+
+        // Synchronize statusContainer vertical offset 1:1 with VivoSplitQsStatusBarContainer.mRatio
+        // (0 = resting top status bar, 1 = expanded Control Center) so FakeStatusBarView and
+        // first_line_qs_status_icon glide smoothly together during open/close instead of jumping
+        // when statusRow.alpha crosses Vivo's 0.5/0.7 cross-fade threshold.
+        val shiftProgress = when {
+            inNotifShade -> 0f
+            splitRatio != null -> if (splitRatio < 0.999f) splitRatio else panelAlpha
+            else -> baseAlpha
+        }
+        val headerVisibleAlpha = when {
+            inNotifShade -> 0f
+            splitRatio != null -> min(panelAlpha, splitRatio)
+            else -> baseAlpha
+        }
+
+        // Fast-path exit when Control Center is closed/off-screen and already resting at 0.
+        if (shiftProgress <= 0.005f && headerVisibleAlpha <= 0.005f && shown <= 0.005f) {
+            if (translationY != 0f) translationY = 0f
+            if (sc != null && sc.translationY != 0f) sc.translationY = 0f
+            return
+        }
+
         headerInner?.let { h ->
             if (h.alpha != 0f) h.alpha = 0f
         }
         services?.let { s ->
             if (s.alpha != 0f) s.alpha = 0f
         }
-        val statusAlpha = statusRow?.let { sr ->
-            sr.alpha * if (sr.isShown) 1f else 0f
-        } ?: vivoHeader?.alpha ?: 1f
-        val panelAlpha = engine.panelEffectiveAlpha(rootContainer)
-        val baseAlpha = (statusAlpha * panelAlpha).coerceIn(0f, 1f)
 
         val springY = (engine.springFor(0) ?: 0f) * HEADER_SPRING
-        if (translationY != springY) {
+        if (abs(translationY - springY) > 0.1f) {
             translationY = springY
         }
 
-        statusContainer?.let { sc ->
-            // Recompute resting safeShift only when stationary & fully expanded so overscroll
-            // springY and open/close fades never feed back into safeShift calculation.
-            if (abs(springY) < 1f && baseAlpha > 0.95f) {
+        if (sc != null) {
+            val curMetrics = engine.metrics
+            if (curMetrics !== lastMetricsForShift) {
+                lastMetricsForShift = curMetrics
+                safeShiftValid = false
+            }
+            // Recompute resting safeShift once when stationary & fully expanded so overscroll
+            // springY and open/close transitions never feed back into safeShift calculation.
+            if (!safeShiftValid && abs(springY) < 1f && shiftProgress > 0.95f && panelAlpha > 0.95f) {
                 val desiredShift = STATUS_SHIFT_DP * density
-                val origin = engine.gridOrigin(this)
+                val origin = engine.gridOrigin(this, tmpOrigin)
                 val anchor = statusRow?.takeIf { it.height > 0 } ?: sc
                 cachedSafeShift = if (origin != null && anchor.height > 0) {
-                    val anchorLoc = IntArray(2)
-                    val selfLoc = IntArray(2)
-                    anchor.getLocationInWindow(anchorLoc)
-                    getLocationInWindow(selfLoc)
-                    val baseBottom = (anchorLoc[1] - selfLoc[1]) - sc.translationY + anchor.height
+                    anchor.getLocationInWindow(tmpLocA)
+                    getLocationInWindow(tmpLocB)
+                    val baseBottom = (tmpLocA[1] - tmpLocB[1]) - sc.translationY + anchor.height
                     val maxShift = (origin[1] - baseBottom - 8f * density).coerceAtLeast(0f)
                     desiredShift.coerceAtMost(maxShift)
                 } else {
                     desiredShift
                 }
+                safeShiftValid = true
             }
-            // Move status bar in 1:1 lockstep with '+' / power / services pill during overscroll,
-            // and glide cleanly back to 0 when Control Center opens/closes to prevent duplication.
-            val targetTy = cachedSafeShift * baseAlpha + springY
-            if (abs(sc.translationY - targetTy) > 0.5f) {
+            // Move status bar in 1:1 lockstep with Vivo's vertical mRatio during open/close
+            // and with springY during overscroll.
+            val targetTy = cachedSafeShift * shiftProgress + springY * shiftProgress
+            if (abs(sc.translationY - targetTy) > 0.25f) {
                 sc.translationY = targetTy
             }
         }
 
-        val targetShown = baseAlpha * if (engine.isEditorOpen()) 0f else 1f
+        val targetShown = (headerVisibleAlpha * (1f - engine.editorAppearProgress())).coerceIn(0f, 1f)
         if (abs(targetShown - shown) > 0.004f) {
             shown = targetShown
             invalidate()
@@ -161,10 +208,14 @@ internal class FreestyleIosHeader(
         }
     }
 
-    fun restore() {
+    fun restoreVisuals() {
         headerInner?.alpha = 1f
         services?.alpha = 1f
         statusContainer?.translationY = 0f
+    }
+
+    fun restore() {
+        restoreVisuals()
         vivoHeader = null
         headerInner = null
         services = null
@@ -172,12 +223,14 @@ internal class FreestyleIosHeader(
         servicesIcon = null
         statusContainer = null
         statusRow = null
+        safeShiftValid = false
+        lastMetricsForShift = null
     }
 
     override fun onDraw(canvas: Canvas) {
         if (shown <= 0.01f || width <= 0 || height <= 0) return
         val m = engine.metrics
-        val origin = engine.gridOrigin(this)
+        val origin = engine.gridOrigin(this, tmpOrigin)
         val leftX = origin?.get(0) ?: (38f * density)
         val rightX = if (m != null) leftX + m.gridW else (width - 38f * density)
 
@@ -188,19 +241,8 @@ internal class FreestyleIosHeader(
         topY = 40f * density
 
         val alphaInt = (shown * 255f).toInt().coerceIn(0, 255)
-        val positions = floatArrayOf(plusX, powerX)
-        val glyphs = arrayOf("add", "power_settings_new")
-        for (i in 0..1) {
-            val btnId = i + 1
-            val cx = positions[i]
-            val pT = if (pressed == btnId) pressT else 0f
-            if (pT > 0.01f) {
-                fillPaint.color = Color.argb((50f * pT * shown).toInt().coerceIn(0, 255), 255, 255, 255)
-                canvas.drawCircle(cx, topY, 1.25f * btnR, fillPaint)
-            }
-            val color = (alphaInt shl 24) or 0x00FFFFFF
-            FsVectorGlyphs.draw(canvas, glyphs[i], cx, topY, 21f * density * (1f - pT * 0.1f), color)
-        }
+        drawHeaderButton(canvas, btnId = 1, cx = plusX, glyph = "add", btnR = btnR, alphaInt = alphaInt)
+        drawHeaderButton(canvas, btnId = 2, cx = powerX, glyph = "power_settings_new", btnR = btnR, alphaInt = alphaInt)
 
         val svc = services
         val svcStr = servicesText?.text?.toString()?.takeIf { it.isNotBlank() && svc != null && svc.visibility == VISIBLE }
@@ -265,10 +307,26 @@ internal class FreestyleIosHeader(
                     else -> 0
                 }
                 if (pressed == 0) {
-                    return hiddenButtonsContain(x, y)
+                    return false
                 }
                 invalidate()
                 return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (pressed != 0) {
+                    val slop = 32f * density
+                    val inside = when (pressed) {
+                        1 -> hypot((x - plusX).toDouble(), (y - topY).toDouble()) < slop
+                        2 -> hypot((x - powerX).toDouble(), (y - topY).toDouble()) < slop
+                        3 -> !pillRect.isEmpty && pillRect.contains(x, y)
+                        else -> false
+                    }
+                    if (!inside) {
+                        pressed = 0
+                        invalidate()
+                    }
+                }
+                return pressed != 0
             }
             MotionEvent.ACTION_UP -> {
                 val fired = pressed
@@ -291,14 +349,29 @@ internal class FreestyleIosHeader(
         return true
     }
 
+    private fun drawHeaderButton(
+        canvas: Canvas,
+        btnId: Int,
+        cx: Float,
+        glyph: String,
+        btnR: Float,
+        alphaInt: Int,
+    ) {
+        val pT = if (pressed == btnId) pressT else 0f
+        if (pT > 0.01f) {
+            fillPaint.color = Color.argb((50f * pT * shown).toInt().coerceIn(0, 255), 255, 255, 255)
+            canvas.drawCircle(cx, topY, 1.25f * btnR, fillPaint)
+        }
+        val color = (alphaInt shl 24) or 0x00FFFFFF
+        FsVectorGlyphs.draw(canvas, glyph, cx, topY, 21f * density * (1f - pT * 0.1f), color)
+    }
+
     private fun hiddenButtonsContain(x: Float, y: Float): Boolean {
         val hidden = headerInner ?: return false
-        val a = IntArray(2)
-        val b = IntArray(2)
-        hidden.getLocationInWindow(a)
-        getLocationInWindow(b)
-        val l = (a[0] - b[0]).toFloat()
-        val t = (a[1] - b[1]).toFloat()
+        hidden.getLocationInWindow(tmpLocA)
+        getLocationInWindow(tmpLocB)
+        val l = (tmpLocA[0] - tmpLocB[0]).toFloat()
+        val t = (tmpLocA[1] - tmpLocB[1]).toFloat()
         return x >= l && x <= l + hidden.width && y >= t && y <= t + hidden.height
     }
 
