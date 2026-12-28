@@ -197,7 +197,10 @@ fun CenteredNotifClockSettingsScreen(
             }
             item {
                 Spacer(modifier = Modifier.height(12.dp))
-                SmallTitle(text = strings.sysUiStyleSectionAppearance)
+                SmallTitle(
+                    text = strings.sysUiStyleSectionAppearance,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
                 Card(modifier = Modifier.padding(horizontal = 12.dp)) {
                     SysUiSliderRow(
                         title = strings.notifClockScaleTitle,
@@ -224,7 +227,10 @@ fun CenteredNotifClockSettingsScreen(
             }
             item {
                 Spacer(modifier = Modifier.height(12.dp))
-                SmallTitle(text = strings.notifClockLunarSection)
+                SmallTitle(
+                    text = strings.notifClockLunarSection,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
                 Card(modifier = Modifier.padding(horizontal = 12.dp)) {
                     SwitchPreference(
                         title = strings.notifClockLunarTitle,
@@ -428,7 +434,10 @@ fun MaterialNotificationsSettingsScreen(
             }
             item {
                 Spacer(modifier = Modifier.height(12.dp))
-                SmallTitle(text = strings.sysUiStyleSectionAppearance)
+                SmallTitle(
+                    text = strings.sysUiStyleSectionAppearance,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
                 Card(modifier = Modifier.padding(horizontal = 12.dp)) {
                     SysUiSliderRow(
                         title = strings.matNotifCornerTitle,
@@ -523,7 +532,11 @@ fun VolumeDialogStyleSettingsScreen(
                 }
             }
             item {
-                SmallTitle(text = strings.volumeStyleSectionTitle)
+                Spacer(modifier = Modifier.height(12.dp))
+                SmallTitle(
+                    text = strings.volumeStyleSectionTitle,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
                 Card(modifier = Modifier.padding(horizontal = 12.dp)) {
                     val isMat = selectedStyle == HookPreferences.VOLUME_STYLE_MATERIAL
                     val isAosp = selectedStyle == HookPreferences.VOLUME_STYLE_AOSP
@@ -650,7 +663,10 @@ fun PopOutButtonsSettingsScreen(
             }
             item {
                 Spacer(modifier = Modifier.height(12.dp))
-                SmallTitle(text = strings.popOutCalibrationSection)
+                SmallTitle(
+                    text = strings.popOutCalibrationSection,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
                 Card(modifier = Modifier.padding(horizontal = 12.dp)) {
                     SwitchPreference(
                         title = strings.popOutPreviewTitle,

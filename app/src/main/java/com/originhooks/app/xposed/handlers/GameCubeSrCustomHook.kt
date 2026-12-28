@@ -49,6 +49,9 @@ class GameCubeSrCustomHook(
     private var enabled: Boolean = false
 
     @Volatile
+    private var cleanedUp: Boolean = false
+
+    @Volatile
     private var persistedLoaded: Boolean = false
 
     @Volatile
@@ -71,9 +74,17 @@ class GameCubeSrCustomHook(
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key != null && key != enabledKey) return
         reloadConfig()
         module.log(Log.INFO, TAG, "GameCube SR custom enabled=$enabled")
+    }
+
+    fun cleanupForHotReload() {
+        cleanedUp = true
+        enabled = false
+        discoveredSrWriterMethod = null
+        synchronized(states) { states.clear() }
     }
 
     private fun reloadConfig() {

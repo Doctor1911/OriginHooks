@@ -99,6 +99,11 @@ class VolumeDialogStyleHook(
         }
         if (isAospActive) {
             aospDialogRef?.get()?.let { allowAospShowImmediately(it) }
+            // Hot Reload recovery: re-apply live dialog switch/styling immediately so updated
+            // Material 3 / AOSP styling takes effect without toggling off & on.
+            mainHandler.post {
+                if (!cleanedUp && isAospActive) applyLiveDialogSwitch()
+            }
         }
 
         module.log(
@@ -133,7 +138,8 @@ class VolumeDialogStyleHook(
             val prevAosp = aospEnabled
             val prevMat = materialEnabled
             refreshPrefs()
-            if (prevAosp != aospEnabled || prevMat != materialEnabled) {
+            val explicitVolumeChange = key == enabledKey || key == styleKey
+            if (prevAosp != aospEnabled || prevMat != materialEnabled || explicitVolumeChange) {
                 mainHandler.post {
                     if (!cleanedUp) applyLiveDialogSwitch()
                 }
@@ -155,10 +161,7 @@ class VolumeDialogStyleHook(
 
     private fun refreshPrefs() {
         val prefs = prefsProvider()
-        val master = prefs?.getBoolean(enabledKey, false) == true
-        val legacyMat = !master && prefs?.contains(enabledKey) != true &&
-            prefs?.getBoolean(legacyMatEnabledKey, false) == true
-        val active = master || legacyMat
+        val active = prefs?.getBoolean(enabledKey, false) == true
         val style = runCatching {
             prefs?.getString(styleKey, HookPreferences.VOLUME_STYLE_MATERIAL)
         }.getOrNull() ?: HookPreferences.VOLUME_STYLE_MATERIAL
@@ -170,10 +173,12 @@ class VolumeDialogStyleHook(
     // Live switching between Vivo plugin dialog, AOSP dialog, and Material dialog
     // -------------------------------------------------------------------------
     private fun applyLiveDialogSwitch() {
-        val comp = componentRef?.get() ?: run {
+        var comp = componentRef?.get()
+        if (comp == null || (isAospActive && aospDialogRef?.get() == null && aospLazyRef?.get() == null)) {
             discoverLiveVolumeComponent()
-            componentRef?.get()
-        } ?: return
+            comp = componentRef?.get()
+        }
+        if (comp == null) return
         if (isAospActive) {
             val aosp = resolveOrCreateAospDialog(comp) ?: return
             hookVolumeDialogImplClass(aosp.javaClass)

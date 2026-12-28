@@ -505,6 +505,7 @@ class OriginHooksModule : XposedModule() {
         crtScreenOffHook?.cleanupForHotReload()
         gameCubePanelTempsHook?.cleanupForHotReload()
         gameCubePerfStatsHook?.cleanupForHotReload()
+        gameCubeSrCustomHook?.cleanupForHotReload()
         softRebootFrameworkHook?.cleanupForHotReload()
         lsposedIslandHook?.cleanupForHotReload()
         musicCoverFlipHook?.cleanupForHotReload()

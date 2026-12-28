@@ -185,7 +185,7 @@ class IslandMusicWaveRealHook(
         val evaluator = ArgbEvaluator()
         runCatching {
             m.isAccessible = true
-            module.hook(m).intercept { chain ->
+            module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val res = chain.proceed()
                 if (enabled) {
                     runCatching {
@@ -249,7 +249,7 @@ class IslandMusicWaveRealHook(
 
         runCatching {
             startMethod.isAccessible = true
-            module.hook(startMethod).intercept { chain ->
+            module.hook(startMethod).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val view = chain.thisObject as? View
                 val wantStart = runCatching { chain.getArg(0) as? Boolean ?: false }.getOrDefault(false)
                 if (!enabled || view == null || waveField == null) return@intercept chain.proceed()
@@ -299,7 +299,7 @@ class IslandMusicWaveRealHook(
         if (onDrawMethod != null) {
             runCatching {
                 onDrawMethod.isAccessible = true
-                module.hook(onDrawMethod).intercept { chain ->
+                module.hook(onDrawMethod).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                     val view = chain.thisObject as? View
                     val canvas = runCatching { chain.getArg(0) as? Canvas }.getOrNull()
                     if (enabled && view != null && canvas != null && usesCustomCollapsedDraw()) {
@@ -317,7 +317,7 @@ class IslandMusicWaveRealHook(
         cls.declaredMethods.firstOrNull { it.name == "prepareColors" && it.parameterTypes.size == 1 }?.let { m ->
             runCatching {
                 m.isAccessible = true
-                module.hook(m).intercept { chain ->
+                module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                     val res = chain.proceed()
                     val view = chain.thisObject as? View
                     val colors = runCatching { chain.getArg(0) as? IntArray }.getOrNull()
@@ -333,7 +333,7 @@ class IslandMusicWaveRealHook(
         cls.declaredMethods.firstOrNull { it.name == "setColors" && it.parameterTypes.size == 1 }?.let { m ->
             runCatching {
                 m.isAccessible = true
-                module.hook(m).intercept { chain ->
+                module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                     val res = chain.proceed()
                     if (enabled) {
                         val colors = runCatching { chain.getArg(0) as? IntArray }.getOrNull()
@@ -635,7 +635,7 @@ class IslandMusicWaveRealHook(
         }
         runCatching {
             m.isAccessible = true
-            module.hook(m).intercept { chain ->
+            module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val res = chain.proceed()
                 if (enabled) runCatching { (res as? ViewGroup)?.let { attachExpanded(it) } }
                 res
@@ -728,7 +728,7 @@ class IslandMusicWaveRealHook(
         runCatching {
             val m = wcls.getDeclaredMethod("reLayoutView")
             m.isAccessible = true
-            module.hook(m).intercept { chain ->
+            module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val res = chain.proceed()
                 val w = chain.thisObject as? ViewGroup
                 if (enabled && w != null) runCatching { applyExpandedOverrides(w) }

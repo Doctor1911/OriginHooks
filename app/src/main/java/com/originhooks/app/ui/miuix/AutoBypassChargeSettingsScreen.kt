@@ -1076,7 +1076,7 @@ private fun BypassStatusRow(
  * Grants `system:system 0664` on `/sys/class/cms_class/disable_charge` (which already carries the
  * `debugfs_fuelsummary` SELinux label writable by `system_server`) and installs a tiny boot script
  * in `/data/adb/service.d/originhooks_direct_drive.sh` so permissions persist across soft-reboots.
- * Strictly zero recursive deletes (`rm -rf`).
+ * Strictly zero recursive force-delete commands.
  */
 @Composable
 private fun BypassModeOptionRow(
