@@ -45,10 +45,10 @@ public final class WindowStyleLauncherHook {
             if (cleanedUp || !isLauncherVisible || !isScreenOn) return;
             WindowStyleEffectView v = effectViewRef.get();
             if (v == null) return;
-            int live = WindowStyleConfig.readEffectMask(v.getContext());
+            int live = WindowStyleConfig.readEffectiveMask(module, v.getContext());
             if (live != cachedMask) {
                 cachedMask = live;
-                WindowStyleConfig.saveLocalMask(v.getContext(), live);
+                WindowStyleConfig.saveLocalMask(v.getContext(), live, 0L);
                 refreshEffectViewNow();
             }
             mainHandler.postDelayed(this, SYNC_POLL_MS);
@@ -94,11 +94,15 @@ public final class WindowStyleLauncherHook {
                         Object res = chain.proceed();
                         Object self = chain.getThisObject();
                         Object a0 = chain.getArg(0);
-                        if (self instanceof Activity && self == activityRef.get()
-                                && Boolean.TRUE.equals(a0)) {
-                            // Immediately sync mask when MoodCube Deformer closes back to Launcher
-                            cachedMask = WindowStyleConfig.readEffectMask((Activity) self);
-                            refreshEffectViewOnMain();
+                        if (self instanceof Activity && Boolean.TRUE.equals(a0)) {
+                            Activity act = (Activity) self;
+                            if (act != activityRef.get() && isMainLauncherActivity(act)) {
+                                onLauncherResumed(act);
+                            } else if (act == activityRef.get()) {
+                                // Immediately sync mask when MoodCube Deformer or OriginHooks closes back to Launcher
+                                cachedMask = WindowStyleConfig.readEffectiveMask(module, act);
+                                refreshEffectViewOnMain();
+                            }
                         }
                         return res;
                     }
@@ -142,13 +146,19 @@ public final class WindowStyleLauncherHook {
                     public Object intercept(XposedInterface.Chain chain) throws Throwable {
                         if (cleanedUp) return chain.proceed();
                         Object self = chain.getThisObject();
-                        if (self instanceof Activity && self == activityRef.get()) {
-                            WindowStyleEffectView view = effectViewRef.get();
-                            Object arg0 = chain.getArg(0);
-                            if (view != null && arg0 instanceof MotionEvent) {
-                                MotionEvent ev = (MotionEvent) arg0;
-                                view.onLauncherTouchEvent(ev);
-                                view.onSnowTouchEvent(ev);
+                        if (self instanceof Activity) {
+                            Activity act = (Activity) self;
+                            if (activityRef.get() == null && isMainLauncherActivity(act)) {
+                                onLauncherResumed(act);
+                            }
+                            if (act == activityRef.get()) {
+                                WindowStyleEffectView view = effectViewRef.get();
+                                Object arg0 = chain.getArg(0);
+                                if (view != null && arg0 instanceof MotionEvent) {
+                                    MotionEvent ev = (MotionEvent) arg0;
+                                    view.onLauncherTouchEvent(ev);
+                                    view.onSnowTouchEvent(ev);
+                                }
                             }
                         }
                         return chain.proceed();
@@ -185,8 +195,8 @@ public final class WindowStyleLauncherHook {
         }
         ensureViewAttached(act);
         ensureObserversRegistered(act.getApplicationContext());
-        // ALWAYS read fresh mask from Settings.Secure on resume (never stay stuck on stale cache!)
-        cachedMask = WindowStyleConfig.readEffectMask(act);
+        // ALWAYS read fresh mask from RemotePreferences / Settings.Secure on resume
+        cachedMask = WindowStyleConfig.readEffectiveMask(module, act);
         refreshEffectViewOnMain();
     }
 
@@ -231,16 +241,17 @@ public final class WindowStyleLauncherHook {
                     String action = intent.getAction();
                     if (WindowStyleConfig.ACTION_EFFECT_CHANGED.equals(action)) {
                         int mask = intent.getIntExtra(WindowStyleConfig.EXTRA_MASK, 0);
+                        long ts = intent.getLongExtra(WindowStyleConfig.EXTRA_MASK_TS, System.currentTimeMillis());
                         cachedMask = mask & WindowStyleConfig.ALL_MASK;
-                        WindowStyleConfig.saveLocalMask(appCtx, cachedMask);
-                        WindowStyleConfig.writeSecureMask(appCtx, cachedMask);
+                        WindowStyleConfig.saveLocalMask(appCtx, cachedMask, ts);
+                        WindowStyleConfig.writeSecureMask(appCtx, cachedMask, ts);
                         refreshEffectViewOnMain();
                     } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                         isScreenOn = false;
                         refreshEffectViewOnMain();
                     } else if (Intent.ACTION_SCREEN_ON.equals(action) || Intent.ACTION_USER_PRESENT.equals(action)) {
                         isScreenOn = true;
-                        cachedMask = WindowStyleConfig.readEffectMask(appCtx);
+                        cachedMask = WindowStyleConfig.readEffectiveMask(module, appCtx);
                         refreshEffectViewOnMain();
                     }
                 }
@@ -264,10 +275,9 @@ public final class WindowStyleLauncherHook {
                 @Override
                 public void onChange(boolean selfChange) {
                     if (cleanedUp) return;
-                    int m = WindowStyleConfig.readSecureMask(appCtx);
-                    if (m < 0) return;
+                    int m = WindowStyleConfig.readEffectiveMask(module, appCtx);
                     cachedMask = m;
-                    WindowStyleConfig.saveLocalMask(appCtx, m);
+                    WindowStyleConfig.saveLocalMask(appCtx, m, WindowStyleConfig.readSecureMaskTs(appCtx));
                     refreshEffectViewOnMain();
                 }
             };
@@ -358,8 +368,8 @@ public final class WindowStyleLauncherHook {
         if (view == null) return;
         boolean featureEnabled = WindowStyleConfig.isFeatureEnabled(module)
             && WindowStyleConfig.isLauncherEnabled(module);
-        // Always read live mask from Settings.Secure so disabling any effect takes effect IMMEDIATELY
-        int liveMask = WindowStyleConfig.readEffectMask(view.getContext());
+        // Always read live mask from RemotePreferences / Settings.Secure so toggling takes effect IMMEDIATELY
+        int liveMask = WindowStyleConfig.readEffectiveMask(module, view.getContext());
         cachedMask = liveMask;
         int effectiveMask = featureEnabled ? (liveMask & WindowStyleConfig.ALL_MASK) : 0;
 

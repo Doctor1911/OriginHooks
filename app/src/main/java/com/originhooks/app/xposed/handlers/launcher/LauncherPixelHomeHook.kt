@@ -44,8 +44,10 @@ class LauncherPixelHomeHook(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pixelHomeBars = Collections.synchronizedMap(WeakHashMap<View, PixelSearchPillView>())
     private val surfaceKindCache = Collections.synchronizedMap(WeakHashMap<View, Int>())
+    private val origClipStates = Collections.synchronizedMap(WeakHashMap<ViewGroup, Pair<Boolean, Boolean>>())
     private var lastActivityRef: WeakReference<Activity>? = null
     private var tunedSearchPillRef: WeakReference<View>? = null
+    private var tunedSearchBgRef: WeakReference<View>? = null
     @Volatile private var internalSearchScale: Boolean = false
 
     fun install() {
@@ -129,7 +131,7 @@ class LauncherPixelHomeHook(
             module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 if (!cleanedUp && !internalSearchScale && isSearchTuningActive() && searchScalePct != 100) {
                     val v = chain.thisObject as? View
-                    if (v != null && v === tunedSearchPillRef?.get()) {
+                    if (v != null && (v === tunedSearchPillRef?.get() || v === tunedSearchBgRef?.get())) {
                         val raw = chain.args.firstOrNull() as? Float
                         if (raw != null) {
                             return@intercept chain.proceed(arrayOf(raw * (searchScalePct / 100f)))
@@ -150,7 +152,7 @@ class LauncherPixelHomeHook(
             module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 if (!cleanedUp && !internalSearchScale && isSearchTuningActive() && searchScalePct != 100) {
                     val v = chain.thisObject as? View
-                    if (v != null && v === tunedSearchPillRef?.get()) {
+                    if (v != null && (v === tunedSearchPillRef?.get() || v === tunedSearchBgRef?.get())) {
                         val raw = chain.args.firstOrNull() as? Float
                         if (raw != null) {
                             return@intercept chain.proceed(arrayOf(raw * (searchScalePct / 100f)))
@@ -184,7 +186,7 @@ class LauncherPixelHomeHook(
             if (cleanedUp) return@post
             val act = resolveLiveLauncherActivity() ?: return@post
             if (enabled) applyPixelHomeLayout(act)
-            if (enabled || searchOffsetDp != 0 || searchScalePct != 100) {
+            if (enabled || (isSearchTuningActive() && (searchOffsetDp != 0 || searchScalePct != 100))) {
                 applySearchPillTuning(act)
             }
         }
@@ -236,12 +238,13 @@ class LauncherPixelHomeHook(
         searchScalePct = 100
         surfaceKindCache.clear()
         tunedSearchPillRef = null
+        tunedSearchBgRef = null
         val cachedAct = lastActivityRef?.get()
         lastActivityRef = null
         val teardown = {
             val act = cachedAct ?: LauncherCompatResolver.findLiveActivities().firstOrNull { isHomeActivity(it) }
             detachAllBars(act)
-            if (act != null) resetSearchPillTuning(act)
+            if (act != null) resetSearchPillTuning(act) else restoreClipStates()
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             teardown()
@@ -358,12 +361,33 @@ class LauncherPixelHomeHook(
             // `-indicatorLiftPx(app)` (combining Pixel Home lift and user searchOffsetDp cleanly).
             indicator.translationY = 0f
             val scale = if (isSearchTuningActive()) (searchScalePct / 100f).coerceIn(0.7f, 1.3f) else 1f
-            val searchPill = findIndicatorSearchView(indicator) ?: indicator
+            val searchView = findIndicatorSearchView(indicator)
+            val searchPill = searchView ?: indicator
+            // In OriginOS BBKLauncher2, IndicatorSearchBg (the blurred rounded pill background)
+            // is a sibling of IndicatorSearchView inside SliderIndicator — scale both together!
+            val searchBg = if (searchView != null) {
+                findIndicatorSearchBg(indicator, searchView)
+            } else {
+                null
+            }
             tunedSearchPillRef = WeakReference(searchPill)
+            tunedSearchBgRef = searchBg?.let { WeakReference(it) }
+
+            if (scale > 1.0f) {
+                (indicator as? ViewGroup)?.let { disableClippingForScale(it) }
+                (indicator.parent as? ViewGroup)?.let { disableClippingForScale(it) }
+            } else {
+                restoreClipStates()
+            }
+
             internalSearchScale = true
             try {
                 searchPill.scaleX = scale
                 searchPill.scaleY = scale
+                searchBg?.apply {
+                    scaleX = scale
+                    scaleY = scale
+                }
             } finally {
                 internalSearchScale = false
             }
@@ -372,13 +396,21 @@ class LauncherPixelHomeHook(
 
     private fun resetSearchPillTuning(activity: Activity) {
         val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
-        val indicator = findPageIndicator(activity, content) ?: return
+        val indicator = findPageIndicator(activity, content)
+        restoreClipStates()
+        if (indicator == null) return
         indicator.translationY = 0f
+        val searchView = findIndicatorSearchView(indicator)
+        val searchBg = if (searchView != null) findIndicatorSearchBg(indicator, searchView) else null
         internalSearchScale = true
         try {
             indicator.scaleX = 1f
             indicator.scaleY = 1f
-            findIndicatorSearchView(indicator)?.apply {
+            searchView?.apply {
+                scaleX = 1f
+                scaleY = 1f
+            }
+            searchBg?.apply {
                 scaleX = 1f
                 scaleY = 1f
             }
@@ -387,11 +419,55 @@ class LauncherPixelHomeHook(
         }
     }
 
+    private fun disableClippingForScale(group: ViewGroup) {
+        synchronized(origClipStates) {
+            if (!origClipStates.containsKey(group)) {
+                origClipStates[group] = Pair(group.clipChildren, group.clipToPadding)
+            }
+        }
+        group.clipChildren = false
+        group.clipToPadding = false
+    }
+
+    private fun restoreClipStates() {
+        val entries = synchronized(origClipStates) {
+            val copy = origClipStates.entries.toList()
+            origClipStates.clear()
+            copy
+        }
+        for ((group, orig) in entries) {
+            runCatching {
+                group.clipChildren = orig.first
+                group.clipToPadding = orig.second
+            }
+        }
+    }
+
     private fun findIndicatorSearchView(root: View): View? {
         if (root.javaClass.name.endsWith(".IndicatorSearchView")) return root
         if (root is ViewGroup) {
             for (i in 0 until root.childCount) {
                 findIndicatorSearchView(root.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun findIndicatorSearchBg(indicator: View, searchView: View): View? {
+        runCatching {
+            val m = searchView.javaClass.getMethod("getIndicatorSearchBg")
+            (m.invoke(searchView) as? View)?.let { return it }
+        }
+        return findIndicatorSearchBgByTree(indicator)
+    }
+
+    private fun findIndicatorSearchBgByTree(root: View): View? {
+        val name = root.javaClass.name
+        if (name.endsWith("\$IndicatorSearchBg") || name.endsWith(".IndicatorSearchBg")) return root
+        if (LauncherCompatResolver.safeResEntryName(root) == "slider_indicator_bg") return root
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                findIndicatorSearchBgByTree(root.getChildAt(i))?.let { return it }
             }
         }
         return null

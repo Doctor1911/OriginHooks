@@ -131,7 +131,7 @@ public final class WindowStyleMoodCubeHook {
                         if (WindowStyleConfig.isCustomStyleId(styleId)) {
                             int idx = WindowStyleConfig.styleIdToIndex(styleId);
                             Context ctx = getLastContext();
-                            int mask = ctx != null ? WindowStyleConfig.readEffectMask(ctx) : 0;
+                            int mask = WindowStyleConfig.readEffectiveMask(module, ctx);
                             boolean on = (mask & (1 << idx)) != 0;
                             return chain.proceed(new Object[]{ on ? -1 : 0 });
                         }
@@ -202,7 +202,7 @@ public final class WindowStyleMoodCubeHook {
 
     public void onRemotePrefsChanged(String key) {
         if (cleanedUp) return;
-        if (key != null && !WindowStyleConfig.PREF_ENABLED_KEY.equals(key)) return;
+        if (!WindowStyleConfig.isWindowStylePrefKey(key)) return;
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
@@ -416,7 +416,7 @@ public final class WindowStyleMoodCubeHook {
             if (ctx == null) ctx = getLastContext();
             if (ctx == null) return;
 
-            int mask = WindowStyleConfig.readEffectMask(ctx);
+            int mask = WindowStyleConfig.readEffectiveMask(module, ctx);
             for (int idx = 0; idx < WindowStyleConfig.EFFECT_COUNT; idx++) {
                 if (!present[idx]) {
                     ensureIcon(ctx, idx);
@@ -470,7 +470,7 @@ public final class WindowStyleMoodCubeHook {
 
             int idx = WindowStyleConfig.styleIdToIndex(styleId);
             Context ctx = ((View) panel).getContext();
-            int mask = WindowStyleConfig.readEffectMask(ctx);
+            int mask = WindowStyleConfig.readEffectiveMask(module, ctx);
             int newMask = mask ^ (1 << idx);
             WindowStyleConfig.writeEffectMask(ctx, newMask);
 
@@ -509,7 +509,7 @@ public final class WindowStyleMoodCubeHook {
             List list = (List) listObj;
 
             Context ctx = ((View) panel).getContext();
-            int mask = WindowStyleConfig.readEffectMask(ctx);
+            int mask = WindowStyleConfig.readEffectiveMask(module, ctx);
             for (Object item : list) {
                 int s = getItemStyle(item);
                 if (WindowStyleConfig.isCustomStyleId(s)) {

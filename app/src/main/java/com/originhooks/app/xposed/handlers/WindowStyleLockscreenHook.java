@@ -177,6 +177,11 @@ public final class WindowStyleLockscreenHook {
                             Object self = chain.getThisObject();
                             if (self == null) return res;
                             ViewGroup shade = shadeWindowRef.get();
+                            if (shade == null && self instanceof ViewGroup
+                                    && "NotificationShadeWindowView".equals(self.getClass().getSimpleName())) {
+                                onShadeWindowReady((ViewGroup) self);
+                                shade = (ViewGroup) self;
+                            }
                             if (shade != null && self == shade) {
                                 Object visArg = chain.getArg(1);
                                 if (visArg instanceof Integer && ((Integer) visArg) != View.VISIBLE) {
@@ -668,7 +673,7 @@ public final class WindowStyleLockscreenHook {
         } catch (Throwable ignored) {}
 
         ensureObserversRegistered(appCtx);
-        cachedMask = WindowStyleConfig.readEffectMask(appCtx);
+        cachedMask = WindowStyleConfig.readEffectiveMask(module, appCtx);
 
         mainHandler.post(new Runnable() {
             @Override
@@ -757,9 +762,10 @@ public final class WindowStyleLockscreenHook {
                     String action = intent.getAction();
                     if (WindowStyleConfig.ACTION_EFFECT_CHANGED.equals(action)) {
                         int mask = intent.getIntExtra(WindowStyleConfig.EXTRA_MASK, 0);
+                        long ts = intent.getLongExtra(WindowStyleConfig.EXTRA_MASK_TS, System.currentTimeMillis());
                         cachedMask = mask & WindowStyleConfig.ALL_MASK;
-                        WindowStyleConfig.saveLocalMask(appCtx, cachedMask);
-                        WindowStyleConfig.writeSecureMask(appCtx, cachedMask);
+                        WindowStyleConfig.saveLocalMask(appCtx, cachedMask, ts);
+                        WindowStyleConfig.writeSecureMask(appCtx, cachedMask, ts);
                         refreshEffectViewImmediate();
                     } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                         isScreenOn = false;
@@ -806,10 +812,9 @@ public final class WindowStyleLockscreenHook {
                 @Override
                 public void onChange(boolean selfChange) {
                     if (cleanedUp) return;
-                    int m = WindowStyleConfig.readSecureMask(appCtx);
-                    if (m < 0) return;
+                    int m = WindowStyleConfig.readEffectiveMask(module, appCtx);
                     cachedMask = m;
-                    WindowStyleConfig.saveLocalMask(appCtx, m);
+                    WindowStyleConfig.saveLocalMask(appCtx, m, WindowStyleConfig.readSecureMaskTs(appCtx));
                     refreshEffectViewImmediate();
                 }
             };
@@ -825,15 +830,25 @@ public final class WindowStyleLockscreenHook {
         if (cleanedUp) return;
         if (!WindowStyleConfig.isWindowStylePrefKey(key)) return;
         featureEnabled = WindowStyleConfig.isFeatureEnabled(module);
+        Context ctx = registeredContext;
+        if (ctx == null) {
+            ViewGroup sg = shadeWindowRef.get();
+            if (sg != null) ctx = sg.getContext();
+        }
         if (WindowStyleConfig.KEY_WS_CLEAR_TS.equals(key)) {
-            Context ctx = registeredContext;
-            if (ctx == null) {
-                ViewGroup sg = shadeWindowRef.get();
-                if (sg != null) ctx = sg.getContext();
-            }
             if (ctx != null) {
                 cachedMask = 0;
                 WindowStyleConfig.writeEffectMask(ctx, 0);
+            }
+        } else if (WindowStyleConfig.KEY_WS_EFFECT_MASK.equals(key)
+                || WindowStyleConfig.KEY_WS_MASK_UPDATED_TS.equals(key)) {
+            int remoteMask = WindowStyleConfig.getRemoteEffectMask(module);
+            if (remoteMask >= 0 && ctx != null) {
+                long ts = WindowStyleConfig.getRemoteMaskTimestamp(module);
+                if (ts <= 0L) ts = System.currentTimeMillis();
+                cachedMask = remoteMask;
+                WindowStyleConfig.saveLocalMask(ctx, remoteMask, ts);
+                WindowStyleConfig.writeSecureMask(ctx, remoteMask, ts);
             }
         } else if (WindowStyleConfig.KEY_WS_SNOW_MELT_TS.equals(key)) {
             mainHandler.post(new Runnable() {
@@ -950,7 +965,7 @@ public final class WindowStyleLockscreenHook {
         if (view == null) return;
 
         featureEnabled = WindowStyleConfig.isFeatureEnabled(module);
-        int liveMask = WindowStyleConfig.readEffectMask(view.getContext());
+        int liveMask = WindowStyleConfig.readEffectiveMask(module, view.getContext());
         cachedMask = liveMask;
         int effectiveMask = featureEnabled ? (liveMask & WindowStyleConfig.ALL_MASK) : 0;
 

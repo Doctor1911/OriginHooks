@@ -1,8 +1,11 @@
 package com.originhooks.app.xposed.handlers;
 
+import android.os.Build;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.view.WindowInsets;
 import android.webkit.WebView;
 import android.widget.AbsListView;
 import android.widget.HorizontalScrollView;
@@ -10,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.content.SharedPreferences;
 import io.github.libxposed.api.XposedInterface;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,9 +33,11 @@ import java.util.WeakHashMap;
  */
 public final class SettingsCaskScrollHook {
     private static final String TAG = SettingsCaskConfig.TAG + ".Scroll";
-    private static final long VIEW_RETRIGGER_COOLDOWN_MS = 260L;
+    private static final long VIEW_RETRIGGER_COOLDOWN_MS = 120L;
+    private static final long IDLE_LAYOUT_RESYNC_MS = 450L;
+    private static final long OVERLAY_SCAN_TTL_MS = 1500L;
     private static final long ROW_CACHE_TTL_MS = 1800L;
-    private static final int MAX_ANIMS_PER_FRAME = 5;
+    private static final int MAX_ANIMS_PER_FRAME = 8;
 
     private static final class ListScrollState {
         boolean initialized;
@@ -46,6 +52,10 @@ public final class SettingsCaskScrollHook {
     private static final class RvScrollState {
         boolean initialized;
         int rowCounter = 0;
+        long lastScrollMs = 0L;
+        float cachedDensity = 0f;
+        long overlayScannedAtMs = 0L;
+        WeakReference<View> topOverlayRef = new WeakReference<>(null);
         IdentityHashMap<View, Boolean> prevVisible = new IdentityHashMap<>(24);
         IdentityHashMap<View, Boolean> scratchVisible = new IdentityHashMap<>(24);
         final WeakHashMap<View, Boolean> seenOnce = new WeakHashMap<>();
@@ -58,6 +68,8 @@ public final class SettingsCaskScrollHook {
         int cachedRootChildren = -1;
         long cachedAtMs = 0L;
         float cachedDensity = 0f;
+        long overlayScannedAtMs = 0L;
+        WeakReference<View> topOverlayRef = new WeakReference<>(null);
         int rowCounter = 0;
     }
 
@@ -84,6 +96,8 @@ public final class SettingsCaskScrollHook {
     private final Map<Object, ScrollContainerState> scrollStates = Collections.synchronizedMap(new WeakHashMap<>());
     private final Map<Object, Boolean> scrollContainerTypeCache = Collections.synchronizedMap(new WeakHashMap<>());
     private final Map<View, Long> lastAnimatedAt = Collections.synchronizedMap(new WeakHashMap<>());
+    private final int[] tmpScrollerLoc = new int[2];
+    private final int[] tmpOverlayLoc = new int[2];
 
     private Class<?> androidxRvClass;
     private Class<?> internalRvClass;
@@ -182,7 +196,10 @@ public final class SettingsCaskScrollHook {
                                     int end = Math.min(lv.getChildCount(), start + count);
                                     for (int i = Math.max(0, start); i < end; i++) {
                                         View c = lv.getChildAt(i);
-                                        if (c != null) SettingsCaskAnimator.reset(c);
+                                        if (c != null) {
+                                            SettingsCaskAnimator.reset(c);
+                                            lastAnimatedAt.remove(c);
+                                        }
                                     }
                                 }
                                 return chain.proceed();
@@ -319,10 +336,12 @@ public final class SettingsCaskScrollHook {
                                 if (arg0 instanceof View) {
                                     View child = (View) arg0;
                                     SettingsCaskAnimator.reset(child);
+                                    lastAnimatedAt.remove(child);
                                     if (self != null) {
                                         RvScrollState st = rvStates.get(self);
                                         if (st != null) {
                                             st.prevVisible.remove(child);
+                                            st.seenOnce.remove(child);
                                         }
                                     }
                                 }
@@ -343,71 +362,106 @@ public final class SettingsCaskScrollHook {
     private void onRecyclerViewScrolled(ViewGroup rv, int dx, int dy) {
         try {
             int childCount = rv.getChildCount();
-            int topBound = rv.getPaddingTop();
-            int bottomBound = rv.getHeight() - rv.getPaddingBottom();
-            if (childCount <= 0 || bottomBound <= topBound) return;
+            int rvHeight = rv.getHeight();
+            if (childCount <= 0 || rvHeight <= 0) return;
 
             RvScrollState st = getRvState(rv);
+            if (st.cachedDensity <= 0f) {
+                st.cachedDensity = rv.getResources().getDisplayMetrics().density;
+            }
+            float density = st.cachedDensity;
+            long now = SystemClock.uptimeMillis();
+
+            int topBound = computeEffectiveTopBound(rv, st.topOverlayRef, st.overlayScannedAtMs, now, density, st);
+            int bottomBound = rvHeight - rv.getPaddingBottom();
+            if (bottomBound <= topBound) return;
 
             if (dy == 0) {
                 if (dx == 0) {
-                    st.prevVisible.clear();
-                    for (int i = 0; i < childCount; i++) {
-                        View c = rv.getChildAt(i);
-                        if (c != null && c.getBottom() > topBound && c.getTop() < bottomBound) {
-                            st.prevVisible.put(c, Boolean.TRUE);
-                            if (!st.initialized) {
-                                st.seenOnce.put(c, Boolean.TRUE);
+                    // Only snapshot prevVisible on initial layout or after scroll has settled.
+                    // Never silently swallow newly-entering top rows during active scroll / AppBar expansion!
+                    if (!st.initialized || (now - st.lastScrollMs) > IDLE_LAYOUT_RESYNC_MS) {
+                        st.prevVisible.clear();
+                        for (int i = 0; i < childCount; i++) {
+                            View c = rv.getChildAt(i);
+                            if (c != null && c.getBottom() > topBound && c.getTop() < bottomBound) {
+                                st.prevVisible.put(c, Boolean.TRUE);
+                                if (!st.initialized) {
+                                    st.seenOnce.put(c, Boolean.TRUE);
+                                }
                             }
                         }
+                        st.initialized = true;
                     }
-                    st.initialized = true;
                 }
                 return;
             }
 
             if (Math.abs(dy) < Math.abs(dx)) return;
+            st.lastScrollMs = now;
 
             SettingsCaskConfig.Snapshot cfg = configCached;
             boolean scrollingDown = dy > 0;
+            int minRowH = Math.round(12f * density);
+            int maxEnterInset = Math.round(8f * density);
+
             // Reuse scratchVisible buffer (ZERO allocations per 120Hz frame!)
             IdentityHashMap<View, Boolean> nowVisible = st.scratchVisible;
             nowVisible.clear();
-            long now = SystemClock.uptimeMillis();
             int batch = 0;
 
-            for (int i = 0; i < childCount; i++) {
+            // Iterate in visual entry order: top-to-bottom when scrolling down,
+            // bottom-to-top when scrolling up so newly revealed top rows stagger & get priority properly.
+            int startIdx = scrollingDown ? 0 : (childCount - 1);
+            int endIdx = scrollingDown ? childCount : -1;
+            int step = scrollingDown ? 1 : -1;
+
+            for (int i = startIdx; i != endIdx; i += step) {
                 View c = rv.getChildAt(i);
                 if (c == null || c.getVisibility() != View.VISIBLE) continue;
 
                 int cTop = c.getTop();
                 int cBottom = c.getBottom();
-                boolean isVis = cBottom > topBound && cTop < bottomBound;
+                int cHeight = cBottom - cTop;
+                int enterInset = cHeight > 0 ? Math.min(maxEnterInset, cHeight / 4) : 0;
 
-                if (isVis) {
-                    nowVisible.put(c, Boolean.TRUE);
-                    boolean wasVis;
-                    if (st.initialized) {
-                        wasVis = st.prevVisible.containsKey(c);
-                    } else {
-                        int oldTop = cTop + dy;
-                        int oldBottom = cBottom + dy;
-                        wasVis = oldBottom > topBound && oldTop < bottomBound;
+                boolean fullyOutside = (cBottom <= topBound) || (cTop >= bottomBound);
+                boolean entered = (cBottom > topBound + enterInset) && (cTop < bottomBound - enterInset);
+
+                boolean wasVis;
+                if (st.initialized) {
+                    wasVis = st.prevVisible.containsKey(c);
+                } else {
+                    int oldTop = cTop + dy;
+                    int oldBottom = cBottom + dy;
+                    wasVis = (oldBottom > topBound + enterInset) && (oldTop < bottomBound - enterInset);
+                }
+
+                if (fullyOutside) {
+                    if (wasVis) {
+                        SettingsCaskAnimator.reset(c);
                     }
+                    continue;
+                }
 
+                if (entered) {
+                    nowVisible.put(c, Boolean.TRUE);
                     if (!wasVis) {
                         boolean allowed = cfg.alwaysAnimate || !st.seenOnce.containsKey(c);
                         st.seenOnce.put(c, Boolean.TRUE);
-                        if (allowed && batch < MAX_ANIMS_PER_FRAME && markAnimatedNow(c, now)) {
+                        if (allowed && cHeight >= minRowH && batch < MAX_ANIMS_PER_FRAME && markAnimatedNow(c, now)) {
                             int rowIdx = st.rowCounter++;
-                            SettingsCaskAnimator.animate(rv, c, scrollingDown, rowIdx, (long) batch * cfg.staggerMs, cfg);
+                            SettingsCaskAnimator.animate(
+                                rv, c, scrollingDown, rowIdx, (long) batch * cfg.staggerMs, cfg
+                            );
                             batch++;
                         }
                     } else if (!st.initialized) {
                         st.seenOnce.put(c, Boolean.TRUE);
                     }
-                } else if (st.prevVisible.containsKey(c)) {
-                    SettingsCaskAnimator.reset(c);
+                } else if (wasVis) {
+                    // Preserve visibility inside thin hysteresis band until fully exited
+                    nowVisible.put(c, Boolean.TRUE);
                 }
             }
 
@@ -484,7 +538,7 @@ public final class SettingsCaskScrollHook {
 
             int dy = scrollY - oldScrollY;
             if (dy == 0) return;
-            if (oldScrollY == 0 && Math.abs(dy) > h) return;
+            if (oldScrollY == 0 && dy > h) return;
 
             ScrollContainerState st = getScrollState(scroller);
             if (st.cachedDensity <= 0f) {
@@ -515,18 +569,24 @@ public final class SettingsCaskScrollHook {
             int rowCount = rows.size();
             if (rowCount == 0) return;
 
-            int margin = Math.round(4f * density);
-            int padTop = scroller.getPaddingTop();
+            int effectiveTopPad = computeEffectiveTopBound(
+                scroller, st.topOverlayRef, st.overlayScannedAtMs, now, density, st
+            );
+            int margin = Math.round(6f * density);
             int padBot = scroller.getPaddingBottom();
-            int winTop = scrollY + padTop;
+            int winTop = scrollY + effectiveTopPad;
             int winBottom = scrollY + h - padBot;
-            int oldWinTop = oldScrollY + padTop;
+            int oldWinTop = oldScrollY + effectiveTopPad;
             int oldWinBottom = oldScrollY + h - padBot;
 
             boolean scrollingDown = dy > 0;
             int batch = 0;
 
-            for (int i = 0; i < rowCount; i++) {
+            int startIdx = scrollingDown ? 0 : (rowCount - 1);
+            int endIdx = scrollingDown ? rowCount : -1;
+            int step = scrollingDown ? 1 : -1;
+
+            for (int i = startIdx; i != endIdx; i += step) {
                 RowEntry entry = rows.get(i);
                 int itemTop = entry.top;
                 int itemBottom = entry.bottom;
@@ -707,5 +767,110 @@ public final class SettingsCaskScrollHook {
 
     private static int toInt(Object obj) {
         return (obj instanceof Integer) ? ((Integer) obj).intValue() : 0;
+    }
+
+    /**
+     * Computes the real visible top edge inside a scrollable container.
+     * In OriginOS Settings, RecyclerViews/ScrollViews often sit full-screen behind a translucent
+     * blurred Vivo Toolbar / AppBar overlay. Without accounting for that overlapping header,
+     * upward-scrolling rows trigger their animation while still hidden behind the top bar.
+     */
+    private int computeEffectiveTopBound(ViewGroup scroller, WeakReference<View> cachedOverlayRef,
+                                         long scannedAtMs, long now, float density, Object stateHolder) {
+        int basePadTop = scroller.getPaddingTop();
+        int scrollerH = scroller.getHeight();
+        if (scrollerH <= 0) return basePadTop;
+
+        View overlay = cachedOverlayRef != null ? cachedOverlayRef.get() : null;
+        if ((overlay == null || !overlay.isAttachedToWindow()) && (now - scannedAtMs) > OVERLAY_SCAN_TTL_MS) {
+            overlay = findOverlappingTopBar(scroller, density);
+            if (stateHolder instanceof RvScrollState) {
+                RvScrollState rs = (RvScrollState) stateHolder;
+                rs.topOverlayRef = new WeakReference<>(overlay);
+                rs.overlayScannedAtMs = now;
+            } else if (stateHolder instanceof ScrollContainerState) {
+                ScrollContainerState ss = (ScrollContainerState) stateHolder;
+                ss.topOverlayRef = new WeakReference<>(overlay);
+                ss.overlayScannedAtMs = now;
+            }
+        }
+
+        int overlap = 0;
+        if (overlay != null && overlay.getVisibility() == View.VISIBLE
+                && overlay.getAlpha() > 0.05f && overlay.getHeight() > 0) {
+            scroller.getLocationInWindow(tmpScrollerLoc);
+            overlay.getLocationInWindow(tmpOverlayLoc);
+            int overlayTop = tmpOverlayLoc[1];
+            int overlayBottom = overlayTop + overlay.getHeight();
+            int scrollerTop = tmpScrollerLoc[1];
+            if (overlayTop <= scrollerTop + Math.round(8f * density) && overlayBottom > scrollerTop) {
+                int candidate = overlayBottom - scrollerTop;
+                int maxAllowed = Math.min(Math.round(150f * density), (int) (scrollerH * 0.38f));
+                if (candidate > 0 && candidate <= maxAllowed) {
+                    overlap = candidate;
+                }
+            }
+        } else if (basePadTop == 0 && Build.VERSION.SDK_INT >= 30) {
+            try {
+                WindowInsets insets = scroller.getRootWindowInsets();
+                if (insets != null) {
+                    int statusTop = insets.getInsets(WindowInsets.Type.statusBars()).top;
+                    if (statusTop > 0) {
+                        scroller.getLocationInWindow(tmpScrollerLoc);
+                        if (tmpScrollerLoc[1] < statusTop) {
+                            overlap = statusTop - tmpScrollerLoc[1];
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        return Math.max(basePadTop, overlap);
+    }
+
+    private View findOverlappingTopBar(ViewGroup scroller, float density) {
+        int scrollerH = scroller.getHeight();
+        int minBarH = Math.round(28f * density);
+        int maxBarH = Math.min(Math.round(160f * density), (int) (scrollerH * 0.40f));
+        if (maxBarH <= minBarH) return null;
+
+        scroller.getLocationInWindow(tmpScrollerLoc);
+        int scrollerTop = tmpScrollerLoc[1];
+        int scrollerW = scroller.getWidth();
+
+        View cur = scroller;
+        View best = null;
+        int bestBottom = scrollerTop;
+
+        for (int depth = 0; depth < 3; depth++) {
+            ViewParent vp = cur.getParent();
+            if (!(vp instanceof ViewGroup)) break;
+            ViewGroup parent = (ViewGroup) vp;
+            int myIdx = parent.indexOfChild(cur);
+            float myZ = cur.getZ();
+
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                if (i == myIdx) continue;
+                View sib = parent.getChildAt(i);
+                if (sib == null || sib.getVisibility() != View.VISIBLE || sib.getAlpha() <= 0.05f) continue;
+                int sh = sib.getHeight();
+                if (sh < minBarH || sh > maxBarH) continue;
+                // Must span most of the scroller width (rules out FABs / small side badges)
+                if (scrollerW > 0 && sib.getWidth() < scrollerW * 0.65f) continue;
+
+                boolean drawnAbove = (i > myIdx) || (sib.getZ() > myZ);
+                if (!drawnAbove) continue;
+
+                sib.getLocationInWindow(tmpOverlayLoc);
+                int sibTop = tmpOverlayLoc[1];
+                int sibBottom = sibTop + sh;
+                if (sibTop <= scrollerTop + Math.round(8f * density) && sibBottom > bestBottom) {
+                    bestBottom = sibBottom;
+                    best = sib;
+                }
+            }
+            cur = parent;
+        }
+        return best;
     }
 }
