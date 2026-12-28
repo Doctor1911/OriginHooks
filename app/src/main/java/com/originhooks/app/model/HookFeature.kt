@@ -20,6 +20,10 @@ enum class FeatureBadge {
     TEST,
 }
 
+enum class FeatureUnavailableReason {
+    ORIGIN_OS6_PLUS,
+}
+
 data class HookFeature(
     val id: String,
     val category: FeatureCategory,
@@ -29,6 +33,7 @@ data class HookFeature(
     val hasSettings: Boolean = false,
     val defaultEnabled: Boolean = false,
     val badge: FeatureBadge = FeatureBadge.NONE,
+    val requiresOriginOs6Plus: Boolean = false,
     val titleProvider: (AppStrings) -> String,
     val descriptionProvider: (AppStrings) -> String,
     val lsposedInstructionProvider: (AppStrings) -> String,
@@ -40,4 +45,5 @@ data class FeatureRuntimeState(
     val isEnabled: Boolean,
     val lastHookedTimeMs: Long = 0L,
     val lastHookDetail: String = "",
+    val unavailableReason: FeatureUnavailableReason? = null,
 )

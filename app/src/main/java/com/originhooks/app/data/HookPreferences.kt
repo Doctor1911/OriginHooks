@@ -2,11 +2,13 @@ package com.originhooks.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import com.originhooks.app.OriginHooksApplication
 import com.originhooks.app.model.AppLanguage
 import com.originhooks.app.model.AppUiSettings
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.model.FeatureRuntimeState
+import com.originhooks.app.model.FeatureUnavailableReason
 import com.originhooks.app.model.HookFeature
 import com.originhooks.app.model.ThemeMode
 import com.originhooks.app.touchdot.TouchDotStorage
@@ -2722,6 +2724,11 @@ object HookPreferences {
         getRemotePrefs(service)?.edit()?.putInt(KEY_SIGNAL_STACK_TYPE_SCALE, clamped)?.apply()
     }
 
+    fun isFeatureSupportedOnCurrentOs(feature: HookFeature): Boolean {
+        if (feature.requiresOriginOs6Plus && Build.VERSION.SDK_INT < 36) return false
+        return true
+    }
+
     fun isFeatureHookReady(service: XposedService?, feature: HookFeature): Boolean {
         if (!feature.requiresLsposed) return true
         if (service == null) return false
@@ -3810,6 +3817,8 @@ object HookPreferences {
         featureId: String,
         enabled: Boolean,
     ) {
+        val feature = FeatureRegistry.findById(featureId)
+        if (enabled && feature != null && !isFeatureSupportedOnCurrentOs(feature)) return
         val key = featureEnabledKey(featureId)
         getLocalMirrorPrefs(context).edit().putBoolean(key, enabled).apply()
         getRemotePrefs(service)?.edit()?.putBoolean(key, enabled)?.apply()
@@ -3827,6 +3836,7 @@ object HookPreferences {
 
         return FeatureRegistry.features.map { feature ->
             val ready = isFeatureHookReady(service, feature)
+            val osSupported = isFeatureSupportedOnCurrentOs(feature)
             val key = featureEnabledKey(feature.id)
             val savedEnabled = when {
                 remotePrefs != null && remotePrefs.contains(key) ->
@@ -3837,7 +3847,12 @@ object HookPreferences {
             FeatureRuntimeState(
                 feature = feature,
                 isHookConfirmed = ready,
-                isEnabled = ready && savedEnabled,
+                isEnabled = ready && savedEnabled && osSupported,
+                unavailableReason = if (!osSupported) {
+                    FeatureUnavailableReason.ORIGIN_OS6_PLUS
+                } else {
+                    null
+                },
             )
         }
     }

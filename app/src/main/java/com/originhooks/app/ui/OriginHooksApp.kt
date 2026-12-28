@@ -826,7 +826,10 @@ fun OriginHooksApp() {
         onToggleFeature = { featureId, enabled ->
             val feature = FeatureRegistry.findById(featureId)
             val svc = xposedService
-            if (feature != null && HookPreferences.isFeatureHookReady(svc, feature)) {
+            if (feature != null &&
+                HookPreferences.isFeatureHookReady(svc, feature) &&
+                HookPreferences.isFeatureSupportedOnCurrentOs(feature)
+            ) {
                 HookPreferences.setFeatureEnabled(context, svc, featureId, enabled)
             }
             refreshState(svc)

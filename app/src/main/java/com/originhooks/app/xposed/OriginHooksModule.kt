@@ -368,6 +368,11 @@ class OriginHooksModule : XposedModule() {
         }
     }
 
+    private inline fun runWorkbenchHookInstall(block: (XposedInterface) -> Unit) {
+        if (!WorkbenchGates.isSupported()) return
+        runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH, block)
+    }
+
     private fun scheduleRemotePrefsRetry(attempt: Int) {
         if (attempt >= REMOTE_PREFS_RETRY_DELAYS_MS.size || tornDownForHotReload) return
         val delayMs = REMOTE_PREFS_RETRY_DELAYS_MS[attempt]
@@ -421,7 +426,7 @@ class OriginHooksModule : XposedModule() {
         attachRemotePrefs(registerSystemListener = shouldListenPrefs)
         if (WorkbenchGates.isWorkbenchProcess(param.isSystemServer, param.processName)) {
             val cl = OriginHooksModule::class.java.classLoader ?: ClassLoader.getSystemClassLoader()
-            runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+            runWorkbenchHookInstall { m ->
                 WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
             }
         }
@@ -861,7 +866,7 @@ class OriginHooksModule : XposedModule() {
             hdrBoostHook.install(classLoader)
         }
 
-        runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+        runWorkbenchHookInstall { m ->
             WorkbenchGates.installSystemServer(m, classLoader) { ensureRemotePrefs() }
         }
 
@@ -1146,7 +1151,7 @@ class OriginHooksModule : XposedModule() {
                     sigHook.install(cl)
                 }
 
-                runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                runWorkbenchHookInstall { m ->
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
                     WorkbenchGates.installUi(m, cl) { ensureRemotePrefs() }
                     WorkbenchDesktopEntry.install(m, cl) { ensureRemotePrefs() }
@@ -1166,7 +1171,7 @@ class OriginHooksModule : XposedModule() {
                     rsHook.installUpSlide(cl)
                 }
 
-                runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                runWorkbenchHookInstall { m ->
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
                 }
             }
@@ -1185,7 +1190,7 @@ class OriginHooksModule : XposedModule() {
                         genieHook.install(cl)
                     }
                 }
-                runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                runWorkbenchHookInstall { m ->
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
                     if (WorkbenchGates.isUiProcess(processName)) {
                         WorkbenchGates.installUi(m, cl) { ensureRemotePrefs() }
@@ -1195,7 +1200,7 @@ class OriginHooksModule : XposedModule() {
             }
             FeatureRegistry.PKG_VIVO_RECENTS -> {
                 val cl = classLoader ?: return
-                runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                runWorkbenchHookInstall { m ->
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
                     if (WorkbenchGates.isUiProcess(processName)) {
                         WorkbenchGates.installUi(m, cl) { ensureRemotePrefs() }
@@ -1260,7 +1265,7 @@ class OriginHooksModule : XposedModule() {
                     flipHook.install(cl)
                 }
 
-                runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                runWorkbenchHookInstall { m ->
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
                 }
             }
@@ -1304,7 +1309,7 @@ class OriginHooksModule : XposedModule() {
                     settingsHomeEntryHook = entryHook
                     entryHook.install(cl, appInfo)
                 }
-                runHookInstall(FeatureRegistry.FEATURE_ATOM_WORKBENCH) { m ->
+                runWorkbenchHookInstall { m ->
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
                     WorkbenchGates.hookSettingsDeviceType(m, cl) { ensureRemotePrefs() }
                 }
