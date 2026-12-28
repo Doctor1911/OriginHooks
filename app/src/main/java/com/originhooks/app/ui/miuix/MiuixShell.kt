@@ -74,6 +74,7 @@ import com.originhooks.app.model.FeatureRuntimeState
 import com.originhooks.app.model.FeatureUnavailableReason
 import com.originhooks.app.model.ThemeMode
 import com.originhooks.app.model.UpdateChannel
+import com.originhooks.app.xposed.handlers.SettingsCaskDialog
 import com.originhooks.app.xposed.handlers.WindowStyleDialog
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
@@ -1001,6 +1002,14 @@ private fun MiuixShellContent(
             FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS -> {
                 LaunchFanSettingsDialog(
                     show = { ctx, done -> WindowStyleDialog.show(ctx, done) },
+                    onClose = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_SETTINGS_CASK_SCROLL -> {
+                LaunchFanSettingsDialog(
+                    show = { ctx, done -> SettingsCaskDialog.show(ctx, done) },
                     onClose = actions.onCloseFeatureSettings,
                 )
                 return

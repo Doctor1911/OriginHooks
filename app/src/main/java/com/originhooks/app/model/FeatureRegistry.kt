@@ -78,6 +78,7 @@ object FeatureRegistry {
     const val FEATURE_FREESTYLE_CONTROL_CENTER = "freestyle_control_center"
     const val FEATURE_IOS26_CONTROL_CENTER = "ios26_control_center"
     const val FEATURE_WINDOW_STYLE_EFFECTS = "window_style_effects"
+    const val FEATURE_SETTINGS_CASK_SCROLL = "settings_cask_scroll"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -931,6 +932,18 @@ object FeatureRegistry {
             titleProvider = { it.featWindowStyleTitle },
             descriptionProvider = { it.featWindowStyleDesc },
             lsposedInstructionProvider = { it.featWindowStyleLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_SETTINGS_CASK_SCROLL,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SETTINGS,
+            targetAppLabel = "Settings",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            titleProvider = { it.featSettingsCaskTitle },
+            descriptionProvider = { it.featSettingsCaskDesc },
+            lsposedInstructionProvider = { it.featSettingsCaskLsposedHint },
         ),
     )
 
