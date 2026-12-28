@@ -91,6 +91,7 @@ import com.originhooks.app.xposed.diag.HookDiagnosticTracker
 import com.originhooks.app.xposed.workbench.WorkbenchDesktopEntry
 import com.originhooks.app.xposed.workbench.WorkbenchGates
 import com.originhooks.app.xposed.workbench.WorkbenchLauncherEntryHook
+import com.originhooks.app.xposed.workbench.WorkbenchSupport
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
@@ -330,6 +331,8 @@ class OriginHooksModule : XposedModule() {
         DiagnosticXposedInterface(this, featureId)
 
     private inline fun runHookInstall(featureId: String, block: (XposedInterface) -> Unit) {
+        // Workbench relies on OriginOS 6+ framework symbols; skip all of its installs on OS5.
+        if (featureId == FeatureRegistry.FEATURE_ATOM_WORKBENCH && !WorkbenchSupport.isSupported()) return
         HookDiagnosticTracker.markInstallStart(featureId)
         try {
             block(tracked(featureId))
