@@ -252,12 +252,15 @@ class LauncherGenieAnimHook(
                 Float::class.javaPrimitiveType,
             ).apply { isAccessible = true }
         }.getOrNull()
-        perspectiveAvailable = setMatrixMethod != null && setPerspectiveMethod != null
+        // OriginOS 5 exposes only the 4-float affine setMatrix; OriginOS 6+ adds setPerspective.
+        // The engine works on both: on OS5 applyProjectiveTransform falls back to the affine part.
+        perspectiveAvailable = setMatrixMethod != null
         module.log(
             if (perspectiveAvailable) Log.INFO else Log.WARN,
             TAG,
             "SurfaceControl perspective engine available=$perspectiveAvailable " +
-                "(matrix=${setMatrixMethod != null}, perspective=${setPerspectiveMethod != null})",
+                "(matrix=${setMatrixMethod != null}, perspective=${setPerspectiveMethod != null}, " +
+                "mode=${if (setPerspectiveMethod != null) "projective" else "affine"})",
         )
     }
 
@@ -1471,12 +1474,14 @@ class LauncherGenieAnimHook(
         val dtdx = values[3] * invW
         val dsdy = values[4] * invW
         val tyPos = values[5] * invW
-        val perspx = values[6] * invW
-        val perspy = values[7] * invW
 
         invokeSetMatrix(tx, sc, dsdx, dtdx, dtdy, dsdy)
         tx.setPosition(sc, txPos, tyPos)
-        invokeSetPerspective(tx, sc, perspx, perspy)
+        if (setPerspectiveMethod != null) {
+            val perspx = values[6] * invW
+            val perspy = values[7] * invW
+            invokeSetPerspective(tx, sc, perspx, perspy)
+        }
     }
 
     private fun invokeSetMatrix(
@@ -1491,7 +1496,8 @@ class LauncherGenieAnimHook(
     }
 
     private fun invokeSetPerspective(tx: SurfaceControl.Transaction, sc: SurfaceControl, px: Float, py: Float) {
-        runCatching { setPerspectiveMethod?.invoke(tx, sc, px, py) }
+        val m = setPerspectiveMethod ?: return
+        runCatching { m.invoke(tx, sc, px, py) }
     }
 
     private fun invokeSetRelativeLayer(
