@@ -1,0 +1,12 @@
+---
+description: OriginHooks shared engineering, Hot Reload, OS 5/6/7, and PR rules
+alwaysApply: true
+---
+
+Read and strictly follow `AGENTS.md` at the repository root (and `CONTRIBUTING.md` for Git/PR workflow) before making any code changes.
+Key non-negotiables:
+- Branch from latest `Doctor1911/OriginHooks:dev` and target PRs to `dev` (never `main`).
+- Minimal surgical edits only in `OriginHooksModule.kt`, `FeatureRegistry.kt`, `HookPreferences.kt`, `AppStrings.kt`, and `MiuixShell.kt`.
+- Every hook uses `ExceptionMode.PROTECTIVE`, `runCatching`, OriginOS 5/6/7 fallbacks, `onRemotePrefsChanged()`, and full `cleanupForHotReload()`.
+- Never use `rm -rf` with root/su; never modify `versionCode`/`versionName` or release badges in feature/fix PRs.
+- Verify with `./gradlew :app:detekt :app:compileDebugKotlin :app:assembleDebug` and `python3 scripts/check_pr.py`.
