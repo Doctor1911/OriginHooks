@@ -36,7 +36,10 @@ public final class WindowStyleLockscreenHook {
     private final WindowStyleWeatherHelper weatherHelper;
 
     private volatile boolean installed;
+    private volatile boolean cleanedUp = false;
+    private volatile boolean featureEnabled = false;
     private volatile int cachedMask = -1;
+    private volatile Class<?> qsCenterWindowClass;
 
     // Authoritative SystemUI lockscreen state
     private volatile boolean keyguardShowing = false;
@@ -78,8 +81,10 @@ public final class WindowStyleLockscreenHook {
     }
 
     public void install(ClassLoader cl) {
-        if (installed || cl == null) return;
+        if (installed || cleanedUp || cl == null) return;
         installed = true;
+        featureEnabled = WindowStyleConfig.isFeatureEnabled(module);
+        resolveQsCenterWindowClass(cl);
         hookNotificationShadeWindowView(cl);
         hookVivoPanelHolderState(cl);
         hookShadeExpansionStateManager(cl);
@@ -100,6 +105,7 @@ public final class WindowStyleLockscreenHook {
                     .intercept(new XposedInterface.Hooker() {
                         @Override
                         public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                            if (cleanedUp) return chain.proceed();
                             Object res = chain.proceed();
                             Object self = chain.getThisObject();
                             if (self instanceof ViewGroup) {
@@ -118,6 +124,7 @@ public final class WindowStyleLockscreenHook {
                     .intercept(new XposedInterface.Hooker() {
                         @Override
                         public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                            if (cleanedUp) return chain.proceed();
                             Object self = chain.getThisObject();
                             if (self == shadeWindowRef.get()) {
                                 detachFromShade();
@@ -135,6 +142,7 @@ public final class WindowStyleLockscreenHook {
                     .intercept(new XposedInterface.Hooker() {
                         @Override
                         public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                            if (cleanedUp) return chain.proceed();
                             Object self = chain.getThisObject();
                             if (self instanceof ViewGroup && shadeWindowRef.get() != self) {
                                 onShadeWindowReady((ViewGroup) self);
@@ -163,8 +171,11 @@ public final class WindowStyleLockscreenHook {
                     .intercept(new XposedInterface.Hooker() {
                         @Override
                         public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                            // Global View.onVisibilityChanged hook: short-circuit in O(1) when disabled/cleaned.
+                            if (cleanedUp || !featureEnabled) return chain.proceed();
                             Object res = chain.proceed();
                             Object self = chain.getThisObject();
+                            if (self == null) return res;
                             ViewGroup shade = shadeWindowRef.get();
                             if (shade != null && self == shade) {
                                 Object visArg = chain.getArg(1);
@@ -172,21 +183,30 @@ public final class WindowStyleLockscreenHook {
                                     resetPanelStates();
                                 }
                                 refreshEffectViewImmediate();
-                            } else if (self != null && "QSCenterWindowView".equals(self.getClass().getSimpleName())) {
-                                qsCenterViewRef = new WeakReference<>((View) self);
-                                Object visArg = chain.getArg(1);
-                                if (visArg instanceof Integer) {
-                                    int vis = (Integer) visArg;
-                                    if (vis == View.VISIBLE) {
-                                        qsCenterCollapsing = false;
-                                        if (qsCenterState == HOLDER_COLLAPSED) {
-                                            qsCenterState = HOLDER_OPENED;
-                                        }
-                                    } else {
-                                        qsCenterState = HOLDER_COLLAPSED;
-                                        qsCenterCollapsing = false;
+                            } else {
+                                Class<?> qscClass = qsCenterWindowClass;
+                                if (qscClass == null) {
+                                    if ("QSCenterWindowView".equals(self.getClass().getSimpleName())) {
+                                        qscClass = self.getClass();
+                                        qsCenterWindowClass = qscClass;
                                     }
-                                    refreshEffectViewImmediate();
+                                }
+                                if (qscClass != null && self.getClass() == qscClass) {
+                                    qsCenterViewRef = new WeakReference<>((View) self);
+                                    Object visArg = chain.getArg(1);
+                                    if (visArg instanceof Integer) {
+                                        int vis = (Integer) visArg;
+                                        if (vis == View.VISIBLE) {
+                                            qsCenterCollapsing = false;
+                                            if (qsCenterState == HOLDER_COLLAPSED) {
+                                                qsCenterState = HOLDER_OPENED;
+                                            }
+                                        } else {
+                                            qsCenterState = HOLDER_COLLAPSED;
+                                            qsCenterCollapsing = false;
+                                        }
+                                        refreshEffectViewImmediate();
+                                    }
                                 }
                             }
                             return res;
@@ -212,6 +232,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object a0 = chain.getArg(0);
                                 Object a1 = chain.getArg(1);
@@ -248,6 +269,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object a0 = chain.getArg(0);
                                 if (a0 instanceof Integer) {
@@ -267,6 +289,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object a0 = chain.getArg(0);
                                 if (a0 instanceof Integer) {
@@ -284,6 +307,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object a0 = chain.getArg(0);
                                 if (a0 instanceof Boolean) {
@@ -301,6 +325,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object a0 = chain.getArg(0);
                                 if (a0 instanceof Boolean) {
@@ -318,6 +343,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object a0 = chain.getArg(0);
                                 if (a0 instanceof Integer) {
@@ -357,6 +383,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object arg0 = chain.getArg(0);
                                 if (arg0 instanceof Integer) {
@@ -386,6 +413,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object arg0 = chain.getArg(0);
                                 if (arg0 instanceof Boolean) {
@@ -402,6 +430,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object arg0 = chain.getArg(0);
                                 if (arg0 instanceof Boolean) {
@@ -437,6 +466,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object a0 = chain.getArg(0);
                                 Object a1 = chain.getArg(1);
@@ -466,6 +496,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object a0 = chain.getArg(0);
                                 if (a0 instanceof Boolean) {
@@ -482,6 +513,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 keyguardFadingAway = true;
                                 lastUnlockMs = android.os.SystemClock.uptimeMillis();
                                 resetPanelStates();
@@ -496,6 +528,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 keyguardFadingAway = false;
                                 refreshEffectViewImmediate();
@@ -524,6 +557,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object a0 = chain.getArg(0);
                                 if (a0 instanceof Boolean) {
                                     keyguardFadingAway = (Boolean) a0;
@@ -539,6 +573,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object a0 = chain.getArg(0);
                                 if (Boolean.FALSE.equals(a0)) {
@@ -555,6 +590,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object a0 = chain.getArg(0);
                                 if (a0 instanceof Boolean) {
                                     qsCenterCollapsing = (Boolean) a0;
@@ -573,6 +609,7 @@ public final class WindowStyleLockscreenHook {
                         .intercept(new XposedInterface.Hooker() {
                             @Override
                             public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                                if (cleanedUp) return chain.proceed();
                                 Object res = chain.proceed();
                                 Object a0 = chain.getArg(0);
                                 if (a0 instanceof Boolean) {
@@ -602,8 +639,17 @@ public final class WindowStyleLockscreenHook {
         shadeExpFlag = false;
     }
 
+    private void resolveQsCenterWindowClass(ClassLoader cl) {
+        if (qsCenterWindowClass != null || cl == null) return;
+        try {
+            qsCenterWindowClass = Class.forName(
+                "com.vivo.systemuiplugin.systemui.vivoqscenter.QSCenterWindowView", false, cl);
+        } catch (Throwable ignored) {}
+    }
+
     private void onShadeWindowReady(final ViewGroup shade) {
-        if (shade == null) return;
+        if (shade == null || cleanedUp) return;
+        resolveQsCenterWindowClass(shade.getClass().getClassLoader());
         shadeWindowRef = new WeakReference<>(shade);
         Context ctx = shade.getContext();
         Context appCtx = ctx.getApplicationContext();
@@ -627,6 +673,7 @@ public final class WindowStyleLockscreenHook {
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
+                if (cleanedUp) return;
                 attachViewToShade(shade);
                 refreshEffectViewNow();
             }
@@ -679,6 +726,7 @@ public final class WindowStyleLockscreenHook {
         View found = scanForSimpleName(root, "QSCenterWindowView", 0);
         if (found != null) {
             qsCenterViewRef = new WeakReference<>(found);
+            qsCenterWindowClass = found.getClass();
         }
         return found;
     }
@@ -705,7 +753,7 @@ public final class WindowStyleLockscreenHook {
             receiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
-                    if (intent == null) return;
+                    if (cleanedUp || intent == null) return;
                     String action = intent.getAction();
                     if (WindowStyleConfig.ACTION_EFFECT_CHANGED.equals(action)) {
                         int mask = intent.getIntExtra(WindowStyleConfig.EXTRA_MASK, 0);
@@ -757,6 +805,7 @@ public final class WindowStyleLockscreenHook {
             secureObserver = new ContentObserver(mainHandler) {
                 @Override
                 public void onChange(boolean selfChange) {
+                    if (cleanedUp) return;
                     int m = WindowStyleConfig.readSecureMask(appCtx);
                     if (m < 0) return;
                     cachedMask = m;
@@ -773,7 +822,9 @@ public final class WindowStyleLockscreenHook {
     }
 
     public void onRemotePrefsChanged(String key) {
+        if (cleanedUp) return;
         if (!WindowStyleConfig.isWindowStylePrefKey(key)) return;
+        featureEnabled = WindowStyleConfig.isFeatureEnabled(module);
         if (WindowStyleConfig.KEY_WS_CLEAR_TS.equals(key)) {
             Context ctx = registeredContext;
             if (ctx == null) {
@@ -788,6 +839,7 @@ public final class WindowStyleLockscreenHook {
             mainHandler.post(new Runnable() {
                 @Override
                 public void run() {
+                    if (cleanedUp) return;
                     WindowStyleEffectView v = effectViewRef.get();
                     if (v != null) v.clearAccumulatedSnow();
                 }
@@ -873,12 +925,14 @@ public final class WindowStyleLockscreenHook {
     }
 
     private void refreshEffectViewImmediate() {
+        if (cleanedUp) return;
         if (Looper.myLooper() == Looper.getMainLooper()) {
             refreshEffectViewNow();
         } else {
             mainHandler.post(new Runnable() {
                 @Override
                 public void run() {
+                    if (cleanedUp) return;
                     refreshEffectViewNow();
                 }
             });
@@ -886,6 +940,7 @@ public final class WindowStyleLockscreenHook {
     }
 
     private void refreshEffectViewNow() {
+        if (cleanedUp) return;
         // Sync Shade Clock RGB + Seconds ticker with actual Shade / Control Center visibility
         ViewGroup shade = shadeWindowRef.get();
         boolean shadeWindowVisible = isScreenOn && !isDozing
@@ -894,7 +949,7 @@ public final class WindowStyleLockscreenHook {
         final WindowStyleEffectView view = effectViewRef.get();
         if (view == null) return;
 
-        boolean featureEnabled = WindowStyleConfig.isFeatureEnabled(module);
+        featureEnabled = WindowStyleConfig.isFeatureEnabled(module);
         int liveMask = WindowStyleConfig.readEffectMask(view.getContext());
         cachedMask = liveMask;
         int effectiveMask = featureEnabled ? (liveMask & WindowStyleConfig.ALL_MASK) : 0;
@@ -969,10 +1024,14 @@ public final class WindowStyleLockscreenHook {
     }
 
     public void cleanupForHotReload() {
+        cleanedUp = true;
+        featureEnabled = false;
         keyguardShowing = false;
         keyguardFadingAway = false;
         headsUpShowing = false;
         resetPanelStates();
+        mainHandler.removeCallbacksAndMessages(null);
         detachFromShade();
+        qsCenterWindowClass = null;
     }
 }

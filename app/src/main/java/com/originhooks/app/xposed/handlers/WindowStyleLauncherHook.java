@@ -28,6 +28,7 @@ public final class WindowStyleLauncherHook {
     private final WindowStyleWeatherHelper weatherHelper;
 
     private volatile boolean installed;
+    private volatile boolean cleanedUp = false;
     private volatile boolean isLauncherVisible;
     private volatile boolean isScreenOn = true;
     private volatile int cachedMask = -1;
@@ -41,7 +42,7 @@ public final class WindowStyleLauncherHook {
     private final Runnable liveMaskSyncRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!isLauncherVisible || !isScreenOn) return;
+            if (cleanedUp || !isLauncherVisible || !isScreenOn) return;
             WindowStyleEffectView v = effectViewRef.get();
             if (v == null) return;
             int live = WindowStyleConfig.readEffectMask(v.getContext());
@@ -60,7 +61,7 @@ public final class WindowStyleLauncherHook {
     }
 
     public void install(ClassLoader cl) {
-        if (installed) return;
+        if (installed || cleanedUp) return;
         installed = true;
         try {
             Method onResume = Activity.class.getDeclaredMethod("onResume");
@@ -74,6 +75,7 @@ public final class WindowStyleLauncherHook {
                 .intercept(new XposedInterface.Hooker() {
                     @Override
                     public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                        if (cleanedUp) return chain.proceed();
                         Object res = chain.proceed();
                         Object self = chain.getThisObject();
                         if (self instanceof Activity && isMainLauncherActivity((Activity) self)) {
@@ -88,6 +90,7 @@ public final class WindowStyleLauncherHook {
                 .intercept(new XposedInterface.Hooker() {
                     @Override
                     public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                        if (cleanedUp) return chain.proceed();
                         Object res = chain.proceed();
                         Object self = chain.getThisObject();
                         Object a0 = chain.getArg(0);
@@ -106,6 +109,7 @@ public final class WindowStyleLauncherHook {
                 .intercept(new XposedInterface.Hooker() {
                     @Override
                     public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                        if (cleanedUp) return chain.proceed();
                         Object res = chain.proceed();
                         Object self = chain.getThisObject();
                         if (self instanceof Activity && self == activityRef.get()) {
@@ -121,6 +125,7 @@ public final class WindowStyleLauncherHook {
                 .intercept(new XposedInterface.Hooker() {
                     @Override
                     public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                        if (cleanedUp) return chain.proceed();
                         Object self = chain.getThisObject();
                         if (self instanceof Activity && self == activityRef.get()) {
                             detachFromActivity();
@@ -135,6 +140,7 @@ public final class WindowStyleLauncherHook {
                 .intercept(new XposedInterface.Hooker() {
                     @Override
                     public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                        if (cleanedUp) return chain.proceed();
                         Object self = chain.getThisObject();
                         if (self instanceof Activity && self == activityRef.get()) {
                             WindowStyleEffectView view = effectViewRef.get();
@@ -221,7 +227,7 @@ public final class WindowStyleLauncherHook {
             receiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
-                    if (intent == null) return;
+                    if (cleanedUp || intent == null) return;
                     String action = intent.getAction();
                     if (WindowStyleConfig.ACTION_EFFECT_CHANGED.equals(action)) {
                         int mask = intent.getIntExtra(WindowStyleConfig.EXTRA_MASK, 0);
@@ -257,6 +263,7 @@ public final class WindowStyleLauncherHook {
             secureObserver = new ContentObserver(mainHandler) {
                 @Override
                 public void onChange(boolean selfChange) {
+                    if (cleanedUp) return;
                     int m = WindowStyleConfig.readSecureMask(appCtx);
                     if (m < 0) return;
                     cachedMask = m;
@@ -273,11 +280,13 @@ public final class WindowStyleLauncherHook {
     }
 
     public void onRemotePrefsChanged(String key) {
+        if (cleanedUp) return;
         if (!WindowStyleConfig.isWindowStylePrefKey(key)) return;
         if (WindowStyleConfig.KEY_WS_SNOW_MELT_TS.equals(key)) {
             mainHandler.post(new Runnable() {
                 @Override
                 public void run() {
+                    if (cleanedUp) return;
                     WindowStyleEffectView v = effectViewRef.get();
                     if (v != null) v.clearAccumulatedSnow();
                 }
@@ -333,15 +342,18 @@ public final class WindowStyleLauncherHook {
     }
 
     private void refreshEffectViewOnMain() {
+        if (cleanedUp) return;
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
+                if (cleanedUp) return;
                 refreshEffectViewNow();
             }
         });
     }
 
     private void refreshEffectViewNow() {
+        if (cleanedUp) return;
         final WindowStyleEffectView view = effectViewRef.get();
         if (view == null) return;
         boolean featureEnabled = WindowStyleConfig.isFeatureEnabled(module)
@@ -419,7 +431,10 @@ public final class WindowStyleLauncherHook {
     }
 
     public void cleanupForHotReload() {
+        cleanedUp = true;
         isLauncherVisible = false;
+        isScreenOn = false;
+        mainHandler.removeCallbacksAndMessages(null);
         detachFromActivity();
     }
 }

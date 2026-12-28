@@ -22,6 +22,9 @@ import io.github.libxposed.api.XposedInterface;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 
@@ -30,6 +33,7 @@ public final class WindowStyleMoodCubeHook {
     private final XposedInterface module;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private volatile boolean installed;
+    private volatile boolean cleanedUp = false;
 
     private Class<?> itemClass;
     private Field itemStyleField;
@@ -44,8 +48,10 @@ public final class WindowStyleMoodCubeHook {
     private Field panelAdapterField;
     private Field panelGridField;
     private Method presenterGetListMethod;
+    private Method presenterBuildListMethod;
     private Method adapterRefreshMethod;
     private Method adapterCountMethod;
+    private Method adapterSetListMethod;
     private Field gridItemHeightField;
 
     private volatile WeakReference<Object> lastPanelRef = new WeakReference<>(null);
@@ -57,8 +63,9 @@ public final class WindowStyleMoodCubeHook {
     }
 
     public void install(ClassLoader cl) {
-        if (installed || cl == null) return;
+        if (installed || cleanedUp || cl == null) return;
         installed = true;
+        cleanedUp = false;
         try {
             // OS 6 (Android 16) obfuscation: item x5.i (OS 5 t4.f), presenter e6.b (OS 5 a5.b),
             // adapter deformer.c (OS 5 deformer.d). Method/field names are unchanged.
@@ -78,32 +85,32 @@ public final class WindowStyleMoodCubeHook {
                     : new String[]{"com.vivo.moodcube.ui.deformer.d", "com.vivo.moodcube.ui.deformer.c"}
             );
 
-            itemStyleField = itemClass.getDeclaredField("a");
-            itemStyleField.setAccessible(true);
-            itemSetStyleMethod = itemClass.getDeclaredMethod("A", int.class);
-            itemSetTitleMethod = itemClass.getDeclaredMethod("B", String.class);
-            itemSetDisableTitleMethod = itemClass.getDeclaredMethod("q", String.class);
-            itemSetNormalDrawableMethod = itemClass.getDeclaredMethod("s", Drawable.class);
-            itemSetAnimDrawablesMethod = itemClass.getDeclaredMethod("r", Drawable[].class);
-            itemSetStateMethod = itemClass.getDeclaredMethod("y", int.class);
+            itemStyleField = findFieldByPreferredNameOrType(itemClass, "a", int.class);
+            itemSetStyleMethod = findMethodBySignature(itemClass, new String[]{"A"}, void.class, false, int.class);
+            itemSetTitleMethod = findMethodBySignature(itemClass, new String[]{"B"}, void.class, false, String.class);
+            itemSetDisableTitleMethod = findMethodBySignature(itemClass, new String[]{"q"}, void.class, false, String.class);
+            itemSetNormalDrawableMethod = findMethodBySignature(itemClass, new String[]{"s"}, void.class, true, Drawable.class);
+            itemSetAnimDrawablesMethod = findMethodBySignature(itemClass, new String[]{"r"}, void.class, true, Drawable[].class);
+            itemSetStateMethod = findMethodBySignature(itemClass, new String[]{"y"}, void.class, false, int.class);
 
-            panelPresenterField = findFieldByType(panelClass, presenterClass);
-            panelAdapterField = findFieldByType(panelClass, adapterClass);
-            panelGridField = findFieldByType(panelClass, gridClass);
+            panelPresenterField = requireFieldByType(panelClass, presenterClass, "presenter");
+            panelAdapterField = requireFieldByType(panelClass, adapterClass, "adapter");
+            panelGridField = requireFieldByType(panelClass, gridClass, "grid");
 
-            presenterGetListMethod = presenterClass.getDeclaredMethod("c");
-            adapterRefreshMethod = adapterClass.getDeclaredMethod("g", ViewGroup.class);
-            adapterCountMethod = adapterClass.getDeclaredMethod("e");
-            gridItemHeightField = gridClass.getDeclaredField("a");
-            gridItemHeightField.setAccessible(true);
+            resolvePresenterListMethods(presenterClass);
+            adapterRefreshMethod = findMethodBySignature(adapterClass, new String[]{"g", "h"}, void.class, true, ViewGroup.class);
+            adapterCountMethod = findMethodBySignature(adapterClass, new String[]{"e"}, int.class, true);
+            adapterSetListMethod = findMethodBySignature(adapterClass, new String[]{"k"}, void.class, true, List.class);
+            gridItemHeightField = findFieldByPreferredNameOrType(gridClass, "a", int.class);
 
-            // 1) Hook a5.b.d() -> append all 13 custom effect items
-            Method presenterBuildList = presenterClass.getDeclaredMethod("d");
+            // 1) Hook a5.b.d() / e6.b.d() -> append all 13 custom effect items
+            Method presenterBuildList = presenterBuildListMethod;
             module.hook(presenterBuildList)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept(new XposedInterface.Hooker() {
                     @Override
                     public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                        if (cleanedUp) return chain.proceed();
                         Object res = chain.proceed();
                         if (res instanceof List) {
                             handlePresenterBuildList(chain.getThisObject(), (List) res);
@@ -118,6 +125,7 @@ public final class WindowStyleMoodCubeHook {
                 .intercept(new XposedInterface.Hooker() {
                     @Override
                     public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                        if (cleanedUp) return chain.proceed();
                         Object item = chain.getThisObject();
                         int styleId = getItemStyle(item);
                         if (WindowStyleConfig.isCustomStyleId(styleId)) {
@@ -132,14 +140,14 @@ public final class WindowStyleMoodCubeHook {
                 });
 
             // 3) Hook WallPaperDeformPanel.A(int) on OS 6 / G(int) on OS 5 -> toggle custom effect
-            Method panelClick = findMethod(panelClass, int.class, os6 ? "A" : "G");
-            if (panelClick == null) panelClick = findMethod(panelClass, int.class, os6 ? "G" : "A");
-            if (panelClick == null) throw new NoSuchMethodException("WallPaperDeformPanel click");
+            String[] clickNames = os6 ? new String[]{"A", "G"} : new String[]{"G", "A"};
+            Method panelClick = findMethodBySignature(panelClass, clickNames, void.class, false, int.class);
             module.hook(panelClick)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept(new XposedInterface.Hooker() {
                     @Override
                     public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                        if (cleanedUp) return chain.proceed();
                         Object panel = chain.getThisObject();
                         lastPanelRef = new WeakReference<>(panel);
                         Object arg0 = chain.getArg(0);
@@ -152,14 +160,14 @@ public final class WindowStyleMoodCubeHook {
                 });
 
             // 4) Hook WallPaperDeformPanel.O() on OS 6 / K() on OS 5 -> sync state on panel open
-            Method panelOpen = findMethod(panelClass, null, os6 ? "O" : "K");
-            if (panelOpen == null) panelOpen = findMethod(panelClass, null, os6 ? "K" : "O");
-            if (panelOpen == null) throw new NoSuchMethodException("WallPaperDeformPanel open");
+            String[] openNames = os6 ? new String[]{"O", "K"} : new String[]{"K", "O"};
+            Method panelOpen = findMethodBySignature(panelClass, openNames, void.class, false);
             module.hook(panelOpen)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept(new XposedInterface.Hooker() {
                     @Override
                     public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                        if (cleanedUp) return chain.proceed();
                         Object panel = chain.getThisObject();
                         lastPanelRef = new WeakReference<>(panel);
                         Object res = chain.proceed();
@@ -175,6 +183,7 @@ public final class WindowStyleMoodCubeHook {
                 .intercept(new XposedInterface.Hooker() {
                     @Override
                     public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                        if (cleanedUp) return chain.proceed();
                         GridLayout grid = (GridLayout) chain.getThisObject();
                         Object adapter = chain.getArg(0);
                         int count = getAdapterCount(adapter);
@@ -192,10 +201,12 @@ public final class WindowStyleMoodCubeHook {
     }
 
     public void onRemotePrefsChanged(String key) {
+        if (cleanedUp) return;
         if (key != null && !WindowStyleConfig.PREF_ENABLED_KEY.equals(key)) return;
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
+                if (cleanedUp) return;
                 Object panel = lastPanelRef.get();
                 if (panel != null) {
                     syncCustomPanelItems(panel);
@@ -205,6 +216,7 @@ public final class WindowStyleMoodCubeHook {
     }
 
     public void cleanupForHotReload() {
+        cleanedUp = true;
         installed = false;
         lastPanelRef = new WeakReference<>(null);
         for (int i = 0; i < normalIcons.length; i++) {
@@ -226,29 +238,114 @@ public final class WindowStyleMoodCubeHook {
         throw last != null ? last : new ClassNotFoundException();
     }
 
-    /** Returns the first declared method matching the parameter type (null = no params) or null. */
-    private static Method findMethod(Class<?> clazz, Class<?> param, String... names) {
-        for (String name : names) {
+    /**
+     * Resolves a method by preferred obfuscated name first, then falls back to exact
+     * parameter/return-type signature matching so MoodCube updates stay resilient.
+     */
+    private static Method findMethodBySignature(Class<?> clazz, String[] preferredNames, Class<?> returnType,
+                                                boolean allowAmbiguousFallback, Class<?>... params)
+            throws NoSuchMethodException {
+        for (String name : preferredNames) {
             try {
-                Method m = param == null
-                    ? clazz.getDeclaredMethod(name)
-                    : clazz.getDeclaredMethod(name, param);
+                Method m = clazz.getDeclaredMethod(name, params);
+                if (returnType == null || returnType.equals(m.getReturnType())) {
+                    m.setAccessible(true);
+                    return m;
+                }
+            } catch (NoSuchMethodException ignored) {}
+        }
+        List<Method> matches = new ArrayList<>();
+        for (Method m : clazz.getDeclaredMethods()) {
+            if (m.isSynthetic() || m.isBridge() || Modifier.isStatic(m.getModifiers())) continue;
+            if (!Arrays.equals(m.getParameterTypes(), params)) continue;
+            if (returnType != null && !returnType.equals(m.getReturnType())) continue;
+            matches.add(m);
+        }
+        matches.sort((a, b) -> a.getName().compareTo(b.getName()));
+        if (matches.isEmpty()) {
+            throw new NoSuchMethodException(clazz.getName() + "#" + Arrays.toString(params));
+        }
+        if (matches.size() > 1 && !allowAmbiguousFallback) {
+            throw new NoSuchMethodException(clazz.getName() + " ambiguous " + Arrays.toString(params));
+        }
+        Method m = matches.get(0);
+        m.setAccessible(true);
+        return m;
+    }
+
+    private void resolvePresenterListMethods(Class<?> presenterClass) throws NoSuchMethodException {
+        presenterGetListMethod = findNamedListMethod(presenterClass, "c");
+        presenterBuildListMethod = findNamedListMethod(presenterClass, "d");
+        if (presenterGetListMethod != null && presenterBuildListMethod != null
+                && presenterGetListMethod.equals(presenterBuildListMethod)) {
+            presenterBuildListMethod = null;
+        }
+        if (presenterGetListMethod != null && presenterBuildListMethod != null) return;
+
+        List<Method> candidates = new ArrayList<>();
+        for (Method m : presenterClass.getDeclaredMethods()) {
+            if (m.isSynthetic() || m.isBridge() || Modifier.isStatic(m.getModifiers())) continue;
+            if (m.getParameterTypes().length == 0 && m.getReturnType() == List.class) {
                 m.setAccessible(true);
-                return m;
-            } catch (NoSuchMethodException ignored) {
+                candidates.add(m);
             }
         }
+        candidates.sort((a, b) -> a.getName().compareTo(b.getName()));
+        if (presenterGetListMethod == null && !candidates.isEmpty()) {
+            presenterGetListMethod = candidates.get(0);
+        }
+        if (presenterBuildListMethod == null) {
+            for (Method m : candidates) {
+                if (!m.equals(presenterGetListMethod)) {
+                    presenterBuildListMethod = m;
+                    break;
+                }
+            }
+        }
+        if (presenterBuildListMethod == null) presenterBuildListMethod = presenterGetListMethod;
+        if (presenterGetListMethod == null || presenterBuildListMethod == null) {
+            throw new NoSuchMethodException(presenterClass.getName() + " List methods");
+        }
+    }
+
+    private static Method findNamedListMethod(Class<?> clazz, String name) {
+        try {
+            Method m = clazz.getDeclaredMethod(name);
+            if (m.getReturnType() == List.class) {
+                m.setAccessible(true);
+                return m;
+            }
+        } catch (NoSuchMethodException ignored) {}
         return null;
     }
 
-    private Field findFieldByType(Class<?> clazz, Class<?> targetType) {
+    private static Field requireFieldByType(Class<?> clazz, Class<?> targetType, String label)
+            throws NoSuchFieldException {
         for (Field f : clazz.getDeclaredFields()) {
-            if (f.getType() == targetType) {
+            if (!Modifier.isStatic(f.getModifiers()) && f.getType() == targetType) {
                 f.setAccessible(true);
                 return f;
             }
         }
-        return null;
+        throw new NoSuchFieldException(clazz.getName() + " field " + label + ":" + targetType.getSimpleName());
+    }
+
+    private static Field findFieldByPreferredNameOrType(Class<?> clazz, String preferredName, Class<?> type)
+            throws NoSuchFieldException {
+        try {
+            Field f = clazz.getDeclaredField(preferredName);
+            if (!Modifier.isStatic(f.getModifiers()) && f.getType() == type) {
+                f.setAccessible(true);
+                return f;
+            }
+        } catch (NoSuchFieldException ignored) {}
+        for (Field f : clazz.getDeclaredFields()) {
+            if (!Modifier.isStatic(f.getModifiers()) && f.getType() == type) {
+                f.setAccessible(true);
+                return f;
+            }
+        }
+        throw new NoSuchFieldException(clazz.getName() + " field " + preferredName + ":" + type.getSimpleName());
     }
 
     private Context getContextFromPresenter(Object presenter) {
@@ -398,15 +495,16 @@ public final class WindowStyleMoodCubeHook {
     }
 
     private void syncCustomPanelItems(Object panel) {
+        if (cleanedUp) return;
         try {
             if (panelPresenterField == null || panelAdapterField == null || panelGridField == null) return;
+            if (presenterBuildListMethod == null || adapterSetListMethod == null) return;
             Object presenter = panelPresenterField.get(panel);
             Object adapter = panelAdapterField.get(panel);
             Object gridObj = panelGridField.get(panel);
             if (presenter == null || adapter == null || !(gridObj instanceof ViewGroup)) return;
 
-            Method buildList = presenter.getClass().getDeclaredMethod("d");
-            Object listObj = buildList.invoke(presenter);
+            Object listObj = presenterBuildListMethod.invoke(presenter);
             if (!(listObj instanceof List)) return;
             List list = (List) listObj;
 
@@ -423,8 +521,7 @@ public final class WindowStyleMoodCubeHook {
 
             ViewGroup grid = (ViewGroup) gridObj;
             if (grid.getChildCount() != list.size()) {
-                Method setList = adapter.getClass().getDeclaredMethod("k", List.class);
-                setList.invoke(adapter, list);
+                adapterSetListMethod.invoke(adapter, list);
                 Method setAdapter = grid.getClass().getDeclaredMethod("setAdapter", adapter.getClass());
                 setAdapter.invoke(grid, adapter);
             } else {
