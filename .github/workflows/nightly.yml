@@ -65,7 +65,6 @@ jobs:
           fi
 
           APK_NAME="OriginHooks-nightly-${DATE_STR}-${SHORT_SHA}.apk"
-          ALIAS_APK_NAME="OriginHooks-nightly.apk"
 
           echo "skip=${SKIP}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
@@ -74,7 +73,6 @@ jobs:
           echo "date_str=${DATE_STR}" >> "$GITHUB_OUTPUT"
           echo "datetime_vn=${DATETIME_VN}" >> "$GITHUB_OUTPUT"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
-          echo "alias_apk_name=${ALIAS_APK_NAME}" >> "$GITHUB_OUTPUT"
           echo "Resolved: v${VERSION_NAME} (b${VERSION_CODE}) @ ${SHORT_SHA}, skip=${SKIP}"
 
       - name: Run OriginHooks PR hygiene check
@@ -127,7 +125,6 @@ jobs:
             --stacktrace
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/${{ steps.meta.outputs.apk_name }}"
-          cp app/build/outputs/apk/release/app-release.apk "dist/${{ steps.meta.outputs.alias_apk_name }}"
           (cd dist && sha256sum "${{ steps.meta.outputs.apk_name }}" > "${{ steps.meta.outputs.apk_name }}.sha256")
           ls -lh dist/
 
@@ -154,7 +151,6 @@ jobs:
           VERSION_NAME: ${{ steps.meta.outputs.version_name }}
           VERSION_CODE: ${{ steps.meta.outputs.version_code }}
           APK_NAME: ${{ steps.meta.outputs.apk_name }}
-          ALIAS_APK_NAME: ${{ steps.meta.outputs.alias_apk_name }}
         run: |
           LAST_STABLE_TAG=$(git tag --list 'v*' --sort=-v:refname | head -n 1 || true)
           if [ -n "$LAST_STABLE_TAG" ]; then
@@ -192,7 +188,7 @@ jobs:
             # Remove older dated nightly APKs/sha256 before uploading the fresh build
             OLD_ASSETS=$(gh release view nightly --json assets -q '.assets[].name' || true)
             for asset in $OLD_ASSETS; do
-              if [ "$asset" != "$APK_NAME" ] && [ "$asset" != "$ALIAS_APK_NAME" ] && [ "$asset" != "${APK_NAME}.sha256" ]; then
+              if [ "$asset" != "$APK_NAME" ] && [ "$asset" != "${APK_NAME}.sha256" ]; then
                 gh release delete-asset nightly "$asset" --yes || true
               fi
             done
@@ -202,13 +198,11 @@ jobs:
               --prerelease
             gh release upload nightly \
               "dist/${APK_NAME}" \
-              "dist/${ALIAS_APK_NAME}" \
               "dist/${APK_NAME}.sha256" \
               --clobber
           else
             gh release create nightly \
               "dist/${APK_NAME}" \
-              "dist/${ALIAS_APK_NAME}" \
               "dist/${APK_NAME}.sha256" \
               --title "OriginHooks Nightly (${DATE_STR} · ${SHORT_SHA})" \
               --notes-file nightly_notes.md \

@@ -996,11 +996,14 @@ private fun MaterialHomeTab(
         val newRelease = state.updateAvailable
         if (newRelease != null) {
             item(key = "m3_home_update") {
+                val dlPct = state.updateDownloadProgress
                 NovaTonalCard(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = { actions.onOpenUrl(newRelease.htmlUrl) },
+                    onClick = {
+                        if (dlPct == null) actions.onDownloadAndInstallUpdate(newRelease)
+                    },
                 ) {
                     Row(
                         modifier = Modifier
@@ -1031,7 +1034,11 @@ private fun MaterialHomeTab(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = strings.updateBannerTapHint,
+                                text = when {
+                                    dlPct != null -> "${strings.updateDownloadingPrefix}... $dlPct%"
+                                    state.hasDownloadedUpdateApk -> strings.updateInstallNowBtn
+                                    else -> strings.updateBannerTapHint
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
                             )
@@ -2339,8 +2346,10 @@ private fun MaterialSettingsTab(
 
     val rel = state.updateAvailable
     if (showUpdateDialog && rel != null) {
+        val dlPct = state.updateDownloadProgress
+        val isDownloading = dlPct != null
         AlertDialog(
-            onDismissRequest = { showUpdateDialog = false },
+            onDismissRequest = { if (!isDownloading) showUpdateDialog = false },
             shape = RoundedCornerShape(28.dp),
             containerColor = if (LocalCustomTextColor.current != null) {
                 MaterialTheme.colorScheme.background.copy(alpha = 1f)
@@ -2367,21 +2376,46 @@ private fun MaterialSettingsTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (dlPct != null) {
+                        Text(
+                            text = "${strings.updateDownloadingPrefix}... $dlPct%",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { (dlPct / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showUpdateDialog = false }) {
-                    Text(strings.cancel)
+                TextButton(
+                    onClick = {
+                        if (isDownloading) {
+                            showUpdateDialog = false
+                            actions.onOpenUrl(rel.apkDownloadUrl ?: rel.htmlUrl)
+                        } else {
+                            showUpdateDialog = false
+                        }
+                    },
+                ) {
+                    Text(if (isDownloading) strings.updateOpenBrowserBtn else strings.cancel)
                 }
             },
             confirmButton = {
                 Button(
-                    onClick = {
-                        showUpdateDialog = false
-                        actions.onOpenUrl(rel.apkDownloadUrl ?: rel.htmlUrl)
-                    },
+                    enabled = !isDownloading,
+                    onClick = { actions.onDownloadAndInstallUpdate(rel) },
                 ) {
-                    Text(if (rel.viaProxy) strings.updateDownloadProxyBtn else strings.updateDownloadBtn)
+                    Text(
+                        when {
+                            dlPct != null -> "$dlPct%"
+                            state.hasDownloadedUpdateApk -> strings.updateInstallNowBtn
+                            rel.viaProxy -> strings.updateDownloadProxyBtn
+                            else -> strings.updateDownloadBtn
+                        },
+                    )
                 }
             },
         )

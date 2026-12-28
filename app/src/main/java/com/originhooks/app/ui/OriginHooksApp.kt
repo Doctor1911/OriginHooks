@@ -74,6 +74,8 @@ data class OriginHooksUiState(
     val updateAvailable: ReleaseInfo?,
     val isCheckingUpdate: Boolean,
     val updateStatusMessage: String?,
+    val updateDownloadProgress: Int? = null,
+    val hasDownloadedUpdateApk: Boolean = false,
     val autoEnableShowTouchesOnBoot: Boolean,
     val otaBlockSpaceNotif: Boolean,
     val otaBlockDeviceNotif: Boolean,
@@ -169,6 +171,7 @@ data class OriginHooksActions(
     val onImportThemePackage: () -> Unit,
     val onResetTheme: () -> Unit,
     val onCheckUpdates: () -> Unit,
+    val onDownloadAndInstallUpdate: (ReleaseInfo) -> Unit = {},
     val onOpenUrl: (String) -> Unit,
     val onRequestBackupExport: () -> Unit,
     val onRequestBackupImport: () -> Unit,
@@ -187,6 +190,9 @@ fun OriginHooksApp() {
     var updateAvailable by remember { mutableStateOf<ReleaseInfo?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateStatusMessage by remember { mutableStateOf<String?>(null) }
+    var updateDownloadProgress by remember { mutableStateOf<Int?>(null) }
+    var downloadedUpdateTag by remember { mutableStateOf<String?>(null) }
+    var downloadedUpdateFile by remember { mutableStateOf<java.io.File?>(null) }
     var pendingRestorePreview by remember { mutableStateOf<BackupPreview?>(null) }
     var settings by remember { mutableStateOf(HookPreferences.loadUiSettings(context)) }
     var seenBadgeFeatureIds by remember { mutableStateOf(HookPreferences.loadSeenBadgeFeatureIds(context)) }
@@ -767,6 +773,10 @@ fun OriginHooksApp() {
         updateAvailable = updateAvailable,
         isCheckingUpdate = isCheckingUpdate,
         updateStatusMessage = updateStatusMessage,
+        updateDownloadProgress = updateDownloadProgress,
+        hasDownloadedUpdateApk = updateAvailable != null &&
+            downloadedUpdateTag == updateAvailable?.tagName &&
+            downloadedUpdateFile?.isFile == true,
         autoEnableShowTouchesOnBoot = autoEnableOnBoot,
         otaBlockSpaceNotif = otaBlockSpaceNotif,
         otaBlockDeviceNotif = otaBlockDeviceNotif,
@@ -1051,6 +1061,8 @@ fun OriginHooksApp() {
             settings = settings.copy(updateChannel = channel)
             updateAvailable = null
             updateStatusMessage = null
+            downloadedUpdateTag = null
+            downloadedUpdateFile = null
         },
         onChangeUseGhProxy = { enabled ->
             HookPreferences.saveUseGhProxy(context, enabled)
@@ -1191,6 +1203,56 @@ fun OriginHooksApp() {
             Toast.makeText(context, strings.themeStudioResetDoneToast, Toast.LENGTH_SHORT).show()
         },
         onCheckUpdates = { runUpdateCheck(manual = true) },
+        onDownloadAndInstallUpdate = { rel ->
+            if (updateDownloadProgress != null) {
+                // Already downloading
+            } else if (downloadedUpdateTag == rel.tagName && downloadedUpdateFile?.isFile == true) {
+                val launched = runCatching {
+                    UpdateChecker.launchApkInstaller(context, downloadedUpdateFile!!)
+                }.getOrDefault(false)
+                if (!launched) {
+                    Toast.makeText(context, strings.updateGrantInstallPermToast, Toast.LENGTH_LONG).show()
+                }
+            } else if (rel.apkDownloadUrl == null && rel.directApkDownloadUrl == null) {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rel.htmlUrl)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                }
+            } else {
+                updateDownloadProgress = 0
+                coroutineScope.launch {
+                    val result = UpdateChecker.downloadApkToCache(
+                        context = context,
+                        release = rel,
+                        preferGhProxy = settings.useGhProxy,
+                        onProgress = { pct ->
+                            coroutineScope.launch { updateDownloadProgress = pct }
+                        },
+                    )
+                    updateDownloadProgress = null
+                    if (result.isSuccess) {
+                        val file = result.getOrThrow()
+                        downloadedUpdateTag = rel.tagName
+                        downloadedUpdateFile = file
+                        val launched = runCatching {
+                            UpdateChecker.launchApkInstaller(context, file)
+                        }.getOrDefault(false)
+                        if (!launched) {
+                            Toast.makeText(context, strings.updateGrantInstallPermToast, Toast.LENGTH_LONG).show()
+                        }
+                    } else {
+                        val reason = result.exceptionOrNull()?.message ?: "unknown"
+                        Toast.makeText(
+                            context,
+                            "${strings.updateDownloadFailedToast}: $reason",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }
+        },
         onOpenUrl = { url ->
             runCatching {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {

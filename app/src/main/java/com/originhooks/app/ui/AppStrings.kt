@@ -1894,6 +1894,11 @@ interface AppStrings {
     val updateGhProxyDesc: String get() = "Route update checks and APK downloads through gh-proxy mirror for faster access (auto-fallback if GitHub is unreachable)."
     val updateDownloadProxyBtn: String get() = "Download (gh-proxy)"
     val updateViaProxyHint: String get() = "Downloading via gh-proxy mirror"
+    val updateDownloadingPrefix: String get() = "Downloading"
+    val updateInstallNowBtn: String get() = "Install APK"
+    val updateGrantInstallPermToast: String get() = "Allow OriginHooks to install unknown apps, then tap Install again"
+    val updateDownloadFailedToast: String get() = "Update download failed"
+    val updateOpenBrowserBtn: String get() = "Browser"
 }
 
 object VietnameseStrings : AppStrings {
@@ -3729,6 +3734,11 @@ object VietnameseStrings : AppStrings {
     override val updateGhProxyDesc = "Tải APK và kiểm tra cập nhật qua máy chủ tăng tốc gh-proxy (tự động dự phòng khi mạng chậm hoặc không vào được GitHub)."
     override val updateDownloadProxyBtn = "Tải (gh-proxy)"
     override val updateViaProxyHint = "Đang tải qua máy chủ tăng tốc gh-proxy"
+    override val updateDownloadingPrefix = "Đang tải"
+    override val updateInstallNowBtn = "Cài đặt ngay"
+    override val updateGrantInstallPermToast = "Hãy cấp quyền cài ứng dụng không rõ nguồn gốc cho OriginHooks rồi bấm Cài đặt lại"
+    override val updateDownloadFailedToast = "Tải bản cập nhật thất bại"
+    override val updateOpenBrowserBtn = "Trình duyệt"
 }
 
 object EnglishStrings : AppStrings {

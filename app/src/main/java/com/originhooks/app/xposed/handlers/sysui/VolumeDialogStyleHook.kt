@@ -330,6 +330,7 @@ class VolumeDialogStyleHook(
 
             if (aospDialogRef?.get() == null && aospLazyRef?.get() == null) {
                 val sysUiComp = readField(app, "mSysUIComponent")
+                    ?: readField(app, "mInitializer")?.let { readField(it, "mSysUIComponent") }
                 if (sysUiComp != null) {
                     discoverAospProviderFromComponent(sysUiComp, comp)
                 }
@@ -346,8 +347,11 @@ class VolumeDialogStyleHook(
     }
 
     private fun discoverAospProviderFromComponent(sysUiComp: Any, volumeComp: Any) {
-        // 1. Check DumpManager dumpables for an existing VolumeDialogImpl instance
+        // 1. Check DumpManager dumpables for an existing VolumeDialogImpl instance and
+        //    scan Dagger providers (`provideVolumeDialogProvider` on OS 5/6, `volumeDialogProvider`
+        //    on OS 5/6/7) so live toggle works immediately without restarting SystemUI.
         var dumpManager: Any? = null
+        var fallbackProvider: Any? = null
         var c: Class<*>? = sysUiComp.javaClass
         while (c != null && c != Any::class.java) {
             for (f in c.declaredFields) {
@@ -359,18 +363,26 @@ class VolumeDialogStyleHook(
                         dumpManager = resolveProviderIfNeeded(v)
                     }
                 }
-                if (aospLazyRef?.get() == null &&
-                    fn.contains("volumedialogimpl") &&
-                    fn.contains("provider")
-                ) {
-                    f.isAccessible = true
-                    val prov = runCatching { f.get(sysUiComp) }.getOrNull()
-                    if (prov != null && prov.javaClass.methods.any { it.name == "get" && it.parameterCount == 0 }) {
-                        aospLazyRef = WeakReference(prov)
+                if (aospLazyRef?.get() == null && fn.contains("provider")) {
+                    val isExact = fn == "providevolumedialogprovider" || fn == "volumedialogprovider"
+                    val isFallback = fn.contains("volumedialogimpl")
+                    if (isExact || (isFallback && fallbackProvider == null)) {
+                        f.isAccessible = true
+                        val prov = runCatching { f.get(sysUiComp) }.getOrNull()
+                        if (prov != null && prov.javaClass.methods.any { it.name == "get" && it.parameterCount == 0 }) {
+                            if (isExact) {
+                                aospLazyRef = WeakReference(prov)
+                            } else {
+                                fallbackProvider = prov
+                            }
+                        }
                     }
                 }
             }
             c = c.superclass
+        }
+        if (aospLazyRef?.get() == null && fallbackProvider != null) {
+            aospLazyRef = WeakReference(fallbackProvider)
         }
 
         if (aospDialogRef?.get() == null && dumpManager != null) {

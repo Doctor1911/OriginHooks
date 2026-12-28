@@ -1428,15 +1428,18 @@ private fun MiuixHomeTab(
             }
         }
 
-        // 2. GitHub Update Banner (replaces Granted Scopes card — shown when a new release is on GitHub; tap to open)
+        // 2. GitHub Update Banner (replaces Granted Scopes card — shown when a new release is on GitHub; tap to download & install)
         val newRelease = state.updateAvailable
         if (newRelease != null) {
             item(key = "home_github_update") {
+                val dlPct = state.updateDownloadProgress
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { actions.onOpenUrl(newRelease.htmlUrl) }
+                            .clickable(enabled = dlPct == null) {
+                                actions.onDownloadAndInstallUpdate(newRelease)
+                            }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1464,7 +1467,11 @@ private fun MiuixHomeTab(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = strings.updateBannerTapHint,
+                                text = when {
+                                    dlPct != null -> "${strings.updateDownloadingPrefix}... $dlPct%"
+                                    state.hasDownloadedUpdateApk -> strings.updateInstallNowBtn
+                                    else -> strings.updateBannerTapHint
+                                },
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
@@ -1567,14 +1574,18 @@ private fun MiuixHomeTab(
 @Composable
 private fun UpdateReleaseDialog(
     release: ReleaseInfo,
-    onDownload: (String) -> Unit,
+    downloadProgress: Int?,
+    hasDownloadedApk: Boolean,
+    onDownloadAndInstall: () -> Unit,
+    onOpenBrowser: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalAppStrings.current
+    val isDownloading = downloadProgress != null
     OverlayDialog(
         title = "${strings.updateAvailablePrefix} ${release.tagName}",
         show = true,
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isDownloading) onDismiss() },
     ) {
         Text(
             text = release.title,
@@ -1590,20 +1601,41 @@ private fun UpdateReleaseDialog(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
+        if (downloadProgress != null) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "${strings.updateDownloadingPrefix}... $downloadProgress%",
+                style = MiuixTheme.textStyles.body2,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.primary,
+            )
+        }
         Spacer(Modifier.height(16.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             TextButton(
-                text = strings.cancel,
-                onClick = onDismiss,
+                text = if (isDownloading) strings.updateOpenBrowserBtn else strings.cancel,
+                onClick = {
+                    if (isDownloading) {
+                        onOpenBrowser(release.apkDownloadUrl ?: release.htmlUrl)
+                    } else {
+                        onDismiss()
+                    }
+                },
                 colors = ButtonDefaults.textButtonColors(),
                 modifier = Modifier.weight(1f),
             )
             TextButton(
-                text = if (release.viaProxy) strings.updateDownloadProxyBtn else strings.updateDownloadBtn,
-                onClick = { onDownload(release.apkDownloadUrl ?: release.htmlUrl) },
+                text = when {
+                    downloadProgress != null -> "$downloadProgress%"
+                    hasDownloadedApk -> strings.updateInstallNowBtn
+                    release.viaProxy -> strings.updateDownloadProxyBtn
+                    else -> strings.updateDownloadBtn
+                },
+                enabled = !isDownloading,
+                onClick = onDownloadAndInstall,
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.weight(1f),
             )
@@ -2647,7 +2679,12 @@ private fun MiuixSettingsTab(
     if (showUpdateDialog && rel != null) {
         UpdateReleaseDialog(
             release = rel,
-            onDownload = { url ->
+            downloadProgress = state.updateDownloadProgress,
+            hasDownloadedApk = state.hasDownloadedUpdateApk,
+            onDownloadAndInstall = {
+                actions.onDownloadAndInstallUpdate(rel)
+            },
+            onOpenBrowser = { url ->
                 showUpdateDialog = false
                 actions.onOpenUrl(url)
             },

@@ -1,11 +1,19 @@
 package com.originhooks.app.data
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import com.originhooks.app.BuildConfig
 import com.originhooks.app.model.UpdateChannel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -65,6 +73,161 @@ object UpdateChecker {
             UpdateChannel.NIGHTLY -> checkNightlyUpdates(useGhProxy)
         }
     }
+
+    /**
+     * Downloads the release APK into `cacheDir/updates/` with automatic direct / gh-proxy fallback
+     * and ZIP/APK header validation, reporting 0..100 progress.
+     */
+    suspend fun downloadApkToCache(
+        context: Context,
+        release: ReleaseInfo,
+        preferGhProxy: Boolean,
+        onProgress: (Int) -> Unit,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        val rawDirect = release.directApkDownloadUrl ?: release.apkDownloadUrl
+            ?: return@withContext Result.failure(IllegalStateException("No APK URL"))
+        val candidates = buildDownloadCandidates(rawDirect, preferGhProxy)
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        // Clean up any older cached APKs before downloading
+        dir.listFiles()?.forEach { runCatching { it.delete() } }
+
+        val safeTag = release.tagName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "latest" }
+        val targetFile = File(dir, "OriginHooks-$safeTag.apk")
+        val partFile = File(dir, "OriginHooks-$safeTag.apk.part")
+
+        var lastError: Throwable? = null
+        for (candidateUrl in candidates) {
+            runCatching { partFile.delete() }
+            val attempt = runCatching {
+                streamApkWithRedirects(candidateUrl, partFile, onProgress)
+                if (partFile.length() < 100_000L || !hasZipMagicHeader(partFile)) {
+                    error("Downloaded file is not a valid APK")
+                }
+                if (targetFile.exists()) targetFile.delete()
+                if (!partFile.renameTo(targetFile)) {
+                    partFile.copyTo(targetFile, overwrite = true)
+                    partFile.delete()
+                }
+                targetFile
+            }
+            if (attempt.isSuccess) {
+                return@withContext attempt
+            }
+            lastError = attempt.exceptionOrNull()
+        }
+        runCatching { partFile.delete() }
+        Result.failure(lastError ?: IllegalStateException("Download failed"))
+    }
+
+    /**
+     * Launches Android's system PackageInstaller for [apkFile] via FileProvider.
+     * Returns `true` if the installer UI was launched, or `false` if the user must first grant
+     * "Install unknown apps" permission (in which case the system permission screen is opened).
+     */
+    fun launchApkInstaller(context: Context, apkFile: File): Boolean {
+        if (!apkFile.isFile || apkFile.length() <= 0L) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            val permIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { context.startActivity(permIntent) }
+            return false
+        }
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile,
+        )
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(installIntent)
+        return true
+    }
+
+    private fun buildDownloadCandidates(rawUrl: String, preferGhProxy: Boolean): List<String> {
+        val cleanDirect = GH_PROXY_MIRRORS.fold(rawUrl.trim()) { acc, mirror ->
+            if (acc.startsWith(mirror, ignoreCase = true)) acc.removePrefix(mirror) else acc
+        }
+        val proxied = GH_PROXY_MIRRORS.map { proxifyUrl(cleanDirect, it) }
+        return if (preferGhProxy) {
+            (proxied + cleanDirect).distinct()
+        } else {
+            (listOf(cleanDirect) + proxied).distinct()
+        }
+    }
+
+    private fun streamApkWithRedirects(
+        startUrl: String,
+        destFile: File,
+        onProgress: (Int) -> Unit,
+    ) {
+        var currentUrl = startUrl
+        var conn: HttpURLConnection? = null
+        try {
+            var redirects = 0
+            while (redirects < 6) {
+                conn?.disconnect()
+                conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    instanceFollowRedirects = false
+                    connectTimeout = 15_000
+                    readTimeout = 30_000
+                    setRequestProperty("User-Agent", "OriginHooks/${BuildConfig.VERSION_NAME}")
+                }
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location").orEmpty().trim()
+                    if (loc.isEmpty()) error("HTTP $code without Location")
+                    currentUrl = if (loc.startsWith("http", ignoreCase = true)) loc else URL(URL(currentUrl), loc).toString()
+                    redirects++
+                    continue
+                }
+                if (code !in 200..299) error("HTTP $code")
+                val total = conn.contentLengthLong
+                onProgress(0)
+                conn.inputStream.use { input ->
+                    FileOutputStream(destFile).use { output ->
+                        val buf = ByteArray(16_384)
+                        var downloaded = 0L
+                        var lastPct = -1
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read < 0) break
+                            output.write(buf, 0, read)
+                            downloaded += read
+                            if (total > 0L) {
+                                val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                                if (pct != lastPct) {
+                                    lastPct = pct
+                                    onProgress(pct)
+                                }
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+                onProgress(100)
+                return
+            }
+            error("Too many redirects")
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+    }
+
+    private fun hasZipMagicHeader(file: File): Boolean = runCatching {
+        file.inputStream().use { ins ->
+            val hdr = ByteArray(4)
+            ins.read(hdr) == 4 && hdr[0] == 0x50.toByte() && hdr[1] == 0x4B.toByte() &&
+                hdr[2] == 0x03.toByte() && hdr[3] == 0x04.toByte()
+        }
+    }.getOrDefault(false)
 
     private fun checkStableUpdates(useGhProxy: Boolean): UpdateCheckResult {
         val apiResult = fetchStableFromApi(useGhProxy)
@@ -254,8 +417,8 @@ object UpdateChecker {
                 val apkMatch = NIGHTLY_APK_SHA_REGEX.find(body)
                 val sha = COMMIT_MARKER_REGEX.find(body)?.groupValues?.getOrNull(1)
                     ?: apkMatch?.groupValues?.getOrNull(1)
-                val apkName = apkMatch?.value ?: "OriginHooks-nightly.apk"
-                val directApk = "$REPO_URL/releases/download/nightly/$apkName"
+                val apkName = apkMatch?.value
+                val directApk = apkName?.let { "$REPO_URL/releases/download/nightly/$it" }
                 val applyProxy = useGhProxy || mirror != null
                 val proxyBase = mirror ?: DEFAULT_GH_PROXY
                 val info = ReleaseInfo(
@@ -263,11 +426,11 @@ object UpdateChecker {
                     title = if (!sha.isNullOrBlank()) "OriginHooks Nightly ($sha)" else "OriginHooks Nightly",
                     isPrerelease = true,
                     htmlUrl = NIGHTLY_WEB_URL,
-                    apkDownloadUrl = if (applyProxy) proxifyUrl(directApk, proxyBase) else directApk,
+                    apkDownloadUrl = directApk?.let { if (applyProxy) proxifyUrl(it, proxyBase) else it },
                     notes = "",
                     directApkDownloadUrl = directApk,
                     commitSha = sha,
-                    viaProxy = applyProxy,
+                    viaProxy = applyProxy && directApk != null,
                 )
                 return evaluateNightlyResult(info)
             } catch (_: Throwable) {
