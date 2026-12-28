@@ -1,13 +1,6 @@
 name: Nightly Build (dev)
 
 on:
-  push:
-    branches: [dev]
-    paths-ignore:
-      - '*.md'
-      - 'docs/**'
-      - 'screenshots/**'
-      - 'LICENSE'
   schedule:
     # Daily at 17:00 UTC (00:00 Vietnam time) — skipped automatically if HEAD matches current nightly
     - cron: '0 17 * * *'
@@ -23,7 +16,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: nightly-${{ github.ref }}
+  group: nightly-dev
   cancel-in-progress: true
 
 jobs:
