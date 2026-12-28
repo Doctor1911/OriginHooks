@@ -1,0 +1,269 @@
+name: Nightly Build (dev)
+
+on:
+  schedule:
+    # Daily at 17:00 UTC (00:00 Vietnam time) — skipped automatically if HEAD matches current nightly
+    - cron: '0 17 * * *'
+  workflow_dispatch:
+    inputs:
+      send_telegram:
+        description: 'Send signed Nightly APK to Telegram group (requires TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID secrets)'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly-dev
+  cancel-in-progress: true
+
+jobs:
+  nightly:
+    name: Build & Publish Nightly APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Resolve Nightly metadata & check skip condition
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION_CODE=$(grep -m1 -E 'versionCode\s*=' app/build.gradle.kts | sed -E 's/.*=\s*([0-9]+).*/\1/')
+          VERSION_NAME=$(grep -m1 -E 'versionName\s*=' app/build.gradle.kts | sed -E 's/.*=\s*"([^"]+)".*/\1/')
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          DATE_STR=$(TZ='Asia/Ho_Chi_Minh' date +%Y%m%d)
+          DATETIME_VN=$(TZ='Asia/Ho_Chi_Minh' date '+%Y-%m-%d %H:%M ICT')
+
+          if [ -z "$VERSION_CODE" ] || [ -z "$VERSION_NAME" ] || [ -z "$SHORT_SHA" ]; then
+            echo "::error::Failed to resolve build metadata"
+            exit 1
+          fi
+
+          SKIP="false"
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            PREV_BODY=$(gh release view nightly --json body -q '.body' 2>/dev/null || true)
+            if echo "$PREV_BODY" | grep -q "commit: ${SHORT_SHA}"; then
+              echo "Nightly release already matches HEAD (${SHORT_SHA}); skipping scheduled build."
+              SKIP="true"
+            fi
+          fi
+
+          APK_NAME="OriginHooks-nightly-${DATE_STR}-${SHORT_SHA}.apk"
+
+          echo "skip=${SKIP}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "date_str=${DATE_STR}" >> "$GITHUB_OUTPUT"
+          echo "datetime_vn=${DATETIME_VN}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Resolved: v${VERSION_NAME} (b${VERSION_CODE}) @ ${SHORT_SHA}, skip=${SKIP}"
+
+      - name: Run OriginHooks PR hygiene check
+        if: steps.meta.outputs.skip != 'true'
+        run: python3 scripts/check_pr.py
+
+      - name: Set up JDK 21
+        if: steps.meta.outputs.skip != 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        if: steps.meta.outputs.skip != 'true'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Accept Android SDK licenses
+        if: steps.meta.outputs.skip != 'true'
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+
+      - name: Prepare release signing keystore
+        if: steps.meta.outputs.skip != 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::warning::Signing secrets missing — building unsigned/debug-signed APK."
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > release-keystore.jks
+          cat > keystore.properties <<EOF
+          storeFile=release-keystore.jks
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+
+      - name: Run Detekt & Build signed Nightly APK
+        if: steps.meta.outputs.skip != 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:detekt :app:assembleRelease \
+            -Poriginhooks.nightly=true \
+            -Poriginhooks.gitSha=${{ steps.meta.outputs.short_sha }} \
+            --stacktrace
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/${{ steps.meta.outputs.apk_name }}"
+          (cd dist && sha256sum "${{ steps.meta.outputs.apk_name }}" > "${{ steps.meta.outputs.apk_name }}.sha256")
+          ls -lh dist/
+
+      - name: Cleanup keystore files
+        if: always()
+        run: rm -f release-keystore.jks keystore.properties
+
+      - name: Upload Nightly APK artifact
+        if: steps.meta.outputs.skip != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: OriginHooks-nightly-${{ steps.meta.outputs.short_sha }}
+          path: dist/*
+          retention-days: 7
+
+      - name: Build changelog & publish rolling Nightly pre-release
+        if: steps.meta.outputs.skip != 'true'
+        id: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          DATE_STR: ${{ steps.meta.outputs.date_str }}
+          DATETIME_VN: ${{ steps.meta.outputs.datetime_vn }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
+        run: |
+          LAST_STABLE_TAG=$(git tag --list 'v*' --sort=-v:refname | head -n 1 || true)
+          if [ -n "$LAST_STABLE_TAG" ]; then
+            COMMITS=$(git log "${LAST_STABLE_TAG}..HEAD" --no-merges --pretty=format:"- %h %s (%an)" -n 15)
+          else
+            COMMITS=$(git log -n 15 --no-merges --pretty=format:"- %h %s (%an)")
+          fi
+          if [ -z "$COMMITS" ]; then
+            COMMITS="- ${SHORT_SHA} $(git log -1 --pretty=%s)"
+          fi
+
+          DIRECT_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/nightly/${APK_NAME}"
+          PROXY_URL="https://gh-proxy.org/${DIRECT_URL}"
+
+          cat > nightly_notes.md <<EOF
+          ## OriginHooks Nightly (\`${DATE_STR}\` · \`${SHORT_SHA}\`)
+
+          > ⚠️ **Rolling development build from \`dev\`** — signed with the official release key so you can install directly over Stable (LSPosed Hot Reload compatible).
+
+          - **Base version:** v${VERSION_NAME} (b${VERSION_CODE})
+          - **commit:** ${SHORT_SHA}
+          - **Built at:** ${DATETIME_VN}
+          - **Direct APK:** [${APK_NAME}](${DIRECT_URL})
+          - **Fast Mirror (gh-proxy):** [${APK_NAME}](${PROXY_URL})
+
+          ### Recent changes (${LAST_STABLE_TAG:-start}..${SHORT_SHA})
+          ${COMMITS}
+          EOF
+
+          # Point the rolling `nightly` tag to current dev HEAD
+          git tag -f nightly HEAD
+          git push -f origin refs/tags/nightly
+
+          if gh release view nightly >/dev/null 2>&1; then
+            # Remove older dated nightly APKs/sha256 before uploading the fresh build
+            OLD_ASSETS=$(gh release view nightly --json assets -q '.assets[].name' || true)
+            for asset in $OLD_ASSETS; do
+              if [ "$asset" != "$APK_NAME" ] && [ "$asset" != "${APK_NAME}.sha256" ]; then
+                gh release delete-asset nightly "$asset" --yes || true
+              fi
+            done
+            gh release edit nightly \
+              --title "OriginHooks Nightly (${DATE_STR} · ${SHORT_SHA})" \
+              --notes-file nightly_notes.md \
+              --prerelease
+            gh release upload nightly \
+              "dist/${APK_NAME}" \
+              "dist/${APK_NAME}.sha256" \
+              --clobber
+          else
+            gh release create nightly \
+              "dist/${APK_NAME}" \
+              "dist/${APK_NAME}.sha256" \
+              --title "OriginHooks Nightly (${DATE_STR} · ${SHORT_SHA})" \
+              --notes-file nightly_notes.md \
+              --prerelease
+          fi
+
+          {
+            echo "direct_url=${DIRECT_URL}"
+            echo "proxy_url=${PROXY_URL}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Send Nightly APK to Telegram
+        if: steps.meta.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || inputs.send_telegram)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_TOPIC_ID: ${{ secrets.TELEGRAM_TOPIC_ID }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          DATE_STR: ${{ steps.meta.outputs.date_str }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          APK_PATH: dist/${{ steps.meta.outputs.apk_name }}
+          DIRECT_URL: ${{ steps.publish.outputs.direct_url }}
+          PROXY_URL: ${{ steps.publish.outputs.proxy_url }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::notice::TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret not configured; skipping Telegram upload."
+            exit 0
+          fi
+
+          python3 - <<'PY'
+          import html, os, subprocess, sys, urllib.request
+
+          token = os.environ["TELEGRAM_BOT_TOKEN"]
+          chat_id = os.environ["TELEGRAM_CHAT_ID"]
+          topic_id = os.environ.get("TELEGRAM_TOPIC_ID", "").strip()
+          short_sha = os.environ["SHORT_SHA"]
+          date_str = os.environ["DATE_STR"]
+          ver = os.environ["VERSION_NAME"]
+          code = os.environ["VERSION_CODE"]
+          apk_path = os.environ["APK_PATH"]
+          direct_url = os.environ["DIRECT_URL"]
+          proxy_url = os.environ["PROXY_URL"]
+
+          commits_raw = subprocess.check_output(
+              ["git", "log", "-n", "5", "--no-merges", "--pretty=format:• %h %s"],
+              text=True,
+          ).strip()
+          commits_html = html.escape(commits_raw)
+
+          caption = (
+              f"<b>OriginHooks Nightly</b> <code>{date_str} · {short_sha}</code>\n"
+              f"Base: <code>v{html.escape(ver)} (b{html.escape(code)})</code>\n\n"
+              f"<b>Recent commits:</b>\n{commits_html}\n\n"
+              f"<a href=\"{html.escape(direct_url)}\">GitHub</a> · "
+              f"<a href=\"{html.escape(proxy_url)}\">gh-proxy</a>"
+          )[:1000]
+
+          cmd = [
+              "curl", "-fsS",
+              "--form-string", f"chat_id={chat_id}",
+              "-F", f"document=@{apk_path}",
+              "--form-string", "parse_mode=HTML",
+              "--form-string", f"caption={caption}",
+          ]
+          if topic_id:
+              cmd += ["--form-string", f"message_thread_id={topic_id}"]
+          cmd.append(f"https://api.telegram.org/bot{token}/sendDocument")
+          subprocess.check_call(cmd)
+          print("Sent Nightly APK to Telegram successfully.")
+          PY
