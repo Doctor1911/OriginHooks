@@ -269,13 +269,13 @@ jobs:
 
           cmd = [
               "curl", "-fsS",
-              "-F", f"chat_id={chat_id}",
+              "--form-string", f"chat_id={chat_id}",
               "-F", f"document=@{apk_path}",
-              "-F", "parse_mode=HTML",
-              "-F", f"caption={caption}",
+              "--form-string", "parse_mode=HTML",
+              "--form-string", f"caption={caption}",
           ]
           if topic_id:
-              cmd += ["-F", f"message_thread_id={topic_id}"]
+              cmd += ["--form-string", f"message_thread_id={topic_id}"]
           cmd.append(f"https://api.telegram.org/bot{token}/sendDocument")
           subprocess.check_call(cmd)
           print("Sent Nightly APK to Telegram successfully.")
