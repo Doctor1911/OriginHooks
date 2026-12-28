@@ -89,6 +89,7 @@ import com.originhooks.app.xposed.handlers.LsposedIslandHook
 import com.originhooks.app.xposed.handlers.MusicCoverFlipHook
 import com.originhooks.app.xposed.handlers.NotificationGapFixHook
 import com.originhooks.app.xposed.handlers.PowerMenuHook
+import com.originhooks.app.xposed.handlers.SettingsCaskScrollHook
 import com.originhooks.app.xposed.handlers.SettingsHomeEntryHook
 import com.originhooks.app.xposed.handlers.SoftRebootFrameworkHook
 import com.originhooks.app.xposed.handlers.SystemFontHook
@@ -207,6 +208,7 @@ class OriginHooksModule : XposedModule() {
     private var islandMusicWaveRealHook: IslandMusicWaveRealHook? = null
     private var safeMediaVolumeHook: SafeMediaVolumeUnlockHook? = null
     private var settingsHomeEntryHook: SettingsHomeEntryHook? = null
+    private var settingsCaskHook: SettingsCaskScrollHook? = null
     private var dualSimSignalStackHook: DualSimSignalStackHook? = null
     private var extinguishSystemHook: ExtinguishSystemHook? = null
     private var extinguishUiHook: ExtinguishUiHook? = null
@@ -293,6 +295,7 @@ class OriginHooksModule : XposedModule() {
         gameCubePanelTempsHook?.onRemotePrefsChanged(key)
         gameCubePerfStatsHook?.onRemotePrefsChanged(key)
         settingsHomeEntryHook?.onPrefsChanged(key)
+        settingsCaskHook?.onRemotePrefsChanged(key)
         dualSimSignalStackHook?.onPrefsChanged(key)
         extinguishSystemHook?.onRemotePrefsChanged(key)
         extinguishUiHook?.onRemotePrefsChanged(key)
@@ -528,6 +531,7 @@ class OriginHooksModule : XposedModule() {
         musicPlayPanelHook?.cleanupForHotReload()
         islandMusicWaveRealHook?.cleanupForHotReload()
         settingsHomeEntryHook?.cleanupForHotReload()
+        settingsCaskHook?.cleanupForHotReload()
         dualSimSignalStackHook?.cleanupForHotReload()
         extinguishSystemHook?.cleanupForHotReload()
         extinguishUiHook?.cleanupForHotReload()
@@ -1344,6 +1348,11 @@ class OriginHooksModule : XposedModule() {
                     val entryHook = SettingsHomeEntryHook(m) { ensureRemotePrefs() }
                     settingsHomeEntryHook = entryHook
                     entryHook.install(cl, appInfo)
+                }
+                runHookInstall(FeatureRegistry.FEATURE_SETTINGS_CASK_SCROLL) { m ->
+                    val caskHook = SettingsCaskScrollHook(m) { ensureRemotePrefs() }
+                    settingsCaskHook = caskHook
+                    caskHook.install(cl)
                 }
                 runWorkbenchHookInstall { m ->
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }

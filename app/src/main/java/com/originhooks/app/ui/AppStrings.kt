@@ -1891,6 +1891,10 @@ interface AppStrings {
     val featWindowStyleDesc: String get() = "Live window effects on the home screen and lock screen (snow, fireworks, sakura, aurora, rain, stars…) plus 4 season themes."
     val featWindowStyleLsposedHint: String get() = "Requires LSPosed • Scopes: OriginOS Launcher (com.bbk.launcher2), System UI (com.android.systemui) and optionally Mood Cube (com.vivo.moodcube)"
 
+    val featSettingsCaskTitle: String get() = "Settings Cask Scroll"
+    val featSettingsCaskDesc: String get() = "iPhone-style 3D scroll animation for Settings lists (14 styles, adjustable speed, intensity and curve)."
+    val featSettingsCaskLsposedHint: String get() = "Requires LSPosed • Scope: Settings (com.android.settings)"
+
     val updateChannelTitle: String get() = "Update Channel"
     val updateChannelDesc: String get() = "Stable receives official releases; Nightly tracks rolling builds from dev."
     val updateChannelStable: String get() = "Stable"
@@ -3736,6 +3740,10 @@ object VietnameseStrings : AppStrings {
     override val featWindowStyleDesc = "Hiệu ứng cửa sổ sống động trên màn hình chính và màn khóa (tuyết, pháo hoa, hoa anh đào, cực quang, mưa, sao…) kèm 4 chủ đề theo mùa."
     override val featWindowStyleLsposedHint = "Yêu cầu LSPosed • Phạm vi: Màn hình chính (com.bbk.launcher2), Giao diện hệ thống (com.android.systemui) và tùy chọn Khối tâm trạng (com.vivo.moodcube)"
 
+    override val featSettingsCaskTitle = "Cuộn Cài đặt (iPhone Cask)"
+    override val featSettingsCaskDesc = "Hiệu ứng cuộn danh sách Cài đặt kiểu iPhone 3D (14 kiểu, tùy chỉnh tốc độ, cường độ và đường cong)."
+    override val featSettingsCaskLsposedHint = "Yêu cầu LSPosed • Phạm vi: Cài đặt (com.android.settings)"
+
     override val updateChannelTitle = "Kênh cập nhật"
     override val updateChannelDesc = "Ổn định (Stable) nhận bản phát hành chính thức; Thử nghiệm (Nightly) nhận bản build tự động mới nhất từ nhánh dev."
     override val updateChannelStable = "Ổn định (Stable)"
@@ -4941,6 +4949,9 @@ object EnglishStrings : AppStrings {
     override val featSettingsHomeEntryTitle = "OriginHooks Entry in Settings"
     override val featSettingsHomeEntryDesc = "Injects an OriginHooks shortcut card at the top of the native System Settings home screen (OriginOS 5, 6 & 7)."
     override val featSettingsHomeEntryLsposedHint = "Requires LSPosed • Scope: Settings (com.android.settings)"
+    override val featSettingsCaskTitle = "Settings Cask Scroll"
+    override val featSettingsCaskDesc = "iPhone-style 3D scroll animation for Settings lists (14 styles, adjustable speed, intensity and curve)."
+    override val featSettingsCaskLsposedHint = "Requires LSPosed • Scope: Settings (com.android.settings)"
     override val featSignalStackTitle = "Dual-SIM Stacked Signal Bars"
     override val featSignalStackDesc = "Combines two SIM signal indicators into a compact native-style stacked icon with crisp 5G/4G badges that auto-hide when Island expands."
     override val featSignalStackLsposedHint = "Requires LSPosed • Scope: System UI (com.android.systemui)"
