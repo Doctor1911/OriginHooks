@@ -1887,6 +1887,10 @@ interface AppStrings {
     val ios26CcNoteTitle: String get() = "Works Standalone or with Freestyle"
     val ios26CcNoteDesc: String get() = "Applies iOS 26 4-column proportions, tile order, and top floating '+' & Power header. Pair with Freestyle Control Center to freely resize and rearrange every tile."
 
+    val featWindowStyleTitle: String get() = "Window Style Effects"
+    val featWindowStyleDesc: String get() = "Live window effects on the home screen and lock screen (snow, fireworks, sakura, aurora, rain, stars…) plus 4 season themes."
+    val featWindowStyleLsposedHint: String get() = "Requires LSPosed • Scopes: OriginOS Launcher (com.bbk.launcher2), System UI (com.android.systemui) and optionally Mood Cube (com.vivo.moodcube)"
+
     val updateChannelTitle: String get() = "Update Channel"
     val updateChannelDesc: String get() = "Stable receives official releases; Nightly tracks rolling builds from dev."
     val updateChannelStable: String get() = "Stable"
@@ -3727,6 +3731,10 @@ object VietnameseStrings : AppStrings {
     override val featIos26CcLsposedHint = "Bật phạm vi: Giao diện hệ thống (com.android.systemui)."
     override val ios26CcNoteTitle = "Dùng độc lập hoặc kết hợp Freestyle"
     override val ios26CcNoteDesc = "Áp dụng tỷ lệ lưới 4 cột kiểu iOS 26, sắp xếp ô chuẩn và thanh đầu '+' / Nguồn. Có thể bật kèm Trung tâm điều khiển Freestyle để tự do kéo đổi cỡ và sắp xếp mọi ô."
+
+    override val featWindowStyleTitle = "Hiệu ứng kiểu cửa sổ"
+    override val featWindowStyleDesc = "Hiệu ứng cửa sổ sống động trên màn hình chính và màn khóa (tuyết, pháo hoa, hoa anh đào, cực quang, mưa, sao…) kèm 4 chủ đề theo mùa."
+    override val featWindowStyleLsposedHint = "Yêu cầu LSPosed • Phạm vi: Màn hình chính (com.bbk.launcher2), Giao diện hệ thống (com.android.systemui) và tùy chọn Khối tâm trạng (com.vivo.moodcube)"
 
     override val updateChannelTitle = "Kênh cập nhật"
     override val updateChannelDesc = "Ổn định (Stable) nhận bản phát hành chính thức; Thử nghiệm (Nightly) nhận bản build tự động mới nhất từ nhánh dev."

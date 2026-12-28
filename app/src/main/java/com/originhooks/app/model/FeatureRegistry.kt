@@ -77,6 +77,7 @@ object FeatureRegistry {
     const val FEATURE_POP_OUT_BUTTONS = "pop_out_buttons"
     const val FEATURE_FREESTYLE_CONTROL_CENTER = "freestyle_control_center"
     const val FEATURE_IOS26_CONTROL_CENTER = "ios26_control_center"
+    const val FEATURE_WINDOW_STYLE_EFFECTS = "window_style_effects"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -98,6 +99,7 @@ object FeatureRegistry {
     const val PROC_VIVO_BIOMETRICS = "com.vivo.biometrics"
     const val PKG_VIVO_GAMECUBE = "com.vivo.gamecube"
     const val PKG_PACKAGE_INSTALLER = "com.android.packageinstaller"
+    const val PKG_VIVO_MOODCUBE = "com.vivo.moodcube"
 
     val features: List<HookFeature> = listOf(
         HookFeature(
@@ -917,6 +919,18 @@ object FeatureRegistry {
             titleProvider = { it.featIos26CcTitle },
             descriptionProvider = { it.featIos26CcDesc },
             lsposedInstructionProvider = { it.featIos26CcLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_WINDOW_STYLE_EFFECTS,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            titleProvider = { it.featWindowStyleTitle },
+            descriptionProvider = { it.featWindowStyleDesc },
+            lsposedInstructionProvider = { it.featWindowStyleLsposedHint },
         ),
     )
 
