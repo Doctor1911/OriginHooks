@@ -1,0 +1,17 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "🇻🇳 Bắt đầu nhanh cho người mới / Быстрый старт для новичков"
+    url: https://github.com/Doctor1911/OriginHooks/blob/dev/docs/BAT_DAU_NHANH.md
+    about: "Hướng dẫn đơn giản bằng tiếng Việt: cách nhận việc, dùng AI, mở PR và kiểm thử. / Простая инструкция: задачи, ИИ, PR, тестирование."
+  - name: "🇻🇳 Hướng dẫn làm việc với AI / Инструкция для ИИ-помощника"
+    url: https://github.com/Doctor1911/OriginHooks/blob/dev/docs/AI_WORKFLOW_VI.md
+    about: "Lời nhắc sẵn để dán cho AI và các bước sau khi AI làm xong."
+  - name: "Как помогать проекту / Contributing guide"
+    url: https://github.com/Doctor1911/OriginHooks/blob/dev/CONTRIBUTING.md
+    about: "Правила работы, как открыть Fork и Pull Request, как тестировать. / Quy tắc đóng góp, fork và pull request."
+  - name: "Матрица совместимости OriginOS 5/6/7"
+    url: https://github.com/Doctor1911/OriginHooks/blob/dev/docs/COMPATIBILITY.md
+    about: "Что уже поддерживается, что экспериментально и что требует проверки."
+  - name: "Quy tắc cho AI / Правила для ИИ-агентов (AGENTS.md)"
+    url: https://github.com/Doctor1911/OriginHooks/blob/dev/AGENTS.md
+    about: "Bắt buộc đọc trước khi giao việc cho AI."
