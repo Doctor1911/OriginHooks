@@ -133,7 +133,7 @@ Copy nguyên khung dưới đây dán cho Claude / Gemini / AntiGem / Codex / Cu
 
 ```text
 Trước khi viết hoặc sửa bất kỳ code nào trong repo OriginHooks, hãy đọc và tuân thủ nghiêm ngặt `CONTRIBUTING.md`:
-1. Repo gốc chính thức là `https://github.com/Doctor1911/OriginHooks`. Luôn tách nhánh mới (`feat/...` hoặc `fix/...`) từ nhánh `dev` mới nhất của repo gốc và mở PR về `Doctor1911/OriginHooks:dev` (KHÔNG làm tách rời trên fork cũ, KHÔNG push thẳng `main` hay `dev`). 1 PR = 1 task gọn gàng.
+1. Repo gốc chính thức là `https://github.com/Doctor1911/OriginHooks`. **BẮT BUỘC chạy `git fetch` và kéo nhánh `dev` mới nhất của repo gốc về TRƯỚC MỌI LẦN thêm tính năng hay sửa lỗi**, rồi tách nhánh mới (`feat/...` hoặc `fix/...`) từ `dev` mới nhất và mở PR về `Doctor1911/OriginHooks:dev` (KHÔNG code trên nhánh cũ, KHÔNG push thẳng `main` hay `dev`). 1 PR = 1 task gọn gàng.
 2. Chỉ sửa đúng phạm vi task; KHÔNG tự ý refactor, format lại, hay sửa code tính năng khác trong 5 file điểm nóng (`OriginHooksModule.kt`, `FeatureRegistry.kt`, `HookPreferences.kt`, `AppStrings.kt`, `MiuixShell.kt`).
 3. Mọi hook dùng `libxposed` API 102 + `ExceptionMode.PROTECTIVE`, bọc reflection trong `runCatching`, hỗ trợ đồng thời OriginOS 5 / 6 / 7 (không hardcode tên ProGuard của 1 bản ROM, dùng DexKit/resolver động cho `com.bbk.launcher2`).
 4. Mọi hook mới/sửa bắt buộc có `cleanupForHotReload()` và `onRemotePrefsChanged()` đầy đủ: dọn sạch Handler/Receiver/Overlay/View state, không cộng dồn khi cài đè APK (LSPosed Hot Reload), tắt công tắc phải khôi phục trạng thái gốc sạch sẽ.

@@ -5,10 +5,11 @@ Human-friendly Vietnamese onboarding guide: see `CONTRIBUTING.md`.
 
 ## 1. Repository & Branching Rules
 - **Official repository**: `https://github.com/Doctor1911/OriginHooks`
+- **MANDATORY — Pull latest `dev` BEFORE any feature or fix**: Before adding any feature, fixing a bug, or editing code, **ALWAYS fetch and pull the latest `Doctor1911/OriginHooks:dev` first** (`git fetch origin && git checkout -b <feat|fix>/<name> origin/dev`, or `git fetch upstream && git checkout -b <feat|fix>/<name> upstream/dev` if using a fork). Never start coding on an outdated local branch. If uncommitted local changes exist, inform the user before switching or rebasing.
 - **Branch model**:
-  - `main`: Stable release branch (protected — never push directly).
-  - `dev`: Shared integration branch — **all PRs must target `Doctor1911/OriginHooks:dev`**.
-- Always branch off the latest `dev` (`feat/<name>`, `fix/<name>`, `chore/<name>`). Keep each PR focused on **1 feature or 1 bugfix**.
+  - `main`: Stable release branch (protected — only `@Doctor1911` can merge/release).
+  - `dev`: Shared integration branch (protected — **all PRs must target `Doctor1911/OriginHooks:dev`** and require `@Doctor1911` review).
+- Keep each PR focused on **1 feature or 1 bugfix** (`feat/<name>`, `fix/<name>`, `chore/<name>`).
 - **Never** modify `versionCode` / `versionName` in `app/build.gradle.kts`, **never** assign release `FeatureBadge.NEW` / `FeatureBadge.FIX`, and **never** run `git commit`, `git push`, or create tags/releases unless explicitly asked by the user.
 
 ## 2. Protect High-Conflict Core Files
