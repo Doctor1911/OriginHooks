@@ -1,6 +1,7 @@
 package com.originhooks.app.xposed.handlers
 
 import android.os.Environment
+import android.os.SystemClock
 import java.io.File
 import java.util.Locale
 
@@ -36,8 +37,13 @@ object LocalMlrc {
         val baseNorm: String,
     )
 
+    private const val INDEX_TTL_MS = 30_000L
+
     @Volatile
     private var index: List<Entry> = emptyList()
+
+    @Volatile
+    private var indexBuiltAtElapsedMs: Long = 0L
 
     private fun candidateDirs(): List<File> {
         val dirs = LinkedHashSet<File>()
@@ -111,10 +117,15 @@ object LocalMlrc {
     }
 
     private fun ensureIndex(): List<Entry> {
-        val current = index
-        if (current.isNotEmpty()) return current
+        val now = SystemClock.elapsedRealtime()
+        val builtAt = indexBuiltAtElapsedMs
+        if (builtAt != 0L && now - builtAt < INDEX_TTL_MS) return index
         synchronized(this) {
-            if (index.isEmpty()) index = buildIndex()
+            val t = SystemClock.elapsedRealtime()
+            if (indexBuiltAtElapsedMs == 0L || t - indexBuiltAtElapsedMs >= INDEX_TTL_MS) {
+                index = buildIndex()
+                indexBuiltAtElapsedMs = t
+            }
             return index
         }
     }

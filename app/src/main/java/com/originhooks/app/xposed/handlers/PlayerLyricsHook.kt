@@ -97,6 +97,17 @@ class PlayerLyricsHook(
             .onFailure { module.log(Log.WARN, TAG, "INSTALL_ERROR ${it.message}") }
     }
 
+    fun exportState(out: MutableMap<String, Any>) {
+        serviceRef?.get()?.let { out["player_lyrics_service"] = it }
+    }
+
+    fun restoreState(saved: Map<*, *>) {
+        if (cleanedUp) return
+        val service = saved["player_lyrics_service"] ?: return
+        serviceRef = WeakReference(service)
+        captureService(service)
+    }
+
     fun cleanupForHotReload() {
         cleanedUp = true
         enabled = false
@@ -224,6 +235,7 @@ class PlayerLyricsHook(
                     module.hook(supportMethod)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
+                            if (cleanedUp) return@intercept chain.proceed()
                             val result = chain.proceed()
                             if (enabled && active(chain.thisObject)) {
                                 val value = result as? Int
@@ -243,6 +255,7 @@ class PlayerLyricsHook(
                     module.hook(musicIdMethod)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
+                            if (cleanedUp) return@intercept chain.proceed()
                             val result = chain.proceed()
                             val owner = chain.thisObject
                             // Only synthesise an id when the controller has none of its own:
@@ -284,6 +297,7 @@ class PlayerLyricsHook(
             module.hook(onCreate)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
+                    if (cleanedUp) return@intercept chain.proceed()
                     val result = chain.proceed()
                     captureService(chain.thisObject)
                     result
@@ -297,6 +311,7 @@ class PlayerLyricsHook(
             module.hook(songEvent)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
+                    if (cleanedUp) return@intercept chain.proceed()
                     val result = chain.proceed()
                     captureService(chain.thisObject)
                     result
@@ -388,6 +403,7 @@ class PlayerLyricsHook(
         module.hook(method)
             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
             .intercept { chain ->
+                if (cleanedUp) return@intercept chain.proceed()
                 val result = chain.proceed()
                 main.postDelayed({ resend() }, REGISTER_RESEND_MS)
                 result

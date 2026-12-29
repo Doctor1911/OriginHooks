@@ -642,6 +642,7 @@ class OriginHooksModule : XposedModule() {
         customFingerprintIconHook?.exportState(saved)
         volumeDialogStyleHook?.exportState(saved)
         googleFeedHook?.exportState(saved)
+        playerLyricsHook?.exportState(saved)
         param.setSavedInstanceState(saved)
         return true
     }
@@ -1446,6 +1447,7 @@ class OriginHooksModule : XposedModule() {
                     val lyricsHook = PlayerLyricsHook(m) { ensureRemotePrefs() }
                     playerLyricsHook = lyricsHook
                     lyricsHook.install(cl)
+                    if (savedState != null) lyricsHook.restoreState(savedState)
                 }
             }
             FeatureRegistry.PKG_SETTINGS -> {

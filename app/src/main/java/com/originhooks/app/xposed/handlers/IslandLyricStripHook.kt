@@ -467,9 +467,15 @@ class IslandLyricStripHook(
         if (title.isEmpty()) return
 
         // Mornye karaoke mode rewrites METADATA_KEY_ARTIST with the current lyric line on
-        // every line while title/album stay stable. Key the track by title+album so these
-        // transient artist updates do not clear/reload the lyrics.
-        val key = if (album.isNotEmpty()) "$title||$album" else title
+        // every line while title/album stay stable. Only for Mornye, key the track by
+        // title+album so those transient artist updates do not clear/reload the lyrics;
+        // other players keep title+artist so same-title tracks stay distinct.
+        val isMornye = activeController?.packageName == "com.zarz.mornye"
+        val key = if (isMornye) {
+            if (album.isNotEmpty()) "$title||$album" else title
+        } else {
+            "$title||$artist"
+        }
         if (key == currentTrackKey) return
         currentTrackKey = key
         currentLyrics = emptyList()
@@ -798,7 +804,7 @@ class IslandLyricStripHook(
                     val prefixW = baseTextPaint.measureText(prefix)
                     val wordW = baseTextPaint.measureText(words[activeWord].text)
                     val wordStart = words[activeWord].timeMs
-                    val lineEnd = if (idx + 1 < lyrics.size) lyrics[idx + 1].timeMs else (activeLine!!.timeMs + 4500L)
+                    val lineEnd = if (idx + 1 < lyrics.size) lyrics[idx + 1].timeMs else ((activeLine?.timeMs ?: 0L) + 4500L)
                     val wordEnd = words.getOrNull(activeWord + 1)?.timeMs ?: lineEnd
                     val wordSpan = max(120L, wordEnd - wordStart)
                     val wordFrac = ((posMs - wordStart).toFloat() / wordSpan.toFloat()).coerceIn(0f, 1f)
@@ -938,8 +944,6 @@ class IslandLyricStripHook(
             conn.disconnect()
         }
     }.getOrNull()
-
-    private fun parseLrc(lrc: String): List<TimedLyricLine> = LocalMlrc.parse(lrc)
 
     private fun cleanTrackName(raw: String): String =
         raw.replace(TRACK_NOISE_REGEX, "").trim().ifEmpty { raw }
