@@ -104,7 +104,9 @@ data class OriginHooksUiState(
     val disableSecureBlockDetect: Boolean,
     val silentRebootBlockInactivity: Boolean,
     val crtEffectStyle: String,
-    val crtEffectSpeed: Int,
+    val crtEffectSpeedOff: Int,
+    val crtEffectSpeedOn: Int,
+    val crtChromaStrength: Int,
     val frameworkBanner: String,
     val features: List<FeatureRuntimeState>,
     val seenBadgeFeatureIds: Set<String>,
@@ -147,7 +149,9 @@ data class OriginHooksActions(
     val onToggleDisableSecureBlockDetect: (Boolean) -> Unit,
     val onToggleSilentRebootBlockInactivity: (Boolean) -> Unit,
     val onChangeCrtEffectStyle: (String) -> Unit,
-    val onChangeCrtEffectSpeed: (Int) -> Unit,
+    val onChangeCrtEffectSpeedOff: (Int) -> Unit,
+    val onChangeCrtEffectSpeedOn: (Int) -> Unit,
+    val onChangeCrtChromaStrength: (Int) -> Unit,
     val onLaunchWorkbenchNow: () -> Unit,
     val onPinWorkbenchShortcut: () -> Unit,
     val onForceStopPackages: (List<String>) -> Unit,
@@ -282,8 +286,14 @@ fun OriginHooksApp() {
     var crtEffectStyle by remember {
         mutableStateOf(HookPreferences.getCrtEffectStyle(context, xposedService))
     }
-    var crtEffectSpeed by remember {
-        mutableIntStateOf(HookPreferences.getCrtEffectSpeed(context, xposedService))
+    var crtEffectSpeedOff by remember {
+        mutableIntStateOf(HookPreferences.getCrtEffectSpeedOff(context, xposedService))
+    }
+    var crtEffectSpeedOn by remember {
+        mutableIntStateOf(HookPreferences.getCrtEffectSpeedOn(context, xposedService))
+    }
+    var crtChromaStrength by remember {
+        mutableIntStateOf(HookPreferences.getCrtChromaStrength(context, xposedService))
     }
 
     fun refreshState(svc: XposedService? = xposedService) {
@@ -317,7 +327,9 @@ fun OriginHooksApp() {
         disableSecureBlockDetect = HookPreferences.isDisableSecureBlockDetect(context, svc)
         silentRebootBlockInactivity = HookPreferences.isSilentRebootBlockInactivity(context, svc)
         crtEffectStyle = HookPreferences.getCrtEffectStyle(context, svc)
-        crtEffectSpeed = HookPreferences.getCrtEffectSpeed(context, svc)
+        crtEffectSpeedOff = HookPreferences.getCrtEffectSpeedOff(context, svc)
+        crtEffectSpeedOn = HookPreferences.getCrtEffectSpeedOn(context, svc)
+        crtChromaStrength = HookPreferences.getCrtChromaStrength(context, svc)
     }
 
     DisposableEffect(Unit) {
@@ -805,7 +817,9 @@ fun OriginHooksApp() {
         disableSecureBlockDetect = disableSecureBlockDetect,
         silentRebootBlockInactivity = silentRebootBlockInactivity,
         crtEffectStyle = crtEffectStyle,
-        crtEffectSpeed = crtEffectSpeed,
+        crtEffectSpeedOff = crtEffectSpeedOff,
+        crtEffectSpeedOn = crtEffectSpeedOn,
+        crtChromaStrength = crtChromaStrength,
         frameworkBanner = frameworkBanner,
         features = features,
         seenBadgeFeatureIds = seenBadgeFeatureIds,
@@ -966,9 +980,17 @@ fun OriginHooksApp() {
             HookPreferences.setCrtEffectStyle(context, xposedService, style)
             crtEffectStyle = style
         },
-        onChangeCrtEffectSpeed = { speed ->
-            HookPreferences.setCrtEffectSpeed(context, xposedService, speed)
-            crtEffectSpeed = speed
+        onChangeCrtEffectSpeedOff = { speed ->
+            HookPreferences.setCrtEffectSpeedOff(context, xposedService, speed)
+            crtEffectSpeedOff = speed
+        },
+        onChangeCrtEffectSpeedOn = { speed ->
+            HookPreferences.setCrtEffectSpeedOn(context, xposedService, speed)
+            crtEffectSpeedOn = speed
+        },
+        onChangeCrtChromaStrength = { strength ->
+            HookPreferences.setCrtChromaStrength(context, xposedService, strength)
+            crtChromaStrength = strength
         },
         onLaunchWorkbenchNow = {
             val ok = HookPreferences.isSystemScopeGranted(xposedService) &&

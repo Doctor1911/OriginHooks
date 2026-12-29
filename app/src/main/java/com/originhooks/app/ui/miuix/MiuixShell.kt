@@ -773,9 +773,13 @@ private fun MiuixShellContent(
             FeatureRegistry.FEATURE_CRT_SCREEN_OFF -> {
                 CrtSettingsScreen(
                     effectStyle = state.crtEffectStyle,
-                    effectSpeed = state.crtEffectSpeed,
+                    effectSpeedOff = state.crtEffectSpeedOff,
+                    effectSpeedOn = state.crtEffectSpeedOn,
+                    chromaStrength = state.crtChromaStrength,
                     onChangeEffectStyle = actions.onChangeCrtEffectStyle,
-                    onChangeEffectSpeed = actions.onChangeCrtEffectSpeed,
+                    onChangeEffectSpeedOff = actions.onChangeCrtEffectSpeedOff,
+                    onChangeEffectSpeedOn = actions.onChangeCrtEffectSpeedOn,
+                    onChangeChromaStrength = actions.onChangeCrtChromaStrength,
                     onBack = actions.onCloseFeatureSettings,
                 )
                 return

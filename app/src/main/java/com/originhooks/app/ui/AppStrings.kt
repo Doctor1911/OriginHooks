@@ -1212,6 +1212,14 @@ interface AppStrings {
     val crtSpeedDesc: String
     val crtSpeedSlow: String
     val crtSpeedFast: String
+    val crtSpeedOffTitle: String get() = "Screen-off speed"
+    val crtSpeedOffDesc: String get() = "Duration of the CRT animation when the screen turns off."
+    val crtSpeedOnTitle: String get() = "Screen-on speed"
+    val crtSpeedOnDesc: String get() = "Duration of the CRT animation when the screen turns on."
+    val crtChromaTitle: String get() = "Chromatic aberration"
+    val crtChromaDesc: String get() = "Strength of the RGB colour split around the CRT beam and lines. 0 disables it."
+    val crtChromaLow: String get() = "Off"
+    val crtChromaHigh: String get() = "Strong"
     val featPowerMenuTitle: String
     val featPowerMenuDesc: String
     val featPowerMenuLsposedHint: String
@@ -3108,6 +3116,14 @@ object VietnameseStrings : AppStrings {
     override val crtSpeedDesc = "Điều chỉnh tốc độ thu màn hình khi tắt và bật nguồn (50% chậm – 200% nhanh)."
     override val crtSpeedSlow = "Chậm"
     override val crtSpeedFast = "Nhanh"
+    override val crtSpeedOffTitle = "Tốc độ tắt màn hình"
+    override val crtSpeedOffDesc = "Thời lượng hiệu ứng CRT khi tắt màn hình."
+    override val crtSpeedOnTitle = "Tốc độ bật màn hình"
+    override val crtSpeedOnDesc = "Thời lượng hiệu ứng CRT khi bật màn hình."
+    override val crtChromaTitle = "Quang sai màu"
+    override val crtChromaDesc = "Độ mạnh tách màu RGB quanh tia và vạch CRT. 0 để tắt."
+    override val crtChromaLow = "Tắt"
+    override val crtChromaHigh = "Mạnh"
     override val featPowerMenuTitle = "Menu nguồn nâng cao (Soft Reboot)"
     override val featPowerMenuDesc = "Thêm thanh trượt Khởi động lại mềm (giữ nguyên kernel & Temp Root) vào menu nguồn gốc, hỗ trợ giữ lâu nút Khởi động lại và ẩn nút SOS."
     override val featPowerMenuLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system) & Giao diện hệ thống (com.android.systemui / com.vivo.systemuiplugin)"
@@ -4988,6 +5004,14 @@ object EnglishStrings : AppStrings {
     override val crtSpeedDesc = "Controls how fast the CRT animation plays on screen off and on (50% slow – 200% fast)."
     override val crtSpeedSlow = "Slow"
     override val crtSpeedFast = "Fast"
+    override val crtSpeedOffTitle = "Screen-off speed"
+    override val crtSpeedOffDesc = "Duration of the CRT animation when the screen turns off."
+    override val crtSpeedOnTitle = "Screen-on speed"
+    override val crtSpeedOnDesc = "Duration of the CRT animation when the screen turns on."
+    override val crtChromaTitle = "Chromatic aberration"
+    override val crtChromaDesc = "Strength of the RGB colour split around the CRT beam and lines. 0 disables it."
+    override val crtChromaLow = "Off"
+    override val crtChromaHigh = "Strong"
     override val featPowerMenuTitle = "Power Menu+ (Soft Reboot)"
     override val featPowerMenuDesc = "Adds a Soft Reboot slider (preserves kernel & Temp Root) to the native power menu, with long-press Reboot shortcut and optional Hide SOS."
     override val featPowerMenuLsposedHint = "Requires LSPosed • Scope: System Framework (system) & System UI (com.android.systemui / com.vivo.systemuiplugin)"
