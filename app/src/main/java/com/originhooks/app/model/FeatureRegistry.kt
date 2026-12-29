@@ -987,7 +987,6 @@ object FeatureRegistry {
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = false,
-            badge = FeatureBadge.TEST,
             defaultEnabled = false,
             titleProvider = { it.featAospPowerMenuTitle },
             descriptionProvider = { it.featAospPowerMenuDesc },

@@ -1,6 +1,9 @@
 package com.originhooks.app.xposed.handlers
 
+import android.annotation.SuppressLint
+import android.app.Application
 import android.content.ComponentName
+import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
@@ -10,6 +13,7 @@ import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Android power menu (ported from ZeroXWare AospElementsHook via OriginHooks-Fork).
@@ -37,6 +41,12 @@ class AospPowerMenuHook(
     @Volatile
     private var disabled: Boolean? = null
 
+    @Volatile
+    private var cleanedUp: Boolean = false
+
+    @Volatile
+    private var appContext: Context? = null
+
     fun install(classLoader: ClassLoader) {
         if (!installed.add(classLoader)) return
         val cls = runCatching { Class.forName(HELPER, false, classLoader) }.getOrNull()
@@ -56,6 +66,7 @@ class AospPowerMenuHook(
             module.hook(method)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
+                    if (cleanedUp) return@intercept chain.proceed()
                     val res = chain.proceed()
                     if (res == true) return@intercept res
                     val component = chain.getArg(0) as? ComponentName
@@ -73,9 +84,11 @@ class AospPowerMenuHook(
     }
 
     fun cleanupForHotReload() {
+        cleanedUp = true
         mainHandler.removeCallbacksAndMessages(null)
         disabled = null
         installed.clear()
+        appContext = null
     }
 
     private fun isPowerMenuDisabled(): Boolean {
@@ -85,34 +98,55 @@ class AospPowerMenuHook(
             val prefs = prefsProvider()
             val wanted = runCatching { prefs?.getBoolean(enabledKey, false) == true }.getOrDefault(false)
             var result = false
-            if (prefs != null && wanted) {
-                val guard = runCatching { prefs.getInt(GUARD_KEY, 0) }.getOrDefault(0)
-                if (guard >= 2) {
-                    runCatching {
-                        prefs.edit()
-                            .putBoolean(enabledKey, false)
-                            .putInt(GUARD_KEY, 0)
-                            .commit()
-                    }
-                    module.log(
-                        Log.WARN,
-                        TAG,
-                        "GUARD: SystemUI restarted twice with AOSP power menu; restored vivo power menu",
-                    )
-                    result = false
-                } else {
-                    runCatching { prefs.edit().putInt(GUARD_KEY, guard + 1).commit() }
-                    val expected = guard + 1
-                    mainHandler.postDelayed({
-                        runCatching {
-                            val p = prefsProvider() ?: return@postDelayed
-                            if (p.getInt(GUARD_KEY, 0) == expected) {
-                                p.edit().putInt(GUARD_KEY, 0).apply()
+            if (wanted) {
+                val local = localPrefs()
+                if (local != null) {
+                    val guard = runCatching { local.getInt(GUARD_KEY, 0) }.getOrDefault(0)
+                    if (guard >= 2) {
+                        runCatching { local.edit().putInt(GUARD_KEY, 0).apply() }
+                        module.log(
+                            Log.WARN,
+                            TAG,
+                            "GUARD: SystemUI restarted twice with AOSP power menu; restored vivo power menu",
+                        )
+                        result = false
+                    } else {
+                        val expected = guard + 1
+                        runCatching { local.edit().putInt(GUARD_KEY, expected).apply() }
+                        mainHandler.postDelayed({
+                            if (cleanedUp) return@postDelayed
+                            runCatching {
+                                if (local.getInt(GUARD_KEY, 0) == expected) {
+                                    local.edit().putInt(GUARD_KEY, 0).apply()
+                                }
                             }
-                        }
-                    }, STABLE_MS)
-                    module.log(Log.INFO, TAG, "AOSP power menu enabled")
-                    result = true
+                        }, STABLE_MS)
+                        module.log(Log.INFO, TAG, "AOSP power menu enabled")
+                        result = true
+                    }
+                } else {
+                    // No Context yet: fall back to an in-process counter that still protects
+                    // against repeated failed activations within this SystemUI process.
+                    val guard = memoryGuard.incrementAndGet()
+                    if (guard >= 2) {
+                        memoryGuard.set(0)
+                        module.log(
+                            Log.WARN,
+                            TAG,
+                            "GUARD(in-memory): repeated AOSP power menu activation; restored vivo power menu",
+                        )
+                        result = false
+                    } else {
+                        mainHandler.postDelayed({
+                            if (!cleanedUp) memoryGuard.set(0)
+                        }, STABLE_MS)
+                        module.log(Log.INFO, TAG, "AOSP power menu enabled (in-memory guard)")
+                        result = true
+                    }
+                }
+            } else {
+                localPrefs()?.let { local ->
+                    runCatching { local.edit().putInt(GUARD_KEY, 0).apply() }
                 }
             }
             disabled = result
@@ -120,11 +154,34 @@ class AospPowerMenuHook(
         }
     }
 
+    private fun localPrefs(): SharedPreferences? {
+        val ctx = appContext ?: resolveSystemUiContext()
+        if (ctx == null) return null
+        appContext = ctx
+        return runCatching {
+            ctx.getSharedPreferences(LOCAL_PREFS, Context.MODE_PRIVATE)
+        }.getOrNull()
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun resolveSystemUiContext(): Context? {
+        val at = runCatching { Class.forName("android.app.ActivityThread") }.getOrNull() ?: return null
+        runCatching {
+            (at.getMethod("currentApplication").invoke(null) as? Application)?.applicationContext
+        }.getOrNull()?.let { return it }
+        return runCatching {
+            val thread = at.getMethod("currentActivityThread").invoke(null) ?: return@runCatching null
+            at.getMethod("getSystemUiContext").invoke(thread) as? Context
+        }.getOrNull()
+    }
+
     companion object {
         private const val TAG = "OriginHooks/AospPowerMenu"
         private const val HELPER = "com.vivo.systemui.plugin.VivoPluginCrashHelper"
         private const val POWER = "com.vivo.systemuiplugin.systemui.statusbar.globalactions.VivoGlobalActionImp"
+        private const val LOCAL_PREFS = "originhooks_aosp_power_menu"
         private const val GUARD_KEY = "aosp_power_menu_guard"
         private const val STABLE_MS = 60_000L
+        private val memoryGuard = AtomicInteger(0)
     }
 }
