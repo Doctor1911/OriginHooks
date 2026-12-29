@@ -1221,6 +1221,10 @@ object RussianStrings : AppStrings {
     override val featLauncherCylinderTitle = "Свайп экрана «цилиндр»"
     override val featLauncherCylinderDesc = "Перелистывание рабочего стола с эффектом цилиндра как на iPhone (14 стилей, GPU-путь 120 Гц)."
     override val featLauncherCylinderLsposedHint = "Требуется LSPosed • Область: Рабочий стол (com.bbk.launcher2)"
+
+    override val featGoogleFeedTitle = "Лента Google"
+    override val featGoogleFeedDesc = "Свайп вправо с первого экрана открывает ленту Google (Discover) вместо HiBoard от vivo. Нужно приложение Google и включённый экран слева в настройках рабочего стола."
+    override val featGoogleFeedLsposedHint = "Требуется LSPosed • Область: Рабочий стол (com.bbk.launcher2)"
     override val featSignalStackTitle = "Двухъярусный сигнал 2 SIM"
     override val featSignalStackDesc = "Объединяет две иконки сигнала SIM в компактный двухъярусный значок с чётким индикатором 5G/4G."
     override val featSignalStackLsposedHint = "Требуется LSPosed • Область: System UI (com.android.systemui)"

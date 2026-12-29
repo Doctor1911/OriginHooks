@@ -85,6 +85,7 @@ object FeatureRegistry {
     const val FEATURE_WINDOW_STYLE_EFFECTS = "window_style_effects"
     const val FEATURE_SETTINGS_CASK_SCROLL = "settings_cask_scroll"
     const val FEATURE_LAUNCHER_CYLINDER_FX = "launcher_cylinder_fx"
+    const val FEATURE_GOOGLE_FEED = "google_feed"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -913,6 +914,18 @@ object FeatureRegistry {
             titleProvider = { it.featLauncherPixelHomeTitle },
             descriptionProvider = { it.featLauncherPixelHomeDesc },
             lsposedInstructionProvider = { it.featLauncherPixelHomeLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_GOOGLE_FEED,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = false,
+            defaultEnabled = false,
+            titleProvider = { it.featGoogleFeedTitle },
+            descriptionProvider = { it.featGoogleFeedDesc },
+            lsposedInstructionProvider = { it.featGoogleFeedLsposedHint },
         ),
         HookFeature(
             id = FEATURE_CENTERED_NOTIF_CLOCK,
