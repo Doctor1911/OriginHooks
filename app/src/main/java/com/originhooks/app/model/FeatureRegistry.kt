@@ -107,6 +107,7 @@ object FeatureRegistry {
     const val PKG_VIVO_SPS = "com.vivo.sps"
     const val PKG_VIVO_MUSIC_WIDGET = "com.vivo.musicwidgetmix"
     const val PKG_VIVO_AOD = "com.vivo.aod"
+    const val PKG_VIVO_NIGHTPEARL = "com.vivo.nightpearl"
     const val PKG_VIVO_FINGERPRINTUI = "com.vivo.fingerprintui"
     const val PROC_VIVO_BIOMETRICS = "com.vivo.biometrics"
     const val PKG_VIVO_GAMECUBE = "com.vivo.gamecube"

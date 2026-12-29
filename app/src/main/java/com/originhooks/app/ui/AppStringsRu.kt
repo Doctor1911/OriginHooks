@@ -1540,7 +1540,7 @@ object RussianStrings : AppStrings {
     override val islandSysEventsNote = "Работает на OriginOS 5 и 6. При включённом фонарике просто нажмите на капсулу Острова для быстрого выключения."
     override val featIslandAodMusicTitle = "Обложка музыки на AOD"
     override val featIslandAodMusicDesc = "Отображает обложку, название трека и исполнителя сторонних плееров (Spotify, YouTube Music...) на Always-On Display."
-    override val featIslandAodMusicLsposedHint = "Требуется LSPosed • Область: com.vivo.aod"
+    override val featIslandAodMusicLsposedHint = "Требуется LSPosed • Область: com.vivo.aod / com.vivo.nightpearl + com.vivo.musicwidgetmix"
     override val islandMusicLockscreenTitle = "Сторонние плееры на экране блокировки"
     override val islandMusicLockscreenDesc = "Разрешить виджет сторонних плееров на экране блокировки."
     override val islandMusicBlacklistTitle = "Чёрный список музыки"

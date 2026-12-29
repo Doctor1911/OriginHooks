@@ -2365,13 +2365,18 @@ private fun MiuixFeaturesTab(
     if (activeInfo != null) {
         val confirmedGreen = Color(0xFF2E9E5B)
         val warnAmber = Color(0xFFD97706)
+        val targetLabel = if (activeInfo.feature.id == FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC) {
+            "${FeatureRegistry.PKG_VIVO_AOD} / ${FeatureRegistry.PKG_VIVO_NIGHTPEARL}"
+        } else {
+            activeInfo.feature.targetPackage
+        }
         val hookStatusLine = when {
             activeInfo.isHookConfirmed ->
-                "${strings.hookStatusConfirmedPrefix} • ${activeInfo.feature.targetPackage}"
+                "${strings.hookStatusConfirmedPrefix} • $targetLabel"
             !state.isLsposedActive ->
                 strings.hookStatusNeedLsposed
             else ->
-                "${strings.hookStatusMissingScopePrefix} ${activeInfo.feature.targetPackage}"
+                "${strings.hookStatusMissingScopePrefix} $targetLabel"
         }
         OverlayDialog(
             title = activeInfo.feature.titleProvider(strings),

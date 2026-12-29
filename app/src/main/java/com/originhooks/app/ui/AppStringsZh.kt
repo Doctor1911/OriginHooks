@@ -1516,7 +1516,7 @@ object ChineseStrings : AppStrings {
     override val islandSysEventsNote = "兼容 OriginOS 5 与 6。手电筒开启时直接点击胶囊即可关闭。"
     override val featIslandAodMusicTitle = "息屏显示 (AOD) 第三方音乐封面"
     override val featIslandAodMusicDesc = "在息屏显示上展示第三方音乐播放器（Spotify、YouTube Music 等）的封面与歌名。"
-    override val featIslandAodMusicLsposedHint = "需要 LSPosed • 作用域：com.vivo.aod"
+    override val featIslandAodMusicLsposedHint = "需要 LSPosed • 作用域：com.vivo.aod / com.vivo.nightpearl + com.vivo.musicwidgetmix"
     override val islandMusicLockscreenTitle = "锁屏显示第三方音乐"
     override val islandMusicLockscreenDesc = "允许第三方播放器在锁屏显示媒体卡片。"
     override val islandMusicBlacklistTitle = "音乐应用黑名单"

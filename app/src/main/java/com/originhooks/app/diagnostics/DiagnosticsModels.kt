@@ -278,7 +278,11 @@ object FeatureScopeCatalog {
             optionalScopes = listOf(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN),
         )
         FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC -> FeatureScopeSpec(
-            requiredScopes = listOf(FeatureRegistry.PKG_VIVO_AOD),
+            requiredScopes = listOf(
+                FeatureRegistry.PKG_VIVO_AOD,
+                FeatureRegistry.PKG_VIVO_NIGHTPEARL,
+            ),
+            optionalScopes = listOf(FeatureRegistry.PKG_VIVO_MUSIC_WIDGET),
         )
         FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_VIVO_FINGERPRINTUI),
@@ -361,7 +365,7 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_ISLAND_SYSTEM_EVENTS -> listOf("OriginHooks/IslandSysEvents")
         FeatureRegistry.FEATURE_ISLAND_LOCK -> listOf("OriginHooks/LockIsland")
         FeatureRegistry.FEATURE_YANDEX_MAPS_ISLAND -> listOf("OriginHooks/IslandAllApps")
-        FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC -> listOf("OriginHooks/AodMusic")
+        FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC -> listOf("OriginHooks/AodMusic", "OriginHooks/NightPearlAod")
         FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON -> listOf("OriginHooks/FpIcon")
         FeatureRegistry.FEATURE_ISLAND_GLOW -> listOf("OriginHooks/IslandGlow")
         FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> listOf("OriginHooks/LyricStrip")

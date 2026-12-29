@@ -2833,6 +2833,10 @@ object HookPreferences {
             return scopes.contains(FeatureRegistry.PKG_BBK_LAUNCHER) &&
                 scopes.contains(FeatureRegistry.PKG_SYSTEMUI)
         }
+        if (feature.id == FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC) {
+            return scopes.contains(FeatureRegistry.PKG_VIVO_AOD) ||
+                scopes.contains(FeatureRegistry.PKG_VIVO_NIGHTPEARL)
+        }
         return if (feature.targetPackage == FeatureRegistry.PKG_SYSTEM) {
             hasSystem
         } else {

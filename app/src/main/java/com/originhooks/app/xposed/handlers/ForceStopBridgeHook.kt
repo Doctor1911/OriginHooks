@@ -296,6 +296,7 @@ class ForceStopBridgeHook(
             FeatureRegistry.PKG_VIVO_SPS,
             FeatureRegistry.PKG_VIVO_MUSIC_WIDGET,
             FeatureRegistry.PKG_VIVO_AOD,
+            FeatureRegistry.PKG_VIVO_NIGHTPEARL,
             FeatureRegistry.PKG_PACKAGE_INSTALLER,
             FeatureRegistry.PKG_GOOGLE_APP,
         )

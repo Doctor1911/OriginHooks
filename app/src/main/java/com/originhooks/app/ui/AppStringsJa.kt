@@ -1513,7 +1513,7 @@ object JapaneseStrings : AppStrings {
     override val islandSysEventsNote = "OriginOS 5/6 両対応。懐中電灯点灯中はアイランドをタップするだけで消灯できます。"
     override val featIslandAodMusicTitle = "AOD サードパーティ音楽カバー"
     override val featIslandAodMusicDesc = "SpotifyやYouTube Musicなどのジャケット・曲名を常時表示画面 (AOD) に表示します。"
-    override val featIslandAodMusicLsposedHint = "LSPosed必須 • スコープ: com.vivo.aod"
+    override val featIslandAodMusicLsposedHint = "LSPosed必須 • スコープ: com.vivo.aod / com.vivo.nightpearl + com.vivo.musicwidgetmix"
     override val islandMusicLockscreenTitle = "ロック画面にサードパーティ音楽を表示"
     override val islandMusicLockscreenDesc = "ロック画面でのメディアカード表示を許可します。"
     override val islandMusicBlacklistTitle = "音楽アプリ除外リスト"

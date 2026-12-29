@@ -1513,7 +1513,7 @@ object KoreanStrings : AppStrings {
     override val islandSysEventsNote = "OriginOS 5 및 6을 모두 지원합니다. 손전등이 켜져 있을 때 아일랜드 캡슐을 탭하면 바로 꺼집니다."
     override val featIslandAodMusicTitle = "AOD 서드파티 음악 커버"
     override val featIslandAodMusicDesc = "Always-On Display에 Spotify, YouTube Music 등 서드파티 앱의 앨범 아트와 곡 정보를 표시합니다."
-    override val featIslandAodMusicLsposedHint = "LSPosed 필요 • 범위: com.vivo.aod"
+    override val featIslandAodMusicLsposedHint = "LSPosed 필요 • 범위: com.vivo.aod / com.vivo.nightpearl + com.vivo.musicwidgetmix"
     override val islandMusicLockscreenTitle = "잠금화면에 서드파티 음악 표시"
     override val islandMusicLockscreenDesc = "잠금화면에서 서드파티 음악 플레이어 컨트롤 표시를 허용합니다."
     override val islandMusicBlacklistTitle = "음악 앱 제외 목록"

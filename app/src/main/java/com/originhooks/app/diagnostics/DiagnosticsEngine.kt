@@ -453,6 +453,8 @@ object DiagnosticsEngine {
                 snapshots = snapshots,
                 rootLogs = rootLogs,
                 strings = strings,
+                anyRequiredScopeSufficient =
+                    feature.id == FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC,
             )
         }
 

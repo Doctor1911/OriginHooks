@@ -1513,7 +1513,7 @@ object SpanishStrings : AppStrings {
     override val islandSysEventsNote = "Compatible con OriginOS 5 y 6. Con la linterna activa, toca la cápsula de la Isla para apagarla."
     override val featIslandAodMusicTitle = "Carátula de música de terceros en AOD"
     override val featIslandAodMusicDesc = "Muestra portada, título y artista de Spotify, YouTube Music, etc. en Always-On Display."
-    override val featIslandAodMusicLsposedHint = "Requiere LSPosed • Ámbito: com.vivo.aod"
+    override val featIslandAodMusicLsposedHint = "Requiere LSPosed • Ámbito: com.vivo.aod / com.vivo.nightpearl + com.vivo.musicwidgetmix"
     override val islandMusicLockscreenTitle = "Música de terceros en pantalla de bloqueo"
     override val islandMusicLockscreenDesc = "Permite controles de reproductores de terceros en bloqueo."
     override val islandMusicBlacklistTitle = "Lista negra de música"
