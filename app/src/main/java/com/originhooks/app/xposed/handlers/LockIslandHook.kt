@@ -52,6 +52,10 @@ class LockIslandHook(
         HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_ISLAND_LOCK)
 
     @Volatile private var enabled: Boolean = false
+    @Volatile private var cleanedUp: Boolean = false
+    // Only the SystemUI process instance owns the overlay window; the SystemUIPlugin
+    // process instance only hides vivo's face icon and reports face state.
+    @Volatile private var ownsWindow: Boolean = false
     @Volatile private var app: Context? = null
     @Volatile private var power: PowerManager? = null
     @Volatile private var showing: Boolean = false
@@ -101,22 +105,30 @@ class LockIslandHook(
 
     private val faceFailUpdate = Runnable { update() }
 
-    private val screenOnRefresh = Runnable {
-        if (enabled) {
-            syncShowingFromKeyguard(app)
-            update()
+    private val screenOnRefresh = Runnable { refreshAfterScreenOn() }
+
+    private fun refreshAfterScreenOn() {
+        if (cleanedUp || !enabled) return
+        // PowerManager.isInteractive can still be false shortly after ACTION_SCREEN_ON.
+        val pm = power ?: return
+        if (!pm.isInteractive) {
+            mainHandler.removeCallbacks(screenOnRefresh)
+            mainHandler.postDelayed(screenOnRefresh, 250L)
+            return
         }
+        syncShowingFromKeyguard(app)
+        update()
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (cleanedUp) return
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     face = FACE_IDLE
                     hideNow()
                 }
                 Intent.ACTION_SCREEN_ON -> {
-                    // PowerManager.isInteractive can still be false when this broadcast arrives.
                     mainHandler.removeCallbacks(screenOnRefresh)
                     mainHandler.postDelayed(screenOnRefresh, 250L)
                 }
@@ -178,6 +190,7 @@ class LockIslandHook(
             }
         }.onFailure { module.log(Log.WARN, TAG, "SYSTEMUI_HOOK_ERROR ${it.message}") }
         if (hooked > 0) {
+            ownsWindow = true
             module.log(Log.INFO, TAG, "LockIsland SystemUI hook installed ($hooked hooks)")
             val ctx = resolveCurrentApp()
             postMain {
@@ -256,6 +269,7 @@ class LockIslandHook(
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key == null || key == enabledKey) {
             val value = readEnabled()
             postMain {
@@ -276,8 +290,9 @@ class LockIslandHook(
     }
 
     fun cleanupForHotReload() {
+        cleanedUp = true
+        enabled = false
         val cleanup = Runnable {
-            enabled = false
             showing = false
             occluded = false
             unlocking = false
@@ -324,6 +339,7 @@ class LockIslandHook(
     }
 
     private fun start(context: Context?): Boolean {
+        if (cleanedUp) return false
         if (started.get()) return enabled
         val ctx = (context ?: resolveCurrentApp() ?: return false).applicationContext ?: context ?: return false
         if (!started.compareAndSet(false, true)) return enabled
@@ -380,6 +396,7 @@ class LockIslandHook(
     }
 
     private fun onKeyguard(nowShowing: Boolean, nowOccluded: Boolean, context: Context?) {
+        if (cleanedUp) return
         val wasShowing = showing
         val locked = isKeyguardLocked(context)
         val effectiveShowing = if (nowShowing) locked != false else false
@@ -422,6 +439,7 @@ class LockIslandHook(
     }
 
     private fun onUserPresent(context: Context?) {
+        if (cleanedUp) return
         val locked = isKeyguardLocked(context)
         module.log(
             Log.INFO,
@@ -446,11 +464,13 @@ class LockIslandHook(
     }
 
     private fun syncShowingFromKeyguard(context: Context?) {
-        if (!enabled || unlocking || showing) return
+        if (cleanedUp || !enabled || unlocking || showing) return
+        if (power?.isInteractive != true) return
         if (isKeyguardLocked(context ?: app) == true) showing = true
     }
 
     private fun onFace(state: Int, context: Context?) {
+        if (cleanedUp) return
         val previous = face
         face = state
         if (start(context)) {
@@ -467,7 +487,7 @@ class LockIslandHook(
     }
 
     private fun update() {
-        if (!enabled || unlocking) return
+        if (cleanedUp || !enabled || unlocking || !ownsWindow) return
         val pm = power
         if (pm == null || !pm.isInteractive || !portrait()) {
             hideNow()
@@ -494,7 +514,7 @@ class LockIslandHook(
     }
 
     private fun unlock() {
-        if (!enabled || unlocking) return
+        if (cleanedUp || !enabled || unlocking || !ownsWindow) return
         val pm = power
         if (pm == null || !pm.isInteractive || !portrait()) {
             hideNow()
@@ -512,6 +532,7 @@ class LockIslandHook(
     }
 
     private fun hideNow() {
+        mainHandler.removeCallbacks(screenOnRefresh)
         mainHandler.removeCallbacks(finishUnlock)
         mainHandler.removeCallbacks(hardHide)
         mainHandler.removeCallbacks(faceFailUpdate)
@@ -534,6 +555,7 @@ class LockIslandHook(
     }.getOrDefault(true)
 
     private fun ensureWindow(): LockIslandView? {
+        if (!ownsWindow) return null
         view?.let {
             setWindowShown(true)
             return it
