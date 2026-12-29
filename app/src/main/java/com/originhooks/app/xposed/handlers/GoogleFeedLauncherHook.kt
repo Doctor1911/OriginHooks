@@ -57,10 +57,12 @@ class GoogleFeedLauncherHook(
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_GOOGLE_FEED)
+    private val providerKey = HookPreferences.KEY_GOOGLE_FEED_PROVIDER
 
     @Volatile private var installed: Boolean = false
     @Volatile private var cleanedUp: Boolean = false
     @Volatile private var enabledState: AtomicBoolean = AtomicBoolean(false)
+    @Volatile private var targetPackage: String = GOOGLE_PKG
     @Volatile private var bound = false
     @Volatile private var api: Int = 0
 
@@ -71,8 +73,15 @@ class GoogleFeedLauncherHook(
         }
 
     @Volatile private var homeRef: WeakReference<Activity>? = null
+    @Volatile private var clientRef: WeakReference<Any>? = null
     @Volatile private var appContext: Context? = null
     @Volatile private var activeBridge: Bridge? = null
+    @Volatile private var pendingRebind: Boolean = false
+    @Volatile private var providerUnavailable: Boolean = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val rebindScheduled = AtomicBoolean(false)
+    private val rebindRunnable = Runnable { runPendingRebind() }
 
     private var overlayClientCls: Class<*>? = null
     private var overlayIfaceCls: Class<*>? = null
@@ -107,21 +116,33 @@ class GoogleFeedLauncherHook(
                 "serviceIntent=$hookServiceIntent, asInterface=$hookAsInterface, " +
                 "constructors=$hookConstructors, enabled=$enabled)"
         )
+        if (ok && clientRef?.get() != null) {
+            scheduleRebind()
+        }
     }
 
     fun exportState(out: MutableMap<String, Any>) {
-        // AtomicBoolean lives in the boot class loader, so it is safe to hand to the
-        // next module class loader across Hot Reload.
+        // AtomicBoolean & WeakReference live in the boot class loader, and referents live
+        // in the host launcher class loader — safe to pass across Hot Reload.
         out[STATE_KEY] = enabledState
+        clientRef?.let { out[STATE_CLIENT_KEY] = it }
+        homeRef?.let { out[STATE_HOME_KEY] = it }
     }
 
+    @Suppress("UNCHECKED_CAST")
     fun restoreState(saved: Map<*, *>) {
         (saved[STATE_KEY] as? AtomicBoolean)?.let { enabledState = it }
+        (saved[STATE_CLIENT_KEY] as? WeakReference<Any>)?.let { clientRef = it }
+        (saved[STATE_HOME_KEY] as? WeakReference<Activity>)?.let { homeRef = it }
     }
 
     fun cleanupForHotReload() {
         cleanedUp = true
         bound = false
+        pendingRebind = false
+        providerUnavailable = false
+        rebindScheduled.set(false)
+        mainHandler.removeCallbacks(rebindRunnable)
         // Keep activeBridge alive: the launcher keeps the dynamic proxy installed in
         // HiboardOverlayClient across hot reload, and the new hook instance cannot
         // replace it until the service binds again. The new hook instance shares
@@ -152,8 +173,10 @@ class GoogleFeedLauncherHook(
         hookConstructors = hookAllConstructors(clientCls)
         hookServiceIntent = hookMethod(clientCls, "getServiceIntent")
         hookAsInterface = hookMethod(stubCls, "asInterface", IBinder::class.java)
+        hookClientObservers(clientCls)
 
         deoptimizeServiceConnection(clientCls)
+        deoptimizeConnectSafely(clientCls)
 
         return hookServiceIntent || hookAsInterface
     }
@@ -171,6 +194,7 @@ class GoogleFeedLauncherHook(
                     .intercept { chain ->
                         val res = chain.proceed()
                         if (cleanedUp) return@intercept res
+                        chain.thisObject?.let { clientRef = WeakReference(it) }
                         val arg0 = (chain.args.firstOrNull() as? Activity)
                         if (arg0 != null) homeRef = WeakReference(arg0)
                         res
@@ -178,6 +202,36 @@ class GoogleFeedLauncherHook(
             }.onFailure { ok = false }
         }
         return ok
+    }
+
+    private fun hookClientObservers(clientCls: Class<*>) {
+        for (methodName in listOf("onResume", "onPause", "reconnect", "startMove")) {
+            val method = runCatching {
+                clientCls.getDeclaredMethod(methodName).apply { isAccessible = true }
+            }.getOrNull() ?: continue
+            runCatching {
+                module.hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (!cleanedUp) {
+                            onClientSeen(chain.thisObject)
+                        }
+                        chain.proceed()
+                    }
+            }
+        }
+    }
+
+    private fun onClientSeen(client: Any?) {
+        if (client == null || cleanedUp) return
+        if (clientRef?.get() !== client) {
+            clientRef = WeakReference(client)
+        }
+        val wantGoogle = enabled
+        if (pendingRebind || intentMismatch(client, wantGoogle)) {
+            pendingRebind = false
+            scheduleRebind()
+        }
     }
 
     private fun hookMethod(cls: Class<*>, name: String, vararg paramTypes: Class<*>): Boolean {
@@ -205,48 +259,42 @@ class GoogleFeedLauncherHook(
         bound = false
         val ctx = resolveContext(chain.thisObject)
         if (ctx == null) {
-            module.log(Log.WARN, TAG, "No launcher context for Google Feed; falling back to HiBoard")
+            module.log(Log.WARN, TAG, "No launcher context for Feed overlay; falling back to HiBoard")
             return chain.proceed()
         }
-        val intent = serviceIntent(ctx)
-        val resolveInfo = resolveService(ctx, intent)
-        if (resolveInfo == null) {
-            // At boot the launcher starts before the user is unlocked. The Google app is
-            // credential-encrypted, so its overlay service does not resolve yet; if we
-            // returned HiBoard's intent now, mServiceIntent would stay HiBoard forever.
-            // Keep the Google intent and resolve the API version lazily in asInterface().
-            val locked = runCatching {
-                ctx.getSystemService(UserManager::class.java)?.isUserUnlocked == false
-            }.getOrDefault(false)
-            val installed = runCatching {
-                ctx.packageManager.getApplicationInfo(GOOGLE_PKG, 0)
-            }.isSuccess
-            if (locked || installed) {
-                api = 0
-                bound = true
-                module.log(Log.INFO, TAG, "Google overlay not resolvable yet (locked=$locked); deferring bind")
-                return intent
-            }
-            module.log(Log.INFO, TAG, "Google app has no launcher overlay service; HiBoard stays")
+        val pkg = resolveTargetPackage()
+        val binding = resolveOverlayBinding(ctx, pkg)
+        if (binding == null) {
+            module.log(Log.INFO, TAG, "$pkg has no launcher overlay service; HiBoard stays")
             return chain.proceed()
         }
-        val serviceInfo = resolveInfo.serviceInfo
-        api = serviceInfo?.metaData?.getInt("service.api.version", 1) ?: 1
+        api = binding.apiVersion
         bound = true
-        module.log(Log.INFO, TAG, "Redirecting HiBoard binder to Google feed service, api=$api")
-        return intent
+        module.log(Log.INFO, TAG, "Redirecting HiBoard binder to $pkg overlay service, api=$api")
+        return binding.intent
     }
 
     private fun resolveService(ctx: Context, intent: Intent): ResolveInfo? =
         runCatching {
             @Suppress("DEPRECATION")
-            ctx.packageManager.resolveService(intent, MATCH_DIRECT_BOOT_AWARE or MATCH_DIRECT_BOOT_UNAWARE)
+            ctx.packageManager.resolveService(
+                intent,
+                android.content.pm.PackageManager.GET_META_DATA or
+                    android.content.pm.PackageManager.MATCH_DIRECT_BOOT_AWARE or
+                    android.content.pm.PackageManager.MATCH_DIRECT_BOOT_UNAWARE,
+            )
         }.getOrNull()
 
     private fun resolveApiVersion(): Int {
         val ctx = resolveContext() ?: return 0
-        val info = resolveService(ctx, serviceIntent(ctx)) ?: return 0
-        return info.serviceInfo?.metaData?.getInt("service.api.version", 1) ?: 1
+        val pkg = resolveTargetPackage()
+        val withUri = resolveService(ctx, serviceIntent(ctx, pkg, includeAppUri = true))
+        val info = withUri ?: if (pkg != GOOGLE_PKG) {
+            resolveService(ctx, serviceIntent(ctx, pkg, includeAppUri = false))
+        } else {
+            null
+        }
+        return info?.serviceInfo?.metaData?.getInt("service.api.version", 1) ?: 0
     }
 
     private fun handleAsInterface(chain: XposedInterface.Chain): Any? {
@@ -300,14 +348,74 @@ class GoogleFeedLauncherHook(
         (at.getMethod("currentApplication").invoke(null) as? Context)?.applicationContext
     }.getOrNull()
 
-    private fun serviceIntent(ctx: Context): Intent {
-        // Exact ZeroXWare URI: app://<launcher package>:<uid>?v=7&cv=9
-        val data = Uri.parse("app://${ctx.packageName}:${Process.myUid()}")
-            .buildUpon()
-            .appendQueryParameter("v", "7")
-            .appendQueryParameter("cv", "9")
-            .build()
-        return Intent(ACTION).setPackage(GOOGLE_PKG).setData(data)
+    private data class OverlayBinding(
+        val intent: Intent,
+        val apiVersion: Int,
+    )
+
+    private fun resolveTargetPackage(): String {
+        val custom = runCatching {
+            prefsProvider()?.getString(providerKey, "")?.trim()
+        }.getOrNull().orEmpty()
+        val resolved = if (custom.isNotEmpty() && custom != HIBOARD_PKG) custom else GOOGLE_PKG
+        targetPackage = resolved
+        return resolved
+    }
+
+    private fun serviceIntent(
+        ctx: Context,
+        pkg: String = targetPackage,
+        includeAppUri: Boolean = true,
+    ): Intent {
+        val intent = Intent(ACTION).setPackage(pkg)
+        if (includeAppUri) {
+            // Standard LauncherClient / ZeroXWare URI: app://<launcher package>:<uid>?v=7&cv=9
+            val data = Uri.parse("app://${ctx.packageName}:${Process.myUid()}")
+                .buildUpon()
+                .appendQueryParameter("v", "7")
+                .appendQueryParameter("cv", "9")
+                .build()
+            intent.setData(data)
+        }
+        return intent
+    }
+
+    private fun resolveOverlayBinding(ctx: Context, pkg: String): OverlayBinding? {
+        val primary = serviceIntent(ctx, pkg, includeAppUri = true)
+        val primaryInfo = resolveService(ctx, primary)
+        if (primaryInfo != null && primaryInfo.serviceInfo?.exported != false) {
+            val ver = primaryInfo.serviceInfo?.metaData?.getInt("service.api.version", 1) ?: 1
+            return OverlayBinding(primary, ver)
+        }
+
+        // Some 3rd-party WINDOW_OVERLAY services omit <data android:scheme="app" />.
+        if (pkg != GOOGLE_PKG) {
+            val fallback = serviceIntent(ctx, pkg, includeAppUri = false)
+            val fallbackInfo = resolveService(ctx, fallback)
+            if (fallbackInfo != null && fallbackInfo.serviceInfo?.exported != false) {
+                val ver = fallbackInfo.serviceInfo?.metaData?.getInt("service.api.version", 1) ?: 1
+                return OverlayBinding(fallback, ver)
+            }
+        }
+
+        // At boot the launcher starts before the user is unlocked. Credential-encrypted
+        // overlay services do not resolve yet; keep the target intent and resolve API
+        // version lazily in asInterface().
+        val locked = runCatching {
+            ctx.getSystemService(UserManager::class.java)?.isUserUnlocked == false
+        }.getOrDefault(false)
+        val installed = runCatching {
+            ctx.packageManager.getApplicationInfo(pkg, 0)
+        }.isSuccess
+        if (locked || (pkg == GOOGLE_PKG && installed)) {
+            module.log(
+                Log.INFO,
+                TAG,
+                "Overlay $pkg not resolvable yet (locked=$locked); deferring bind"
+            )
+            return OverlayBinding(primary, 0)
+        }
+        return null
     }
 
     private fun deoptimizeServiceConnection(clientCls: Class<*>) {
@@ -328,12 +436,187 @@ class GoogleFeedLauncherHook(
         }
     }
 
+    private fun deoptimizeConnectSafely(clientCls: Class<*>) {
+        runCatching {
+            val connectSafely = clientCls.declaredMethods.firstOrNull { it.name == "connectSafely" }
+            if (connectSafely != null) {
+                module.deoptimize(connectSafely)
+            }
+        }
+    }
+
     fun onRemotePrefsChanged(key: String?) {
-        if (key == null || key == enabledKey) reloadConfig()
+        if (cleanedUp) return
+        if (key == null || key == enabledKey || key == providerKey) {
+            providerUnavailable = false
+            resolveTargetPackage()
+            val wantFeed = isEnabledInPrefs()
+            val client = clientRef?.get()
+            if (client == null) {
+                enabled = wantFeed
+                pendingRebind = true
+                return
+            }
+            if (wantFeed) {
+                enabled = true
+            }
+            scheduleRebind()
+        }
+    }
+
+    private fun scheduleRebind() {
+        if (cleanedUp) return
+        if (rebindScheduled.compareAndSet(false, true)) {
+            mainHandler.post(rebindRunnable)
+        }
+    }
+
+    private fun runPendingRebind() {
+        rebindScheduled.set(false)
+        if (cleanedUp) return
+        val wantFeed = isEnabledInPrefs()
+        val desiredPkg = resolveTargetPackage()
+        val client = clientRef?.get()
+        if (client == null) {
+            enabled = wantFeed
+            pendingRebind = true
+            return
+        }
+        if (isClientDestroyed(client)) {
+            enabled = wantFeed
+            clientRef = null
+            return
+        }
+        val desiredIntent = resolveDesiredIntent(client, wantFeed, desiredPkg)
+        val currentIntent = readIntentField(client)
+        if (currentIntent?.`package` == desiredIntent.`package` &&
+            currentIntent?.action == desiredIntent.action
+        ) {
+            enabled = wantFeed
+            return
+        }
+
+        // Detach old overlay before flipping enabled=false so Bridge can transmit
+        // TRANSCODE_WINDOW_DETACHED cleanly when switching providers or back to HiBoard.
+        detachCurrentOverlay(client)
+        activeBridge?.cancelPending()
+        activeBridge = null
+        if (!wantFeed) {
+            bound = false
+        }
+        enabled = wantFeed
+
+        if (!writeIntentField(client, desiredIntent)) {
+            module.log(Log.WARN, TAG, "Failed to update mServiceIntent for live rebind")
+            return
+        }
+        clearOverlayField(client)
+        invokeRebind(client)
+        module.log(
+            Log.INFO,
+            TAG,
+            "Live-rebound overlay client to ${desiredIntent.`package`} (enabled=$wantFeed, api=$api)"
+        )
+    }
+
+    private fun intentMismatch(client: Any, wantFeed: Boolean): Boolean {
+        if (wantFeed && providerUnavailable) return false
+        val currentPkg = readIntentField(client)?.`package` ?: return false
+        val expectedPkg = if (wantFeed) resolveTargetPackage() else HIBOARD_PKG
+        return currentPkg != expectedPkg
+    }
+
+    private fun resolveDesiredIntent(client: Any, wantFeed: Boolean, pkg: String): Intent {
+        if (!wantFeed) {
+            providerUnavailable = false
+            return stockHiBoardIntent()
+        }
+        val ctx = resolveContext(client) ?: return stockHiBoardIntent()
+        val binding = resolveOverlayBinding(ctx, pkg)
+        if (binding != null) {
+            providerUnavailable = false
+            api = binding.apiVersion
+            bound = true
+            return binding.intent
+        }
+        providerUnavailable = true
+        module.log(Log.INFO, TAG, "$pkg has no launcher overlay service; keeping HiBoard")
+        return stockHiBoardIntent()
+    }
+
+    private fun stockHiBoardIntent(): Intent =
+        Intent(HIBOARD_ACTION).setPackage(HIBOARD_PKG)
+
+    private fun findField(obj: Any, name: String): java.lang.reflect.Field? {
+        var cls: Class<*>? = obj.javaClass
+        while (cls != null) {
+            val f = runCatching { cls.getDeclaredField(name) }.getOrNull()
+            if (f != null) {
+                f.isAccessible = true
+                return f
+            }
+            cls = cls.superclass
+        }
+        return null
+    }
+
+    private fun isClientDestroyed(client: Any): Boolean = runCatching {
+        findField(client, "mDestroyed")?.getBoolean(client) == true
+    }.getOrDefault(false)
+
+    private fun readIntentField(client: Any): Intent? = runCatching {
+        findField(client, "mServiceIntent")?.get(client) as? Intent
+    }.getOrNull()
+
+    private fun writeIntentField(client: Any, intent: Intent): Boolean = runCatching {
+        val field = findField(client, "mServiceIntent") ?: return@runCatching false
+        field.set(client, intent)
+        true
+    }.getOrDefault(false)
+
+    private fun detachCurrentOverlay(client: Any) {
+        runCatching {
+            val overlay = findField(client, "mOverlay")?.get(client) ?: return@runCatching
+            val detach = overlay.javaClass.getMethod("windowDetached", Boolean::class.javaPrimitiveType)
+            detach.invoke(overlay, false)
+        }
+    }
+
+    private fun clearOverlayField(client: Any) {
+        runCatching {
+            findField(client, "mOverlay")?.set(client, null)
+        }
+    }
+
+    private fun invokeRebind(client: Any) {
+        val called = runCatching {
+            val method = client.javaClass.getMethod("reBindService")
+            method.invoke(client)
+            true
+        }.getOrDefault(false)
+        if (called) return
+
+        // Fallback if a ROM variant omits reBindService()
+        runCatching {
+            val ctx = resolveContext(client)
+            val connField = findField(client, "mServiceConnection")
+            val connectedField = findField(client, "mIsServiceConnected")
+            val stateField = findField(client, "mState")
+            val conn = connField?.get(client) as? android.content.ServiceConnection
+            if (ctx != null && conn != null && connectedField?.getBoolean(client) == true) {
+                runCatching { ctx.unbindService(conn) }
+                connectedField.setBoolean(client, false)
+            }
+            stateField?.setInt(client, 0)
+            client.javaClass.getMethod("reconnect").invoke(client)
+        }.onFailure {
+            module.log(Log.WARN, TAG, "Fallback rebind failed: ${it.message}")
+        }
     }
 
     private fun reloadConfig() {
         enabled = isEnabledInPrefs()
+        resolveTargetPackage()
     }
 
     private fun isEnabledInPrefs(): Boolean = runCatching {
@@ -487,7 +770,7 @@ class GoogleFeedLauncherHook(
             } else {
                 val bundle = Bundle().apply {
                     putParcelable("layout_params", feedParams)
-                    val ctx = homeRef?.get()
+                    val ctx = resolveContext()
                     if (ctx != null) {
                         val config = ctx.resources.configuration
                         putParcelable("configuration", config)
@@ -694,12 +977,16 @@ class GoogleFeedLauncherHook(
     companion object {
         private const val TAG = "OriginHooks/GoogleFeed"
         const val STATE_KEY = "google_feed_enabled_state"
+        private const val STATE_CLIENT_KEY = "google_feed_client_ref"
+        private const val STATE_HOME_KEY = "google_feed_home_ref"
 
         private const val CLIENT = "com.vivo.jovi.remoteservice.launcherclient.HiboardOverlayClient"
         private const val OVERLAY = "com.vivo.jovi.remoteservice.launcherclient.ILauncherOverlay"
         private const val OVERLAY_STUB = "com.vivo.jovi.remoteservice.launcherclient.ILauncherOverlay\$Stub"
         private const val CALLBACK = "com.vivo.jovi.remoteservice.launcherclient.ILauncherOverlayCallback"
         private const val GOOGLE_PKG = FeatureRegistry.PKG_GOOGLE_APP
+        private const val HIBOARD_PKG = "com.vivo.hiboard"
+        private const val HIBOARD_ACTION = "com.vivo.hiboard.LauncherOverlayService"
         private const val ACTION = "com.android.launcher3.WINDOW_OVERLAY"
         private const val GOOGLE_OVERLAY = "com.google.android.libraries.launcherclient.ILauncherOverlay"
         private const val GOOGLE_CALLBACK = "com.google.android.libraries.launcherclient.ILauncherOverlayCallback"
@@ -718,8 +1005,6 @@ class GoogleFeedLauncherHook(
         private const val TRANSCODE_SET_ACTIVITY_STATE = 16
 
         private const val STATE_STARTED = 1
-        private const val MATCH_DIRECT_BOOT_AWARE = 0x00000080
-        private const val MATCH_DIRECT_BOOT_UNAWARE = 0x00000100
 
         private val GATED_FLAGS = listOf(
             "PRIVATE_FLAG_INTERCEPT_GLOBAL_DRAG_AND_DROP" to Int.MIN_VALUE,

@@ -39,6 +39,7 @@ class LauncherIconSizeHook(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val iconViews = Collections.synchronizedMap(WeakHashMap<View, Boolean>())
+    private val folderLabelViews = Collections.synchronizedMap(WeakHashMap<TextView, Boolean>())
     private val cachedMult = Collections.synchronizedMap(WeakHashMap<View, Float>())
     private val baseScaleX = Collections.synchronizedMap(WeakHashMap<View, Float>())
     private val baseScaleY = Collections.synchronizedMap(WeakHashMap<View, Float>())
@@ -47,6 +48,8 @@ class LauncherIconSizeHook(
     private val savedClipStates = Collections.synchronizedMap(WeakHashMap<View, BooleanArray>())
     private val internalScale = ThreadLocal<Boolean>()
     private val internalLabelEdit = ThreadLocal<Boolean>()
+    @Volatile private var canonicalWorkspaceLabelPx: Float = 0f
+    @Volatile private var canonicalFolderLabelPx: Float = 0f
 
     fun install() {
         cleanedUp = false
@@ -59,11 +62,15 @@ class LauncherIconSizeHook(
                 val res = chain.proceed()
                 if (cleanedUp) return@intercept res
                 val view = chain.thisObject as? View
-                if (view != null && isScalableHomeItem(view)) {
-                    trackIcon(view)
-                    if (isActive() || isLabelFitActive()) {
-                        if (isActive()) disableClipping(view)
-                        applyScale(view)
+                if (view != null) {
+                    if (isScalableHomeItem(view)) {
+                        trackIcon(view)
+                        if (isActive() || isLabelFitActive()) {
+                            if (isActive()) disableClipping(view)
+                            applyScale(view)
+                        }
+                    } else if (view is TextView && LauncherCompatResolver.isOpenFolderLauncherIcon(view)) {
+                        trackAndFitFolderLabel(view)
                     }
                 }
                 res
@@ -125,10 +132,58 @@ class LauncherIconSizeHook(
                         val mult = cachedMult[tv] ?: (tv.parent as? View)?.let { cachedMult[it] }
                         if (mult != null) {
                             fitIconLabel(tv, mult)
+                        } else if (folderLabelViews.containsKey(tv) || LauncherCompatResolver.isOpenFolderLauncherIcon(tv)) {
+                            trackAndFitFolderLabel(tv)
                         }
                     }
                 }
                 res
+            }
+            hookCount++
+        }
+
+        // Intercept stock Launcher setTextSize calls so folder & home labels stay 100% uniform
+        // even when Launcher recycles/re-binds icons across different folders.
+        runCatching {
+            val m = TextView::class.java.getDeclaredMethod(
+                "setTextSize",
+                Int::class.javaPrimitiveType,
+                Float::class.javaPrimitiveType,
+            )
+            module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+                if (cleanedUp || internalLabelEdit.get() == true) return@intercept chain.proceed()
+                val tv = chain.thisObject as? TextView ?: return@intercept chain.proceed()
+                val unit = chain.args.getOrNull(0) as? Int ?: return@intercept chain.proceed()
+                val rawSize = chain.args.getOrNull(1) as? Float ?: return@intercept chain.proceed()
+                val mult = cachedMult[tv] ?: (tv.parent as? View)?.let { cachedMult[it] }
+                val isFolderLabel = mult == null &&
+                    (folderLabelViews.containsKey(tv) || LauncherCompatResolver.isOpenFolderLauncherIcon(tv))
+                if (mult == null && !isFolderLabel) return@intercept chain.proceed()
+
+                val incomingPx = TypedValue.applyDimension(unit, rawSize, tv.resources.displayMetrics)
+                if (incomingPx > 0f) {
+                    baseTextSizes[tv] = incomingPx
+                    if (isFolderLabel) {
+                        folderLabelViews[tv] = true
+                        recordCanonicalFolderBase(tv, incomingPx, fromStockSetter = true)
+                    } else {
+                        recordCanonicalWorkspaceBase(tv, incomingPx, fromStockSetter = true)
+                    }
+                }
+
+                if (!isLabelFitActive() || incomingPx <= 0f) {
+                    return@intercept chain.proceed()
+                }
+
+                val targetPx = if (isFolderLabel) {
+                    computeFolderTargetPx(tv)
+                } else {
+                    computeWorkspaceTargetPx(tv, mult ?: 1f)
+                }
+                if (targetPx > 0f) {
+                    return@intercept chain.proceed(arrayOf<Any?>(TypedValue.COMPLEX_UNIT_PX, targetPx))
+                }
+                chain.proceed()
             }
             hookCount++
         }
@@ -189,39 +244,40 @@ class LauncherIconSizeHook(
         }
         enabled = false
         iconViews.clear()
+        folderLabelViews.clear()
         cachedMult.clear()
         baseScaleX.clear()
         baseScaleY.clear()
         baseTextSizes.clear()
         basePadH.clear()
         savedClipStates.clear()
+        canonicalWorkspaceLabelPx = 0f
+        canonicalFolderLabelPx = 0f
         internalScale.remove()
         internalLabelEdit.remove()
         val restoreBlock = {
+            // Restore BOTH attached and detached cached views (closed folders keep detached ItemIcons
+            // in memory; skipping detached views would leave them stuck at a stale scale/textSize!).
             for ((v, bx, by) in snapshot) {
-                if (v.isAttachedToWindow) {
-                    internalScale.set(true)
-                    try {
-                        v.scaleX = bx
-                        v.scaleY = by
-                        v.invalidate()
-                    } finally {
-                        internalScale.remove()
-                    }
+                internalScale.set(true)
+                try {
+                    v.scaleX = bx
+                    v.scaleY = by
+                    if (v.isAttachedToWindow) v.invalidate()
+                } finally {
+                    internalScale.remove()
                 }
             }
             for ((tv, sz, pads) in textSnapshot) {
-                if (tv.isAttachedToWindow) {
-                    internalLabelEdit.set(true)
-                    try {
-                        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, sz)
-                        tv.textScaleX = 1f
-                        if (pads != null) {
-                            tv.setPadding(pads.first, tv.paddingTop, pads.second, tv.paddingBottom)
-                        }
-                    } finally {
-                        internalLabelEdit.remove()
+                internalLabelEdit.set(true)
+                try {
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, sz)
+                    tv.textScaleX = 1f
+                    if (pads != null) {
+                        tv.setPadding(pads.first, tv.paddingTop, pads.second, tv.paddingBottom)
                     }
+                } finally {
+                    internalLabelEdit.remove()
                 }
             }
             restoreClipSnapshot(clipSnapshot)
@@ -248,6 +304,11 @@ class LauncherIconSizeHook(
                 discoverAndApplyFromActivity(act)
             }
         }
+        for (root in LauncherCompatResolver.findWindowRootViews()) {
+            if (root is ViewGroup) {
+                walkAndAttach(root)
+            }
+        }
     }
 
     private fun discoverAndApplyFromActivity(activity: Activity) {
@@ -263,6 +324,8 @@ class LauncherIconSizeHook(
                 trackIcon(child)
                 if (isActive()) disableClipping(child)
                 applyScale(child)
+            } else if (child is TextView && LauncherCompatResolver.isOpenFolderLauncherIcon(child)) {
+                trackAndFitFolderLabel(child)
             } else if (child is ViewGroup) {
                 walkAndAttach(child)
             }
@@ -364,9 +427,21 @@ class LauncherIconSizeHook(
     private fun applyToAllAttached() {
         val snapshot = synchronized(iconViews) { iconViews.keys.toList() }
         for (view in snapshot) {
-            if (view.isAttachedToWindow && isScalableHomeItem(view)) {
-                if (isActive()) disableClipping(view)
+            if (isScalableHomeItem(view)) {
+                if (view.isAttachedToWindow && isActive()) disableClipping(view)
                 applyScale(view)
+            } else {
+                // Reclassified view (e.g. moved into a folder): ensure clean 1x scale
+                cachedMult.remove(view)
+                applyScaleInternal(view, 1f)
+            }
+        }
+        val folderSnapshot = synchronized(folderLabelViews) { folderLabelViews.keys.toList() }
+        for (tv in folderSnapshot) {
+            if (isLabelFitActive()) {
+                fitOpenFolderLabel(tv)
+            } else {
+                restoreIconLabel(tv)
             }
         }
         if (!isActive()) {
@@ -426,6 +501,98 @@ class LauncherIconSizeHook(
         return null
     }
 
+    private fun trackAndFitFolderLabel(tv: TextView) {
+        folderLabelViews[tv] = true
+        // Ensure open-folder icons are NEVER scaled as workspace items
+        if (cachedMult.remove(tv) != null) {
+            iconViews.remove(tv)
+            applyScaleInternal(tv, 1f)
+        }
+        if (isLabelFitActive()) {
+            fitOpenFolderLabel(tv)
+        } else {
+            restoreIconLabel(tv)
+        }
+    }
+
+    private fun recordCanonicalWorkspaceBase(tv: TextView, px: Float, fromStockSetter: Boolean = false) {
+        val density = tv.resources.displayMetrics.density
+        if (px < 9f * density || px > 22f * density) return
+        if (fromStockSetter || px > canonicalWorkspaceLabelPx) {
+            canonicalWorkspaceLabelPx = px
+        }
+    }
+
+    private fun recordCanonicalFolderBase(tv: TextView, px: Float, fromStockSetter: Boolean = false) {
+        val density = tv.resources.displayMetrics.density
+        if (px < 9f * density || px > 22f * density) return
+        if (fromStockSetter || px > canonicalFolderLabelPx) {
+            canonicalFolderLabelPx = px
+        }
+    }
+
+    private fun resolveUniformFolderBasePx(tv: TextView): Float {
+        val recorded = baseTextSizes[tv] ?: tv.textSize.also {
+            if (it > 0f) baseTextSizes[tv] = it
+        }
+        if (recorded > 0f) {
+            recordCanonicalFolderBase(tv, recorded)
+        }
+        val ref = max(canonicalFolderLabelPx, canonicalWorkspaceLabelPx)
+        // If a cached folder TextView was previously left with a shrunken textSize (e.g. from an
+        // earlier Hot Reload or folder morph animation), heal its base to the canonical stock size
+        // so every folder stays 100% synchronized and also restores cleanly when disabled.
+        if (ref > 0f) {
+            if (recorded <= 0f || recorded < ref * 0.90f) {
+                baseTextSizes[tv] = ref
+            }
+            return ref
+        }
+        return if (recorded > 0f) recorded else 12f * tv.resources.displayMetrics.scaledDensity
+    }
+
+    private fun computeWorkspaceTargetPx(tv: TextView, mult: Float): Float {
+        val basePx = baseTextSizes[tv] ?: tv.textSize.also {
+            if (it > 0f) baseTextSizes[tv] = it
+        }
+        if (basePx <= 0f) return 0f
+        recordCanonicalWorkspaceBase(tv, basePx)
+        val safeMult = mult.coerceAtLeast(0.4f)
+        val userLabelScale = (labelSizePercent / 100f).coerceIn(0.65f, 1.25f)
+        return (basePx / safeMult) * userLabelScale
+    }
+
+    private fun computeFolderTargetPx(tv: TextView): Float {
+        val basePx = resolveUniformFolderBasePx(tv)
+        if (basePx <= 0f) return 0f
+        val userLabelScale = (labelSizePercent / 100f).coerceIn(0.65f, 1.25f)
+        return basePx * userLabelScale
+    }
+
+    private fun fitOpenFolderLabel(tv: TextView) {
+        if (cleanedUp) return
+        val origPads = basePadH[tv] ?: Pair(tv.paddingLeft, tv.paddingRight).also {
+            basePadH[tv] = it
+        }
+        val targetPx = computeFolderTargetPx(tv)
+        if (targetPx <= 0f) return
+
+        internalLabelEdit.set(true)
+        try {
+            if (tv.paddingLeft != origPads.first || tv.paddingRight != origPads.second) {
+                tv.setPadding(origPads.first, tv.paddingTop, origPads.second, tv.paddingBottom)
+            }
+            if (abs(tv.textSize - targetPx) > 0.4f) {
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, targetPx)
+            }
+            if (abs(tv.textScaleX - 1f) > 0.01f) {
+                tv.textScaleX = 1f
+            }
+        } finally {
+            internalLabelEdit.remove()
+        }
+    }
+
     /**
      * Applies one uniform user-configurable font size across every app icon & folder title,
      * neutralizes `scaleX > 1.0` text blow-up, and reserves symmetric side padding so labels
@@ -440,6 +607,7 @@ class LauncherIconSizeHook(
             basePadH[tv] = it
         }
         if (basePx <= 0f) return
+        recordCanonicalWorkspaceBase(tv, basePx)
 
         val density = tv.resources.displayMetrics.density
         val safeEdgePx = 3f * density

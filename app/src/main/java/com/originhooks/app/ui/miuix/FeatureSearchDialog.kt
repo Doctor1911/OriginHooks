@@ -127,6 +127,7 @@ fun MiuixFeatureSearchDialog(
                     Text(
                         text = when (unavailableReason) {
                             FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                            FeatureUnavailableReason.ORIGIN_OS7_NATIVE -> strings.featOs7NativeRestriction
                         },
                         style = MiuixTheme.textStyles.footnote1,
                         color = androidx.compose.ui.graphics.Color(0xFFD97706),

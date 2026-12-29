@@ -75,6 +75,12 @@ object HookPreferences {
     const val KEY_CALL_BANNER_ALL_APPS = "call_banner_all_apps"
     const val KEY_WB_SHOW_EXIT_BUTTON = "wb_show_exit_button"
     const val KEY_WB_KEEP_SIDE_APPS_RUNNING = "wb_keep_side_apps_running"
+    const val KEY_WB_APP_FILTER_MODE = "wb_app_filter_mode"
+    const val KEY_WB_BLACKLIST_PACKAGES = "wb_blacklist_packages"
+    const val KEY_WB_WHITELIST_PACKAGES = "wb_whitelist_packages"
+    const val WB_FILTER_ALL = "all"
+    const val WB_FILTER_BLACKLIST = "blacklist"
+    const val WB_FILTER_WHITELIST = "whitelist"
     const val KEY_DISABLE_SECURE_BLOCK_DETECT = "disable_secure_block_detect"
     const val KEY_SILENT_REBOOT_BLOCK_INACTIVITY = "silent_reboot_block_inactivity"
     const val KEY_MULTI_FREEFORM_LIMIT = "multi_freeform_limit"
@@ -240,6 +246,20 @@ object HookPreferences {
     const val KEY_ISLAND_GLOW_SPEED = "island_glow_speed"
     const val KEY_ISLAND_GLOW_EXPANDED = "island_glow_expanded"
 
+    // Lock in the Island (Compact iOS vs Expanded Preview-style)
+    const val KEY_ISLAND_LOCK_STYLE = "island_lock_style"
+    const val ISLAND_LOCK_STYLE_COMPACT = "compact"
+    const val ISLAND_LOCK_STYLE_EXPANDED = "expanded"
+    const val KEY_ISLAND_LOCK_SHOW_SCAN_BAR = "island_lock_show_scan_bar"
+    const val KEY_ISLAND_LOCK_ALWAYS_EXPAND = "island_lock_always_expand"
+    const val KEY_ISLAND_LOCK_EXPAND_MODE = "island_lock_expand_mode"
+    const val ISLAND_LOCK_EXPAND_NEVER = "never"
+    const val ISLAND_LOCK_EXPAND_ON_SCAN = "on_scan"
+    const val ISLAND_LOCK_EXPAND_ALWAYS = "always"
+    const val KEY_ISLAND_LOCK_AUTO_HIDE_UNLOCKED = "island_lock_auto_hide_unlocked"
+    const val KEY_ISLAND_LOCK_AUTO_HIDE_SEC = "island_lock_auto_hide_sec"
+    const val KEY_ISLAND_LOCK_OFFSET_Y = "island_lock_offset_y"
+
     // Island Aura / Spot Glow (0 = Off, 1..13 = NeOrigin Aura & Advanced Visual effects)
     const val KEY_ISLAND_SPOT_STYLE = "island_spot_style"
     const val KEY_ISLAND_SPOT_SIZE = "island_spot_size"
@@ -260,6 +280,7 @@ object HookPreferences {
     const val ISLAND_EXPANDED_BG_FILE = "island_expanded_bg.png"
 
     // Karaoke Live Lyrics Strip below Atomic Island
+    const val KEY_LYRIC_STRIP_SHOW_STRIP = "lyric_strip_show_strip"
     const val KEY_LYRIC_STRIP_DUAL_LINE = "lyric_strip_dual_line"
     const val KEY_LYRIC_STRIP_OPACITY = "lyric_strip_opacity"
     const val KEY_LYRIC_STRIP_FONT_SP = "lyric_strip_font_sp"
@@ -267,6 +288,7 @@ object HookPreferences {
     const val KEY_LYRIC_STRIP_HIDE_LANDSCAPE = "lyric_strip_hide_landscape"
     const val KEY_LYRIC_STRIP_SYNC_OFFSET_MS = "lyric_strip_sync_offset_ms"
     const val KEY_LYRIC_STRIP_ONLINE_FETCH = "lyric_strip_online_fetch"
+    const val KEY_PLAYER_LYRICS_FONT_SP = "player_lyrics_font_sp"
     const val KEY_ROG_HUD_SHOW_TIME = "rog_hud_show_time"
     const val KEY_ROG_HUD_SHOW_FPS = "rog_hud_show_fps"
     const val KEY_ROG_HUD_SHOW_CPU = "rog_hud_show_cpu"
@@ -600,6 +622,23 @@ object HookPreferences {
     const val KEY_POP_OUT_POWER_Y = "pop_out_power_y"
     const val KEY_POP_OUT_LEFT_SIDE = "pop_out_left_side"
     const val KEY_POP_OUT_EDIT_PREVIEW = "pop_out_edit_preview"
+
+    // Google Feed / 3rd-party Minus-One Overlay Provider
+    const val KEY_GOOGLE_FEED_PROVIDER = "google_feed_provider"
+
+    // Lockscreen Liquid Theme (OriginOS 7-style Squishy / Water Ripple)
+    const val KEY_LOCKSCREEN_LIQUID_MODE = "lockscreen_liquid_mode"
+    const val KEY_LOCKSCREEN_LIQUID_AREA = "lockscreen_liquid_area"
+    const val KEY_LOCKSCREEN_LIQUID_ZONES = "lockscreen_liquid_zones"
+    const val KEY_LOCKSCREEN_LIQUID_STRENGTH = "lockscreen_liquid_strength"
+    const val KEY_LOCKSCREEN_LIQUID_BOUNCE = "lockscreen_liquid_bounce"
+    const val KEY_LOCKSCREEN_LIQUID_RADIUS = "lockscreen_liquid_radius"
+    const val KEY_LOCKSCREEN_LIQUID_SHAKE = "lockscreen_liquid_shake"
+    const val KEY_LOCKSCREEN_LIQUID_SHAKE_SENS = "lockscreen_liquid_shake_sens"
+    const val KEY_LOCKSCREEN_LIQUID_TOUCH_CAPTURE = "lockscreen_liquid_touch_capture"
+    const val KEY_LOCKSCREEN_LIQUID_AUTO_BOUNCE = "lockscreen_liquid_auto_bounce"
+    const val KEY_LOCKSCREEN_LIQUID_AUTO_BOUNCE_INTERVAL = "lockscreen_liquid_auto_bounce_interval"
+    const val KEY_LOCKSCREEN_LIQUID_AUTO_BOUNCE_POWER = "lockscreen_liquid_auto_bounce_power"
     const val POP_OUT_DEPTH_MIN = 2
     const val POP_OUT_DEPTH_MAX = 24
     const val POP_OUT_DEPTH_DEFAULT = 6
@@ -672,6 +711,15 @@ object HookPreferences {
     const val KEY_FI_CUSTOM_ENABLED = "fi_custom_enabled"
     const val KEY_FI_CUSTOM_SOURCE = "fi_custom_source"
     const val KEY_FI_CUSTOM_TARGET = "fi_custom_target"
+
+    // GameCube Unlock advanced sub-toggles (OS 5 / 6 / 7)
+    const val KEY_GAMECUBE_UNLOCK_GPU_PANEL = "gamecube_unlock_gpu_panel"
+    const val KEY_GAMECUBE_UNLOCK_MONSTER_PLUS = "gamecube_unlock_monster_plus"
+    const val KEY_GAMECUBE_UNLOCK_KPL_BADGE = "gamecube_unlock_kpl_badge"
+    const val KEY_GAMECUBE_UNLOCK_VAA = "gamecube_unlock_vaa"
+    const val KEY_GAMECUBE_UNLOCK_MEMC_VSR_COEXIST = "gamecube_unlock_memc_vsr_coexist"
+    const val KEY_GAMECUBE_UNLOCK_MEMC_NO_THERMAL_CAP = "gamecube_unlock_memc_no_thermal_cap"
+    const val KEY_GAMECUBE_UNLOCK_MAX_TOUCH_RATE = "gamecube_unlock_max_touch_rate"
 
     fun featureEnabledKey(featureId: String): String = "feature_$featureId"
 
@@ -901,6 +949,38 @@ object HookPreferences {
 
     fun setWbKeepSideAppsRunning(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_WB_KEEP_SIDE_APPS_RUNNING, enabled)
+
+    fun getWbAppFilterMode(context: Context, service: XposedService?): String =
+        when (readStringPref(context, service, KEY_WB_APP_FILTER_MODE, WB_FILTER_ALL)) {
+            WB_FILTER_BLACKLIST -> WB_FILTER_BLACKLIST
+            WB_FILTER_WHITELIST -> WB_FILTER_WHITELIST
+            else -> WB_FILTER_ALL
+        }
+
+    fun setWbAppFilterMode(context: Context, service: XposedService?, mode: String) {
+        val safe = when (mode) {
+            WB_FILTER_BLACKLIST -> WB_FILTER_BLACKLIST
+            WB_FILTER_WHITELIST -> WB_FILTER_WHITELIST
+            else -> WB_FILTER_ALL
+        }
+        writeStringPref(context, service, KEY_WB_APP_FILTER_MODE, safe)
+    }
+
+    fun getWbBlacklistPackages(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_WB_BLACKLIST_PACKAGES, ""))
+
+    fun setWbBlacklistPackages(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.sorted().joinToString(",")
+        writeStringPref(context, service, KEY_WB_BLACKLIST_PACKAGES, encoded)
+    }
+
+    fun getWbWhitelistPackages(context: Context, service: XposedService?): Set<String> =
+        parsePackageSet(readStringPref(context, service, KEY_WB_WHITELIST_PACKAGES, ""))
+
+    fun setWbWhitelistPackages(context: Context, service: XposedService?, packages: Set<String>) {
+        val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.sorted().joinToString(",")
+        writeStringPref(context, service, KEY_WB_WHITELIST_PACKAGES, encoded)
+    }
 
     fun isDisableSecureBlockDetect(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_DISABLE_SECURE_BLOCK_DETECT, true)
@@ -2807,6 +2887,7 @@ object HookPreferences {
 
     fun isFeatureSupportedOnCurrentOs(feature: HookFeature): Boolean {
         if (feature.requiresOriginOs6Plus && Build.VERSION.SDK_INT < 36) return false
+        if (feature.unsupportedOnOriginOs7Plus && Build.VERSION.SDK_INT >= 37) return false
         return true
     }
 
@@ -3445,7 +3526,100 @@ object HookPreferences {
     fun setIslandGlowSpeed(context: Context, service: XposedService?, speed: Int) =
         writeIntPref(context, service, KEY_ISLAND_GLOW_SPEED, speed.coerceIn(1, 10))
 
+    // ---- Lock in the Island ----
+    fun getIslandLockStyle(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_ISLAND_LOCK_STYLE, ISLAND_LOCK_STYLE_EXPANDED).let {
+            if (it == ISLAND_LOCK_STYLE_COMPACT) ISLAND_LOCK_STYLE_COMPACT else ISLAND_LOCK_STYLE_EXPANDED
+        }
+
+    fun setIslandLockStyle(context: Context, service: XposedService?, style: String) =
+        writeStringPref(
+            context,
+            service,
+            KEY_ISLAND_LOCK_STYLE,
+            if (style == ISLAND_LOCK_STYLE_COMPACT) ISLAND_LOCK_STYLE_COMPACT else ISLAND_LOCK_STYLE_EXPANDED,
+        )
+
+    fun isIslandLockShowScanBar(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_LOCK_SHOW_SCAN_BAR, true)
+
+    fun setIslandLockShowScanBar(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_LOCK_SHOW_SCAN_BAR, show)
+
+    fun isIslandLockAlwaysExpand(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_LOCK_ALWAYS_EXPAND, false)
+
+    fun setIslandLockAlwaysExpand(context: Context, service: XposedService?, alwaysExpand: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_LOCK_ALWAYS_EXPAND, alwaysExpand)
+
+    fun getIslandLockExpandMode(context: Context, service: XposedService?): String {
+        val raw = readStringPref(context, service, KEY_ISLAND_LOCK_EXPAND_MODE, "")
+        return when (raw) {
+            ISLAND_LOCK_EXPAND_NEVER,
+            ISLAND_LOCK_EXPAND_ON_SCAN,
+            ISLAND_LOCK_EXPAND_ALWAYS,
+            -> raw
+            else -> if (isIslandLockAlwaysExpand(context, service)) {
+                ISLAND_LOCK_EXPAND_ALWAYS
+            } else {
+                ISLAND_LOCK_EXPAND_ON_SCAN
+            }
+        }
+    }
+
+    fun setIslandLockExpandMode(context: Context, service: XposedService?, mode: String) {
+        val clean = when (mode) {
+            ISLAND_LOCK_EXPAND_NEVER,
+            ISLAND_LOCK_EXPAND_ON_SCAN,
+            ISLAND_LOCK_EXPAND_ALWAYS,
+            -> mode
+            else -> ISLAND_LOCK_EXPAND_ON_SCAN
+        }
+        writeStringPref(context, service, KEY_ISLAND_LOCK_EXPAND_MODE, clean)
+        writeBoolPref(context, service, KEY_ISLAND_LOCK_ALWAYS_EXPAND, clean == ISLAND_LOCK_EXPAND_ALWAYS)
+    }
+
+    fun getIslandLockOffsetY(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_LOCK_OFFSET_Y, 0).coerceIn(-60, 120)
+
+    fun setIslandLockOffsetY(context: Context, service: XposedService?, offsetPx: Int) =
+        writeIntPref(context, service, KEY_ISLAND_LOCK_OFFSET_Y, offsetPx.coerceIn(-60, 120))
+
+    fun isIslandLockAutoHideUnlocked(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_ISLAND_LOCK_AUTO_HIDE_UNLOCKED, true)
+
+    fun setIslandLockAutoHideUnlocked(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_ISLAND_LOCK_AUTO_HIDE_UNLOCKED, enabled)
+
+    fun getIslandLockAutoHideSec(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_LOCK_AUTO_HIDE_SEC, 3).coerceIn(1, 10)
+
+    fun setIslandLockAutoHideSec(context: Context, service: XposedService?, sec: Int) =
+        writeIntPref(context, service, KEY_ISLAND_LOCK_AUTO_HIDE_SEC, sec.coerceIn(1, 10))
+
     // ---- Karaoke Live Lyrics Strip ----
+    fun isLyricStripShowStrip(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LYRIC_STRIP_SHOW_STRIP, true)
+
+    fun setLyricStripShowStrip(context: Context, service: XposedService?, show: Boolean) =
+        writeBoolPref(context, service, KEY_LYRIC_STRIP_SHOW_STRIP, show)
+
+    fun isPlayerLyricsSubEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(
+            context,
+            service,
+            featureEnabledKey(FeatureRegistry.FEATURE_PLAYER_LYRICS),
+            true,
+        )
+
+    fun setPlayerLyricsSubEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(
+            context,
+            service,
+            featureEnabledKey(FeatureRegistry.FEATURE_PLAYER_LYRICS),
+            enabled,
+        )
+
     fun isLyricStripDualLine(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_LYRIC_STRIP_DUAL_LINE, false)
 
@@ -3487,6 +3661,12 @@ object HookPreferences {
 
     fun setLyricStripOnlineFetch(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_LYRIC_STRIP_ONLINE_FETCH, enabled)
+
+    fun getPlayerLyricsFontSp(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_PLAYER_LYRICS_FONT_SP, 18).coerceIn(10, 28)
+
+    fun setPlayerLyricsFontSp(context: Context, service: XposedService?, sp: Int) =
+        writeIntPref(context, service, KEY_PLAYER_LYRICS_FONT_SP, sp.coerceIn(10, 28))
 
     // ---- Launcher Genie Warp App Animation ----
     fun getGenieStyle(context: Context, service: XposedService?): String =
@@ -3956,6 +4136,246 @@ object HookPreferences {
     fun setPopOutEditPreview(context: Context, service: XposedService?, preview: Boolean) =
         writeBoolPref(context, service, KEY_POP_OUT_EDIT_PREVIEW, preview)
 
+    // ---- Lockscreen Liquid Theme ----
+    fun getLockscreenLiquidMode(context: Context, service: XposedService?): String =
+        readStringPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_MODE,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.MODE_SQUISHY,
+        ).takeIf { it in com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.VALID_MODES }
+            ?: com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.MODE_SQUISHY
+
+    fun setLockscreenLiquidMode(context: Context, service: XposedService?, mode: String) {
+        val safe = mode.takeIf { it in com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.VALID_MODES }
+            ?: com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.MODE_SQUISHY
+        writeStringPref(context, service, KEY_LOCKSCREEN_LIQUID_MODE, safe)
+    }
+
+    fun getLockscreenLiquidArea(context: Context, service: XposedService?): String =
+        readStringPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_AREA,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AREA_FULL,
+        ).takeIf { it in com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.VALID_AREAS }
+            ?: com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AREA_FULL
+
+    fun setLockscreenLiquidArea(context: Context, service: XposedService?, area: String) {
+        val safe = area.takeIf { it in com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.VALID_AREAS }
+            ?: com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AREA_FULL
+        writeStringPref(context, service, KEY_LOCKSCREEN_LIQUID_AREA, safe)
+    }
+
+    fun getLockscreenLiquidZones(context: Context, service: XposedService?): String =
+        readStringPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_ZONES,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.DEFAULT_ZONES_SPEC,
+        )
+
+    fun setLockscreenLiquidZones(context: Context, service: XposedService?, spec: String) =
+        writeStringPref(context, service, KEY_LOCKSCREEN_LIQUID_ZONES, spec)
+
+    fun getLockscreenLiquidStrength(context: Context, service: XposedService?): Int =
+        readIntPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_STRENGTH,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.STRENGTH_DEFAULT,
+        ).coerceIn(
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.STRENGTH_MIN,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.STRENGTH_MAX,
+        )
+
+    fun setLockscreenLiquidStrength(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_STRENGTH,
+            pct.coerceIn(
+                com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.STRENGTH_MIN,
+                com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.STRENGTH_MAX,
+            ),
+        )
+
+    fun getLockscreenLiquidBounce(context: Context, service: XposedService?): Int =
+        readIntPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_BOUNCE,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.BOUNCE_DEFAULT,
+        ).coerceIn(
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.BOUNCE_MIN,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.BOUNCE_MAX,
+        )
+
+    fun setLockscreenLiquidBounce(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_BOUNCE,
+            pct.coerceIn(
+                com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.BOUNCE_MIN,
+                com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.BOUNCE_MAX,
+            ),
+        )
+
+    fun getLockscreenLiquidRadius(context: Context, service: XposedService?): Int =
+        readIntPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_RADIUS,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.RADIUS_DEFAULT,
+        ).coerceIn(
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.RADIUS_MIN,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.RADIUS_MAX,
+        )
+
+    fun setLockscreenLiquidRadius(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_RADIUS,
+            pct.coerceIn(
+                com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.RADIUS_MIN,
+                com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.RADIUS_MAX,
+            ),
+        )
+
+    fun isLockscreenLiquidShakeEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LOCKSCREEN_LIQUID_SHAKE, true)
+
+    fun setLockscreenLiquidShakeEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LOCKSCREEN_LIQUID_SHAKE, enabled)
+
+    fun getLockscreenLiquidShakeSens(context: Context, service: XposedService?): Int =
+        readIntPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_SHAKE_SENS,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.SHAKE_SENS_DEFAULT,
+        ).coerceIn(
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.SHAKE_SENS_MIN,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.SHAKE_SENS_MAX,
+        )
+
+    fun setLockscreenLiquidShakeSens(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_SHAKE_SENS,
+            pct.coerceIn(
+                com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.SHAKE_SENS_MIN,
+                com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.SHAKE_SENS_MAX,
+            ),
+        )
+
+    fun isLockscreenLiquidTouchCapture(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LOCKSCREEN_LIQUID_TOUCH_CAPTURE, true)
+
+    fun setLockscreenLiquidTouchCapture(context: Context, service: XposedService?, capture: Boolean) =
+        writeBoolPref(context, service, KEY_LOCKSCREEN_LIQUID_TOUCH_CAPTURE, capture)
+
+    fun isLockscreenLiquidAutoBounceEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LOCKSCREEN_LIQUID_AUTO_BOUNCE, false)
+
+    fun setLockscreenLiquidAutoBounceEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LOCKSCREEN_LIQUID_AUTO_BOUNCE, enabled)
+
+    fun getLockscreenLiquidAutoBounceInterval(context: Context, service: XposedService?): Int =
+        readIntPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_AUTO_BOUNCE_INTERVAL,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AUTO_BOUNCE_INTERVAL_DEFAULT,
+        ).coerceIn(
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AUTO_BOUNCE_INTERVAL_MIN,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AUTO_BOUNCE_INTERVAL_MAX,
+        )
+
+    fun setLockscreenLiquidAutoBounceInterval(context: Context, service: XposedService?, deciseconds: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_AUTO_BOUNCE_INTERVAL,
+            deciseconds.coerceIn(
+                com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AUTO_BOUNCE_INTERVAL_MIN,
+                com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AUTO_BOUNCE_INTERVAL_MAX,
+            ),
+        )
+
+    fun getLockscreenLiquidAutoBouncePower(context: Context, service: XposedService?): Int =
+        readIntPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_AUTO_BOUNCE_POWER,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AUTO_BOUNCE_POWER_DEFAULT,
+        ).coerceIn(
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AUTO_BOUNCE_POWER_MIN,
+            com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AUTO_BOUNCE_POWER_MAX,
+        )
+
+    fun setLockscreenLiquidAutoBouncePower(context: Context, service: XposedService?, pct: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_LOCKSCREEN_LIQUID_AUTO_BOUNCE_POWER,
+            pct.coerceIn(
+                com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AUTO_BOUNCE_POWER_MIN,
+                com.originhooks.app.xposed.handlers.LockscreenLiquidConfig.AUTO_BOUNCE_POWER_MAX,
+            ),
+        )
+
+    fun getGoogleFeedProvider(context: Context, service: XposedService?): String =
+        readStringPref(context, service, KEY_GOOGLE_FEED_PROVIDER, "").trim()
+
+    fun setGoogleFeedProvider(context: Context, service: XposedService?, packageName: String) =
+        writeStringPref(context, service, KEY_GOOGLE_FEED_PROVIDER, packageName.trim())
+
+    fun getGameCubeUnlockGpuPanel(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_GAMECUBE_UNLOCK_GPU_PANEL, true)
+
+    fun setGameCubeUnlockGpuPanel(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_GAMECUBE_UNLOCK_GPU_PANEL, enabled)
+
+    fun getGameCubeUnlockMonsterPlus(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_GAMECUBE_UNLOCK_MONSTER_PLUS, true)
+
+    fun setGameCubeUnlockMonsterPlus(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_GAMECUBE_UNLOCK_MONSTER_PLUS, enabled)
+
+    fun getGameCubeUnlockKplBadge(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_GAMECUBE_UNLOCK_KPL_BADGE, false)
+
+    fun setGameCubeUnlockKplBadge(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_GAMECUBE_UNLOCK_KPL_BADGE, enabled)
+
+    fun getGameCubeUnlockVaa(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_GAMECUBE_UNLOCK_VAA, true)
+
+    fun setGameCubeUnlockVaa(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_GAMECUBE_UNLOCK_VAA, enabled)
+
+    fun getGameCubeUnlockMemcVsrCoexist(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_GAMECUBE_UNLOCK_MEMC_VSR_COEXIST, true)
+
+    fun setGameCubeUnlockMemcVsrCoexist(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_GAMECUBE_UNLOCK_MEMC_VSR_COEXIST, enabled)
+
+    fun getGameCubeUnlockMemcNoThermalCap(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_GAMECUBE_UNLOCK_MEMC_NO_THERMAL_CAP, false)
+
+    fun setGameCubeUnlockMemcNoThermalCap(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_GAMECUBE_UNLOCK_MEMC_NO_THERMAL_CAP, enabled)
+
+    fun getGameCubeUnlockMaxTouchRate(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_GAMECUBE_UNLOCK_MAX_TOUCH_RATE, true)
+
+    fun setGameCubeUnlockMaxTouchRate(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_GAMECUBE_UNLOCK_MAX_TOUCH_RATE, enabled)
+
     fun triggerFreestyleReset(context: Context, service: XposedService?) {
         val token = System.currentTimeMillis()
         getLocalMirrorPrefs(context).edit().putLong(KEY_FREESTYLE_RESET_TOKEN, token).apply()
@@ -3999,10 +4419,12 @@ object HookPreferences {
                 feature = feature,
                 isHookConfirmed = ready,
                 isEnabled = ready && savedEnabled && osSupported,
-                unavailableReason = if (!osSupported) {
-                    FeatureUnavailableReason.ORIGIN_OS6_PLUS
-                } else {
-                    null
+                unavailableReason = when {
+                    feature.requiresOriginOs6Plus && Build.VERSION.SDK_INT < 36 ->
+                        FeatureUnavailableReason.ORIGIN_OS6_PLUS
+                    feature.unsupportedOnOriginOs7Plus && Build.VERSION.SDK_INT >= 37 ->
+                        FeatureUnavailableReason.ORIGIN_OS7_NATIVE
+                    else -> null
                 },
             )
         }

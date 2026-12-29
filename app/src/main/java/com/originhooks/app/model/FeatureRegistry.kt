@@ -90,6 +90,7 @@ object FeatureRegistry {
     const val FEATURE_SETTINGS_CASK_SCROLL = "settings_cask_scroll"
     const val FEATURE_LAUNCHER_CYLINDER_FX = "launcher_cylinder_fx"
     const val FEATURE_GOOGLE_FEED = "google_feed"
+    const val FEATURE_LOCKSCREEN_LIQUID_THEME = "lockscreen_liquid_theme"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -111,6 +112,7 @@ object FeatureRegistry {
     const val PKG_VIVO_FINGERPRINTUI = "com.vivo.fingerprintui"
     const val PROC_VIVO_BIOMETRICS = "com.vivo.biometrics"
     const val PKG_VIVO_GAMECUBE = "com.vivo.gamecube"
+    const val PKG_VIVO_GAMEWATCH = "com.vivo.gamewatch"
     const val PKG_PACKAGE_INSTALLER = "com.android.packageinstaller"
     const val PKG_VIVO_MOODCUBE = "com.vivo.moodcube"
 
@@ -518,7 +520,7 @@ object FeatureRegistry {
             targetPackage = PKG_VIVO_GAMECUBE,
             targetAppLabel = "GameCube",
             requiresLsposed = true,
-            hasSettings = false,
+            hasSettings = true,
             defaultEnabled = false,
             titleProvider = { it.featGameCubeUnlockTitle },
             descriptionProvider = { it.featGameCubeUnlockDesc },
@@ -651,6 +653,7 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.VACC,
             defaultEnabled = false,
             titleProvider = { it.featCrtScreenOffTitle },
             descriptionProvider = { it.featCrtScreenOffDesc },
@@ -847,9 +850,10 @@ object FeatureRegistry {
             id = FEATURE_ISLAND_LYRIC_STRIP,
             category = FeatureCategory.ISLAND,
             targetPackage = PKG_SYSTEMUI,
-            targetAppLabel = "System UI",
+            targetAppLabel = "System UI + Origin Player",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.VACC,
             defaultEnabled = false,
             titleProvider = { it.featLyricStripTitle },
             descriptionProvider = { it.featLyricStripDesc },
@@ -861,7 +865,8 @@ object FeatureRegistry {
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
-            hasSettings = false,
+            hasSettings = true,
+            badge = FeatureBadge.VACC,
             defaultEnabled = false,
             titleProvider = { it.featIslandLockTitle },
             descriptionProvider = { it.featIslandLockDesc },
@@ -874,22 +879,11 @@ object FeatureRegistry {
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = false,
+            badge = FeatureBadge.VACC,
             defaultEnabled = false,
             titleProvider = { it.featYandexMapsIslandTitle },
             descriptionProvider = { it.featYandexMapsIslandDesc },
             lsposedInstructionProvider = { it.featYandexMapsIslandLsposedHint },
-        ),
-        HookFeature(
-            id = FEATURE_PLAYER_LYRICS,
-            category = FeatureCategory.ISLAND,
-            targetPackage = PKG_VIVO_MUSIC_WIDGET,
-            targetAppLabel = "Origin Player",
-            requiresLsposed = true,
-            hasSettings = false,
-            defaultEnabled = false,
-            titleProvider = { it.featPlayerLyricsTitle },
-            descriptionProvider = { it.featPlayerLyricsDesc },
-            lsposedInstructionProvider = { it.featPlayerLyricsLsposedHint },
         ),
         HookFeature(
             id = FEATURE_LAUNCHER_ICON_SIZE,
@@ -962,7 +956,8 @@ object FeatureRegistry {
             targetPackage = PKG_BBK_LAUNCHER,
             targetAppLabel = "OriginOS Launcher",
             requiresLsposed = true,
-            hasSettings = false,
+            hasSettings = true,
+            badge = FeatureBadge.VACC,
             defaultEnabled = false,
             titleProvider = { it.featGoogleFeedTitle },
             descriptionProvider = { it.featGoogleFeedDesc },
@@ -1014,6 +1009,7 @@ object FeatureRegistry {
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = false,
+            badge = FeatureBadge.VACC,
             defaultEnabled = false,
             titleProvider = { it.featAospPowerMenuTitle },
             descriptionProvider = { it.featAospPowerMenuDesc },
@@ -1065,6 +1061,7 @@ object FeatureRegistry {
             targetAppLabel = "OriginOS Launcher",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.VACC,
             defaultEnabled = false,
             titleProvider = { it.featWindowStyleTitle },
             descriptionProvider = { it.featWindowStyleDesc },
@@ -1077,6 +1074,7 @@ object FeatureRegistry {
             targetAppLabel = "Settings",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.VACC,
             defaultEnabled = false,
             titleProvider = { it.featSettingsCaskTitle },
             descriptionProvider = { it.featSettingsCaskDesc },
@@ -1089,10 +1087,24 @@ object FeatureRegistry {
             targetAppLabel = "Launcher",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.VACC,
             defaultEnabled = false,
             titleProvider = { it.featLauncherCylinderTitle },
             descriptionProvider = { it.featLauncherCylinderDesc },
             lsposedInstructionProvider = { it.featLauncherCylinderLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LOCKSCREEN_LIQUID_THEME,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            unsupportedOnOriginOs7Plus = true,
+            titleProvider = { it.featLockscreenLiquidTitle },
+            descriptionProvider = { it.featLockscreenLiquidDesc },
+            lsposedInstructionProvider = { it.featLockscreenLiquidLsposedHint },
         ),
     )
 

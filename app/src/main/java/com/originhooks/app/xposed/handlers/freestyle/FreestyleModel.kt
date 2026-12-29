@@ -232,6 +232,110 @@ internal object FsText {
             else -> "Not Playing"
         }
 
+    private val PCT_BATTERY_REGEX = Regex("^(\\d{1,3}(?:[.,]\\d+)?%)[\\s\\u00A0]*battery\\.?$", RegexOption.IGNORE_CASE)
+    private val BATTERY_PCT_REGEX = Regex("^battery[\\s\\u00A0]*(\\d{1,3}(?:[.,]\\d+)?%)\\.?$", RegexOption.IGNORE_CASE)
+    private val CONNECTED_BATTERY_REGEX = Regex(
+        "^(?:connected|active)[^\\d]*(\\d{1,3}(?:[.,]\\d+)?%)[\\s\\u00A0]*(?:battery)?\\.?$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val NUM_DEVICES_REGEX = Regex("^(\\d+)[\\s\\u00A0]+devices?$", RegexOption.IGNORE_CASE)
+
+    fun localizeSecondaryLabel(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || (!isVi && !isRu && !isZh)) return raw
+
+        val pctMatch = PCT_BATTERY_REGEX.matchEntire(trimmed)
+            ?: BATTERY_PCT_REGEX.matchEntire(trimmed)
+            ?: CONNECTED_BATTERY_REGEX.matchEntire(trimmed)
+        if (pctMatch != null) {
+            val pct = pctMatch.groupValues[1]
+            return when {
+                isVi -> "Pin $pct"
+                isRu -> "Заряд $pct"
+                isZh -> "电量 $pct"
+                else -> raw
+            }
+        }
+
+        val devMatch = NUM_DEVICES_REGEX.matchEntire(trimmed)
+        if (devMatch != null) {
+            val n = devMatch.groupValues[1]
+            return when {
+                isVi -> "$n thiết bị"
+                isRu -> "$n устр."
+                isZh -> "$n 台设备"
+                else -> raw
+            }
+        }
+
+        return when (trimmed.lowercase(Locale.ROOT).trimEnd('.', '…')) {
+            "audio" -> when {
+                isVi -> "Âm thanh"
+                isRu -> "Аудио"
+                isZh -> "音频"
+                else -> raw
+            }
+            "headset" -> when {
+                isVi -> "Tai nghe"
+                isRu -> "Гарнитура"
+                isZh -> "耳机"
+                else -> raw
+            }
+            "hearing aids", "hearing aid" -> when {
+                isVi -> "Trợ thính"
+                isRu -> "Слуховой аппарат"
+                isZh -> "助听器"
+                else -> raw
+            }
+            "input" -> when {
+                isVi -> "Thiết bị nhập"
+                isRu -> "Ввод"
+                isZh -> "输入设备"
+                else -> raw
+            }
+            "turning on" -> when {
+                isVi -> "Đang bật…"
+                isRu -> "Включение…"
+                isZh -> "正在开启…"
+                else -> raw
+            }
+            "turning off" -> when {
+                isVi -> "Đang tắt…"
+                isRu -> "Выключение…"
+                isZh -> "正在关闭…"
+                else -> raw
+            }
+            "connecting" -> when {
+                isVi -> "Đang kết nối…"
+                isRu -> "Подключение…"
+                isZh -> "正在连接…"
+                else -> raw
+            }
+            "connected" -> when {
+                isVi -> "Đã kết nối"
+                isRu -> "Подключено"
+                isZh -> "已连接"
+                else -> raw
+            }
+            "disconnected" -> when {
+                isVi -> "Đã ngắt kết nối"
+                isRu -> "Отключено"
+                isZh -> "已断开"
+                else -> raw
+            }
+            "active" -> when {
+                isVi -> "Đang hoạt động"
+                isRu -> "Активно"
+                isZh -> "使用中"
+                else -> raw
+            }
+            "on" -> stateText(2)
+            "off" -> stateText(1)
+            "unavailable" -> stateText(0)
+            else -> raw
+        }
+    }
+
     fun stateText(state: Int): String = when (state) {
         2 -> when {
             isVi -> "Bật"

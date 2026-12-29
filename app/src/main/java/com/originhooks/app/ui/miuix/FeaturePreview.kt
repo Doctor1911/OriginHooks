@@ -8,7 +8,6 @@ import android.net.Uri
 import android.widget.ImageView
 import android.widget.VideoView
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.originhooks.app.model.AppUiStyle
 import com.originhooks.app.ui.LocalAppStrings
+import com.originhooks.app.ui.theme.LocalCustomTextColor
 import com.originhooks.app.ui.theme.LocalUiStyle
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -102,6 +102,11 @@ fun FeaturePreviewDialog(
         MaterialAlertDialog(
             onDismissRequest = onDismiss,
             shape = RoundedCornerShape(28.dp),
+            containerColor = if (LocalCustomTextColor.current != null) {
+                MaterialTheme.colorScheme.background.copy(alpha = 1f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+            },
             title = {
                 MaterialText(
                     text = title,
@@ -233,17 +238,14 @@ private fun FeaturePreviewDialogBody(
 }
 
 /**
- * Compact autoplaying preview shown right inside the feature info dialog when
- * the feature has at least one bundled image/GIF/WebP. Self-hides otherwise.
- * Tapping it opens the full preview dialog.
+ * Compact autoplaying preview shown inline right inside the feature info dialog.
+ * Displays directly in-place once without opening a redundant second popup dialog.
  */
 @Composable
 fun FeaturePreviewInline(
     featureId: String,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val strings = LocalAppStrings.current
     val context = LocalContext.current
     var firstImage by remember(featureId) { mutableStateOf<String?>(null) }
     var loaded by remember(featureId) { mutableStateOf(false) }
@@ -257,21 +259,17 @@ fun FeaturePreviewInline(
     }
 
     val image = firstImage
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .background(MiuixTheme.colorScheme.surfaceVariant)
-            .padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .clip(RoundedCornerShape(14.dp)),
     ) {
         when {
             !loaded -> {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(130.dp),
+                        .height(155.dp),
                 )
             }
             image != null -> {
@@ -279,8 +277,8 @@ fun FeaturePreviewInline(
                     path = image,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp)),
-                    maxHeight = 130.dp,
+                        .clip(RoundedCornerShape(14.dp)),
+                    maxHeight = 165.dp,
                 )
             }
             else -> {
@@ -288,18 +286,11 @@ fun FeaturePreviewInline(
                     featureId = featureId,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(150.dp)
-                        .clip(RoundedCornerShape(10.dp)),
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(14.dp)),
                 )
             }
         }
-        Text(
-            text = strings.featurePreviewBtn,
-            style = MiuixTheme.textStyles.footnote1,
-            fontWeight = FontWeight.SemiBold,
-            color = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
     }
 }
 

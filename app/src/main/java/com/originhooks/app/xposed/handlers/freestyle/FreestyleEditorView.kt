@@ -82,15 +82,19 @@ internal class FreestyleEditorView(
     private val tmpCustomLoc = IntArray(2)
     private val tmpOrigin = FloatArray(2)
 
-    private val doneBtn = ChromeButton(context, FsText.done, bold = true) { close(save = true) }
-    private val resetBtn = ChromeButton(context, FsText.reset, bold = false) {
+    private val doneBtn = ChromeButton(context, FsText.done, bold = true, elevated = false) { close(save = true) }
+    private val resetBtn = ChromeButton(context, FsText.reset, bold = false, elevated = false) {
         engine.reset()
         haptic(0)
         positionsDirty = true
         invalidate()
     }
-    private val addBtn = ChromeButton(context, "+  ${FsText.addControl}", bold = true) { openGallery() }
+    private val addBtn = ChromeButton(context, "+  ${FsText.addControl}", bold = true, elevated = true) { openGallery() }
     private val chromeButtons = arrayOf(doneBtn, resetBtn, addBtn)
+
+    private val bottomScrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var lastScrimH = -1
+    private var lastScrimBottomInset = -1
 
     private var gallery: FreestyleGalleryView? = null
     private var header: View? = null
@@ -149,7 +153,7 @@ internal class FreestyleEditorView(
         header = parentVg?.let { engine.findByIdName(it, "qs_header") }
         cachedEditIcon = parentVg?.let { engine.findByIdName(it, "vivo_icon_edit") }
             ?: panel.rootView?.let { engine.findByIdName(it, "vivo_icon_edit") }
-        cachedScroller = engine.findByIdName(panel, "vivo_super_qs_tile_layout_parent_scroller")
+        cachedScroller = findScroller()
         headerAlpha = header?.alpha ?: 1f
         positionsDirty = true
         openedAt = SystemClock.uptimeMillis()
@@ -296,7 +300,7 @@ internal class FreestyleEditorView(
         place(doneBtn, min(width - dp(14f), gr + dp(14f)) - doneBtn.measuredWidth, chromeY)
         place(resetBtn, max(dp(14f), gx - dp(14f)), chromeY)
         val bottomInset = rootWindowInsets?.systemWindowInsetBottom ?: 0
-        place(addBtn, (width - addBtn.measuredWidth) / 2f, height - bottomInset - dp(26f))
+        place(addBtn, (width - addBtn.measuredWidth) / 2f, height - bottomInset - dp(38f))
         gallery?.layout(0, 0, width, height)
     }
 
@@ -411,6 +415,28 @@ internal class FreestyleEditorView(
             }
         }
 
+        // Soft bottom gradient scrim so the floating "+ Add a Control" capsule separates cleanly
+        // from the last row of tiles instead of clashing over bright tile resize handles.
+        if (gallery == null && height > 0) {
+            val bottomInset = rootWindowInsets?.systemWindowInsetBottom ?: 0
+            val scrimH = (bottomInset + dp(104f)).toInt()
+            if (height != lastScrimH || bottomInset != lastScrimBottomInset) {
+                lastScrimH = height
+                lastScrimBottomInset = bottomInset
+                bottomScrimPaint.shader = android.graphics.LinearGradient(
+                    0f,
+                    (height - scrimH).toFloat(),
+                    0f,
+                    height.toFloat(),
+                    intArrayOf(0x00000000, 0x99000000.toInt(), 0xD8000000.toInt()),
+                    floatArrayOf(0f, 0.55f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+            }
+            bottomScrimPaint.alpha = (255f * appear.coerceIn(0f, 1f)).toInt()
+            canvas.drawRect(0f, (height - scrimH).toFloat(), width.toFloat(), height.toFloat(), bottomScrimPaint)
+        }
+
         val popEndMs = (220f * (1f + min((shown.size - 1).coerceAtLeast(0) * 0.005f, 0.08f))).toLong() + 32L
         if (!closing && (appear < 1f || now - openedAt < popEndMs || dragSpec != null || resizeSpec != null)) {
             postInvalidateOnAnimation()
@@ -474,7 +500,7 @@ internal class FreestyleEditorView(
                     Mode.BODY -> if (movedFar) startDrag()
                     Mode.EMPTY -> if (movedFar) mode = Mode.SCROLL
                     Mode.BADGE -> if (movedFar) {
-                        mode = Mode.NONE
+                        mode = Mode.SCROLL
                         pressedBadge = null
                         invalidate()
                     }
@@ -583,9 +609,26 @@ internal class FreestyleEditorView(
         }
     }
 
+    private fun findScroller(): View? {
+        val container = engine.fixedGrid()?.parent as? View
+        var cur: View? = container?.parent as? View
+        while (cur != null && cur !== panel) {
+            if (cur is android.widget.ScrollView ||
+                cur.javaClass.name.contains("Scroll", ignoreCase = true) ||
+                cur.canScrollVertically(1) ||
+                cur.canScrollVertically(-1)
+            ) {
+                return cur
+            }
+            cur = cur.parent as? View
+        }
+        return engine.findByIdName(panel, "vivo_super_qs_tile_layout_parent_scroller")
+            ?: (container?.parent as? View)
+    }
+
     private fun scroll(dy: Float) {
         val scroller = cachedScroller?.takeIf { it.isAttachedToWindow }
-            ?: engine.findByIdName(panel, "vivo_super_qs_tile_layout_parent_scroller")?.also { cachedScroller = it }
+            ?: findScroller()?.also { cachedScroller = it }
             ?: return
         val delta = (-dy).toInt()
         if (delta == 0) return
@@ -632,12 +675,13 @@ internal class FreestyleEditorView(
         context: Context,
         private val text: String,
         bold: Boolean,
+        private val elevated: Boolean,
         private val onClick: () -> Unit,
     ) : View(context) {
         private val d = resources.displayMetrics.density
         private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 13.5f * resources.displayMetrics.scaledDensity
+            textSize = (if (elevated) 14.5f else 13.5f) * resources.displayMetrics.scaledDensity
             typeface = if (bold) {
                 if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 650, false) else Typeface.DEFAULT_BOLD
             } else {
@@ -645,25 +689,39 @@ internal class FreestyleEditorView(
             }
         }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = if (elevated) 1.0f * d else 0.85f * d
+            color = if (elevated) 0x42FFFFFF else 0x33FFFFFF
+        }
         private val r = RectF()
         private var pressT = 0f
         private var pressedNow = false
 
         init {
             isClickable = true
+            if (elevated) {
+                elevation = 8f * d
+            }
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            setMeasuredDimension((paint.measureText(text) + 30f * d).toInt(), (38f * d).toInt())
+            val hPad = if (elevated) 44f * d else 30f * d
+            val h = if (elevated) 44f * d else 38f * d
+            setMeasuredDimension((paint.measureText(text) + hPad).toInt(), h.toInt())
         }
 
         override fun onDraw(canvas: Canvas) {
-            r.set(0f, 0f, width.toFloat(), height.toFloat())
-            val radius = height / 2f
-            fill.color = 0x52FFFFFF
+            val inset = stroke.strokeWidth / 2f
+            r.set(inset, inset, width.toFloat() - inset, height.toFloat() - inset)
+            val radius = r.height() / 2f
+            // Opaque-leaning frosted dark glass capsule prevents underlying white tile handles
+            // from bleeding through the button label.
+            fill.color = if (elevated) 0xEB22242A.toInt() else 0xC426282E.toInt()
             canvas.drawRoundRect(r, radius, radius, fill)
+            canvas.drawRoundRect(r, radius, radius, stroke)
             if (pressT > 0.01f) {
-                fill.color = Color.argb((pressT * 60f).toInt(), 255, 255, 255)
+                fill.color = Color.argb((pressT * 52f).toInt(), 255, 255, 255)
                 canvas.drawRoundRect(r, radius, radius, fill)
             }
             canvas.drawText(

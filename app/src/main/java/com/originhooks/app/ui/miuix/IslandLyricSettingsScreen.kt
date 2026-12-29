@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.originhooks.app.OriginHooksApplication
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
 import com.originhooks.app.ui.adaptive.Card
@@ -42,6 +43,7 @@ import kotlin.math.roundToInt
 fun IslandLyricSettingsScreen(
     isFeatureEnabled: Boolean,
     isSystemUiScopeGranted: Boolean,
+    onToggleFeature: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -49,6 +51,12 @@ fun IslandLyricSettingsScreen(
     val service = OriginHooksApplication.currentService
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
 
+    val isMusicWidgetScopeGranted = remember(service) {
+        HookPreferences.getGrantedScopes(service).contains(FeatureRegistry.PKG_VIVO_MUSIC_WIDGET)
+    }
+
+    var showStrip by remember { mutableStateOf(HookPreferences.isLyricStripShowStrip(context, service)) }
+    var playerLyrics by remember { mutableStateOf(HookPreferences.isPlayerLyricsSubEnabled(context, service)) }
     var onlineFetch by remember { mutableStateOf(HookPreferences.isLyricStripOnlineFetch(context, service)) }
     var dualLine by remember { mutableStateOf(HookPreferences.isLyricStripDualLine(context, service)) }
     var hideLandscape by remember { mutableStateOf(HookPreferences.isLyricStripHideLandscape(context, service)) }
@@ -56,6 +64,7 @@ fun IslandLyricSettingsScreen(
     var fontSp by remember { mutableIntStateOf(HookPreferences.getLyricStripFontSp(context, service)) }
     var offsetYDp by remember { mutableIntStateOf(HookPreferences.getLyricStripOffsetYDp(context, service)) }
     var syncOffsetMs by remember { mutableIntStateOf(HookPreferences.getLyricStripSyncOffsetMs(context, service)) }
+    var playerFontSp by remember { mutableIntStateOf(HookPreferences.getPlayerLyricsFontSp(context, service)) }
 
     val activeGreen = Color(0xFF2E9E5B)
     val warnAmber = Color(0xFFD97706)
@@ -93,18 +102,72 @@ fun IslandLyricSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                SmallTitle(text = strings.bgNetStatusSection)
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SimpleStatusRow(
-                        label = strings.privacyStateLabel,
-                        value = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
-                        color = if (isFeatureEnabled) activeGreen else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    SwitchPreference(
+                        title = strings.featLyricStripTitle,
+                        summary = strings.featLyricStripDesc,
+                        checked = isFeatureEnabled,
+                        onCheckedChange = onToggleFeature,
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SimpleStatusRow(
                         label = "System UI (com.android.systemui)",
                         value = if (isSystemUiScopeGranted) strings.bgNetScopeReady else strings.bgNetScopeMissing,
                         color = if (isSystemUiScopeGranted) activeGreen else warnAmber,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SimpleStatusRow(
+                        label = "Origin Player (com.vivo.musicwidgetmix)",
+                        value = if (isMusicWidgetScopeGranted) strings.bgNetScopeReady else strings.bgNetScopeMissing,
+                        color = if (isMusicWidgetScopeGranted) activeGreen else warnAmber,
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.lyricModeSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = strings.lyricShowStripTitle,
+                        summary = strings.lyricShowStripDesc,
+                        checked = showStrip,
+                        onCheckedChange = { checked ->
+                            showStrip = checked
+                            HookPreferences.setLyricStripShowStrip(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.featPlayerLyricsTitle,
+                        summary = strings.featPlayerLyricsDesc,
+                        checked = playerLyrics,
+                        onCheckedChange = { checked ->
+                            playerLyrics = checked
+                            HookPreferences.setPlayerLyricsSubEnabled(context, service, checked)
+                        },
+                    )
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.playerLyricsOptionsSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SliderRow(
+                        label = strings.playerLyricsFontTitle,
+                        valueText = if (playerFontSp == 18) {
+                            "${playerFontSp} sp (${strings.playerLyricsFontDefaultLabel})"
+                        } else {
+                            "${playerFontSp} sp"
+                        },
+                        value = playerFontSp.toFloat(),
+                        range = 10f..28f,
+                        onValueChange = { raw ->
+                            val snapped = raw.roundToInt().coerceIn(10, 28)
+                            if (snapped != playerFontSp) {
+                                playerFontSp = snapped
+                                HookPreferences.setPlayerLyricsFontSp(context, service, snapped)
+                            }
+                        },
                     )
                 }
             }

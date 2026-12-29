@@ -1,7 +1,11 @@
 package com.originhooks.app.ui.miuix
 
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +15,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,32 +26,36 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.originhooks.app.OriginHooksApplication
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.model.AppUiStyle
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.originhooks.app.ui.adaptive.Card
 import com.originhooks.app.ui.adaptive.HorizontalDivider
+import com.originhooks.app.ui.theme.LocalUiStyle
+import com.originhooks.app.ui.adaptive.Scaffold
+import com.originhooks.app.ui.adaptive.SmallTitle
+import com.originhooks.app.ui.adaptive.SwitchPreference
+import com.originhooks.app.ui.adaptive.TextButton
+import com.originhooks.app.ui.adaptive.TopAppBar
+import com.originhooks.app.ui.theme.originTopBarColor
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import com.originhooks.app.ui.adaptive.Scaffold
-import com.originhooks.app.ui.adaptive.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import com.originhooks.app.ui.adaptive.TextButton
-import com.originhooks.app.ui.theme.originTopBarColor
-import com.originhooks.app.ui.adaptive.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import com.originhooks.app.ui.adaptive.OverlayDialog
-import com.originhooks.app.ui.adaptive.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -67,6 +76,16 @@ fun WorkbenchSettingsScreen(
     var keepSideAppsRunning by remember {
         mutableStateOf(HookPreferences.isWbKeepSideAppsRunning(context, service))
     }
+    var filterMode by remember {
+        mutableStateOf(HookPreferences.getWbAppFilterMode(context, service))
+    }
+    var blacklistPackages by remember {
+        mutableStateOf(HookPreferences.getWbBlacklistPackages(context, service))
+    }
+    var whitelistPackages by remember {
+        mutableStateOf(HookPreferences.getWbWhitelistPackages(context, service))
+    }
+    var showAppPicker by remember { mutableStateOf(false) }
 
     val hasSystem = grantedScopes.contains("system") || grantedScopes.contains("android")
     val hasSystemUi = grantedScopes.contains(FeatureRegistry.PKG_SYSTEMUI)
@@ -75,6 +94,35 @@ fun WorkbenchSettingsScreen(
     val hasUpslide = grantedScopes.contains(FeatureRegistry.PKG_VIVO_UPSLIDE)
     val hasSettings = grantedScopes.contains(FeatureRegistry.PKG_SETTINGS)
     val hasPlugin = grantedScopes.contains(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN)
+
+    if (showAppPicker && filterMode != HookPreferences.WB_FILTER_ALL) {
+        val isWhitelist = filterMode == HookPreferences.WB_FILTER_WHITELIST
+        val selectedPackages = if (isWhitelist) whitelistPackages else blacklistPackages
+        MultiAppPickerSubScreen(
+            title = if (isWhitelist) strings.wbFilterWhitelistEntryTitle else strings.wbFilterBlacklistEntryTitle,
+            searchHint = strings.fcmSearchHint,
+            selectedPackages = selectedPackages,
+            loadApps = { ctx -> scanWorkbenchFilterApps(ctx) },
+            onTogglePackage = { pkg, checked ->
+                val curService = OriginHooksApplication.currentService
+                if (isWhitelist) {
+                    val next = if (checked) whitelistPackages + pkg else whitelistPackages - pkg
+                    whitelistPackages = next
+                    HookPreferences.setWbWhitelistPackages(context, curService, next)
+                } else {
+                    val next = if (checked) blacklistPackages + pkg else blacklistPackages - pkg
+                    blacklistPackages = next
+                    HookPreferences.setWbBlacklistPackages(context, curService, next)
+                }
+            },
+            onBack = { showAppPicker = false },
+            filterToggleTitle = strings.headsUpShowSystemTitle,
+            filterToggleSummary = strings.headsUpShowSystemDesc,
+            filterToggleDefault = false,
+            filterPredicate = { item, showSys, isSelected -> showSys || !item.isSystem || isSelected },
+        )
+        return
+    }
 
     BackHandler(onBack = onBack)
 
@@ -130,6 +178,88 @@ fun WorkbenchSettingsScreen(
                             HookPreferences.setWbKeepSideAppsRunning(context, service, next)
                         },
                     )
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.wbFilterSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Text(
+                            text = strings.wbFilterModeTitle,
+                            style = MiuixTheme.textStyles.body1,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        val modeDesc = when (filterMode) {
+                            HookPreferences.WB_FILTER_BLACKLIST -> strings.wbFilterBlacklistDesc
+                            HookPreferences.WB_FILTER_WHITELIST -> strings.wbFilterWhitelistDesc
+                            else -> strings.wbFilterAllDesc
+                        }
+                        Text(
+                            text = modeDesc,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val modes = listOf(
+                                HookPreferences.WB_FILTER_ALL to strings.wbFilterModeAll,
+                                HookPreferences.WB_FILTER_BLACKLIST to strings.wbFilterModeBlacklist,
+                                HookPreferences.WB_FILTER_WHITELIST to strings.wbFilterModeWhitelist,
+                            )
+                            for ((mode, label) in modes) {
+                                WbFilterModeChip(
+                                    label = label,
+                                    selected = filterMode == mode,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        if (filterMode != mode) {
+                                            filterMode = mode
+                                            HookPreferences.setWbAppFilterMode(
+                                                context,
+                                                OriginHooksApplication.currentService,
+                                                mode,
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    if (filterMode != HookPreferences.WB_FILTER_ALL) {
+                        val isWhitelist = filterMode == HookPreferences.WB_FILTER_WHITELIST
+                        val count = if (isWhitelist) whitelistPackages.size else blacklistPackages.size
+                        val countBadge = if (count == 0) {
+                            strings.wbFilterNoneSelected
+                        } else {
+                            String.format(strings.wbFilterSelectedCountFmt, count)
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        AppPickerEntryRow(
+                            title = if (isWhitelist) {
+                                strings.wbFilterWhitelistEntryTitle
+                            } else {
+                                strings.wbFilterBlacklistEntryTitle
+                            },
+                            summary = if (isWhitelist) {
+                                strings.wbFilterWhitelistEntryDesc
+                            } else {
+                                strings.wbFilterBlacklistEntryDesc
+                            },
+                            valueText = countBadge,
+                            onClick = { showAppPicker = true },
+                        )
+                    }
                 }
             }
 
@@ -200,6 +330,68 @@ fun WorkbenchSettingsScreen(
             onDismiss = { showRebootDialog = false },
         )
     }
+}
+
+@Composable
+private fun WbFilterModeChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val isMaterial = LocalUiStyle.current == AppUiStyle.MATERIAL
+    val bgColor = when {
+        selected && isMaterial -> MaterialTheme.colorScheme.primary
+        selected -> MiuixTheme.colorScheme.primary
+        isMaterial -> MaterialTheme.colorScheme.surfaceContainerHighest
+        else -> MiuixTheme.colorScheme.surfaceVariant
+    }
+    val fgColor = when {
+        selected && isMaterial -> MaterialTheme.colorScheme.onPrimary
+        selected -> MiuixTheme.colorScheme.onPrimary
+        isMaterial -> MaterialTheme.colorScheme.onSurface
+        else -> MiuixTheme.colorScheme.onSurface
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote1,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = fgColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+private fun scanWorkbenchFilterApps(context: Context): List<PickerAppItem> {
+    val pm = context.packageManager
+    val installed = runCatching {
+        pm.getInstalledApplications(PackageManager.GET_META_DATA)
+    }.getOrDefault(emptyList())
+    return installed
+        .asSequence()
+        .filter { it.packageName != context.packageName }
+        .map { ai ->
+            val isSys = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+            val label = runCatching { pm.getApplicationLabel(ai).toString() }.getOrDefault(ai.packageName)
+            PickerAppItem(
+                packageName = ai.packageName,
+                label = label.ifBlank { ai.packageName },
+                isSystem = isSys,
+            )
+        }
+        .sortedBy { it.label.lowercase() }
+        .toList()
 }
 
 @Composable

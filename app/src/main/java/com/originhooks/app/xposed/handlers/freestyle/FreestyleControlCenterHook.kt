@@ -9,19 +9,24 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextPaint
-import android.text.TextUtils
 import android.util.Log
 import android.view.InputEvent
 import android.view.MotionEvent
@@ -549,15 +554,20 @@ class FreestyleControlCenterHook(
                             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                             .intercept { chain ->
                                 val res = chain.proceed()
-                                if (!cleanedUp && enabled && res is String && res.contains('%')) {
-                                    val fixed = fixBluetoothBatteryLabel(chain.thisObject, res)
-                                    if (fixed != null) return@intercept fixed
+                                if (!cleanedUp && enabled && res is String && res.isNotEmpty()) {
+                                    val fixed = if (res.contains('%')) {
+                                        fixBluetoothBatteryLabel(chain.thisObject, res) ?: res
+                                    } else {
+                                        res
+                                    }
+                                    val localized = FsText.localizeSecondaryLabel(fixed)
+                                    if (localized != res) return@intercept localized
                                 }
                                 res
                             }
                     }
                 }
-                module.log(Log.INFO, TAG, "Hooked ${cls.simpleName}.getSecondaryLabel (battery % fix)")
+                module.log(Log.INFO, TAG, "Hooked ${cls.simpleName}.getSecondaryLabel (battery % + locale fix)")
             }
         }
     }
@@ -1101,10 +1111,11 @@ class FreestyleControlCenterHook(
         val fixed = fixedRef.get() ?: return
         if (fixed.parent !== container) return
         val topMargin = (fixed.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
+        val editorExtra = if (isEditorOpen()) (96f * container.resources.displayMetrics.density).toInt() else 0
         setMeasured(
             container,
             container.measuredWidth,
-            container.paddingTop + topMargin + fixed.measuredHeight + container.paddingBottom,
+            container.paddingTop + topMargin + fixed.measuredHeight + container.paddingBottom + editorExtra,
         )
     }
 
@@ -1502,15 +1513,45 @@ class FreestyleControlCenterHook(
             typeface = if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 650, false) else Typeface.DEFAULT_BOLD
         }
         private val subtitlePaint = TextPaint(1)
+        private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        }
+        private val fadeMatrix = Matrix()
+        private val rightFadeGrad = LinearGradient(
+            0f,
+            0f,
+            1f,
+            0f,
+            Color.BLACK,
+            Color.TRANSPARENT,
+            Shader.TileMode.CLAMP,
+        )
+        private val leftFadeGrad = LinearGradient(
+            0f,
+            0f,
+            1f,
+            0f,
+            Color.TRANSPARENT,
+            Color.BLACK,
+            Shader.TileMode.CLAMP,
+        )
 
-        override fun draw(canvas: Canvas) = drawWithAlpha(canvas, decor.tile.alpha)
+        override fun draw(canvas: Canvas) {
+            drawWithAlpha(canvas, decor.tile.alpha, SystemClock.uptimeMillis(), SystemClock.uptimeMillis(), allowScroll = false)
+        }
 
-        fun drawWithAlpha(canvas: Canvas, effectiveAlpha: Float) {
-            if (grow <= 0.01f || effectiveAlpha <= 0.005f) return
-            val stateObj = tileState(decor.tile) ?: return
+        fun drawWithAlpha(
+            canvas: Canvas,
+            effectiveAlpha: Float,
+            nowMs: Long,
+            marqueeStartMs: Long,
+            allowScroll: Boolean = true,
+        ): Boolean {
+            if (grow <= 0.01f || effectiveAlpha <= 0.005f) return false
+            val stateObj = tileState(decor.tile) ?: return false
             val label = (stateField(stateObj, "label") as? CharSequence)?.toString()?.takeIf { it.isNotBlank() }
                 ?: decor.tile.contentDescription?.toString()?.takeIf { it.isNotBlank() }
-                ?: return
+                ?: return false
             var st = (stateField(stateObj, "state") as? Int) ?: 1
             if (st != 2) {
                 val activeFlag = runCatching {
@@ -1520,13 +1561,17 @@ class FreestyleControlCenterHook(
             }
             val rawSub = (stateField(stateObj, "secondaryLabel") as? CharSequence)?.toString()
                 ?.takeIf { it.isNotBlank() }
-            val sub = if (rawSub != null) sanitizeSecondaryLabel(rawSub) else FsText.stateText(st)
-            if (!decor.tile.isShown || decor.tile.width <= 0) return
+            val sub = if (rawSub != null) {
+                FsText.localizeSecondaryLabel(sanitizeSecondaryLabel(rawSub))
+            } else {
+                FsText.stateText(st)
+            }
+            if (!decor.tile.isShown || decor.tile.width <= 0) return false
 
             val side = decor.cellSide.toFloat()
             val color = if (st == 2) Color.BLACK else Color.WHITE
             val a = (grow * grow * 255f * effectiveAlpha).toInt().coerceIn(0, 255)
-            if (a <= 0) return
+            if (a <= 0) return false
 
             titlePaint.color = color
             titlePaint.alpha = a
@@ -1538,16 +1583,110 @@ class FreestyleControlCenterHook(
             val x = lerp(0.9f * side, 0.24f * side, tall)
             val rightPad = 0.2f * side
             val availW = w - rightPad - x
-            if (availW <= 0.3f * side) return
+            if (availW <= 0.3f * side) return false
 
-            val t = TextUtils.ellipsize(label, titlePaint, availW, TextUtils.TruncateAt.END).toString()
-            val s = TextUtils.ellipsize(sub, subtitlePaint, availW, TextUtils.TruncateAt.END).toString()
+            val density = decor.tile.resources.displayMetrics.density
             val gap = 0.03f * side
             val totalH = titlePaint.textSize + gap + subtitlePaint.textSize
             val yTop = lerp((h - totalH) / 2f, h - rightPad - totalH, tall)
+            val titleBase = yTop + titlePaint.textSize * 0.92f
+            val subTop = yTop + titlePaint.textSize + gap
+            val subBase = subTop + subtitlePaint.textSize * 0.92f
 
-            canvas.drawText(t, x, yTop + titlePaint.textSize * 0.92f, titlePaint)
-            canvas.drawText(s, x, yTop + titlePaint.textSize + gap + subtitlePaint.textSize * 0.92f, subtitlePaint)
+            val titleMarquee = drawMarqueeLine(
+                canvas = canvas,
+                text = label,
+                paint = titlePaint,
+                x = x,
+                baselineY = titleBase,
+                availW = availW,
+                density = density,
+                nowMs = nowMs,
+                marqueeStartMs = marqueeStartMs,
+                allowScroll = allowScroll,
+            )
+            val subMarquee = drawMarqueeLine(
+                canvas = canvas,
+                text = sub,
+                paint = subtitlePaint,
+                x = x,
+                baselineY = subBase,
+                availW = availW,
+                density = density,
+                nowMs = nowMs,
+                marqueeStartMs = marqueeStartMs,
+                allowScroll = allowScroll,
+            )
+            return titleMarquee || subMarquee
+        }
+
+        private fun drawMarqueeLine(
+            canvas: Canvas,
+            text: String,
+            paint: TextPaint,
+            x: Float,
+            baselineY: Float,
+            availW: Float,
+            density: Float,
+            nowMs: Long,
+            marqueeStartMs: Long,
+            allowScroll: Boolean,
+        ): Boolean {
+            val textW = paint.measureText(text)
+            if (textW <= availW + 0.5f) {
+                canvas.drawText(text, x, baselineY, paint)
+                return false
+            }
+
+            val fadeW = min(availW * 0.14f, 12f * density)
+            val fm = paint.fontMetrics
+            val layerTop = baselineY + fm.top - 1f
+            val layerBottom = baselineY + fm.bottom + 1f
+
+            val offset: Float
+            val gap = max(availW * 0.35f, 32f * density)
+            val cycle = textW + gap
+            if (allowScroll) {
+                val speedPxPerSec = 30f * density
+                val scrollMs = (cycle / speedPxPerSec * 1000f).toLong().coerceAtLeast(1000L)
+                val totalMs = MARQUEE_PAUSE_MS + scrollMs
+                val phase = (nowMs - marqueeStartMs).coerceAtLeast(0L) % totalMs
+                offset = if (phase < MARQUEE_PAUSE_MS) 0f else ((phase - MARQUEE_PAUSE_MS) / 1000f) * speedPxPerSec
+            } else {
+                offset = 0f
+            }
+
+            val layerSave = canvas.saveLayer(x, layerTop, x + availW, layerBottom, null)
+            canvas.clipRect(x, layerTop, x + availW, layerBottom)
+            canvas.drawText(text, x - offset, baselineY, paint)
+            if (allowScroll && offset > 0f) {
+                val secondX = x - offset + cycle
+                if (secondX < x + availW) {
+                    canvas.drawText(text, secondX, baselineY, paint)
+                }
+            }
+
+            if (fadeW > 1f) {
+                // Soft right-edge fade
+                fadeMatrix.setScale(fadeW, 1f)
+                fadeMatrix.postTranslate(x + availW - fadeW, 0f)
+                rightFadeGrad.setLocalMatrix(fadeMatrix)
+                fadePaint.shader = rightFadeGrad
+                canvas.drawRect(x + availW - fadeW, layerTop, x + availW, layerBottom, fadePaint)
+
+                // Soft left-edge fade smoothly slides in once marquee begins scrolling
+                val leftFade = (offset / fadeW).coerceIn(0f, 1f)
+                if (leftFade > 0.01f) {
+                    val leftStart = x - (1f - leftFade) * fadeW
+                    fadeMatrix.setScale(fadeW, 1f)
+                    fadeMatrix.postTranslate(leftStart, 0f)
+                    leftFadeGrad.setLocalMatrix(fadeMatrix)
+                    fadePaint.shader = leftFadeGrad
+                    canvas.drawRect(x, layerTop, x + leftFade * fadeW, layerBottom, fadePaint)
+                }
+            }
+            canvas.restoreToCount(layerSave)
+            return allowScroll
         }
 
         override fun setAlpha(alpha: Int) = Unit
@@ -1565,12 +1704,15 @@ class FreestyleControlCenterHook(
         private val values = FloatArray(9)
         private val snapshotBuf = ArrayList<TileDecor>(8)
         private var signature = 0L
+        private var wasPanelVisible = false
+        private var marqueeStartMs = 0L
 
         private val preDraw = ViewTreeObserver.OnPreDrawListener {
             if (visibility != VISIBLE) return@OnPreDrawListener true
             if (labelDecors.isEmpty()) {
                 if (signature != 0L) {
                     signature = 0L
+                    wasPanelVisible = false
                     invalidate()
                 }
                 return@OnPreDrawListener true
@@ -1578,6 +1720,7 @@ class FreestyleControlCenterHook(
             val sig = computeSignature()
             if (sig != signature) {
                 signature = sig
+                if (sig == 0L) wasPanelVisible = false
                 invalidate()
             }
             true
@@ -1599,6 +1742,7 @@ class FreestyleControlCenterHook(
 
         override fun onDetachedFromWindow() {
             super.onDetachedFromWindow()
+            wasPanelVisible = false
             viewTreeObserver.removeOnPreDrawListener(preDraw)
         }
 
@@ -1657,11 +1801,27 @@ class FreestyleControlCenterHook(
         }
 
         override fun onDraw(canvas: Canvas) {
-            if (labelDecors.isEmpty()) return
+            if (labelDecors.isEmpty() || !isShown) {
+                wasPanelVisible = false
+                return
+            }
             val stopAt = parent as? View
-            if (panelEffectiveAlpha(stopAt) <= 0.005f) return
+            val panelAlpha = panelEffectiveAlpha(stopAt)
+            if (panelAlpha <= 0.005f) {
+                wasPanelVisible = false
+                return
+            }
             fillSnapshot()
-            if (snapshotBuf.isEmpty()) return
+            if (snapshotBuf.isEmpty()) {
+                wasPanelVisible = false
+                return
+            }
+            val nowMs = SystemClock.uptimeMillis()
+            if (!wasPanelVisible) {
+                wasPanelVisible = true
+                marqueeStartMs = nowMs
+            }
+            val allowScroll = !isEditorOpen()
             toWindow(this, layerMatrix)
             if (!layerMatrix.invert(inverse)) inverse.reset()
             val scroller = fixedRef.get()?.parent as? View
@@ -1673,6 +1833,7 @@ class FreestyleControlCenterHook(
                 val ct = (tmpLocA[1] - tmpLocB[1]).toFloat()
                 canvas.clipRect(cl, ct, cl + scroller.width, ct + scroller.height)
             }
+            var anyMarquee = false
             for (i in 0 until snapshotBuf.size) {
                 val d = snapshotBuf[i]
                 val t = d.tile
@@ -1682,10 +1843,17 @@ class FreestyleControlCenterHook(
                 tileMatrix.postConcat(inverse)
                 val save = canvas.save()
                 canvas.concat(tileMatrix)
-                withoutNightMode(canvas) { d.label.drawWithAlpha(canvas, effAlpha) }
+                withoutNightMode(canvas) {
+                    if (d.label.drawWithAlpha(canvas, effAlpha, nowMs, marqueeStartMs, allowScroll)) {
+                        anyMarquee = true
+                    }
+                }
                 canvas.restoreToCount(save)
             }
             canvas.restoreToCount(outerSave)
+            if (anyMarquee && !cleanedUp && visibility == VISIBLE && isAttachedToWindow && panelAlpha > 0.01f) {
+                postInvalidateOnAnimation()
+            }
         }
     }
 
@@ -2065,6 +2233,7 @@ class FreestyleControlCenterHook(
         panel.rootView?.let { hookRootTouches(it) }
         host.addView(ed, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         ed.open()
+        requestLayoutAll()
         return true
     }
 
@@ -2118,6 +2287,8 @@ class FreestyleControlCenterHook(
         if (editor === view) {
             editor = null
             editorAppear = 0f
+            requestLayoutAll()
+            labelLayer?.invalidate()
         }
     }
 
@@ -2447,6 +2618,7 @@ class FreestyleControlCenterHook(
     companion object {
         private const val TAG = "OriginHooks/FreestyleCC"
         private const val ANIM_MS = 560L
+        private const val MARQUEE_PAUSE_MS = 1200L
         private const val LOCAL_PREFS_NAME = "originhooks_freestyle_cc"
         private const val KEY_SAVED_LAYOUT = "layout_v1"
         private const val TILES_SETTING = "SUPER_QS_CENTER_DEFAULT_TILES"

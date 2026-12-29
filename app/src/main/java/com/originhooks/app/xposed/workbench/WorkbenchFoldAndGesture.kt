@@ -221,6 +221,9 @@ internal object WorkbenchGestureEnterFallback {
                     )
 
                 if (!alreadyInWorkbench && (started || inward) && ctx != null && coord != null && self != null) {
+                    if (!WorkbenchAppFilterHook.isUiForegroundAllowed(ctx as? Context)) {
+                        return@intercept result
+                    }
                     val cl = cls.classLoader ?: ClassLoader.getSystemClassLoader()
                     val t = Thread({
                         runCatching { Thread.sleep(400L) }

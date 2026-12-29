@@ -61,6 +61,7 @@ internal class FreestyleIosHeader(
     private var safeShiftValid = false
     private var lastMetricsForShift: FreestyleControlCenterHook.Metrics? = null
     private var lastText: String? = null
+    private var triggeringServicesClick = false
 
     private var vivoHeader: View? = null
     private var headerInner: View? = null
@@ -155,9 +156,13 @@ internal class FreestyleIosHeader(
 
         headerInner?.let { h ->
             if (h.alpha != 0f) h.alpha = 0f
+            if (h.translationX != HIDDEN_TOUCH_SHIFT_PX) h.translationX = HIDDEN_TOUCH_SHIFT_PX
         }
         services?.let { s ->
             if (s.alpha != 0f) s.alpha = 0f
+            if (!triggeringServicesClick && s.translationX != HIDDEN_TOUCH_SHIFT_PX) {
+                s.translationX = HIDDEN_TOUCH_SHIFT_PX
+            }
         }
 
         val springY = (engine.springFor(0) ?: 0f) * HEADER_SPRING
@@ -209,8 +214,14 @@ internal class FreestyleIosHeader(
     }
 
     fun restoreVisuals() {
-        headerInner?.alpha = 1f
-        services?.alpha = 1f
+        headerInner?.let { h ->
+            h.alpha = 1f
+            h.translationX = 0f
+        }
+        services?.let { s ->
+            s.alpha = 1f
+            s.translationX = 0f
+        }
         statusContainer?.translationY = 0f
     }
 
@@ -336,7 +347,22 @@ internal class FreestyleIosHeader(
                 when (fired) {
                     1 -> engine.headerEdit(panel)
                     2 -> showPowerMenu()
-                    3 -> runCatching { services?.performClick() }
+                    3 -> runCatching {
+                        services?.let { s ->
+                            // Temporarily restore X offset so dialog launch animations anchor cleanly,
+                            // then shift back off-screen so invisible stock services never steal Wi-Fi taps.
+                            triggeringServicesClick = true
+                            s.translationX = 0f
+                            try {
+                                s.performClick()
+                            } finally {
+                                triggeringServicesClick = false
+                                s.post {
+                                    if (s.alpha == 0f) s.translationX = HIDDEN_TOUCH_SHIFT_PX
+                                }
+                            }
+                        }
+                    }
                 }
                 return true
             }
@@ -393,5 +419,6 @@ internal class FreestyleIosHeader(
     companion object {
         private const val STATUS_SHIFT_DP = 55f
         private const val HEADER_SPRING = 0.5f
+        private const val HIDDEN_TOUCH_SHIFT_PX = -10000f
     }
 }

@@ -12,6 +12,7 @@ import android.graphics.ColorFilter
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
@@ -112,6 +113,7 @@ class VolumeDialogStyleHook(
         hookCount += hookAospVolumeComponent(classLoader)
         hookCount += hookMaterialVolumeResources()
         hookCount += hookProgressBarSetter()
+        hookCount += hookMediaOutputDialog(classLoader)
         runCatching { Class.forName(VOLUME_DIALOG_IMPL_CLASS, false, classLoader) }.getOrNull()?.let { cls ->
             hookCount += hookVolumeDialogImplClass(cls)
         }
@@ -186,9 +188,11 @@ class VolumeDialogStyleHook(
         perAppExpanded = false
         mainHandler.removeCallbacksAndMessages(null)
         val seekBars = synchronized(styledSeekBars) { styledSeekBars.keys.toList() }
+        val pairIcons = synchronized(tintedPairIcons) { tintedPairIcons.toList() }
         val aospDlg = aospDialogRef?.get()
         aospDialogs.clear()
         styledSeekBars.clear()
+        tintedPairIcons.clear()
         hookedImplClasses.clear()
         resDimenCache.clear()
         resColorCache.clear()
@@ -206,6 +210,9 @@ class VolumeDialogStyleHook(
                 if (sb.progressDrawable is ExpressiveVolumeDrawable) {
                     runCatching { sb.progressDrawable = null }
                 }
+            }
+            for (iv in pairIcons) {
+                runCatching { iv.clearColorFilter() }
             }
             if (aospDlg != null) {
                 removePerAppViews(aospDlg)
@@ -769,6 +776,188 @@ class VolumeDialogStyleHook(
             }
             1
         }.getOrDefault(0)
+    }
+
+    /**
+     * Ensures AOSP's `MediaOutputDialog` (opened from the expanded Volume Panel) renders with an
+     * opaque Material 3 surface card and dim backdrop instead of a transparent Vivo blur shell
+     * bleeding over the Volume Panel sliders underneath (OriginOS 5, 6 & 7).
+     */
+    private val tintedPairIcons: MutableSet<ImageView> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+
+    private fun hookMediaOutputDialog(classLoader: ClassLoader): Int {
+        var count = 0
+        // OS 6 / OS 7: MediaOutputDialogDelegate.onCreate + updateButtonBackgroundColorFilter
+        runCatching {
+            val cls = Class.forName("com.android.systemui.media.dialog.MediaOutputDialogDelegate", false, classLoader)
+            for (m in cls.declaredMethods) {
+                if (Modifier.isAbstract(m.modifiers)) continue
+                when (m.name) {
+                    "onCreate" -> {
+                        module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+                            val res = chain.proceed()
+                            if (!cleanedUp && isAospActive) {
+                                val delegate = chain.thisObject
+                                val dlg = chain.args.firstOrNull { it is android.app.Dialog } as? android.app.Dialog
+                                    ?: delegate?.let { readField(it, "currentDialog") as? android.app.Dialog }
+                                val contentView = delegate?.let { readField(it, "mDialogView") as? View }
+                                applyOpaqueMediaOutputSurface(dlg, contentView, delegate)
+                            }
+                            res
+                        }
+                        count++
+                    }
+                    "updateButtonBackgroundColorFilter" -> {
+                        module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+                            val res = chain.proceed()
+                            if (!cleanedUp && isAospActive) {
+                                tintMediaOutputQuickAccessIcons(chain.thisObject)
+                            }
+                            res
+                        }
+                        count++
+                    }
+                }
+            }
+        }
+        // OS 5 / OS 6: MediaOutputBaseDialog.onCreate + updateButtonBackgroundColorFilter
+        runCatching {
+            val cls = Class.forName("com.android.systemui.media.dialog.MediaOutputBaseDialog", false, classLoader)
+            for (m in cls.declaredMethods) {
+                if (Modifier.isAbstract(m.modifiers)) continue
+                when (m.name) {
+                    "onCreate" -> {
+                        module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+                            val res = chain.proceed()
+                            if (!cleanedUp && isAospActive) {
+                                val dlg = chain.thisObject as? android.app.Dialog
+                                val contentView = dlg?.let { readField(it, "mDialogView") as? View }
+                                applyOpaqueMediaOutputSurface(dlg, contentView, dlg)
+                            }
+                            res
+                        }
+                        count++
+                    }
+                    "updateButtonBackgroundColorFilter" -> {
+                        module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+                            val res = chain.proceed()
+                            if (!cleanedUp && isAospActive) {
+                                tintMediaOutputQuickAccessIcons(chain.thisObject)
+                            }
+                            res
+                        }
+                        count++
+                    }
+                }
+            }
+        }
+        // OS 5 / OS 6: TYPE_PAIR_NEW_DEVICE ("Connect a device") "+" icon in RecyclerView adapter
+        for (adapterName in listOf(
+            "com.android.systemui.media.dialog.MediaOutputAdapterLegacy",
+            "com.android.systemui.media.dialog.MediaOutputAdapter",
+        )) {
+            runCatching {
+                val cls = Class.forName(adapterName, false, classLoader)
+                for (m in cls.declaredMethods) {
+                    if (m.name != "onBindViewHolder" || Modifier.isAbstract(m.modifiers)) continue
+                    if (m.parameterTypes.size != 2 || m.parameterTypes[1] != Int::class.javaPrimitiveType) continue
+                    module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+                        val res = chain.proceed()
+                        if (!cleanedUp && isAospActive) {
+                            fixPairNewDeviceIconTint(
+                                adapter = chain.thisObject,
+                                viewHolder = chain.args.getOrNull(0),
+                                position = chain.args.getOrNull(1) as? Int ?: -1,
+                            )
+                        }
+                        res
+                    }
+                    count++
+                }
+            }
+        }
+        return count
+    }
+
+    private fun fixPairNewDeviceIconTint(adapter: Any?, viewHolder: Any?, position: Int) {
+        if (adapter == null || viewHolder == null || position < 0) return
+        runCatching {
+            val icon = readField(viewHolder, "mTitleIcon") as? android.widget.ImageView ?: return@runCatching
+            val items = readField(adapter, "mMediaItemList") as? List<*> ?: return@runCatching
+            if (position >= items.size) return@runCatching
+            val item = items[position] ?: return@runCatching
+            val itemType = readField(item, "mMediaItemType") as? Int
+            if (itemType == 2) {
+                val iconColor = if (isNight(icon.context)) 0xFFE8EAF6.toInt() else 0xFF1E1F25.toInt()
+                icon.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
+                tintedPairIcons.add(icon)
+            } else if (tintedPairIcons.remove(icon)) {
+                icon.clearColorFilter()
+            }
+        }
+    }
+
+    private fun tintMediaOutputQuickAccessIcons(owner: Any?) {
+        if (owner == null) return
+        runCatching {
+            val dialogView = readField(owner, "mDialogView") as? View
+            val connectIcon = readField(owner, "mConnectDeviceIcon") as? android.widget.ImageView
+            val sharingIcon = readField(owner, "mAudioSharingIcon") as? android.widget.ImageView
+            val connectBtn = readField(owner, "mConnectDeviceButton") as? View
+            val ctx = dialogView?.context ?: connectIcon?.context ?: connectBtn?.context ?: return@runCatching
+            val iconColor = if (isNight(ctx)) 0xFFE8EAF6.toInt() else 0xFF1E1F25.toInt()
+            val tint = ColorStateList.valueOf(iconColor)
+            connectIcon?.let { iv ->
+                iv.clearColorFilter()
+                iv.imageTintList = tint
+            }
+            sharingIcon?.let { iv ->
+                iv.clearColorFilter()
+                iv.imageTintList = tint
+            }
+            connectBtn?.let { btn ->
+                runCatching {
+                    btn.javaClass.getMethod("setIconTint", ColorStateList::class.java).invoke(btn, tint)
+                }
+            }
+        }
+    }
+
+    private fun applyOpaqueMediaOutputSurface(
+        dialog: android.app.Dialog?,
+        dialogView: View?,
+        owner: Any?,
+    ) {
+        val target = dialogView ?: dialog?.window?.decorView ?: return
+        val applyNow = {
+            if (!cleanedUp && isAospActive) {
+                runCatching {
+                    val ctx = target.context
+                    val density = ctx.resources.displayMetrics.density
+                    val night = isNight(ctx)
+                    val bgColor = if (night) COLOR_SURFACE_DARK else COLOR_SURFACE_LIGHT
+                    val strokeColor = if (night) 0x29FFFFFF else 0x1F000000
+                    val cardBg = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 28f * density
+                        setColor(bgColor)
+                        setStroke((1f * density).roundToInt().coerceAtLeast(1), strokeColor)
+                    }
+                    target.background = cardBg
+                    target.clipToOutline = true
+                    target.elevation = 16f * density
+                    tintMediaOutputQuickAccessIcons(owner)
+                    dialog?.window?.let { win ->
+                        win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                        win.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                        win.setDimAmount(0.50f)
+                    }
+                }
+            }
+        }
+        applyNow()
+        target.post { applyNow() }
     }
 
     private fun hookVolumeDialogImplClass(implCls: Class<*>): Int {
