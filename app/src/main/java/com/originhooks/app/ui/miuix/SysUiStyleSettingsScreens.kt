@@ -1,5 +1,7 @@
 package com.originhooks.app.ui.miuix
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -501,6 +506,28 @@ fun VolumeDialogStyleSettingsScreen(
     var selectedStyle by remember {
         mutableStateOf(HookPreferences.getVolumeDialogStyle(context, service))
     }
+    var perAppMode by remember {
+        mutableStateOf(HookPreferences.getVolumePerAppMode(context, service))
+    }
+    var systemPerAppEnabled by remember {
+        mutableStateOf(
+            runCatching {
+                Settings.System.getInt(context.contentResolver, "app_volume_adjust_individual", 0) == 1
+            }.getOrDefault(true),
+        )
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                systemPerAppEnabled = runCatching {
+                    Settings.System.getInt(context.contentResolver, "app_volume_adjust_individual", 0) == 1
+                }.getOrDefault(true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
 
     Scaffold(
         topBar = {
@@ -585,6 +612,78 @@ fun VolumeDialogStyleSettingsScreen(
                             }
                         },
                     )
+                }
+            }
+            item {
+                Spacer(modifier = Modifier.height(12.dp))
+                SmallTitle(
+                    text = strings.volumePerAppSectionTitle,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    val modes = listOf(
+                        Triple(
+                            HookPreferences.VOLUME_PER_APP_EXPAND,
+                            strings.volumePerAppExpandTitle,
+                            strings.volumePerAppExpandDesc,
+                        ),
+                        Triple(
+                            HookPreferences.VOLUME_PER_APP_AUTO,
+                            strings.volumePerAppAutoTitle,
+                            strings.volumePerAppAutoDesc,
+                        ),
+                        Triple(
+                            HookPreferences.VOLUME_PER_APP_OFF,
+                            strings.volumePerAppOffTitle,
+                            strings.volumePerAppOffDesc,
+                        ),
+                    )
+                    modes.forEachIndexed { idx, (modeKey, title, desc) ->
+                        if (idx > 0) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        }
+                        BasicComponent(
+                            title = title,
+                            summary = desc,
+                            enabled = isFeatureEnabled,
+                            onClick = {
+                                perAppMode = modeKey
+                                HookPreferences.setVolumePerAppMode(context, service, modeKey)
+                            },
+                            endActions = {
+                                if (perAppMode == modeKey) {
+                                    Text(
+                                        text = "✓",
+                                        style = MiuixTheme.textStyles.body1,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MiuixTheme.colorScheme.primary,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                    if (perAppMode != HookPreferences.VOLUME_PER_APP_OFF && !systemPerAppEnabled) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        BasicComponent(
+                            title = strings.volumePerAppOpenSoundSettings,
+                            summary = strings.volumePerAppSystemOffHint,
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_SOUND_SETTINGS)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            },
+                            endActions = {
+                                Text(
+                                    text = "›",
+                                    style = MiuixTheme.textStyles.title3,
+                                    color = SYSUI_WARN,
+                                )
+                            },
+                        )
+                    }
                 }
             }
             item {

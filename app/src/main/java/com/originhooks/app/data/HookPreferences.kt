@@ -581,6 +581,12 @@ object HookPreferences {
     const val VOLUME_STYLE_AOSP = "aosp"
     val VALID_VOLUME_STYLES = setOf(VOLUME_STYLE_MATERIAL, VOLUME_STYLE_AOSP)
 
+    const val KEY_VOLUME_PER_APP_MODE = "volume_per_app_mode"
+    const val VOLUME_PER_APP_OFF = "off"
+    const val VOLUME_PER_APP_AUTO = "auto"
+    const val VOLUME_PER_APP_EXPAND = "expand"
+    val VALID_VOLUME_PER_APP_MODES = setOf(VOLUME_PER_APP_OFF, VOLUME_PER_APP_AUTO, VOLUME_PER_APP_EXPAND)
+
     // 3. Pop Out Buttons (iOS-style screen edge indent)
     const val KEY_POP_OUT_DEPTH = "pop_out_depth"
     const val KEY_POP_OUT_VOL_UP_Y = "pop_out_vol_up_y"
@@ -3838,6 +3844,16 @@ object HookPreferences {
     fun setVolumeDialogStyle(context: Context, service: XposedService?, style: String) {
         val valid = if (style in VALID_VOLUME_STYLES) style else VOLUME_STYLE_MATERIAL
         writeStringPref(context, service, KEY_VOLUME_DIALOG_STYLE, valid)
+    }
+
+    fun getVolumePerAppMode(context: Context, service: XposedService?): String {
+        val raw = readStringPref(context, service, KEY_VOLUME_PER_APP_MODE, VOLUME_PER_APP_EXPAND)
+        return if (raw in VALID_VOLUME_PER_APP_MODES) raw else VOLUME_PER_APP_EXPAND
+    }
+
+    fun setVolumePerAppMode(context: Context, service: XposedService?, mode: String) {
+        val valid = if (mode in VALID_VOLUME_PER_APP_MODES) mode else VOLUME_PER_APP_EXPAND
+        writeStringPref(context, service, KEY_VOLUME_PER_APP_MODE, valid)
     }
 
     fun getPopOutDepth(context: Context, service: XposedService?): Int =

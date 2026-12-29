@@ -1,5 +1,9 @@
 package com.originhooks.app.ui.miuix
 
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,18 +12,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import java.util.Locale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.originhooks.app.OriginHooksApplication
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.data.RootShellHelper
 import com.originhooks.app.ui.AppIcons
+import com.originhooks.app.ui.AppStrings
 import com.originhooks.app.ui.LocalAppStrings
 import com.originhooks.app.ui.adaptive.Card
 import com.originhooks.app.ui.adaptive.HorizontalDivider
@@ -28,6 +40,10 @@ import com.originhooks.app.ui.adaptive.SmallTitle
 import com.originhooks.app.ui.adaptive.SwitchPreference
 import com.originhooks.app.ui.adaptive.TopAppBar
 import com.originhooks.app.ui.theme.originTopBarColor
+import com.topjohnwu.superuser.Shell
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -227,6 +243,8 @@ fun CorePatchSettingsScreen(
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    DeveloperVerifierPackageToggle(context = context, strings = strings)
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SwitchPreference(
                         title = strings.cpHiddenApiSysAppTitle,
                         summary = strings.cpHiddenApiSysAppDesc,
@@ -273,4 +291,229 @@ fun CorePatchSettingsScreen(
             }
         }
     }
+}
+
+private const val PKG_ANDROID_DEV_VERIFIER = "com.google.android.verifier"
+private const val VERIFIER_USER_LINE_PREFIX = "VERIFIER_USER:"
+
+private data class DeveloperVerifierState(
+    val loading: Boolean = true,
+    val installedUsers: List<Int> = emptyList(),
+    val enabledUsers: List<Int> = emptyList(),
+    val versionName: String? = null,
+) {
+    val isInstalled: Boolean get() = installedUsers.isNotEmpty()
+    val isAllDisabled: Boolean get() = isInstalled && enabledUsers.isEmpty()
+}
+
+@Composable
+private fun DeveloperVerifierPackageToggle(
+    context: Context,
+    strings: AppStrings,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf(DeveloperVerifierState()) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun refreshState() {
+        scope.launch {
+            state = withContext(Dispatchers.IO) { probeDeveloperVerifierState(context) }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && !busy) {
+                refreshState()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val summary = buildDeveloperVerifierSummary(state, busy, strings)
+
+    SwitchPreference(
+        title = strings.cpDevVerifierAppTitle,
+        summary = summary,
+        checked = state.isAllDisabled,
+        enabled = !state.loading && !busy && state.isInstalled,
+        onCheckedChange = { wantDisable ->
+            if (busy || !state.isInstalled) return@SwitchPreference
+            busy = true
+            scope.launch {
+                val updated = withContext(Dispatchers.IO) {
+                    toggleDeveloperVerifierPackage(context, wantDisable)
+                }
+                busy = false
+                if (updated == null) {
+                    Toast.makeText(context, strings.cpDevVerifierAppRootRequired, Toast.LENGTH_SHORT).show()
+                } else {
+                    state = updated
+                }
+            }
+        },
+    )
+}
+
+private fun buildDeveloperVerifierSummary(
+    state: DeveloperVerifierState,
+    busy: Boolean,
+    strings: AppStrings,
+): String {
+    if (busy) return strings.cpDevVerifierAppUpdating
+    if (state.loading) return strings.cpDevVerifierAppChecking
+    if (!state.isInstalled) return strings.cpDevVerifierAppNotInstalled
+    return if (state.isAllDisabled) {
+        val usersLabel = formatUserList(state.installedUsers)
+        val detail = state.versionName?.let { "$usersLabel • v$it" } ?: usersLabel
+        String.format(Locale.getDefault(), strings.cpDevVerifierAppDisabledDesc, detail)
+    } else {
+        val usersLabel = formatUserList(state.enabledUsers)
+        val detail = state.versionName?.let { "$usersLabel • v$it" } ?: usersLabel
+        String.format(Locale.getDefault(), strings.cpDevVerifierAppEnabledDesc, detail)
+    }
+}
+
+private fun formatUserList(users: List<Int>): String {
+    val valid = users.filter { it >= 0 }.distinct().sorted()
+    if (valid.isEmpty()) return "Work / Other user"
+    return valid.joinToString(", ") { "User $it" }
+}
+
+@Suppress("DEPRECATION")
+private fun probeDeveloperVerifierState(context: Context): DeveloperVerifierState {
+    val pmInfo = runCatching {
+        context.packageManager.getPackageInfo(
+            PKG_ANDROID_DEV_VERIFIER,
+            PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES,
+        )
+    }.getOrNull()
+    val versionName = pmInfo?.versionName?.takeIf { it.isNotBlank() }
+
+    if (Shell.isAppGrantedRoot() == true) {
+        val result = RootShellHelper.execScript(buildVerifierProbeScript(), timeoutSec = 10L)
+        if (result.isSuccess) {
+            val parsed = parseVerifierUsers(result.output)
+            if (parsed != null) {
+                return DeveloperVerifierState(
+                    loading = false,
+                    installedUsers = parsed.first,
+                    enabledUsers = parsed.second,
+                    versionName = versionName,
+                )
+            }
+        }
+    }
+
+    val appInfo = pmInfo?.applicationInfo
+    val installedCurrent = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_INSTALLED) != 0
+    return when {
+        installedCurrent -> DeveloperVerifierState(
+            loading = false,
+            installedUsers = listOf(0),
+            enabledUsers = if (appInfo?.enabled == true) listOf(0) else emptyList(),
+            versionName = versionName,
+        )
+        pmInfo != null -> DeveloperVerifierState(
+            loading = false,
+            installedUsers = listOf(-1),
+            enabledUsers = listOf(-1),
+            versionName = versionName,
+        )
+        else -> DeveloperVerifierState(loading = false)
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun toggleDeveloperVerifierPackage(
+    context: Context,
+    disable: Boolean,
+): DeveloperVerifierState? {
+    val result = RootShellHelper.execScript(buildVerifierToggleScript(disable), timeoutSec = 15L)
+    if (!result.isSuccess) return null
+    val parsed = parseVerifierUsers(result.output) ?: return null
+    val versionName = runCatching {
+        context.packageManager.getPackageInfo(
+            PKG_ANDROID_DEV_VERIFIER,
+            PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES,
+        )?.versionName?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+    return DeveloperVerifierState(
+        loading = false,
+        installedUsers = parsed.first,
+        enabledUsers = parsed.second,
+        versionName = versionName,
+    )
+}
+
+private fun parseVerifierUsers(output: String): Pair<List<Int>, List<Int>>? {
+    val installed = mutableListOf<Int>()
+    val enabled = mutableListOf<Int>()
+    var sawSentinel = false
+    for (rawLine in output.lineSequence()) {
+        val line = rawLine.trim()
+        if (line == "VERIFIER_SCAN_OK") {
+            sawSentinel = true
+            continue
+        }
+        if (!line.startsWith(VERIFIER_USER_LINE_PREFIX)) continue
+        val parts = line.removePrefix(VERIFIER_USER_LINE_PREFIX).split(':')
+        if (parts.size != 2) continue
+        val uid = parts[0].toIntOrNull() ?: continue
+        installed.add(uid)
+        if (parts[1] == "enabled") enabled.add(uid)
+    }
+    if (!sawSentinel) return null
+    return installed to enabled
+}
+
+private fun buildVerifierProbeScript(): String = """
+    [ "${'$'}(id -u)" -eq 0 ] || exit 13
+    PKG="$PKG_ANDROID_DEV_VERIFIER"
+    USERS=$(pm list users 2>/dev/null | sed -n 's/.*UserInfo{\([0-9]*\):.*/\1/p')
+    [ -z "${'$'}USERS" ] && USERS="0"
+    for U in ${'$'}USERS; do
+      if pm list packages --user "${'$'}U" "${'$'}PKG" 2>/dev/null | tr -d '\r' | grep -qx "package:${'$'}PKG"; then
+        if pm list packages -e --user "${'$'}U" "${'$'}PKG" 2>/dev/null | tr -d '\r' | grep -qx "package:${'$'}PKG"; then
+          echo "${VERIFIER_USER_LINE_PREFIX}${'$'}U:enabled"
+        else
+          echo "${VERIFIER_USER_LINE_PREFIX}${'$'}U:disabled"
+        fi
+      fi
+    done
+    echo "VERIFIER_SCAN_OK"
+""".trimIndent()
+
+private fun buildVerifierToggleScript(disable: Boolean): String {
+    val actionLine = if (disable) {
+        """
+        pm disable-user --user "${'$'}U" "${'$'}PKG" >/dev/null 2>&1 || true
+        am force-stop --user "${'$'}U" "${'$'}PKG" >/dev/null 2>&1 || true
+        """.trimIndent()
+    } else {
+        """pm enable --user "${'$'}U" "${'$'}PKG" >/dev/null 2>&1 || true"""
+    }
+    return """
+        [ "${'$'}(id -u)" -eq 0 ] || exit 13
+        PKG="$PKG_ANDROID_DEV_VERIFIER"
+        USERS=$(pm list users 2>/dev/null | sed -n 's/.*UserInfo{\([0-9]*\):.*/\1/p')
+        [ -z "${'$'}USERS" ] && USERS="0"
+        for U in ${'$'}USERS; do
+          if pm list packages --user "${'$'}U" "${'$'}PKG" 2>/dev/null | tr -d '\r' | grep -qx "package:${'$'}PKG"; then
+            $actionLine
+          fi
+        done
+        for U in ${'$'}USERS; do
+          if pm list packages --user "${'$'}U" "${'$'}PKG" 2>/dev/null | tr -d '\r' | grep -qx "package:${'$'}PKG"; then
+            if pm list packages -e --user "${'$'}U" "${'$'}PKG" 2>/dev/null | tr -d '\r' | grep -qx "package:${'$'}PKG"; then
+              echo "${VERIFIER_USER_LINE_PREFIX}${'$'}U:enabled"
+            else
+              echo "${VERIFIER_USER_LINE_PREFIX}${'$'}U:disabled"
+            fi
+          fi
+        done
+        echo "VERIFIER_SCAN_OK"
+    """.trimIndent()
 }

@@ -66,6 +66,10 @@ class StatusBarDoubleTapHook(
     private var lastTapRawY: Float = 0f
     private var lastTapTimeMs: Long = 0L
     private var lastTapWasLeft: Boolean = false
+    private var doubleTapJustFiredEventTime: Long = -1L
+    private var replayingScrollTop: Boolean = false
+    private var pendingScrollTopRunnable: Runnable? = null
+    private var pendingScrollTopEvent: MotionEvent? = null
 
     // Torch state tracker
     @Volatile private var torchCameraId: String? = null
@@ -86,10 +90,12 @@ class StatusBarDoubleTapHook(
         reloadConfig()
         hookPhoneStatusBarView(classLoader)
         hookIslandTouchBridge(classLoader)
+        hookStatusBarScrollToTop(classLoader)
     }
 
     fun cleanupForHotReload() {
         tornDown = true
+        cancelPendingScrollTop()
         mainHandler.removeCallbacksAndMessages(null)
         if (torchCallbackRegistered) {
             runCatching {
@@ -248,6 +254,112 @@ class StatusBarDoubleTapHook(
         }
     }
 
+    /**
+     * OriginOS `StatusBarWindowTouchHelper.handleTouchEvent` injects `KeyEvent(542)` ("scroll to top")
+     * immediately on every status-bar single-tap `ACTION_UP`. When Status Bar Double-Tap is active
+     * on the tapped half, defer Tap #1's scroll-to-top until the double-tap window expires and
+     * suppress it completely whenever Tap #2 completes a double-tap.
+     */
+    private fun hookStatusBarScrollToTop(cl: ClassLoader) {
+        runCatching {
+            val helperCls = Class.forName(
+                "com.vivo.systemui.statusbar.phone.StatusBarWindowTouchHelper",
+                false,
+                cl,
+            )
+            val handleM = helperCls.getDeclaredMethod("handleTouchEvent", MotionEvent::class.java)
+            handleM.isAccessible = true
+            val handlerField = runCatching {
+                helperCls.getDeclaredField("mMainHandler").apply { isAccessible = true }
+            }.getOrNull()
+            val longPressField = runCatching {
+                helperCls.getDeclaredField("mPerformLongPress").apply { isAccessible = true }
+            }.getOrNull()
+
+            module.hook(handleM)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    if (!enabled || tornDown || replayingScrollTop) {
+                        return@intercept chain.proceed()
+                    }
+                    val helper = chain.thisObject
+                    val ev = chain.getArg(0) as? MotionEvent ?: return@intercept chain.proceed()
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            // A second touch started before the single-tap window expired: cancel deferred scroll-to-top
+                            cancelPendingScrollTop()
+                            chain.proceed()
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            val t = ev.eventTime
+                            if (t == doubleTapJustFiredEventTime) {
+                                // Double-tap completed: cancel long-press timer & swallow KeyEvent(542) scroll-to-top
+                                cancelPendingScrollTop()
+                                cancelHelperLongPress(helper, handlerField, longPressField)
+                                return@intercept null
+                            }
+                            if (lastTapTimeMs > 0L && t == lastTapTimeMs) {
+                                // Tap #1 on an active double-tap side: cancel long-press timer and wait to see
+                                // whether Tap #2 arrives before letting Vivo inject scroll-to-top.
+                                cancelHelperLongPress(helper, handlerField, longPressField)
+                                cancelPendingScrollTop()
+                                val cloned = MotionEvent.obtain(ev)
+                                pendingScrollTopEvent = cloned
+                                val runnable = Runnable {
+                                    val replayEv = pendingScrollTopEvent
+                                    pendingScrollTopEvent = null
+                                    pendingScrollTopRunnable = null
+                                    if (replayEv == null) return@Runnable
+                                    try {
+                                        if (!tornDown && helper != null) {
+                                            replayingScrollTop = true
+                                            try {
+                                                handleM.invoke(helper, replayEv)
+                                            } finally {
+                                                replayingScrollTop = false
+                                            }
+                                        }
+                                    } catch (_: Throwable) {
+                                        // Best-effort single-tap scroll-to-top replay
+                                    } finally {
+                                        replayEv.recycle()
+                                    }
+                                }
+                                pendingScrollTopRunnable = runnable
+                                mainHandler.postDelayed(runnable, MAX_DOUBLE_TAP_MS + 20L)
+                                return@intercept null
+                            }
+                            chain.proceed()
+                        }
+                        else -> chain.proceed()
+                    }
+                }
+            module.log(Log.INFO, TAG, "Hooked StatusBarWindowTouchHelper (suppress scroll-to-top on double-tap)")
+        }.onFailure { err ->
+            module.log(Log.WARN, TAG, "StatusBarWindowTouchHelper hook skipped: ${err.message}")
+        }
+    }
+
+    private fun cancelHelperLongPress(
+        helper: Any?,
+        handlerField: java.lang.reflect.Field?,
+        longPressField: java.lang.reflect.Field?,
+    ) {
+        if (helper == null || handlerField == null || longPressField == null) return
+        runCatching {
+            val h = handlerField.get(helper) as? Handler
+            val r = longPressField.get(helper) as? Runnable
+            if (h != null && r != null) h.removeCallbacks(r)
+        }
+    }
+
+    private fun cancelPendingScrollTop() {
+        pendingScrollTopRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingScrollTopRunnable = null
+        pendingScrollTopEvent?.let { runCatching { it.recycle() } }
+        pendingScrollTopEvent = null
+    }
+
     private fun handleTouchEvent(view: View, ev: MotionEvent) {
         handleTouchEvent(view.context, view, ev)
     }
@@ -317,6 +429,8 @@ class StatusBarDoubleTapHook(
                     tapDist <= doubleTapSlop
                 ) {
                     lastTapTimeMs = 0L
+                    doubleTapJustFiredEventTime = eventTime
+                    cancelPendingScrollTop()
                     if (hapticEnabled) {
                         runCatching {
                             if (view != null) {
