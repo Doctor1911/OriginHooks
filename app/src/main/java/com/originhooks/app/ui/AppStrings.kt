@@ -103,6 +103,17 @@ interface AppStrings {
     val hookStatusNeedLsposed: String
     val hookStatusMissingScopePrefix: String
     val featureInfoBtnDesc: String
+    val featurePreviewBtn: String
+    val featurePreviewHint: String
+    val featurePreviewLoading: String
+    val featurePreviewEmptyTitle: String
+    val featurePreviewEmptyDesc: String
+    val featurePreviewScreenshot: String
+    val featurePreviewVideo: String
+    val featurePreviewNoScreenshot: String
+    val featurePreviewVideoError: String
+    val featurePreviewImageError: String
+    val featurePreviewAutoCaption: String
     val futureExtensibleNote: String
     val filterAll: String
     val filterEnabled: String
@@ -116,6 +127,7 @@ interface AppStrings {
     val featureSearchHint: String
     val featureSearchBtnDesc: String
     val featureNoMatch: String
+    val featureOpenSettings: String get() = "Open settings"
 
     // Feature #1: SmartShot Show Touches
     val featSmartShotTitle: String
@@ -2067,6 +2079,17 @@ object VietnameseStrings : AppStrings {
     override val hookStatusNeedLsposed = "Cần kích hoạt OriginHooks trong LSPosed trước khi bật."
     override val hookStatusMissingScopePrefix = "Chưa bật phạm vi trong LSPosed:"
     override val featureInfoBtnDesc = "Thông tin tính năng"
+    override val featurePreviewBtn = "Xem trước"
+    override val featurePreviewHint = "Ảnh chụp/video minh họa tính năng này."
+    override val featurePreviewLoading = "Đang tải xem trước…"
+    override val featurePreviewEmptyTitle = "Chưa có xem trước"
+    override val featurePreviewEmptyDesc = "Thêm ảnh hoặc video ngắn vào assets/previews/{id}/ (ví dụ 1.webp, 2.png, preview.mp4)."
+    override val featurePreviewScreenshot = "Ảnh chụp"
+    override val featurePreviewVideo = "Video"
+    override val featurePreviewNoScreenshot = "Chưa có ảnh chụp cho tính năng này."
+    override val featurePreviewVideoError = "Không thể tải video xem trước."
+    override val featurePreviewImageError = "Không thể tải ảnh xem trước."
+    override val featurePreviewAutoCaption = "Minh họa tự động — xem trước trực tiếp"
     override val futureExtensibleNote = "Bấm vào từng dòng để tùy chỉnh riêng."
     override val filterAll = "Tất cả"
     override val filterEnabled = "Đang bật"
@@ -2080,6 +2103,7 @@ object VietnameseStrings : AppStrings {
     override val featureSearchHint = "Tìm tính năng hoặc gói đích..."
     override val featureSearchBtnDesc = "Tìm kiếm tính năng"
     override val featureNoMatch = "Không có tính năng nào phù hợp."
+    override val featureOpenSettings = "Mở cài đặt"
 
     override val featSmartShotTitle = "Giữ hiển thị thao tác chạm"
     override val featSmartShotDesc = "Không bị tự tắt dấu chấm chạm trên màn hình mỗi khi bạn quay màn hình xong hoặc khởi động lại máy."
@@ -3965,6 +3989,17 @@ object EnglishStrings : AppStrings {
     override val hookStatusNeedLsposed = "Activate OriginHooks in LSPosed to unlock this feature."
     override val hookStatusMissingScopePrefix = "Scope not enabled in LSPosed:"
     override val featureInfoBtnDesc = "Feature details"
+    override val featurePreviewBtn = "Preview"
+    override val featurePreviewHint = "Screenshot/video preview of this feature."
+    override val featurePreviewLoading = "Loading preview…"
+    override val featurePreviewEmptyTitle = "No preview yet"
+    override val featurePreviewEmptyDesc = "Add images or a short video to assets/previews/{id}/ (for example 1.webp, 2.png, preview.mp4)."
+    override val featurePreviewScreenshot = "Screenshot"
+    override val featurePreviewVideo = "Video"
+    override val featurePreviewNoScreenshot = "No screenshot available for this feature."
+    override val featurePreviewVideoError = "Could not load video preview."
+    override val featurePreviewImageError = "Could not load image preview."
+    override val featurePreviewAutoCaption = "Auto-generated illustrative preview"
     override val futureExtensibleNote = "Tap each row to open its custom settings."
     override val filterAll = "All"
     override val filterEnabled = "Enabled"

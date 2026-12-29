@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -127,6 +128,8 @@ import com.originhooks.app.ui.miuix.EXTRA_CATALOG_ITEMS
 import com.originhooks.app.ui.miuix.EXTRA_HOOK_KSU_HIDE_JAILBREAK
 import com.originhooks.app.ui.miuix.ExtraCatalogItem
 import com.originhooks.app.ui.miuix.ExtraKind
+import com.originhooks.app.ui.miuix.FeaturePreviewDialog
+import com.originhooks.app.ui.miuix.FeaturePreviewInline
 import com.originhooks.app.ui.miuix.StrongAuthWarningDialog
 import com.originhooks.app.ui.miuix.categoryAccent
 import com.originhooks.app.ui.miuix.categoryIcon
@@ -445,6 +448,7 @@ fun MaterialMainShell(
     val titles = listOf(strings.tabHome, strings.tabFeatures, strings.tabExtras, strings.tabSettings)
     val icons = listOf(AppIcons.Home, AppIcons.Extension, AppIcons.CubeBox, AppIcons.Settings)
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    var showFeatureSearch by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.selectedTab, activeCategory, state.settings.featuresGridLayout) {
         scrollBehavior.state.heightOffset = 0f
@@ -497,6 +501,19 @@ fun MaterialMainShell(
                 },
                 actions = {
                     if (state.selectedTab == 1 && activeCategory == null) {
+                        FilledTonalIconButton(
+                            onClick = { showFeatureSearch = true },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Search,
+                                contentDescription = strings.featureSearchBtnDesc,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         val isGrid = state.settings.featuresGridLayout
                         FilledTonalIconButton(
                             onClick = {
@@ -622,6 +639,17 @@ fun MaterialMainShell(
                 modifier = listModifier,
             )
         }
+    }
+    if (showFeatureSearch) {
+        MaterialFeatureSearchDialog(
+            features = state.features,
+            onOpenSettings = { id ->
+                showFeatureSearch = false
+                actions.onOpenFeatureSettings(id)
+            },
+            onToggleFeature = actions.onToggleFeature,
+            onDismiss = { showFeatureSearch = false },
+        )
     }
 }
 
@@ -1211,6 +1239,7 @@ private fun MaterialFeaturesTab(
 ) {
     val strings = LocalAppStrings.current
     var infoDialogFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
+    var previewFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
     var pendingStrongAuthEnable by remember { mutableStateOf(false) }
 
     val groupedFeatures = remember(state.features) {
@@ -1502,7 +1531,7 @@ private fun MaterialFeaturesTab(
         val detailListState = remember(selectedCategory) {
             categoryListStates.getOrPut(selectedCategory) { LazyListState() }
         }
-        BackHandler(enabled = infoDialogFeature == null && !pendingStrongAuthEnable, onBack = onBackToCategories)
+        BackHandler(enabled = infoDialogFeature == null && previewFeature == null && !pendingStrongAuthEnable, onBack = onBackToCategories)
         LazyColumn(
             state = detailListState,
             modifier = modifier,
@@ -1580,7 +1609,13 @@ private fun MaterialFeaturesTab(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     if (activeInfo.feature.requiresLsposed && activeInfo.unavailableReason == null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1627,6 +1662,10 @@ private fun MaterialFeaturesTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    FeaturePreviewInline(
+                        featureId = activeInfo.feature.id,
+                        onClick = { previewFeature = activeInfo; infoDialogFeature = null },
+                    )
                 }
             },
             confirmButton = {
@@ -1634,6 +1673,15 @@ private fun MaterialFeaturesTab(
                     Text(strings.done)
                 }
             },
+        )
+    }
+
+    val preview = previewFeature
+    if (preview != null) {
+        FeaturePreviewDialog(
+            featureId = preview.feature.id,
+            title = preview.feature.titleProvider(strings),
+            onDismiss = { previewFeature = null },
         )
     }
 
