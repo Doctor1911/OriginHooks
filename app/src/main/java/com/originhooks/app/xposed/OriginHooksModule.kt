@@ -633,6 +633,7 @@ class OriginHooksModule : XposedModule() {
         extinguishSystemHook?.exportState(saved)
         customFingerprintIconHook?.exportState(saved)
         volumeDialogStyleHook?.exportState(saved)
+        googleFeedHook?.exportState(saved)
         param.setSavedInstanceState(saved)
         return true
     }
@@ -1308,6 +1309,7 @@ class OriginHooksModule : XposedModule() {
                     runHookInstall(FeatureRegistry.FEATURE_GOOGLE_FEED) { m ->
                         val gfHook = GoogleFeedLauncherHook(m) { ensureRemotePrefs() }
                         googleFeedHook = gfHook
+                        if (savedState != null) gfHook.restoreState(savedState)
                         gfHook.install(cl)
                     }
                 }

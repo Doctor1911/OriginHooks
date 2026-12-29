@@ -25,8 +25,9 @@ import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
-import java.lang.ref.WeakReference
 import java.lang.reflect.Proxy
+import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Feature: Google Feed (Discover) instead of the Vivo HiBoard smart desktop.
@@ -59,11 +60,18 @@ class GoogleFeedLauncherHook(
 
     @Volatile private var installed: Boolean = false
     @Volatile private var cleanedUp: Boolean = false
-    @Volatile private var enabled: Boolean = false
+    @Volatile private var enabledState: AtomicBoolean = AtomicBoolean(false)
     @Volatile private var bound = false
     @Volatile private var api: Int = 0
 
+    private var enabled: Boolean
+        get() = enabledState.get()
+        set(value) {
+            enabledState.set(value)
+        }
+
     @Volatile private var homeRef: WeakReference<Activity>? = null
+    @Volatile private var appContext: Context? = null
     @Volatile private var activeBridge: Bridge? = null
 
     private var overlayClientCls: Class<*>? = null
@@ -101,13 +109,26 @@ class GoogleFeedLauncherHook(
         )
     }
 
+    fun exportState(out: MutableMap<String, Any>) {
+        // AtomicBoolean lives in the boot class loader, so it is safe to hand to the
+        // next module class loader across Hot Reload.
+        out[STATE_KEY] = enabledState
+    }
+
+    fun restoreState(saved: Map<*, *>) {
+        (saved[STATE_KEY] as? AtomicBoolean)?.let { enabledState = it }
+    }
+
     fun cleanupForHotReload() {
         cleanedUp = true
-        enabled = false
         bound = false
         // Keep activeBridge alive: the launcher keeps the dynamic proxy installed in
         // HiboardOverlayClient across hot reload, and the new hook instance cannot
-        // replace it until the service binds again.
+        // replace it until the service binds again. The new hook instance shares
+        // enabledState via exportState/restoreState so live toggle-off still works.
+        if (!enabled) {
+            activeBridge?.cancelPending()
+        }
     }
 
     private fun installInternal(classLoader: ClassLoader): Boolean {
@@ -182,7 +203,7 @@ class GoogleFeedLauncherHook(
 
     private fun handleServiceIntent(chain: XposedInterface.Chain): Any? {
         bound = false
-        val ctx = resolveContext()
+        val ctx = resolveContext(chain.thisObject)
         if (ctx == null) {
             module.log(Log.WARN, TAG, "No launcher context for Google Feed; falling back to HiBoard")
             return chain.proceed()
@@ -249,23 +270,35 @@ class GoogleFeedLauncherHook(
         return proxy
     }
 
-    private fun resolveContext(): Context? {
+    private fun resolveContext(client: Any? = null): Context? {
         homeRef?.get()?.let { return it }
-        val clientCls = overlayClientCls
-        if (clientCls != null) {
-            runCatching {
-                val cls = Class.forName("com.bbk.launcher2.Launcher", false, clientCls.classLoader)
-                val instance = cls.getDeclaredMethod("U0").apply { isAccessible = true }.invoke(null)
-                if (instance is Context) return instance
-            }
-            runCatching {
-                val cls = Class.forName("com.bbk.launcher2.LauncherApplication", false, clientCls.classLoader)
-                val instance = cls.getDeclaredMethod("m").apply { isAccessible = true }.invoke(null)
-                if (instance is Context) return instance
-            }
+        clientContext(client)?.let {
+            appContext = it
+            return it
         }
-        return null
+        appContext?.let { return it }
+        return currentApplicationContext()
     }
+
+    private fun clientContext(client: Any?): Context? {
+        if (client == null) return null
+        return runCatching {
+            var cls: Class<*>? = client.javaClass
+            var field: java.lang.reflect.Field? = null
+            while (cls != null && field == null) {
+                field = runCatching { cls.getDeclaredField("mApplicationContext") }.getOrNull()
+                cls = cls.superclass
+            }
+            val f = field ?: return@runCatching null
+            f.isAccessible = true
+            f.get(client) as? Context
+        }.getOrNull()
+    }
+
+    private fun currentApplicationContext(): Context? = runCatching {
+        val at = Class.forName("android.app.ActivityThread")
+        (at.getMethod("currentApplication").invoke(null) as? Context)?.applicationContext
+    }.getOrNull()
 
     private fun serviceIntent(ctx: Context): Intent {
         // Exact ZeroXWare URI: app://<launcher package>:<uid>?v=7&cv=9
@@ -300,10 +333,12 @@ class GoogleFeedLauncherHook(
     }
 
     private fun reloadConfig() {
-        enabled = runCatching {
-            prefsProvider()?.getBoolean(enabledKey, false) == true
-        }.getOrDefault(false)
+        enabled = isEnabledInPrefs()
     }
+
+    private fun isEnabledInPrefs(): Boolean = runCatching {
+        prefsProvider()?.getBoolean(enabledKey, false) == true
+    }.getOrDefault(false)
 
     // ---------------------------------------------------------------------------
     // Dynamic proxy that translates Vivo ILauncherOverlay RPC → Google transact codes
@@ -317,9 +352,13 @@ class GoogleFeedLauncherHook(
         private var state = STATE_STARTED // bit 0 = started, bit 1 = resumed
 
         override fun invoke(proxy: Any, method: Method, args: Array<out Any?>?): Any? {
-            // Keep the proxy that survived a hot reload functional; a normal live disable
-            // (cleanedUp == false) should stop translating overlay calls immediately.
-            if (!cleanedUp && !enabled) return idleValue(method.returnType)
+            // Keep the proxy that survived a hot reload functional and still honor live
+            // toggle-off: the next hook instance updates the shared enabledState on
+            // onRemotePrefsChanged, and this survivor reads that same AtomicBoolean.
+            if (!enabled) {
+                callback?.cancelQuiet()
+                return idleValue(method.returnType)
+            }
             val a = args ?: emptyArray<Any>()
             val name = method.name
             try {
@@ -382,7 +421,7 @@ class GoogleFeedLauncherHook(
                     }
 
                     "onPause" -> {
-                        activity(state and 1.inv())
+                        activity(state and 2.inv())
                         return Unit
                     }
                     "onResume" -> {
@@ -473,6 +512,10 @@ class GoogleFeedLauncherHook(
             }
         }
 
+        fun cancelPending() {
+            callback?.cancelQuiet()
+        }
+
         private fun send(code: Int, write: (Parcel) -> Unit) {
             val parcel = Parcel.obtain()
             try {
@@ -502,6 +545,10 @@ class GoogleFeedLauncherHook(
 
         val isOpen: Boolean
             get() = synchronized(this) { lastProgress >= 0.999f }
+
+        fun cancelQuiet() {
+            main.removeCallbacks(quiet)
+        }
 
         @Suppress("OverridePublic")
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
@@ -646,6 +693,7 @@ class GoogleFeedLauncherHook(
 
     companion object {
         private const val TAG = "OriginHooks/GoogleFeed"
+        const val STATE_KEY = "google_feed_enabled_state"
 
         private const val CLIENT = "com.vivo.jovi.remoteservice.launcherclient.HiboardOverlayClient"
         private const val OVERLAY = "com.vivo.jovi.remoteservice.launcherclient.ILauncherOverlay"
