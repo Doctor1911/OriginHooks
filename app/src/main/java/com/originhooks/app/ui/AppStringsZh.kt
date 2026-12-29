@@ -586,7 +586,7 @@ object ChineseStrings : AppStrings {
     override val updateDownloadBtn = "下载"
     override val creditsSection = "致谢与鸣谢"
     override val creditsIntro = "衷心感谢以下开源项目、模块及作者对 OriginHooks 的启发与技术支持："
-    override val creditsList = "• OriginCTS (bonelag) — 圈选搜索、实时翻译与浮层不透明度\n• MiCTS — CTS 触发与 Pixel 伪装\n• FCMFix — FCM 推送保活修复\n• FuckWB — 原子工作台解锁\n• NeOrigin (nefanizzz) — 原生 SuperX 原子岛与第三方音乐播放器上岛\n• OriginHooks-Fork (Vaccinator424) — 电源菜单增强、双卡信号堆叠、3D 封面翻转、通知中心空隙修补与 LSPosed 原子岛通知\n• SukiSU Nova (SukiSU-Nova) — Material 3 Expressive 风格、主题工作室、动态壁纸与贴纸灵感\n• DynamicAperture、Vivo Tool & Mooga — 多小窗、通知与隐私控制\n• ViPER4Android / ViPERFX_RE (likelikeslike) — 适配 Vivo/iQOO 的 AIDL 与 HIDL 音效模块\n• vivo-iqoo-thermal-killer (huyzxr) — Vivo/iQOO 温控与频率解锁优化\n• Miuix (YuKongA)、DexKit (LuckyPray)、Coil、libxposed API 102 (LSPosed)"
+    override val creditsList = "• OriginCTS (bonelag) — 圈选搜索、实时翻译与浮层不透明度\n• MiCTS — CTS 触发与 Pixel 伪装\n• FCMFix — FCM 推送保活修复\n• FuckWB — 原子工作台解锁\n• NeOrigin (nefanizzz) — 原生 SuperX 原子岛与第三方音乐播放器上岛\n• OriginHooks-Fork (Vaccinator424) — 电源菜单增强、双卡信号堆叠、3D 封面翻转、通知中心空隙修补与 LSPosed 原子岛通知\n• SukiSU Nova (SukiSU-Nova) — Material 3 Expressive 风格、主题工作室、动态壁纸与贴纸灵感\n• DynamicAperture、Vivo Tool & Mooga — 多小窗、通知与隐私控制\n• ViPER4Android / ViPERFX_RE (likelikeslike) — 适配 Vivo/iQOO 的 AIDL 与 HIDL 音效模块\n• vivo-iqoo-thermal-killer (huyzxr) — Vivo/iQOO 温控与频率解锁优化\n• Miuix (YuKongA)、DexKit (LuckyPray)、Coil、libxposed API 102 (LSPosed)\n• bmquang (@bmquang) — 社区贡献、自定义特效与动画"
     override val tempRootSection = "临时 Root"
     override val tempRootEntryTitle = "TempRoot 模块部署"
     override val tempRootEntryDesc = "将辅助模块部署至 /data/adb/modules（需要 su 权限）"
