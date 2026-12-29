@@ -136,6 +136,10 @@ object HookPreferences {
     const val KEY_MUSIC_WAVE_BAR_COUNT = "music_wave_bar_count"
     const val KEY_MUSIC_WAVE_BAR_FREQS = "music_wave_bar_freqs"
     const val KEY_MUSIC_WAVE_BAR_COLOR = "music_wave_bar_color"
+    const val KEY_MUSIC_WAVE_EXACT_MODE = "music_wave_exact_mode"
+    const val KEY_MUSIC_WAVE_BANDWIDTH_PCT = "music_wave_bandwidth_pct"
+    const val KEY_MUSIC_WAVE_SENSITIVITY_PCT = "music_wave_sensitivity_pct"
+    const val KEY_MUSIC_WAVE_STYLE = "music_wave_style"
     const val KEY_BADGE_ALL_APPS = "badge_all_apps"
     const val KEY_BADGE_APP_LIST = "badge_app_list"
     const val KEY_BUBBLE_MODE = "bubble_mode"
@@ -1417,6 +1421,56 @@ object HookPreferences {
         val clean = normalizeColorHex(hex)
         writeStringPref(context, service, KEY_MUSIC_WAVE_BAR_COLOR, clean)
     }
+
+    /** true = each bar reacts only to a narrow band around its own Hz value. */
+    fun isMusicIslandVisualizerExactMode(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_MUSIC_WAVE_EXACT_MODE, false)
+
+    fun setMusicIslandVisualizerExactMode(
+        context: Context,
+        service: XposedService?,
+        enabled: Boolean,
+    ) = writeBoolPref(context, service, KEY_MUSIC_WAVE_EXACT_MODE, enabled)
+
+    /** Half-width of the exact-mode band in percent of the bar center frequency (0..50). */
+    fun getMusicIslandVisualizerBandwidth(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_MUSIC_WAVE_BANDWIDTH_PCT, 8).coerceIn(0, 50)
+
+    fun setMusicIslandVisualizerBandwidth(
+        context: Context,
+        service: XposedService?,
+        percent: Int,
+    ) = writeIntPref(context, service, KEY_MUSIC_WAVE_BANDWIDTH_PCT, percent.coerceIn(0, 50))
+
+    /** Displayed level multiplier in percent (10..300). */
+    fun getMusicIslandVisualizerSensitivity(context: Context, service: XposedService?): Int =
+        MusicWaveTuning.sanitizeSensitivity(
+            readIntPref(
+                context,
+                service,
+                KEY_MUSIC_WAVE_SENSITIVITY_PCT,
+                MusicWaveTuning.DEFAULT_SENSITIVITY_PCT,
+            ),
+        )
+
+    fun setMusicIslandVisualizerSensitivity(
+        context: Context,
+        service: XposedService?,
+        percent: Int,
+    ) = writeIntPref(
+        context,
+        service,
+        KEY_MUSIC_WAVE_SENSITIVITY_PCT,
+        MusicWaveTuning.sanitizeSensitivity(percent),
+    )
+
+    fun getMusicIslandVisualizerStyle(context: Context, service: XposedService?): Int =
+        MusicWaveTuning.sanitizeStyle(
+            readIntPref(context, service, KEY_MUSIC_WAVE_STYLE, MusicWaveTuning.STYLE_BARS),
+        )
+
+    fun setMusicIslandVisualizerStyle(context: Context, service: XposedService?, style: Int) =
+        writeIntPref(context, service, KEY_MUSIC_WAVE_STYLE, MusicWaveTuning.sanitizeStyle(style))
 
     fun isBadgeAllApps(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_BADGE_ALL_APPS, true)

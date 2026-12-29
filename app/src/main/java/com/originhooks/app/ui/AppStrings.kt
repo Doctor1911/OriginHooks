@@ -1377,6 +1377,18 @@ interface AppStrings {
     val musicWaveBarsDesc: String
     val musicWaveFrequenciesTitle: String
     val musicWaveFrequenciesDesc: String
+    val musicWaveExactModeTitle: String
+    val musicWaveExactModeDesc: String
+    val musicWaveBandwidthTitle: String
+    val musicWaveBandwidthDesc: String
+    val musicWaveSensitivityTitle: String
+    val musicWaveSensitivityDesc: String
+    val musicWaveStyleTitle: String
+    val musicWaveStyleDesc: String
+    val musicWaveStyleBars: String
+    val musicWaveStyleLine: String
+    val musicWaveStyleCircle: String
+    val musicWaveStyleDots: String
     val musicWaveBarLabelFmt: String
     val musicWaveBandSummaryFmt: String
     val musicWaveFreqValueFmt: String
@@ -3307,6 +3319,18 @@ object VietnameseStrings : AppStrings {
     override val musicWaveBarsDesc = "Số thanh visualizer hiển thị (1–12). Mặc định là 5. Đổi số thanh sẽ đặt lại tần số về mặc định."
     override val musicWaveFrequenciesTitle = "Tần số các thanh"
     override val musicWaveFrequenciesDesc = "Chạm vào một thanh để đặt tần số phản ứng. Tần số lân cận tự động chia dải phổ."
+    override val musicWaveExactModeTitle = "Phản ứng theo tần số chính xác"
+    override val musicWaveExactModeDesc = "Mỗi thanh chỉ phản ứng với một dải hẹp quanh tần số của nó thay vì toàn bộ khoảng giữa các thanh lân cận."
+    override val musicWaveBandwidthTitle = "Độ rộng phản hồi"
+    override val musicWaveBandwidthDesc = "Dải quanh tần số của thanh rộng bao nhiêu. 0% là đúng một tần số."
+    override val musicWaveSensitivityTitle = "Độ nhạy"
+    override val musicWaveSensitivityDesc = "Điều chỉnh mức độ phản ứng của các thanh với nhạc."
+    override val musicWaveStyleTitle = "Kiểu visualizer"
+    override val musicWaveStyleDesc = "Hình dạng visualizer: thanh, đường, vòng tròn hoặc chấm."
+    override val musicWaveStyleBars = "Thanh"
+    override val musicWaveStyleLine = "Đường"
+    override val musicWaveStyleCircle = "Vòng tròn"
+    override val musicWaveStyleDots = "Chấm"
     override val musicWaveBarLabelFmt = "Thanh %1\$d"
     override val musicWaveBandSummaryFmt = "Dải: %1\$d–%2\$d Hz"
     override val musicWaveFreqValueFmt = "%1\$d Hz"
@@ -5225,6 +5249,18 @@ object EnglishStrings : AppStrings {
     override val musicWaveBarsDesc = "How many visualizer bars to show (1–12). Default is 5. Changing the count resets bar frequencies."
     override val musicWaveFrequenciesTitle = "Bar frequencies"
     override val musicWaveFrequenciesDesc = "Tap a bar to set the frequency it reacts to. Neighboring frequencies split the spectrum automatically."
+    override val musicWaveExactModeTitle = "React to exact frequency"
+    override val musicWaveExactModeDesc = "Each bar reacts only to a narrow band around its own frequency instead of the whole range between neighboring bars."
+    override val musicWaveBandwidthTitle = "Response width"
+    override val musicWaveBandwidthDesc = "How wide the band around the bar frequency is. 0% means a single frequency."
+    override val musicWaveSensitivityTitle = "Sensitivity"
+    override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
+    override val musicWaveStyleTitle = "Visualizer style"
+    override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
+    override val musicWaveStyleBars = "Bars"
+    override val musicWaveStyleLine = "Line"
+    override val musicWaveStyleCircle = "Circle"
+    override val musicWaveStyleDots = "Dots"
     override val musicWaveBarLabelFmt = "Bar %1\$d"
     override val musicWaveBandSummaryFmt = "Range: %1\$d–%2\$d Hz"
     override val musicWaveFreqValueFmt = "%1\$d Hz"
