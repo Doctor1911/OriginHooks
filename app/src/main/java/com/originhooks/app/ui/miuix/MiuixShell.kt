@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +38,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -2165,6 +2167,7 @@ private fun MiuixFeaturesTab(
 ) {
     val strings = LocalAppStrings.current
     var infoDialogFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
+    var previewFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
     var pendingStrongAuthEnable by remember { mutableStateOf(false) }
 
     val groupedFeatures = remember(state.features) {
@@ -2333,7 +2336,7 @@ private fun MiuixFeaturesTab(
         val detailListState = remember(selectedCategory) {
             categoryListStates.getOrPut(selectedCategory) { LazyListState() }
         }
-        BackHandler(enabled = infoDialogFeature == null && !pendingStrongAuthEnable, onBack = onBackToCategories)
+        BackHandler(enabled = infoDialogFeature == null && previewFeature == null && !pendingStrongAuthEnable, onBack = onBackToCategories)
         LazyColumn(
             state = detailListState,
             modifier = modifier,
@@ -2397,6 +2400,12 @@ private fun MiuixFeaturesTab(
             show = true,
             onDismissRequest = { infoDialogFeature = null },
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
             if (activeInfo.feature.requiresLsposed && activeInfo.unavailableReason == null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -2447,14 +2456,29 @@ private fun MiuixFeaturesTab(
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
+            FeaturePreviewInline(
+                featureId = activeInfo.feature.id,
+                onClick = { previewFeature = activeInfo; infoDialogFeature = null },
+            )
+            Spacer(Modifier.height(12.dp))
             TextButton(
                 text = strings.done,
                 onClick = { infoDialogFeature = null },
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.fillMaxWidth(),
             )
+            }
         }
+    }
+
+    val preview = previewFeature
+    if (preview != null) {
+        FeaturePreviewDialog(
+            featureId = preview.feature.id,
+            title = preview.feature.titleProvider(strings),
+            onDismiss = { previewFeature = null },
+        )
     }
 
     StrongAuthWarningDialog(
