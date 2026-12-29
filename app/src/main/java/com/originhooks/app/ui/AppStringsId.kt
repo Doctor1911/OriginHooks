@@ -1524,7 +1524,7 @@ object IndonesianStrings : AppStrings {
     override val islandSysEventsNote = "Berjalan di OriginOS 5 & 6. Saat senter menyala, ketuk pil Island untuk mematikannya seketika."
     override val featIslandAodMusicTitle = "Sampul Musik Pihak Ketiga di AOD"
     override val featIslandAodMusicDesc = "Tampilkan sampul album, judul lagu & artis dari Spotify, YouTube Music, dll. di Always-On Display."
-    override val featIslandAodMusicLsposedHint = "Perlu LSPosed • Cakupan: com.vivo.aod"
+    override val featIslandAodMusicLsposedHint = "Perlu LSPosed • Cakupan: com.vivo.aod / com.vivo.nightpearl + com.vivo.musicwidgetmix"
     override val islandMusicLockscreenTitle = "Musik Pihak Ketiga di Layar Kunci"
     override val islandMusicLockscreenDesc = "Izinkan pemutar pihak ketiga tampil di layar kunci."
     override val islandMusicBlacklistTitle = "Daftar Hitam Aplikasi Musik"

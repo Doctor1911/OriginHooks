@@ -81,6 +81,7 @@ import com.originhooks.app.xposed.handlers.GameCubeSrCustomHook
 import com.originhooks.app.xposed.handlers.GameCubeUnlockHook
 import com.originhooks.app.xposed.handlers.DualSimSignalStackHook
 import com.originhooks.app.xposed.handlers.AodMusicCoverHook
+import com.originhooks.app.xposed.handlers.NightPearlAodMusicHook
 import com.originhooks.app.xposed.handlers.CustomFingerprintIconHook
 import com.originhooks.app.xposed.handlers.ExtinguishGameCubeHook
 import com.originhooks.app.xposed.handlers.ExtinguishSystemHook
@@ -249,6 +250,7 @@ class OriginHooksModule : XposedModule() {
     private var popOutButtonsSysUiHook: PopOutButtonsHook? = null
     private var freestyleControlCenterHook: FreestyleControlCenterHook? = null
     private var aodMusicCoverHook: AodMusicCoverHook? = null
+    private var nightPearlAodMusicHook: NightPearlAodMusicHook? = null
     private var customFingerprintIconHook: CustomFingerprintIconHook? = null
     private var windowStyleLauncherHook: WindowStyleLauncherHook? = null
     private var windowStyleLockscreenHook: WindowStyleLockscreenHook? = null
@@ -346,6 +348,7 @@ class OriginHooksModule : XposedModule() {
         popOutButtonsSysUiHook?.onRemotePrefsChanged(key)
         freestyleControlCenterHook?.onRemotePrefsChanged(key)
         aodMusicCoverHook?.onRemotePrefsChanged(key)
+        nightPearlAodMusicHook?.onRemotePrefsChanged(key)
         customFingerprintIconHook?.onRemotePrefsChanged(key)
         windowStyleLauncherHook?.onRemotePrefsChanged(key)
         aospPowerMenuHook?.onRemotePrefsChanged(key)
@@ -460,6 +463,7 @@ class OriginHooksModule : XposedModule() {
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN) ||
             param.processName == FeatureRegistry.PKG_VIVO_MUSIC_WIDGET ||
             param.processName == FeatureRegistry.PKG_VIVO_AOD ||
+            param.processName == FeatureRegistry.PKG_VIVO_NIGHTPEARL ||
             param.processName == FeatureRegistry.PKG_VIVO_FINGERPRINTUI ||
             param.processName == FeatureRegistry.PROC_VIVO_BIOMETRICS ||
             param.processName.startsWith("${FeatureRegistry.PROC_VIVO_BIOMETRICS}:") ||
@@ -593,6 +597,7 @@ class OriginHooksModule : XposedModule() {
         popOutButtonsSysUiHook?.cleanupForHotReload()
         freestyleControlCenterHook?.cleanupForHotReload()
         aodMusicCoverHook?.cleanupForHotReload()
+        nightPearlAodMusicHook?.cleanupForHotReload()
         customFingerprintIconHook?.cleanupForHotReload()
         islandAllAppsHook?.cleanupForHotReload()
         islandSpringAnimHook?.cleanupForHotReload()
@@ -684,6 +689,7 @@ class OriginHooksModule : XposedModule() {
             pkgName == FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN ||
             pkgName == FeatureRegistry.PKG_VIVO_MUSIC_WIDGET ||
             pkgName == FeatureRegistry.PKG_VIVO_AOD ||
+            pkgName == FeatureRegistry.PKG_VIVO_NIGHTPEARL ||
             pkgName == FeatureRegistry.PKG_VIVO_FINGERPRINTUI ||
             procName == FeatureRegistry.PROC_VIVO_BIOMETRICS ||
             procName.startsWith("${FeatureRegistry.PROC_VIVO_BIOMETRICS}:") ||
@@ -989,6 +995,14 @@ class OriginHooksModule : XposedModule() {
                         disableFlagSecureHook = fsHook
                         fsHook.installCaptureHelper(cl)
                     }
+                }
+            }
+            FeatureRegistry.PKG_VIVO_NIGHTPEARL -> {
+                val cl = classLoader ?: return
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC) { m ->
+                    val hook = NightPearlAodMusicHook(m) { ensureRemotePrefs() }
+                    nightPearlAodMusicHook = hook
+                    hook.installNightPearl(cl, appInfo?.sourceDir)
                 }
             }
             FeatureRegistry.PKG_BBK_UPDATER,
@@ -1459,6 +1473,11 @@ class OriginHooksModule : XposedModule() {
                     playerLyricsHook = lyricsHook
                     lyricsHook.install(cl)
                     if (savedState != null) lyricsHook.restoreState(savedState)
+                }
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC) { m ->
+                    val npHook = NightPearlAodMusicHook(m) { ensureRemotePrefs() }
+                    nightPearlAodMusicHook = npHook
+                    npHook.installMusicWidgetMix(cl, appInfo?.sourceDir)
                 }
             }
             FeatureRegistry.PKG_SETTINGS -> {

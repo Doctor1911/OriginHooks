@@ -1524,7 +1524,7 @@ object ThaiStrings : AppStrings {
     override val islandSysEventsNote = "รองรับทั้ง OriginOS 5 และ 6 เมื่อเปิดไฟฉายสามารถแตะแคปซูล Island เพื่อปิดได้ทันที"
     override val featIslandAodMusicTitle = "ปกเพลงแอปภายนอกบน AOD"
     override val featIslandAodMusicDesc = "แสดงปกอัลบั้มและชื่อเพลงจาก Spotify, YouTube Music ฯลฯ บนหน้าจอ Always-On Display"
-    override val featIslandAodMusicLsposedHint = "ต้องใช้ LSPosed • ขอบเขต: com.vivo.aod"
+    override val featIslandAodMusicLsposedHint = "ต้องใช้ LSPosed • ขอบเขต: com.vivo.aod / com.vivo.nightpearl + com.vivo.musicwidgetmix"
     override val islandMusicLockscreenTitle = "แสดงเพลงแอปภายนอกบนหน้าจอล็อก"
     override val islandMusicLockscreenDesc = "อนุญาตให้แอปเพลงภายนอกแสดงบนหน้าจอล็อก"
     override val islandMusicBlacklistTitle = "บัญชีดำแอปเพลง"
