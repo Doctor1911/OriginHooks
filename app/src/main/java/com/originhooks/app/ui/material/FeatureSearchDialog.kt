@@ -77,7 +77,13 @@ fun MaterialFeatureSearchDialog(
     }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (detail != null) {
+                detail = null
+            } else {
+                onDismiss()
+            }
+        },
         shape = RoundedCornerShape(28.dp),
         title = {
             val active = detail?.let { selected ->
@@ -123,9 +129,12 @@ fun MaterialFeatureSearchDialog(
                         text = active.feature.descriptionProvider(strings),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    if (active.unavailableReason != null) {
+                    val unavailableReason = active.unavailableReason
+                    if (unavailableReason != null) {
                         Text(
-                            text = strings.featWbOs6Restriction,
+                            text = when (unavailableReason) {
+                                FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFD97706),
                         )

@@ -1,5 +1,6 @@
 package com.originhooks.app.ui.miuix
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,6 +83,7 @@ fun MiuixFeatureSearchDialog(
         show = true,
         onDismissRequest = onDismiss,
     ) {
+        BackHandler(enabled = detail != null) { detail = null }
         val active = detail?.let { selected ->
             features.firstOrNull { it.feature.id == selected.feature.id } ?: selected
         }
@@ -120,9 +122,12 @@ fun MiuixFeatureSearchDialog(
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurface,
                 )
-                if (active.unavailableReason != null) {
+                val unavailableReason = active.unavailableReason
+                if (unavailableReason != null) {
                     Text(
-                        text = strings.featWbOs6Restriction,
+                        text = when (unavailableReason) {
+                            FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                        },
                         style = MiuixTheme.textStyles.footnote1,
                         color = androidx.compose.ui.graphics.Color(0xFFD97706),
                     )
