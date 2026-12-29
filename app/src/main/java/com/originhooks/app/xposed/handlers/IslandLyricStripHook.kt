@@ -72,6 +72,7 @@ class IslandLyricStripHook(
     private val receiverRegistered = AtomicBoolean(false)
 
     @Volatile private var enabled: Boolean = false
+    @Volatile private var cleanedUp: Boolean = false
     @Volatile private var dualLine: Boolean = false
     @Volatile private var opacityPct: Int = 68
     @Volatile private var fontSp: Int = 12
@@ -122,6 +123,7 @@ class IslandLyricStripHook(
 
     private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (cleanedUp) return
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     cachedScreenInteractive = false
@@ -179,6 +181,7 @@ class IslandLyricStripHook(
     }
 
     fun install(cl: ClassLoader) {
+        if (cleanedUp) return
         reloadConfig()
         module.log(Log.INFO, TAG, "install enabled=$enabled onlineFetch=$onlineFetch")
         hookContextBootstrap(cl)
@@ -188,7 +191,7 @@ class IslandLyricStripHook(
     private val initRetryRunnable = object : Runnable {
         private var attempts = 0
         override fun run() {
-            if (!enabled) return
+            if (!enabled || cleanedUp) return
             if (hostContext == null) {
                 attempts++
                 tryInitFromCurrentApp()
@@ -207,6 +210,7 @@ class IslandLyricStripHook(
     }
 
     fun cleanupForHotReload() {
+        cleanedUp = true
         enabled = false
         mainHandler.removeCallbacksAndMessages(null)
         stopAnimation()
@@ -220,6 +224,7 @@ class IslandLyricStripHook(
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key != null &&
             key != enabledKey &&
             key != HookPreferences.KEY_LYRIC_STRIP_DUAL_LINE &&
@@ -251,6 +256,10 @@ class IslandLyricStripHook(
     }
 
     private fun reloadConfig() {
+        if (cleanedUp) {
+            enabled = false
+            return
+        }
         val prefs = runCatching { prefsProvider() }.getOrNull() ?: return
         enabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
         dualLine = runCatching {
@@ -291,7 +300,7 @@ class IslandLyricStripHook(
                 .intercept { chain ->
                     val res = chain.proceed()
                     val v = chain.thisObject as? View
-                    if (v != null && hostContext == null) {
+                    if (!cleanedUp && v != null && hostContext == null) {
                         val ctx = v.context.applicationContext ?: v.context
                         mainHandler.post { initWithContext(ctx) }
                     }
@@ -301,6 +310,7 @@ class IslandLyricStripHook(
     }
 
     private fun tryInitFromCurrentApp() {
+        if (cleanedUp) return
         if (hostContext != null) {
             if (enabled) startSessionMonitoring()
             return
@@ -319,7 +329,7 @@ class IslandLyricStripHook(
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     private fun initWithContext(ctx: Context) {
-        if (hostContext != null) return
+        if (cleanedUp || hostContext != null) return
         hostContext = ctx
         windowManager = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
         mediaSessionManager = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
