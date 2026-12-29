@@ -272,7 +272,8 @@ object FeatureScopeCatalog {
             optionalScopes = listOf(FeatureRegistry.PKG_SYSTEMUI, FeatureRegistry.PKG_VIVO_GAMECUBE),
         )
         FeatureRegistry.FEATURE_ISLAND_SYSTEM_EVENTS,
-        FeatureRegistry.FEATURE_ISLAND_LOCK -> FeatureScopeSpec(
+        FeatureRegistry.FEATURE_ISLAND_LOCK,
+        FeatureRegistry.FEATURE_YANDEX_MAPS_ISLAND -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
             optionalScopes = listOf(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN),
         )
@@ -309,7 +310,8 @@ object FeatureScopeCatalog {
             optionalScopes = listOf(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN),
         )
         FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS,
-        FeatureRegistry.FEATURE_AOSP_VOLUME_BAR -> FeatureScopeSpec(
+        FeatureRegistry.FEATURE_AOSP_VOLUME_BAR,
+        FeatureRegistry.FEATURE_AOSP_POWER_MENU -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
         )
         FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> FeatureScopeSpec(
@@ -338,6 +340,7 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK -> listOf("OriginHooks/CenteredNotifClock")
         FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS -> listOf("OriginHooks/MaterialNotif")
         FeatureRegistry.FEATURE_AOSP_VOLUME_BAR -> listOf("OriginHooks/VolumeStyle")
+        FeatureRegistry.FEATURE_AOSP_POWER_MENU -> listOf("OriginHooks/AospPowerMenu")
         FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> listOf("OriginHooks/PopOutButtons")
         FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER,
         FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER -> listOf("OriginHooks/FreestyleCC")
@@ -357,6 +360,7 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF -> listOf("OriginHooks/Extinguish", "OriginHooks/ExtinguishUi", "OriginHooks/ExtinguishGC")
         FeatureRegistry.FEATURE_ISLAND_SYSTEM_EVENTS -> listOf("OriginHooks/IslandSysEvents")
         FeatureRegistry.FEATURE_ISLAND_LOCK -> listOf("OriginHooks/LockIsland")
+        FeatureRegistry.FEATURE_YANDEX_MAPS_ISLAND -> listOf("OriginHooks/IslandAllApps")
         FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC -> listOf("OriginHooks/AodMusic")
         FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON -> listOf("OriginHooks/FpIcon")
         FeatureRegistry.FEATURE_ISLAND_GLOW -> listOf("OriginHooks/IslandGlow")

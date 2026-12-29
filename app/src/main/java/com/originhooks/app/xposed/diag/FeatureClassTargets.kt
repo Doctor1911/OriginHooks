@@ -330,6 +330,10 @@ object FeatureClassTargets {
             "com.android.systemui.volume.VolumeDialogComponent",
             "com.android.systemui.volume.VolumeDialogImpl",
         )
+        FeatureRegistry.FEATURE_AOSP_POWER_MENU -> listOf(
+            "com.vivo.systemui.plugin.VivoPluginCrashHelper",
+            "com.vivo.systemuiplugin.systemui.statusbar.globalactions.VivoGlobalActionImp",
+        )
         FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> listOf(
             "com.android.server.policy.PhoneWindowManager",
             "android.app.Application",

@@ -42,6 +42,7 @@
 | `island_glow` | Свечение островка | ❔ | ❔ | ❔ | SystemUI | Требуется проверка. |
 | `island_lyric_strip` | Строка текста песни в островке | 🧪 | ❔ | ❔ | SystemUI | Портированы локальные `.mlrc`/`.lrc`, пословная подсветка и фиксы из форка; требуется проверка на OS 5. |
 | `island_system_events` | Системные события в островке | ❔ | ❔ | ❔ | SystemUI | Требуется проверка. |
+| `yandex_maps_island` | Яндекс Карты в островке | 🧪 | ❔ | ❔ | SystemUI, SystemUIPlugin | Портировано из форка без зависимости от Island All Apps; требуется проверка на OS 5. |
 | `player_lyrics` | Текст песни в плеере (Origin Player) | 🧪 | ❔ | ❔ | com.vivo.musicwidgetmix | Портировано из форка, добавлен hot-reload cleanup; требуется проверка на OS 5. |
 | `dual_sim_signal_stack` | Два ряда индикаторов SIM | ❔ | ❔ | ❔ | SystemUI | Требуется проверка. |
 | `extinguish_screen_off` | Гашение экрана | ❔ | ❔ | ❔ | system/SystemUI | Требуется проверка. |

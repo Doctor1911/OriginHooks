@@ -39,9 +39,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun CrtSettingsScreen(
     effectStyle: String,
-    effectSpeed: Int,
+    effectSpeedOff: Int,
+    effectSpeedOn: Int,
+    chromaStrength: Int,
     onChangeEffectStyle: (String) -> Unit,
-    onChangeEffectSpeed: (Int) -> Unit,
+    onChangeEffectSpeedOff: (Int) -> Unit,
+    onChangeEffectSpeedOn: (Int) -> Unit,
+    onChangeChromaStrength: (Int) -> Unit,
     onBack: () -> Unit,
 ) {
     val strings = LocalAppStrings.current
@@ -111,6 +115,34 @@ fun CrtSettingsScreen(
             item {
                 SmallTitle(text = strings.crtSpeedSection)
                 Card(modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        BasicComponent {
+                            SpeedSlider(
+                                title = strings.crtSpeedOffTitle,
+                                description = strings.crtSpeedOffDesc,
+                                value = effectSpeedOff,
+                                onChange = onChangeEffectSpeedOff,
+                                slowLabel = strings.crtSpeedSlow,
+                                fastLabel = strings.crtSpeedFast,
+                            )
+                        }
+                        BasicComponent {
+                            SpeedSlider(
+                                title = strings.crtSpeedOnTitle,
+                                description = strings.crtSpeedOnDesc,
+                                value = effectSpeedOn,
+                                onChange = onChangeEffectSpeedOn,
+                                slowLabel = strings.crtSpeedSlow,
+                                fastLabel = strings.crtSpeedFast,
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                SmallTitle(text = strings.crtChromaTitle)
+                Card(modifier = Modifier.fillMaxWidth()) {
                     BasicComponent {
                         Column {
                             Row(
@@ -119,13 +151,13 @@ fun CrtSettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = strings.crtSpeedTitle,
+                                    text = strings.crtChromaTitle,
                                     style = MiuixTheme.textStyles.body2,
                                     fontWeight = FontWeight.Medium,
                                     color = MiuixTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = "$effectSpeed%",
+                                    text = "$chromaStrength%",
                                     style = MiuixTheme.textStyles.body2,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MiuixTheme.colorScheme.primary,
@@ -133,41 +165,41 @@ fun CrtSettingsScreen(
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = strings.crtSpeedDesc,
+                                text = strings.crtChromaDesc,
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                             Spacer(Modifier.height(10.dp))
                             Slider(
-                                value = effectSpeed.toFloat().coerceIn(
-                                    HookPreferences.CRT_SPEED_MIN.toFloat(),
-                                    HookPreferences.CRT_SPEED_MAX.toFloat(),
+                                value = chromaStrength.toFloat().coerceIn(
+                                    HookPreferences.CRT_CHROMA_MIN.toFloat(),
+                                    HookPreferences.CRT_CHROMA_MAX.toFloat(),
                                 ),
                                 onValueChange = { raw ->
-                                    val snapped = ((raw / 10f).roundToInt() * 10)
+                                    val snapped = ((raw / 5f).roundToInt() * 5)
                                         .coerceIn(
-                                            HookPreferences.CRT_SPEED_MIN,
-                                            HookPreferences.CRT_SPEED_MAX,
+                                            HookPreferences.CRT_CHROMA_MIN,
+                                            HookPreferences.CRT_CHROMA_MAX,
                                         )
-                                    if (snapped != effectSpeed) {
-                                        onChangeEffectSpeed(snapped)
+                                    if (snapped != chromaStrength) {
+                                        onChangeChromaStrength(snapped)
                                     }
                                 },
-                                valueRange = HookPreferences.CRT_SPEED_MIN.toFloat()..
-                                    HookPreferences.CRT_SPEED_MAX.toFloat(),
-                                steps = 14,
+                                valueRange = HookPreferences.CRT_CHROMA_MIN.toFloat()..
+                                    HookPreferences.CRT_CHROMA_MAX.toFloat(),
+                                steps = 39,
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = strings.crtSpeedSlow,
+                                    text = strings.crtChromaLow,
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                                 Text(
-                                    text = strings.crtSpeedFast,
+                                    text = strings.crtChromaHigh,
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
@@ -211,6 +243,78 @@ fun CrtSettingsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SpeedSlider(
+    title: String,
+    description: String,
+    value: Int,
+    onChange: (Int) -> Unit,
+    slowLabel: String,
+    fastLabel: String,
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.body2,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "$value%",
+                style = MiuixTheme.textStyles.body2,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.primary,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = description,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+        Spacer(Modifier.height(10.dp))
+        Slider(
+            value = value.toFloat().coerceIn(
+                HookPreferences.CRT_SPEED_MIN.toFloat(),
+                HookPreferences.CRT_SPEED_MAX.toFloat(),
+            ),
+            onValueChange = { raw ->
+                val snapped = ((raw / 10f).roundToInt() * 10)
+                    .coerceIn(
+                        HookPreferences.CRT_SPEED_MIN,
+                        HookPreferences.CRT_SPEED_MAX,
+                    )
+                if (snapped != value) {
+                    onChange(snapped)
+                }
+            },
+            valueRange = HookPreferences.CRT_SPEED_MIN.toFloat()..
+                HookPreferences.CRT_SPEED_MAX.toFloat(),
+            steps = 14,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = slowLabel,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Text(
+                text = fastLabel,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
         }
     }
 }

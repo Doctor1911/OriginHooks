@@ -71,6 +71,7 @@ object FeatureRegistry {
     const val FEATURE_ISLAND_SYSTEM_EVENTS = "island_system_events"
     const val FEATURE_ISLAND_AOD_MUSIC = "island_aod_music"
     const val FEATURE_ISLAND_LOCK = "island_lock"
+    const val FEATURE_YANDEX_MAPS_ISLAND = "yandex_maps_island"
     const val FEATURE_CUSTOM_FINGERPRINT_ICON = "custom_fingerprint_icon"
     const val FEATURE_KEYGUARD_ELASTIC_BOUNCER = "keyguard_elastic_bouncer"
     const val FEATURE_LAUNCHER_ICON_SIZE = "launcher_icon_size"
@@ -81,6 +82,7 @@ object FeatureRegistry {
     const val FEATURE_CENTERED_NOTIF_CLOCK = "centered_notif_clock"
     const val FEATURE_MATERIAL_NOTIFICATIONS = "material_notifications"
     const val FEATURE_AOSP_VOLUME_BAR = "aosp_volume_bar"
+    const val FEATURE_AOSP_POWER_MENU = "aosp_power_menu"
     const val FEATURE_POP_OUT_BUTTONS = "pop_out_buttons"
     const val FEATURE_FREESTYLE_CONTROL_CENTER = "freestyle_control_center"
     const val FEATURE_IOS26_CONTROL_CENTER = "ios26_control_center"
@@ -865,6 +867,18 @@ object FeatureRegistry {
             lsposedInstructionProvider = { it.featIslandLockLsposedHint },
         ),
         HookFeature(
+            id = FEATURE_YANDEX_MAPS_ISLAND,
+            category = FeatureCategory.ISLAND,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = false,
+            defaultEnabled = false,
+            titleProvider = { it.featYandexMapsIslandTitle },
+            descriptionProvider = { it.featYandexMapsIslandDesc },
+            lsposedInstructionProvider = { it.featYandexMapsIslandLsposedHint },
+        ),
+        HookFeature(
             id = FEATURE_PLAYER_LYRICS,
             category = FeatureCategory.ISLAND,
             targetPackage = PKG_VIVO_MUSIC_WIDGET,
@@ -991,6 +1005,18 @@ object FeatureRegistry {
             titleProvider = { it.featAospVolumeBarTitle },
             descriptionProvider = { it.featAospVolumeBarDesc },
             lsposedInstructionProvider = { it.featAospVolumeBarLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_AOSP_POWER_MENU,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = false,
+            defaultEnabled = false,
+            titleProvider = { it.featAospPowerMenuTitle },
+            descriptionProvider = { it.featAospPowerMenuDesc },
+            lsposedInstructionProvider = { it.featAospPowerMenuLsposedHint },
         ),
         HookFeature(
             id = FEATURE_POP_OUT_BUTTONS,

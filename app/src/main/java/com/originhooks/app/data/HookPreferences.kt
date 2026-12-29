@@ -469,10 +469,16 @@ object HookPreferences {
     const val KEY_CRT_EFFECT_STYLE = "crt_effect_style"
     const val CRT_EFFECT_BEAM = "beam"
     const val CRT_EFFECT_LINES = "lines"
-    const val KEY_CRT_EFFECT_SPEED = "crt_effect_speed"
+    const val KEY_CRT_EFFECT_SPEED = "crt_effect_speed" // legacy (maps to off+on)
+    const val KEY_CRT_EFFECT_SPEED_OFF = "crt_effect_speed_off"
+    const val KEY_CRT_EFFECT_SPEED_ON = "crt_effect_speed_on"
+    const val KEY_CRT_CHROMA_STRENGTH = "crt_chroma_strength"
     const val CRT_SPEED_MIN = 50
     const val CRT_SPEED_MAX = 200
     const val CRT_SPEED_DEFAULT = 100
+    const val CRT_CHROMA_MIN = 0
+    const val CRT_CHROMA_MAX = 200
+    const val CRT_CHROMA_DEFAULT = 100
 
     // Launcher Genie Warp App Animation (com.bbk.launcher2, Perspective Genie + OS6 SF Liquid)
     const val KEY_GENIE_STYLE = "genie_anim_style"
@@ -1101,17 +1107,70 @@ object HookPreferences {
         writeStringPref(context, service, KEY_CRT_EFFECT_STYLE, safe)
     }
 
-    fun getCrtEffectSpeed(context: Context, service: XposedService?): Int =
-        readIntPref(context, service, KEY_CRT_EFFECT_SPEED, CRT_SPEED_DEFAULT)
-            .coerceIn(CRT_SPEED_MIN, CRT_SPEED_MAX)
+    private fun readCrtSpeedPref(
+        context: Context,
+        service: XposedService?,
+        key: String,
+    ): Int {
+        val remote = getRemotePrefs(service)
+        val local = getLocalMirrorPrefs(context)
+        val raw = when {
+            remote != null && remote.contains(key) -> remote.getInt(key, CRT_SPEED_DEFAULT)
+            local.contains(key) -> local.getInt(key, CRT_SPEED_DEFAULT)
+            // migration: fall back to legacy single speed
+            remote != null && remote.contains(KEY_CRT_EFFECT_SPEED) ->
+                remote.getInt(KEY_CRT_EFFECT_SPEED, CRT_SPEED_DEFAULT)
+            local.contains(KEY_CRT_EFFECT_SPEED) ->
+                local.getInt(KEY_CRT_EFFECT_SPEED, CRT_SPEED_DEFAULT)
+            else -> CRT_SPEED_DEFAULT
+        }
+        return raw.coerceIn(CRT_SPEED_MIN, CRT_SPEED_MAX)
+    }
 
-    fun setCrtEffectSpeed(context: Context, service: XposedService?, speedPercent: Int) =
+    fun getCrtEffectSpeedOff(context: Context, service: XposedService?): Int =
+        readCrtSpeedPref(context, service, KEY_CRT_EFFECT_SPEED_OFF)
+
+    fun setCrtEffectSpeedOff(context: Context, service: XposedService?, speedPercent: Int) =
         writeIntPref(
             context,
             service,
-            KEY_CRT_EFFECT_SPEED,
+            KEY_CRT_EFFECT_SPEED_OFF,
             speedPercent.coerceIn(CRT_SPEED_MIN, CRT_SPEED_MAX),
         )
+
+    fun getCrtEffectSpeedOn(context: Context, service: XposedService?): Int =
+        readCrtSpeedPref(context, service, KEY_CRT_EFFECT_SPEED_ON)
+
+    fun setCrtEffectSpeedOn(context: Context, service: XposedService?, speedPercent: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_CRT_EFFECT_SPEED_ON,
+            speedPercent.coerceIn(CRT_SPEED_MIN, CRT_SPEED_MAX),
+        )
+
+    fun getCrtChromaStrength(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_CRT_CHROMA_STRENGTH, CRT_CHROMA_DEFAULT)
+            .coerceIn(CRT_CHROMA_MIN, CRT_CHROMA_MAX)
+
+    fun setCrtChromaStrength(context: Context, service: XposedService?, strength: Int) =
+        writeIntPref(
+            context,
+            service,
+            KEY_CRT_CHROMA_STRENGTH,
+            strength.coerceIn(CRT_CHROMA_MIN, CRT_CHROMA_MAX),
+        )
+
+    // Legacy single-speed API (kept for back-compat): maps to both off/on.
+    fun getCrtEffectSpeed(context: Context, service: XposedService?): Int =
+        getCrtEffectSpeedOff(context, service)
+
+    fun setCrtEffectSpeed(context: Context, service: XposedService?, speedPercent: Int) {
+        val safe = speedPercent.coerceIn(CRT_SPEED_MIN, CRT_SPEED_MAX)
+        writeIntPref(context, service, KEY_CRT_EFFECT_SPEED, safe)
+        writeIntPref(context, service, KEY_CRT_EFFECT_SPEED_OFF, safe)
+        writeIntPref(context, service, KEY_CRT_EFFECT_SPEED_ON, safe)
+    }
 
     fun requestPrivacyAction(service: XposedService?, groupId: String, disable: Boolean): Boolean {
         val remote = getRemotePrefs(service)

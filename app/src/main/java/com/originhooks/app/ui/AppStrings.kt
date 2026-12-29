@@ -1212,6 +1212,14 @@ interface AppStrings {
     val crtSpeedDesc: String
     val crtSpeedSlow: String
     val crtSpeedFast: String
+    val crtSpeedOffTitle: String get() = "Screen-off speed"
+    val crtSpeedOffDesc: String get() = "Duration of the CRT animation when the screen turns off."
+    val crtSpeedOnTitle: String get() = "Screen-on speed"
+    val crtSpeedOnDesc: String get() = "Duration of the CRT animation when the screen turns on."
+    val crtChromaTitle: String get() = "Chromatic aberration"
+    val crtChromaDesc: String get() = "Strength of the RGB colour split around the CRT beam and lines. 0 disables it."
+    val crtChromaLow: String get() = "Off"
+    val crtChromaHigh: String get() = "Strong"
     val featPowerMenuTitle: String
     val featPowerMenuDesc: String
     val featPowerMenuLsposedHint: String
@@ -1532,6 +1540,12 @@ interface AppStrings {
     val featIslandLockDesc: String
         get() = "Shows a lock in the island on the lock screen with a face-scan ring, failure shake and unlock animation; hides vivo's face icon and tips. Changes apply live without restarting SystemUI."
     val featIslandLockLsposedHint: String
+        get() = "Requires LSPosed • Scopes: com.android.systemui and com.vivo.systemuiplugin"
+    val featYandexMapsIslandTitle: String
+        get() = "Yandex Maps"
+    val featYandexMapsIslandDesc: String
+        get() = "Shows Yandex Maps and Navigator hints in Origin Island while the app is minimized: maneuver, distance, ETA, lanes and traffic lights. Background navigation must be enabled in Yandex Maps."
+    val featYandexMapsIslandLsposedHint: String
         get() = "Requires LSPosed • Scopes: com.android.systemui and com.vivo.systemuiplugin"
     val featIslandSysEventsTitle: String
     val featIslandSysEventsDesc: String
@@ -1872,6 +1886,9 @@ interface AppStrings {
     val featAospVolumeBarTitle: String get() = "AOSP / Material 3 Volume Dialog"
     val featAospVolumeBarDesc: String get() = "Replace Vivo's volume dialog with Android's AOSP Monet or Material 3 Expressive segmented pill slider."
     val featAospVolumeBarLsposedHint: String get() = "Enable scope: System UI (com.android.systemui)."
+    val featAospPowerMenuTitle: String get() = "Android Power Menu"
+    val featAospPowerMenuDesc: String get() = "Replace vivo's power menu with Android's stock global actions. Conflicts with \"Power Menu+\"; restart SystemUI or the phone after toggling."
+    val featAospPowerMenuLsposedHint: String get() = "Enable scope: System UI (com.android.systemui). Restart required."
     val aospVolumeBarNote: String get() = "Switches live between Vivo's native volume bar, AOSP Monet, and Material 3 Expressive without restarting System UI."
     val volumeStyleSectionTitle: String get() = "Volume Dialog Style"
     val volumeStyleMaterialTitle: String get() = "Material 3 Expressive"
@@ -2513,7 +2530,7 @@ object VietnameseStrings : AppStrings {
     override val updateDownloadBtn = "Tải về"
     override val creditsSection = "Cảm ơn & Ghi công"
     override val creditsIntro = "Xin cảm ơn các dự án mã nguồn mở, module và cộng đồng đã truyền cảm hứng & đóng góp kỹ thuật cho OriginHooks:"
-    override val creditsList = "• OriginCTS (bonelag) — Circle to Search & Live Translate\n• MiCTS — Kích hoạt CTS & giả lập Pixel\n• FCMFix — Khắc phục thông báo đẩy FCM\n• FuckWB — Mở khóa Bàn làm việc Origin\n• NeOrigin (NeFaniZzz) — Đảo Nguyên Tử SuperX, hiệu ứng Viền/Hào quang/Vòng tiến độ, Ảnh nền mở rộng, Sự kiện hệ thống, Bìa nhạc AOD & Trình phát nhạc bên thứ 3 (NeOrigin Non-Commercial License)\n• Extinguish (Moderpach) — Cảm hứng chạy nền tắt hẳn màn hình (OLED Power Off)\n• ColorIsland (victhorcaius) — Cảm hứng viền sáng & thanh lời bài hát Karaoke trên Đảo\n• OriginHooks-Fork (Vaccinator424) — Tương thích OriginOS 5, Menu nguồn mở rộng, gộp cột sóng 2 SIM, lật bìa nhạc 3D, vá khoảng trống thông báo & thông báo LSPosed trên Đảo\n• OriginCeiler (unvoid) — Bộ tùy biến BBK Launcher, SystemUI (Đồng hồ giữa, Thông báo Material, Thanh âm lượng AOSP/Material 3, Nút nổi Pop Out) & Trung tâm điều khiển Freestyle / iOS 26\n• SukiSU Nova (SukiSU-Nova) — Cảm hứng giao diện Material 3 Expressive, Studio Giao diện, hình nền động & sticker\n• DynamicAperture, Vivo Tool & Mooga — Đa cửa sổ nổi, chặn thông báo & kiểm soát quyền riêng tư\n• ViPER4Android / ViPERFX_RE (likelikeslike) — Module âm thanh AIDL & HIDL tối ưu cho Vivo/iQOO\n• @huyzxr — Thermal Killer v2.9.12-unlock, About Phone Studio & kiến trúc tự dò R8 OriginOS 5/6 (OriginGenie-OS6)\n• Miuix (YuKongA), DexKit (LuckyPray), Coil, libxposed API 102 (LSPosed)"
+    override val creditsList = "• OriginCTS (bonelag) — Circle to Search & Live Translate\n• MiCTS — Kích hoạt CTS & giả lập Pixel\n• FCMFix — Khắc phục thông báo đẩy FCM\n• FuckWB — Mở khóa Bàn làm việc Origin\n• NeOrigin (NeFaniZzz) — Đảo Nguyên Tử SuperX, hiệu ứng Viền/Hào quang/Vòng tiến độ, Ảnh nền mở rộng, Sự kiện hệ thống, Bìa nhạc AOD & Trình phát nhạc bên thứ 3 (NeOrigin Non-Commercial License)\n• Extinguish (Moderpach) — Cảm hứng chạy nền tắt hẳn màn hình (OLED Power Off)\n• ColorIsland (victhorcaius) — Cảm hứng viền sáng & thanh lời bài hát Karaoke trên Đảo\n• OriginHooks-Fork (Vaccinator424) — Tương thích OriginOS 5, Menu nguồn mở rộng, gộp cột sóng 2 SIM, lật bìa nhạc 3D, vá khoảng trống thông báo & thông báo LSPosed trên Đảo\n• OriginCeiler (unvoid) — Bộ tùy biến BBK Launcher, SystemUI (Đồng hồ giữa, Thông báo Material, Thanh âm lượng AOSP/Material 3, Nút nổi Pop Out) & Trung tâm điều khiển Freestyle / iOS 26\n• SukiSU Nova (SukiSU-Nova) — Cảm hứng giao diện Material 3 Expressive, Studio Giao diện, hình nền động & sticker\n• DynamicAperture, Vivo Tool & Mooga — Đa cửa sổ nổi, chặn thông báo & kiểm soát quyền riêng tư\n• ViPER4Android / ViPERFX_RE (likelikeslike) — Module âm thanh AIDL & HIDL tối ưu cho Vivo/iQOO\n• @huyzxr — Thermal Killer v2.9.12-unlock, About Phone Studio & kiến trúc tự dò R8 OriginOS 5/6 (OriginGenie-OS6)\n• Miuix (YuKongA), DexKit (LuckyPray), Coil, libxposed API 102 (LSPosed)\n• bmquang (@bmquang) — đóng góp cộng đồng, hiệu ứng & hoạt ảnh tùy biến"
     override val tempRootSection = "TempRoot"
     override val tempRootEntryTitle = "Module TempRoot"
     override val tempRootEntryDesc = "Triển khai các module bổ sung vào /data/adb/modules (yêu cầu quyền su)"
@@ -3114,6 +3131,14 @@ object VietnameseStrings : AppStrings {
     override val crtSpeedDesc = "Điều chỉnh tốc độ thu màn hình khi tắt và bật nguồn (50% chậm – 200% nhanh)."
     override val crtSpeedSlow = "Chậm"
     override val crtSpeedFast = "Nhanh"
+    override val crtSpeedOffTitle = "Tốc độ tắt màn hình"
+    override val crtSpeedOffDesc = "Thời lượng hiệu ứng CRT khi tắt màn hình."
+    override val crtSpeedOnTitle = "Tốc độ bật màn hình"
+    override val crtSpeedOnDesc = "Thời lượng hiệu ứng CRT khi bật màn hình."
+    override val crtChromaTitle = "Quang sai màu"
+    override val crtChromaDesc = "Độ mạnh tách màu RGB quanh tia và vạch CRT. 0 để tắt."
+    override val crtChromaLow = "Tắt"
+    override val crtChromaHigh = "Mạnh"
     override val featPowerMenuTitle = "Menu nguồn nâng cao (Soft Reboot)"
     override val featPowerMenuDesc = "Thêm thanh trượt Khởi động lại mềm (giữ nguyên kernel & Temp Root) vào menu nguồn gốc, hỗ trợ giữ lâu nút Khởi động lại và ẩn nút SOS."
     override val featPowerMenuLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system) & Giao diện hệ thống (com.android.systemui / com.vivo.systemuiplugin)"
@@ -3428,6 +3453,9 @@ object VietnameseStrings : AppStrings {
     override val featIslandLockTitle = "Khoá trong Đảo"
     override val featIslandLockDesc = "Hiển thị ổ khoá trong Đảo trên màn hình khoá kèm vòng quét khuôn mặt, rung khi nhận diện thất bại và hiệu ứng mở khoá; ẩn biểu tượng khuôn mặt và gợi ý của vivo. Thay đổi có hiệu lực trực tiếp, không cần khởi động lại SystemUI."
     override val featIslandLockLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.android.systemui và com.vivo.systemuiplugin"
+    override val featYandexMapsIslandTitle = "Yandex Maps trên Đảo"
+    override val featYandexMapsIslandDesc = "Hiển thị chỉ dẫn của Yandex Maps và Navigator trên Đảo Nguyên Tử khi ứng dụng thu nhỏ: hướng rẽ, khoảng cách, ETA, làn đường và đèn giao thông. Cần bật dẫn đường nền trong Yandex Maps."
+    override val featYandexMapsIslandLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.android.systemui & com.vivo.systemuiplugin"
     override val featIslandSysEventsTitle = "Sự kiện hệ thống trên Đảo"
     override val featIslandSysEventsDesc = "Hiển thị Đảo cho Sạc pin / FlashCharge, Tai nghe Bluetooth & % pin, Đèn pin (chạm để tắt), và chỉ báo Mic / Camera."
     override val featIslandSysEventsLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.android.systemui & com.vivo.systemuiplugin"
@@ -3756,6 +3784,9 @@ object VietnameseStrings : AppStrings {
     override val featAospVolumeBarTitle = "Thanh âm lượng AOSP / Material 3"
     override val featAospVolumeBarDesc = "Thay thế bảng âm lượng của Vivo bằng giao diện AOSP Monet hoặc Material 3 Expressive dạng viên thuốc phân đoạn."
     override val featAospVolumeBarLsposedHint = "Bật phạm vi: Giao diện hệ thống (com.android.systemui)."
+    override val featAospPowerMenuTitle = "Menu nguồn Android"
+    override val featAospPowerMenuDesc = "Thay thế menu nguồn của vivo bằng menu nguồn gốc Android. Xung đột với \"Menu nguồn+\"; khởi động lại SystemUI hoặc điện thoại sau khi bật/tắt."
+    override val featAospPowerMenuLsposedHint = "Bật phạm vi: Giao diện hệ thống (com.android.systemui). Cần khởi động lại."
     override val aospVolumeBarNote = "Chuyển đổi trực tiếp giữa bảng âm lượng gốc của Vivo, AOSP Monet và Material 3 Expressive ngay khi bật/tắt — không cần khởi động lại System UI."
     override val volumeStyleSectionTitle = "Kiểu bảng âm lượng"
     override val volumeStyleMaterialTitle = "Material 3 Expressive"
@@ -4396,7 +4427,7 @@ object EnglishStrings : AppStrings {
     override val updateDownloadBtn = "Download"
     override val creditsSection = "Credits & Acknowledgments"
     override val creditsIntro = "Special thanks to the open-source projects, modules, and authors ported or referenced in OriginHooks:"
-    override val creditsList = "• OriginCTS (bonelag) — Circle to Search & Live Translate\n• MiCTS — CTS launch & Pixel spoof\n• FCMFix — FCM push delivery hooks\n• FuckWB — Origin Workbench unlock\n• NeOrigin (NeFaniZzz) — Native SuperX Atomic Island, Edge/Aura/Ring effects, Expanded Background, System Events, AOD Music Cover & 3rd-party Music Island (NeOrigin Non-Commercial License)\n• Extinguish (Moderpach) — True Screen-Off OLED background run inspiration\n• ColorIsland (victhorcaius) — Island glow & live karaoke lyrics inspiration\n• OriginHooks-Fork (Vaccinator424) — OriginOS 5 compatibility, Power Menu Plus, Dual SIM signal stack, 3D album flip, notification gap patch & LSPosed Island alerts\n• OriginCeiler (unvoid) — BBK Launcher suite, SystemUI styles (Centered Clock, Material Notifications, AOSP/Material 3 Volume, Pop Out Buttons) & Freestyle / iOS 26 Control Center\n• SukiSU Nova (SukiSU-Nova) — Material 3 Expressive UI, Theme Studio, dynamic wallpaper & sticker inspiration\n• DynamicAperture, Vivo Tool & Mooga — Multi-freeform, notification & privacy tools\n• ViPER4Android / ViPERFX_RE (likelikeslike) — AIDL & HIDL audio modules tuned for Vivo/iQOO\n• @huyzxr — Thermal Killer v2.9.12-unlock, About Phone Studio & OriginOS 5/6 R8 discovery reference (OriginGenie-OS6)\n• Miuix (YuKongA), DexKit (LuckyPray), Coil, libxposed API 102 (LSPosed)"
+    override val creditsList = "• OriginCTS (bonelag) — Circle to Search & Live Translate\n• MiCTS — CTS launch & Pixel spoof\n• FCMFix — FCM push delivery hooks\n• FuckWB — Origin Workbench unlock\n• NeOrigin (NeFaniZzz) — Native SuperX Atomic Island, Edge/Aura/Ring effects, Expanded Background, System Events, AOD Music Cover & 3rd-party Music Island (NeOrigin Non-Commercial License)\n• Extinguish (Moderpach) — True Screen-Off OLED background run inspiration\n• ColorIsland (victhorcaius) — Island glow & live karaoke lyrics inspiration\n• OriginHooks-Fork (Vaccinator424) — OriginOS 5 compatibility, Power Menu Plus, Dual SIM signal stack, 3D album flip, notification gap patch & LSPosed Island alerts\n• OriginCeiler (unvoid) — BBK Launcher suite, SystemUI styles (Centered Clock, Material Notifications, AOSP/Material 3 Volume, Pop Out Buttons) & Freestyle / iOS 26 Control Center\n• SukiSU Nova (SukiSU-Nova) — Material 3 Expressive UI, Theme Studio, dynamic wallpaper & sticker inspiration\n• DynamicAperture, Vivo Tool & Mooga — Multi-freeform, notification & privacy tools\n• ViPER4Android / ViPERFX_RE (likelikeslike) — AIDL & HIDL audio modules tuned for Vivo/iQOO\n• @huyzxr — Thermal Killer v2.9.12-unlock, About Phone Studio & OriginOS 5/6 R8 discovery reference (OriginGenie-OS6)\n• Miuix (YuKongA), DexKit (LuckyPray), Coil, libxposed API 102 (LSPosed)\n• bmquang (@bmquang) — community contributions, custom effects & animations"
     override val tempRootSection = "TempRoot"
     override val tempRootEntryTitle = "TempRoot Modules"
     override val tempRootEntryDesc = "Deploy helper modules into /data/adb/modules (requires su)"
@@ -4997,6 +5028,14 @@ object EnglishStrings : AppStrings {
     override val crtSpeedDesc = "Controls how fast the CRT animation plays on screen off and on (50% slow – 200% fast)."
     override val crtSpeedSlow = "Slow"
     override val crtSpeedFast = "Fast"
+    override val crtSpeedOffTitle = "Screen-off speed"
+    override val crtSpeedOffDesc = "Duration of the CRT animation when the screen turns off."
+    override val crtSpeedOnTitle = "Screen-on speed"
+    override val crtSpeedOnDesc = "Duration of the CRT animation when the screen turns on."
+    override val crtChromaTitle = "Chromatic aberration"
+    override val crtChromaDesc = "Strength of the RGB colour split around the CRT beam and lines. 0 disables it."
+    override val crtChromaLow = "Off"
+    override val crtChromaHigh = "Strong"
     override val featPowerMenuTitle = "Power Menu+ (Soft Reboot)"
     override val featPowerMenuDesc = "Adds a Soft Reboot slider (preserves kernel & Temp Root) to the native power menu, with long-press Reboot shortcut and optional Hide SOS."
     override val featPowerMenuLsposedHint = "Requires LSPosed • Scope: System Framework (system) & System UI (com.android.systemui / com.vivo.systemuiplugin)"
@@ -5321,6 +5360,9 @@ object EnglishStrings : AppStrings {
     override val featIslandLockTitle = "Lock in the island"
     override val featIslandLockDesc = "Shows a lock in the island on the lock screen with a face-scan ring, failure shake and unlock animation; hides vivo's face icon and tips. Changes apply live without restarting SystemUI."
     override val featIslandLockLsposedHint = "Requires LSPosed • Scopes: com.android.systemui and com.vivo.systemuiplugin"
+    override val featYandexMapsIslandTitle = "Yandex Maps on Island"
+    override val featYandexMapsIslandDesc = "Shows Yandex Maps and Navigator hints in Origin Island while the app is minimized: maneuver, distance, ETA, lanes and traffic lights. Background navigation must be enabled in Yandex Maps."
+    override val featYandexMapsIslandLsposedHint = "Requires LSPosed • Scopes: com.android.systemui & com.vivo.systemuiplugin"
     override val featIslandSysEventsTitle = "Island System Events"
     override val featIslandSysEventsDesc = "Show Atomic Island capsules for Charging / FlashCharge, Bluetooth TWS battery, Flashlight (1-tap off), and Mic / Camera privacy."
     override val featIslandSysEventsLsposedHint = "Requires LSPosed • Scopes: com.android.systemui & com.vivo.systemuiplugin"

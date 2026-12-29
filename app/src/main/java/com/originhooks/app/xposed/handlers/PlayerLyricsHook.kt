@@ -98,7 +98,10 @@ class PlayerLyricsHook(
     }
 
     fun exportState(out: MutableMap<String, Any>) {
+        // Read before clearing: OriginHooksModule invokes cleanupForHotReload() prior to
+        // exportState(), so serviceRef is retained until exported here.
         serviceRef?.get()?.let { out["player_lyrics_service"] = it }
+        serviceRef = null
     }
 
     fun restoreState(saved: Map<*, *>) {
@@ -114,7 +117,6 @@ class PlayerLyricsHook(
         main.removeCallbacksAndMessages(null)
         runCatching { worker.shutdownNow() }
         hooks = null
-        serviceRef = null
         registerHooked.set(false)
         synchronized(lock) {
             pending.clear()
