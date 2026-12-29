@@ -1541,6 +1541,12 @@ interface AppStrings {
         get() = "Shows a lock in the island on the lock screen with a face-scan ring, failure shake and unlock animation; hides vivo's face icon and tips. Changes apply live without restarting SystemUI."
     val featIslandLockLsposedHint: String
         get() = "Requires LSPosed • Scopes: com.android.systemui and com.vivo.systemuiplugin"
+    val featYandexMapsIslandTitle: String
+        get() = "Yandex Maps"
+    val featYandexMapsIslandDesc: String
+        get() = "Shows Yandex Maps and Navigator hints in Origin Island while the app is minimized: maneuver, distance, ETA, lanes and traffic lights. Background navigation must be enabled in Yandex Maps."
+    val featYandexMapsIslandLsposedHint: String
+        get() = "Requires LSPosed • Scopes: com.android.systemui and com.vivo.systemuiplugin"
     val featIslandSysEventsTitle: String
     val featIslandSysEventsDesc: String
     val featIslandSysEventsLsposedHint: String
@@ -3438,6 +3444,9 @@ object VietnameseStrings : AppStrings {
     override val featIslandLockTitle = "Khoá trong Đảo"
     override val featIslandLockDesc = "Hiển thị ổ khoá trong Đảo trên màn hình khoá kèm vòng quét khuôn mặt, rung khi nhận diện thất bại và hiệu ứng mở khoá; ẩn biểu tượng khuôn mặt và gợi ý của vivo. Thay đổi có hiệu lực trực tiếp, không cần khởi động lại SystemUI."
     override val featIslandLockLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.android.systemui và com.vivo.systemuiplugin"
+    override val featYandexMapsIslandTitle = "Yandex Maps trên Đảo"
+    override val featYandexMapsIslandDesc = "Hiển thị chỉ dẫn của Yandex Maps và Navigator trên Đảo Nguyên Tử khi ứng dụng thu nhỏ: hướng rẽ, khoảng cách, ETA, làn đường và đèn giao thông. Cần bật dẫn đường nền trong Yandex Maps."
+    override val featYandexMapsIslandLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.android.systemui & com.vivo.systemuiplugin"
     override val featIslandSysEventsTitle = "Sự kiện hệ thống trên Đảo"
     override val featIslandSysEventsDesc = "Hiển thị Đảo cho Sạc pin / FlashCharge, Tai nghe Bluetooth & % pin, Đèn pin (chạm để tắt), và chỉ báo Mic / Camera."
     override val featIslandSysEventsLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.android.systemui & com.vivo.systemuiplugin"
@@ -5336,6 +5345,9 @@ object EnglishStrings : AppStrings {
     override val featIslandLockTitle = "Lock in the island"
     override val featIslandLockDesc = "Shows a lock in the island on the lock screen with a face-scan ring, failure shake and unlock animation; hides vivo's face icon and tips. Changes apply live without restarting SystemUI."
     override val featIslandLockLsposedHint = "Requires LSPosed • Scopes: com.android.systemui and com.vivo.systemuiplugin"
+    override val featYandexMapsIslandTitle = "Yandex Maps on Island"
+    override val featYandexMapsIslandDesc = "Shows Yandex Maps and Navigator hints in Origin Island while the app is minimized: maneuver, distance, ETA, lanes and traffic lights. Background navigation must be enabled in Yandex Maps."
+    override val featYandexMapsIslandLsposedHint = "Requires LSPosed • Scopes: com.android.systemui & com.vivo.systemuiplugin"
     override val featIslandSysEventsTitle = "Island System Events"
     override val featIslandSysEventsDesc = "Show Atomic Island capsules for Charging / FlashCharge, Bluetooth TWS battery, Flashlight (1-tap off), and Mic / Camera privacy."
     override val featIslandSysEventsLsposedHint = "Requires LSPosed • Scopes: com.android.systemui & com.vivo.systemuiplugin"
