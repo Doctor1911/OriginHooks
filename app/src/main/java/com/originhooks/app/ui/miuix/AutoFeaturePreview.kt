@@ -11,7 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import com.originhooks.app.ui.ChineseStrings
+import com.originhooks.app.ui.LocalAppStrings
+import com.originhooks.app.ui.RussianStrings
+import com.originhooks.app.ui.TraditionalChineseStrings
+import com.originhooks.app.ui.VietnameseStrings
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -225,7 +229,12 @@ fun AutoFeaturePreview(
     if (originScene != null) {
         val assetsVersion = OriginPreviewAssets.version
         LaunchedEffect(ctx) { OriginPreviewAssets.load(ctx) }
-        val lang = LocalConfiguration.current.locales[0].language
+        val lang = when (LocalAppStrings.current) {
+            VietnameseStrings -> "vi"
+            RussianStrings -> "ru"
+            ChineseStrings, TraditionalChineseStrings -> "zh"
+            else -> "en"
+        }
         val clock = remember { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) }
         val tm = rememberTextMeasurer()
         val transition = rememberInfiniteTransition(label = "auto_preview_origin")

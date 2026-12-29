@@ -22,6 +22,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog as MaterialAlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text as MaterialText
+import androidx.compose.material3.TextButton as MaterialTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,13 +42,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.originhooks.app.model.AppUiStyle
 import com.originhooks.app.ui.LocalAppStrings
+import com.originhooks.app.ui.theme.LocalUiStyle
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -93,81 +98,132 @@ fun FeaturePreviewDialog(
         }
     }
 
-    OverlayDialog(
-        title = title,
-        show = true,
-        onDismissRequest = onDismiss,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 430.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val a = assets
-            if (a == null) {
-                Text(strings.featurePreviewLoading, style = MiuixTheme.textStyles.body2)
-            } else if (a.images.isEmpty() && a.video == null) {
-                AutoFeaturePreview(
+    if (LocalUiStyle.current == AppUiStyle.MATERIAL) {
+        MaterialAlertDialog(
+            onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(28.dp),
+            title = {
+                MaterialText(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                FeaturePreviewDialogBody(
                     featureId = featureId,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(14.dp)),
+                    assets = assets,
+                    showVideo = showVideo,
+                    onShowVideoChange = { showVideo = it },
+                    includeDoneButton = false,
+                    onDismiss = onDismiss,
                 )
-                Text(
-                    text = strings.featurePreviewAutoCaption,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            } else {
-                Text(
-                    text = strings.featurePreviewHint,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                if (a.video != null && a.images.isNotEmpty()) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { showVideo = false },
-                            modifier = Modifier.weight(1f),
-                            colors = if (!showVideo) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-                        ) { Text(strings.featurePreviewScreenshot) }
-                        Button(
-                            onClick = { showVideo = true },
-                            modifier = Modifier.weight(1f),
-                            colors = if (showVideo) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-                        ) { Text(strings.featurePreviewVideo) }
-                    }
+            },
+            confirmButton = {
+                MaterialTextButton(onClick = onDismiss) {
+                    MaterialText(strings.done)
                 }
+            },
+        )
+    } else {
+        OverlayDialog(
+            title = title,
+            show = true,
+            onDismissRequest = onDismiss,
+        ) {
+            FeaturePreviewDialogBody(
+                featureId = featureId,
+                assets = assets,
+                showVideo = showVideo,
+                onShowVideoChange = { showVideo = it },
+                includeDoneButton = true,
+                onDismiss = onDismiss,
+            )
+        }
+    }
+}
 
-                if (showVideo && a.video != null) {
-                    PreviewVideoPlayer(
-                        assetPath = a.video,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(260.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MiuixTheme.colorScheme.surfaceVariant),
-                    )
-                } else if (a.images.isEmpty()) {
-                    Text(strings.featurePreviewNoScreenshot, style = MiuixTheme.textStyles.body2)
-                } else {
-                    a.images.forEach { path ->
-                        PreviewAssetImage(
-                            path = path,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MiuixTheme.colorScheme.surfaceVariant),
-                        )
-                    }
+@Composable
+private fun FeaturePreviewDialogBody(
+    featureId: String,
+    assets: FeaturePreviewAssets?,
+    showVideo: Boolean,
+    onShowVideoChange: (Boolean) -> Unit,
+    includeDoneButton: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 430.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        val a = assets
+        if (a == null) {
+            Text(strings.featurePreviewLoading, style = MiuixTheme.textStyles.body2)
+        } else if (a.images.isEmpty() && a.video == null) {
+            AutoFeaturePreview(
+                featureId = featureId,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(14.dp)),
+            )
+            Text(
+                text = strings.featurePreviewAutoCaption,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        } else {
+            Text(
+                text = strings.featurePreviewHint,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            if (a.video != null && a.images.isNotEmpty()) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { onShowVideoChange(false) },
+                        modifier = Modifier.weight(1f),
+                        colors = if (!showVideo) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                    ) { Text(strings.featurePreviewScreenshot) }
+                    Button(
+                        onClick = { onShowVideoChange(true) },
+                        modifier = Modifier.weight(1f),
+                        colors = if (showVideo) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                    ) { Text(strings.featurePreviewVideo) }
                 }
             }
 
+            if (showVideo && a.video != null) {
+                PreviewVideoPlayer(
+                    assetPath = a.video,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MiuixTheme.colorScheme.surfaceVariant),
+                )
+            } else if (a.images.isEmpty()) {
+                Text(strings.featurePreviewNoScreenshot, style = MiuixTheme.textStyles.body2)
+            } else {
+                a.images.forEach { path ->
+                    PreviewAssetImage(
+                        path = path,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MiuixTheme.colorScheme.surfaceVariant),
+                    )
+                }
+            }
+        }
+
+        if (includeDoneButton) {
             Spacer(Modifier.height(4.dp))
             Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                 Text(strings.done)
@@ -330,42 +386,57 @@ private fun PreviewAssetImage(
 private fun PreviewVideoPlayer(assetPath: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val videoRef = remember(assetPath) { arrayOfNulls<VideoView>(1) }
+    var failed by remember(assetPath) { mutableStateOf(false) }
 
-    // Copy asset to cache for VideoView (it needs a file/uri it can read reliably).
-    // Include the full asset path in the name so different features don't collide.
-    val uri = remember(assetPath) {
-        runCatching {
-            val safeName = assetPath.replace('/', '_').replace('\\', '_')
-            val outFile = File(context.cacheDir, "preview_$safeName")
-            context.assets.open(assetPath).use { input ->
-                outFile.outputStream().use { output -> input.copyTo(output) }
-            }
-            Uri.fromFile(outFile)
-        }.getOrNull()
+    // Copy asset to cache off the main thread for VideoView (it needs a file/uri it can read reliably).
+    val uri by produceState<Uri?>(initialValue = null, assetPath) {
+        val prepared = withContext(Dispatchers.IO) {
+            runCatching {
+                val safeName = assetPath.replace('/', '_').replace('\\', '_')
+                val outFile = File(context.cacheDir, "preview_$safeName")
+                if (!outFile.exists() || outFile.length() == 0L) {
+                    context.assets.open(assetPath).use { input ->
+                        outFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+                Uri.fromFile(outFile)
+            }.getOrNull()
+        }
+        if (prepared == null) failed = true
+        value = prepared
     }
 
     DisposableEffect(assetPath) {
         onDispose { videoRef[0]?.stopPlayback() }
     }
 
-    if (uri != null) {
-        AndroidView(
-            factory = { ctx ->
-                VideoView(ctx).apply {
-                    setVideoURI(uri)
-                    setOnPreparedListener { mp ->
-                        mp.isLooping = true
-                        mp.setVolume(0f, 0f)
-                        start()
+    val readyUri = uri
+    when {
+        readyUri != null -> {
+            AndroidView(
+                factory = { ctx ->
+                    VideoView(ctx).apply {
+                        setVideoURI(readyUri)
+                        setOnPreparedListener { mp ->
+                            mp.isLooping = true
+                            mp.setVolume(0f, 0f)
+                            start()
+                        }
+                        videoRef[0] = this
                     }
-                    videoRef[0] = this
-                }
-            },
-            modifier = modifier,
-        )
-    } else {
-        Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            Text(LocalAppStrings.current.featurePreviewVideoError, style = MiuixTheme.textStyles.body2)
+                },
+                modifier = modifier,
+            )
+        }
+        failed -> {
+            Box(modifier = modifier, contentAlignment = Alignment.Center) {
+                Text(LocalAppStrings.current.featurePreviewVideoError, style = MiuixTheme.textStyles.body2)
+            }
+        }
+        else -> {
+            Box(modifier = modifier, contentAlignment = Alignment.Center) {
+                Text(LocalAppStrings.current.featurePreviewLoading, style = MiuixTheme.textStyles.body2)
+            }
         }
     }
 }
