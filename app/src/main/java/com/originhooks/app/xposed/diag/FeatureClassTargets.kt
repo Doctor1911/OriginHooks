@@ -178,6 +178,10 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> listOf(
             "com.android.systemui.statusbar.phone.PhoneStatusBarView",
         )
+        FeatureRegistry.FEATURE_ISLAND_LOCK -> listOf(
+            "com.android.systemui.statusbar.policy.KeyguardStateControllerImpl",
+            "com.vivo.systemuiplugin.keyguard.theme.view.VivoFaceUnlockView",
+        )
         FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE -> listOf(
             "com.android.server.BatteryService",
         )
