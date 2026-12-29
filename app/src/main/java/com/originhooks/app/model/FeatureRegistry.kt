@@ -70,6 +70,7 @@ object FeatureRegistry {
     const val FEATURE_ISLAND_SYSTEM_EVENTS = "island_system_events"
     const val FEATURE_ISLAND_AOD_MUSIC = "island_aod_music"
     const val FEATURE_ISLAND_LOCK = "island_lock"
+    const val FEATURE_YANDEX_MAPS_ISLAND = "yandex_maps_island"
     const val FEATURE_CUSTOM_FINGERPRINT_ICON = "custom_fingerprint_icon"
     const val FEATURE_KEYGUARD_ELASTIC_BOUNCER = "keyguard_elastic_bouncer"
     const val FEATURE_LAUNCHER_ICON_SIZE = "launcher_icon_size"
@@ -862,6 +863,18 @@ object FeatureRegistry {
             titleProvider = { it.featIslandLockTitle },
             descriptionProvider = { it.featIslandLockDesc },
             lsposedInstructionProvider = { it.featIslandLockLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_YANDEX_MAPS_ISLAND,
+            category = FeatureCategory.ISLAND,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = false,
+            defaultEnabled = false,
+            titleProvider = { it.featYandexMapsIslandTitle },
+            descriptionProvider = { it.featYandexMapsIslandDesc },
+            lsposedInstructionProvider = { it.featYandexMapsIslandLsposedHint },
         ),
         HookFeature(
             id = FEATURE_LAUNCHER_ICON_SIZE,

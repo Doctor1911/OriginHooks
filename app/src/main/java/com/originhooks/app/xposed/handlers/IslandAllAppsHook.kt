@@ -38,6 +38,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Chronometer
 import android.widget.FrameLayout
+import android.widget.RemoteViews
 import android.widget.TextView
 import android.widget.Toast
 import com.originhooks.app.data.HookPreferences
@@ -77,6 +78,10 @@ class IslandAllAppsHook(
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_ISLAND_ALL_APPS)
+    private val yandexEnabledKey =
+        HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_YANDEX_MAPS_ISLAND)
+
+    @Volatile private var yandexEnabled: Boolean = false
 
     @Volatile private var enabled: Boolean = false
     @Volatile private var allAppsMode: Boolean = false
@@ -218,6 +223,7 @@ class IslandAllAppsHook(
     fun onRemotePrefsChanged(key: String?) {
         if (key == null ||
             key == enabledKey ||
+            key == yandexEnabledKey ||
             key == HookPreferences.KEY_ISLAND_ALL_MODE ||
             key == HookPreferences.KEY_ISLAND_SYSTEM_APPS ||
             key == HookPreferences.KEY_ISLAND_APP_LIST ||
@@ -636,9 +642,11 @@ class IslandAllAppsHook(
         val prefs = prefsProvider()
         if (prefs == null) {
             enabled = false
+            yandexEnabled = false
             return
         }
         enabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
+        yandexEnabled = runCatching { prefs.getBoolean(yandexEnabledKey, false) }.getOrDefault(false)
         allAppsMode = runCatching {
             prefs.getBoolean(HookPreferences.KEY_ISLAND_ALL_MODE, false)
         }.getOrDefault(false)
@@ -1044,7 +1052,7 @@ class IslandAllAppsHook(
                         module.hook(m)
                             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                             .intercept { chain ->
-                                if (enabled) {
+                                if (enabled || yandexEnabled) {
                                     val sbn = chain.getArg(0) as? StatusBarNotification
                                     if (sbn != null) {
                                         handleNotificationPosted(sbn, pluginClassLoader)
@@ -1117,7 +1125,7 @@ class IslandAllAppsHook(
                     module.hook(method)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
-                            if (enabled) {
+                            if (enabled || yandexEnabled) {
                                 val sbn = chain.getArg(0) as? StatusBarNotification
                                 if (sbn != null) {
                                     handleNotificationPosted(sbn, listenerCls.classLoader)
@@ -1174,7 +1182,7 @@ class IslandAllAppsHook(
                                     (f.get(chain.thisObject) as? Context)?.let { pluginContext = it }
                                 }
                             }
-                            if (enabled) {
+                            if (enabled || yandexEnabled) {
                                 val sbn = chain.getArg(0) as? StatusBarNotification
                                 if (sbn != null) {
                                     handleNotificationPosted(sbn, capsuleCls.classLoader)
@@ -1812,6 +1820,15 @@ class IslandAllAppsHook(
 
         val key = sbn.key
 
+        // Yandex Maps / Navigator turn-by-turn hints (dedicated feature, independent of Island All Apps)
+        if (yandexEnabled && pkg in YANDEX_NAV_PACKAGES) {
+            if (handleYandexNavigation(sbn, notif, extras, key)) {
+                extras.putBoolean(KEY_SYNTHETIC_PROCESSED, true)
+                return
+            }
+        }
+        if (!enabled) return
+
         // Never clash with native Music Atomic Island (handled by MusicIslandHook in com.vivo.musicwidgetmix),
         // but kick off our dual-media Side-Bubble tracker so 2 simultaneous players show a tappable
         // circular side switcher bubble!
@@ -1957,6 +1974,294 @@ class IslandAllAppsHook(
         extras.putBoolean(KEY_SYNTHETIC_ISLAND, true)
         extras.putBoolean(KEY_SYNTHETIC_PROCESSED, true)
         if (key != null) syntheticKeys.add(key)
+    }
+
+    private fun handleYandexNavigation(
+        sbn: StatusBarNotification,
+        notif: Notification,
+        extras: Bundle,
+        key: String?,
+    ): Boolean {
+        val pkg = sbn.packageName ?: return false
+        // Navigation hints are ongoing/foreground notifications; skip transient Yandex promos.
+        if ((notif.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE)) == 0) {
+            return false
+        }
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+        val ctx = resolveContext(pluginClassLoader)
+        val rv = extractYandexNavRemoteViews(ctx, pkg, notif)
+
+        val extrasManeuver = text.ifEmpty { bigText }
+        val extrasPrimary = title
+        // Yandex custom nav view fields: titleView = distance to maneuver ("200 м"),
+        // descriptionView = maneuver action ("Направо"); standard notification extras carry the same pair.
+        val maneuver = extrasManeuver.takeIf { it.isNotEmpty() && !isNavDistance(it) }
+            ?: rv.description.takeIf { it.isNotEmpty() && !isNavDistance(it) }
+            ?: rv.title.takeIf { it.isNotEmpty() && !isNavDistance(it) }
+            ?: extrasPrimary
+        val distanceToTurn = listOf(rv.title, rv.top, extrasPrimary, extrasManeuver)
+            .firstOrNull {
+                it.isNotEmpty() && isNavDistance(it) &&
+                    !it.equals(maneuver, ignoreCase = true) &&
+                    !it.equals(rv.remainingDistance, ignoreCase = true)
+            }
+            ?: extrasPrimary.takeIf {
+                it.isNotEmpty() && !it.equals(maneuver, ignoreCase = true) &&
+                    !it.equals(rv.remainingDistance, ignoreCase = true)
+            }.orEmpty()
+        val road = listOf(rv.description, rv.title, rv.top, extrasManeuver)
+            .firstOrNull {
+                it.isNotEmpty() && !isNavDistance(it) &&
+                    !it.equals(maneuver, ignoreCase = true) &&
+                    !it.equals(distanceToTurn, ignoreCase = true) &&
+                    !it.equals(extrasPrimary, ignoreCase = true)
+            }.orEmpty()
+        val etaFallback = subText.takeIf {
+            it.isNotEmpty() && !it.equals(maneuver, ignoreCase = true) && !it.equals(road, ignoreCase = true)
+        }.orEmpty()
+        val remainingDistance = rv.remainingDistance
+        val remainingTime = rv.remainingTime
+        val arrivalTime = rv.arrivalTime
+        val trafficLight = rv.trafficLight
+        val warning = rv.locationWarning
+
+        val extraHints = LinkedHashSet<String>()
+        for (k in extras.keySet()) {
+            val lk = k.lowercase(Locale.ROOT)
+            if (!lk.contains("lane") && !lk.contains("traffic") && !lk.contains("light") && !lk.contains("signal")) continue
+            val v = extras.get(k)?.toString()?.trim().orEmpty()
+            if (v.isNotEmpty() && v.length <= 24 && v != maneuver && v != road && v != etaFallback) extraHints.add(v)
+        }
+        if (maneuver.isEmpty() && road.isEmpty() && etaFallback.isEmpty() && distanceToTurn.isEmpty() &&
+            remainingDistance.isEmpty() && remainingTime.isEmpty() && arrivalTime.isEmpty() &&
+            trafficLight.isEmpty() && warning.isEmpty() && extraHints.isEmpty()
+        ) return false
+
+        Log.d(TAG, "Yandex RV fields: top='${rv.top}', title='${rv.title}', desc='${rv.description}', " +
+            "remainDist='${rv.remainingDistance}', arrival='${rv.arrivalTime}', remainTime='${rv.remainingTime}', " +
+            "traffic='${rv.trafficLight}', warning='${rv.locationWarning}', icon=${rv.icon != null}, raw=${rv.debug}")
+
+        // Compact pill (one-line marquee): maneuver · distance · remaining time · road.
+        val summaryParts = ArrayList<String>()
+        fun addSummaryPart(raw: String, maxLen: Int = 20) {
+            val part = raw.trim()
+            if (part.isEmpty() || part.length > 80) return
+            if (summaryParts.any { it.equals(part, ignoreCase = true) }) return
+            val capped = if (part.length > maxLen) part.take((maxLen - 1).coerceAtLeast(1)) + "…" else part
+            if (summaryParts.none { it.equals(capped, ignoreCase = true) }) summaryParts.add(capped)
+        }
+        addSummaryPart(maneuver, 18)
+        addSummaryPart(distanceToTurn, 10)
+        addSummaryPart(remainingTime, 10)
+        addSummaryPart(road, 20)
+        addSummaryPart(remainingDistance, 10)
+        addSummaryPart(trafficLight, 14)
+        addSummaryPart(etaFallback, 18)
+        if (summaryParts.isEmpty() && extraHints.isNotEmpty()) addSummaryPart(extraHints.first(), 24)
+        var summary = summaryParts.joinToString(" · ")
+        if (summary.length > 48) summary = summary.take(47) + "…"
+
+        val icon = rv.icon?.takeIf { !it.isRecycled }?.let { Icon.createWithBitmap(it) }
+            ?: resolveNotificationIcon(ctx, pkg, notif, extras) ?: return false
+        val clickPi = notif.contentIntent ?: buildLaunchPendingIntent(ctx, pkg)
+        val expand = shouldExpandCard(pkg)
+
+        val leftInfo = Bundle().apply {
+            putParcelable("island.superx.leftInfo.icon", icon) // Yandex maneuver arrow when available
+        }
+        val rightInfo = Bundle().apply {
+            putCharSequence("island.superx.rightInfo.content", summary)
+        }
+        val islandBundle = Bundle().apply {
+            // Universal cross-version templates: left 1(icon)->3, right 4(text)->7 on OS5 (and 101/102 on OS6 per hook notes).
+            putInt("island.superx.leftTemplate", 1)
+            putInt("island.superx.rightTemplate", 4)
+            putParcelable("island.superx.leftInfo", leftInfo)
+            putParcelable("island.superx.rightInfo", rightInfo)
+            if (expand) {
+                val cardTitle = buildString {
+                    val main = maneuver.ifEmpty { road.ifEmpty { distanceToTurn.ifEmpty { etaFallback.ifEmpty { resolveAppLabel(ctx, pkg) ?: "" } } } }
+                    append(main)
+                    if (distanceToTurn.isNotEmpty() && !distanceToTurn.equals(main, ignoreCase = true) &&
+                        !distanceToTurn.equals(maneuver, ignoreCase = true)
+                    ) {
+                        append(" · ").append(distanceToTurn)
+                    }
+                }
+                val cardBodyParts = ArrayList<String>()
+                fun addBodyPart(raw: String, maxLen: Int = 28) {
+                    val part = raw.trim()
+                    if (part.isEmpty() || part.length > 90) return
+                    if (part.equals(cardTitle, ignoreCase = true)) return
+                    if (cardBodyParts.any { it.equals(part, ignoreCase = true) }) return
+                    val capped = if (part.length > maxLen) part.take((maxLen - 1).coerceAtLeast(1)) + "…" else part
+                    cardBodyParts.add(capped)
+                }
+                addBodyPart(road, 34)
+                addBodyPart(remainingDistance, 12)
+                addBodyPart(remainingTime, 12)
+                if (arrivalTime.isNotEmpty()) {
+                    val arrivalLabel = if (Locale.getDefault().language.lowercase(Locale.ROOT) == "ru") {
+                        "прибытие $arrivalTime"
+                    } else {
+                        "ETA $arrivalTime"
+                    }
+                    addBodyPart(arrivalLabel, 20)
+                }
+                addBodyPart(trafficLight, 20)
+                addBodyPart(warning, 28)
+                for (hint in extraHints) addBodyPart(hint, 24)
+                if (cardBodyParts.isEmpty()) addBodyPart(etaFallback, 36)
+                if (cardBodyParts.isEmpty()) addBodyPart(summary, 48)
+                val cardBody = cardBodyParts.joinToString(" · ").ifEmpty { summary }
+                Log.d(TAG, "Yandex island: compact='$summary' card='$cardTitle' / '$cardBody'")
+                val baseInfos = buildCardBaseInfos(icon, cardTitle.ifEmpty { summary }, cardBody, notif)
+                applyExpandableCardExtras(extras, this, baseInfos, clickPi, scene = "NAVIGATION", priority = 3)
+            } else if (clickPi != null) {
+                putParcelable("island.superx.clickResp", clickPi)
+                putInt("island.superx.islandClick", 1)
+            }
+            // Keep the navigation hint visible while the notification is ongoing.
+            putBoolean("island.superx.permanent", true)
+            putBoolean("island.superx.forceShow", true)
+            putInt("island.superx.showTime", 30)
+            // Type 1 (ACTIVE_SUGGESTION) + showType 2: coexists with music/live side bubble.
+            putInt("island.superx.islandType", 1)
+            putInt("island.superx.islandShowType", 2)
+            putString("island.superx.business", "ORIGINHOOKS_YANDEX_NAV")
+            putString("island.superx.scene", "NAVIGATION") // triggerScene for controller
+        }
+
+        extras.putParcelable(KEY_SUPERX_ISLAND, islandBundle)
+        extras.putInt(KEY_SUPERX_DISPLAYS, DISPLAYS_ISLAND_AND_STATUSBAR)
+        extras.putString("notification.superx.scene", "NAVIGATION")
+        extras.putInt("notification.superx.newNode", nodeSeq.incrementAndGet())
+        extras.putBoolean(KEY_SYNTHETIC_ISLAND, true)
+        if (key != null) {
+            ongoingLiveTrackers.add(key)
+            syntheticKeys.add(key)
+        }
+        return true
+    }
+
+    private data class YandexNavRemoteViews(
+        val top: String = "",
+        val title: String = "",
+        val description: String = "",
+        val remainingDistance: String = "",
+        val arrivalTime: String = "",
+        val remainingTime: String = "",
+        val trafficLight: String = "",
+        val locationWarning: String = "",
+        val icon: Bitmap? = null,
+        val debug: String = "",
+    )
+
+    private fun isNavDistance(value: String): Boolean {
+        val s = value.trim().lowercase(Locale.ROOT)
+        if (s.isEmpty()) return false
+        if (s.startsWith("через ") || s.startsWith("in ")) return true
+        return Regex("^\\d+(?:[.,]\\d+)?\\s*(?:м|км|m|km|mi|ft|yd)\\b.*").matches(s)
+    }
+
+    private fun rvField(obj: Any, vararg names: String): Any? {
+        var cls: Class<*>? = obj.javaClass
+        while (cls != null) {
+            for (name in names) {
+                val field = runCatching { cls!!.getDeclaredField(name) }.getOrNull() ?: continue
+                runCatching { field.isAccessible = true }.onFailure {
+                    Log.w(TAG, "RV field access failed: ${field.name}: $it")
+                }
+                return runCatching { field.get(obj) }.getOrNull()
+            }
+            cls = cls.superclass
+        }
+        return null
+    }
+
+    /**
+     * Yandex Maps navigation notification exposes only distance/maneuver via standard extras;
+     * the road, remaining route time/distance and arrival time live in its custom bigContentView
+     * RemoteViews (layout redesign_bg_guidance_notification_flat). Read the RemoteViews action list
+     * directly (no inflation) so the island can mirror those fields.
+     */
+    private fun extractYandexNavRemoteViews(ctx: Context?, pkg: String, notif: Notification): YandexNavRemoteViews {
+        val rv: RemoteViews = notif.bigContentView ?: notif.contentView ?: return YandexNavRemoteViews()
+        val actions = rvField(rv, "mActions", "actions") as? List<*> ?: return YandexNavRemoteViews()
+        val texts = LinkedHashMap<Int, String>()
+        val hidden = HashSet<Int>()
+        val bitmaps = HashMap<Int, Bitmap>()
+        val debug = ArrayList<String>()
+        for (a in actions) {
+            if (a == null) continue
+            val cls = a.javaClass.simpleName
+            val viewId = (rvField(a, "mViewId", "viewId", "mBitmapId", "bitmapId") as? Int) ?: -1
+            val method = rvField(a, "mMethodName", "methodName") as? String
+            if (viewId > 0 && method != null) debug.add("$cls:${Integer.toHexString(viewId)}:$method")
+            when {
+                method == "setVisibility" -> {
+                    val v = rvField(a, "mValue", "value") as? Int
+                    if (viewId > 0 && v != null) {
+                        if (v == View.VISIBLE) hidden.remove(viewId) else hidden.add(viewId)
+                    }
+                }
+                method == "setText" -> {
+                    val v = rvField(a, "mValue", "value")
+                    val s = (v as? CharSequence)?.toString()?.trim().orEmpty()
+                    if (viewId > 0 && s.isNotEmpty()) texts[viewId] = s
+                }
+                method != null && method.startsWith("setImage") -> {
+                    val bmp = (rvField(a, "mBitmap", "bitmap") as? Bitmap) ?: (rvField(a, "mValue", "value") as? Bitmap)
+                    if (viewId > 0 && bmp != null && !bmp.isRecycled) {
+                        bitmaps[viewId] = bmp
+                    } else if (viewId > 0 && method == "setImageResource") {
+                        val resId = rvField(a, "mValue", "value") as? Int
+                        if (resId != null && resId != 0 && ctx != null) {
+                            runCatching {
+                                val res = ctx.packageManager.getResourcesForApplication(pkg)
+                                val d = res.getDrawable(resId, null) ?: return@runCatching
+                                bitmaps[viewId] = drawableToSquareBitmap(d, ICON_BITMAP_SIZE_PX)
+                            }
+                        }
+                    } else if (viewId > 0 && method == "setImageIcon" && ctx != null) {
+                        val icon = rvField(a, "mValue", "value") as? Icon
+                        if (icon != null) {
+                            runCatching {
+                                val d = icon.loadDrawable(ctx) ?: return@runCatching
+                                bitmaps[viewId] = drawableToSquareBitmap(d, ICON_BITMAP_SIZE_PX)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val visibleTexts = texts.filterKeys { it !in hidden }
+        val top = visibleTexts[0x7f0b2088].orEmpty() // topDescriptionView
+        val title = visibleTexts[0x7f0b203e].orEmpty() // titleView
+        val description = visibleTexts[0x7f0b07cb].orEmpty() // descriptionView
+        val remainingDistance = visibleTexts[0x7f0b192f].orEmpty() // remainingDistanceView
+        val arrivalTime = visibleTexts[0x7f0b201b].orEmpty() // timeOfArrivalView
+        val remainingTime = visibleTexts[0x7f0b1930].orEmpty() // remainingTimeView
+        val trafficLight = (visibleTexts[0x7f0b20c4] ?: visibleTexts[0x7f0b20ca]).orEmpty()
+        val locationWarning = visibleTexts[0x7f0b0f8e].orEmpty()
+        val icon = bitmaps[0x7f0b1801] ?: bitmaps[0x7f0b1802] ?: bitmaps[0x7f0b1bf2] ?: bitmaps[0x7f0b1bf3]
+        val textDebug = visibleTexts.entries.joinToString(",") { "${Integer.toHexString(it.key)}=${it.value}" }
+        val bmpDebug = bitmaps.keys.joinToString(",") { Integer.toHexString(it) }
+        return YandexNavRemoteViews(
+            top = top,
+            title = title,
+            description = description,
+            remainingDistance = remainingDistance,
+            arrivalTime = arrivalTime,
+            remainingTime = remainingTime,
+            trafficLight = trafficLight,
+            locationWarning = locationWarning,
+            icon = icon,
+            debug = "texts={$textDebug} bitmaps={$bmpDebug} actions={${debug.take(30).joinToString(",")}}",
+        )
     }
 
     private fun handleOtp(
@@ -4166,6 +4471,13 @@ class IslandAllAppsHook(
             "com.google.android.dialer",
             "com.android.incallui",
             "com.android.server.telecom",
+        )
+
+        private val YANDEX_NAV_PACKAGES = setOf(
+            "ru.yandex.yandexmaps",
+            "ru.yandex.yandexnavi",
+            "com.yandex.maps",
+            "com.yandex.navigator",
         )
 
         private val TAXI_PACKAGES = setOf(
