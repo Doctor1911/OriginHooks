@@ -257,6 +257,12 @@ object FeatureClassTargets {
             "apptransition.sfanim.WindowTransition",
             "apptransition.sfanim.LauncherAppTransition",
         )
+        FeatureRegistry.FEATURE_LAUNCHER_CYLINDER_FX -> listOf(
+            "com.bbk.launcher2.ui.PagedView",
+            "com.bbk.launcher2.ui.Workspace",
+            "com.android.launcher3.PagedView",
+            "com.android.launcher3.Workspace",
+        )
         FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS -> listOf(
             "com.android.systemui.shade.NotificationShadeWindowView",
             "com.android.systemui.shade.ShadeExpansionStateManager",

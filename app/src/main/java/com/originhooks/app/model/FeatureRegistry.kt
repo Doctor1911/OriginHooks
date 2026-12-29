@@ -84,6 +84,7 @@ object FeatureRegistry {
     const val FEATURE_IOS26_CONTROL_CENTER = "ios26_control_center"
     const val FEATURE_WINDOW_STYLE_EFFECTS = "window_style_effects"
     const val FEATURE_SETTINGS_CASK_SCROLL = "settings_cask_scroll"
+    const val FEATURE_LAUNCHER_CYLINDER_FX = "launcher_cylinder_fx"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -1014,6 +1015,18 @@ object FeatureRegistry {
             titleProvider = { it.featSettingsCaskTitle },
             descriptionProvider = { it.featSettingsCaskDesc },
             lsposedInstructionProvider = { it.featSettingsCaskLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LAUNCHER_CYLINDER_FX,
+            category = FeatureCategory.GESTURES_AI,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            titleProvider = { it.featLauncherCylinderTitle },
+            descriptionProvider = { it.featLauncherCylinderDesc },
+            lsposedInstructionProvider = { it.featLauncherCylinderLsposedHint },
         ),
     )
 

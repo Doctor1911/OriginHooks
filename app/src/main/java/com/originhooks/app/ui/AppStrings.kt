@@ -1916,6 +1916,10 @@ interface AppStrings {
     val featSettingsCaskDesc: String get() = "iPhone-style 3D scroll animation for Settings lists (14 styles, adjustable speed, intensity and curve)."
     val featSettingsCaskLsposedHint: String get() = "Requires LSPosed • Scope: Settings (com.android.settings)"
 
+    val featLauncherCylinderTitle: String get() = "Home Cylinder Swipe"
+    val featLauncherCylinderDesc: String get() = "iPhone-style cylinder page transition when swiping the home screen (14 styles, 120 Hz GPU path)."
+    val featLauncherCylinderLsposedHint: String get() = "Requires LSPosed • Scope: Launcher (com.bbk.launcher2)"
+
     val updateChannelTitle: String get() = "Update Channel"
     val updateChannelDesc: String get() = "Stable receives official releases; Nightly tracks rolling builds from dev."
     val updateChannelStable: String get() = "Stable"
@@ -3786,6 +3790,10 @@ object VietnameseStrings : AppStrings {
     override val featSettingsCaskDesc = "Hiệu ứng cuộn danh sách Cài đặt kiểu iPhone 3D (14 kiểu, tùy chỉnh tốc độ, cường độ và đường cong)."
     override val featSettingsCaskLsposedHint = "Yêu cầu LSPosed • Phạm vi: Cài đặt (com.android.settings)"
 
+    override val featLauncherCylinderTitle = "Vuốt trang hình trụ"
+    override val featLauncherCylinderDesc = "Hiệu ứng chuyển trang hình trụ kiểu iPhone khi vuốt màn hình chính (14 kiểu, đường GPU 120Hz)."
+    override val featLauncherCylinderLsposedHint = "Yêu cầu LSPosed • Phạm vi: Trình khởi chạy (com.bbk.launcher2)"
+
     override val updateChannelTitle = "Kênh cập nhật"
     override val updateChannelDesc = "Ổn định (Stable) nhận bản phát hành chính thức; Thử nghiệm (Nightly) nhận bản build tự động mới nhất từ nhánh dev."
     override val updateChannelStable = "Ổn định (Stable)"
@@ -4994,6 +5002,9 @@ object EnglishStrings : AppStrings {
     override val featSettingsCaskTitle = "Settings Cask Scroll"
     override val featSettingsCaskDesc = "iPhone-style 3D scroll animation for Settings lists (14 styles, adjustable speed, intensity and curve)."
     override val featSettingsCaskLsposedHint = "Requires LSPosed • Scope: Settings (com.android.settings)"
+    override val featLauncherCylinderTitle = "Home Cylinder Swipe"
+    override val featLauncherCylinderDesc = "iPhone-style cylinder page transition when swiping the home screen (14 styles, 120 Hz GPU path)."
+    override val featLauncherCylinderLsposedHint = "Requires LSPosed • Scope: Launcher (com.bbk.launcher2)"
     override val featSignalStackTitle = "Dual-SIM Stacked Signal Bars"
     override val featSignalStackDesc = "Combines two SIM signal indicators into a compact native-style stacked icon with crisp 5G/4G badges that auto-hide when Island expands."
     override val featSignalStackLsposedHint = "Requires LSPosed • Scope: System UI (com.android.systemui)"
