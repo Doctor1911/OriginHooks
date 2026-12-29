@@ -89,6 +89,7 @@ import com.originhooks.app.xposed.handlers.IslandGlowHook
 import com.originhooks.app.xposed.handlers.IslandLauncherHook
 import com.originhooks.app.xposed.handlers.LauncherCylinderHook
 import com.originhooks.app.xposed.handlers.LauncherGenieAnimHook
+import com.originhooks.app.xposed.handlers.GoogleFeedLauncherHook
 import com.originhooks.app.xposed.handlers.IslandLyricStripHook
 import com.originhooks.app.xposed.handlers.IslandSystemEventsHook
 import com.originhooks.app.xposed.handlers.KeyguardBouncerElasticHook
@@ -226,6 +227,7 @@ class OriginHooksModule : XposedModule() {
     private var islandSystemEventsHook: IslandSystemEventsHook? = null
     private var islandLauncherHook: IslandLauncherHook? = null
     private var launcherGenieAnimHook: LauncherGenieAnimHook? = null
+    private var googleFeedHook: GoogleFeedLauncherHook? = null
     private var launcherIconSizeHook: LauncherIconSizeHook? = null
     private var launcherHomePillLauncherHook: LauncherHomePillHook? = null
     private var launcherHomePillUpslideHook: LauncherHomePillHook? = null
@@ -321,6 +323,7 @@ class OriginHooksModule : XposedModule() {
         islandSystemEventsHook?.onRemotePrefsChanged(key)
         islandLauncherHook?.onRemotePrefsChanged(key)
         launcherGenieAnimHook?.onRemotePrefsChanged(key)
+        googleFeedHook?.onRemotePrefsChanged(key)
         launcherIconSizeHook?.onRemotePrefsChanged(key)
         launcherHomePillLauncherHook?.onRemotePrefsChanged(key)
         launcherHomePillUpslideHook?.onRemotePrefsChanged(key)
@@ -564,6 +567,7 @@ class OriginHooksModule : XposedModule() {
         islandSystemEventsHook?.cleanupForHotReload()
         islandLauncherHook?.cleanupForHotReload()
         launcherGenieAnimHook?.cleanupForHotReload()
+        googleFeedHook?.cleanupForHotReload()
         launcherIconSizeHook?.cleanupForHotReload()
         launcherHomePillLauncherHook?.cleanupForHotReload()
         launcherHomePillUpslideHook?.cleanupForHotReload()
@@ -629,6 +633,7 @@ class OriginHooksModule : XposedModule() {
         extinguishSystemHook?.exportState(saved)
         customFingerprintIconHook?.exportState(saved)
         volumeDialogStyleHook?.exportState(saved)
+        googleFeedHook?.exportState(saved)
         param.setSavedInstanceState(saved)
         return true
     }
@@ -1300,6 +1305,12 @@ class OriginHooksModule : XposedModule() {
                         val cylinderHook = LauncherCylinderHook(m) { ensureRemotePrefs() }
                         launcherCylinderHook = cylinderHook
                         cylinderHook.install(cl)
+                    }
+                    runHookInstall(FeatureRegistry.FEATURE_GOOGLE_FEED) { m ->
+                        val gfHook = GoogleFeedLauncherHook(m) { ensureRemotePrefs() }
+                        googleFeedHook = gfHook
+                        if (savedState != null) gfHook.restoreState(savedState)
+                        gfHook.install(cl)
                     }
                 }
             }

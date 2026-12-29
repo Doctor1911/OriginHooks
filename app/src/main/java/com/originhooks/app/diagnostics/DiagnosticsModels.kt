@@ -294,7 +294,8 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_LAUNCHER_ICON_SIZE,
         FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS,
         FeatureRegistry.FEATURE_LAUNCHER_ICON_PACK,
-        FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME -> FeatureScopeSpec(
+        FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME,
+        FeatureRegistry.FEATURE_GOOGLE_FEED -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_BBK_LAUNCHER),
         )
         FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK,
@@ -329,6 +330,7 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS -> listOf("OriginHooks/ShakePhysics")
         FeatureRegistry.FEATURE_LAUNCHER_ICON_PACK -> listOf("OriginHooks/LauncherIconPack")
         FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME -> listOf("OriginHooks/PixelHome")
+        FeatureRegistry.FEATURE_GOOGLE_FEED -> listOf("OriginHooks/GoogleFeed")
         FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK -> listOf("OriginHooks/CenteredNotifClock")
         FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS -> listOf("OriginHooks/MaterialNotif")
         FeatureRegistry.FEATURE_AOSP_VOLUME_BAR -> listOf("OriginHooks/VolumeStyle")

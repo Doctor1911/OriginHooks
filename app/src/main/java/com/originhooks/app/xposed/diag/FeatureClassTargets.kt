@@ -263,6 +263,12 @@ object FeatureClassTargets {
             "com.android.launcher3.PagedView",
             "com.android.launcher3.Workspace",
         )
+        FeatureRegistry.FEATURE_GOOGLE_FEED -> listOf(
+            "com.vivo.jovi.remoteservice.launcherclient.HiboardOverlayClient",
+            "com.vivo.jovi.remoteservice.launcherclient.ILauncherOverlay",
+            "com.vivo.jovi.remoteservice.launcherclient.ILauncherOverlay\$Stub",
+            "com.vivo.jovi.remoteservice.launcherclient.ILauncherOverlayCallback",
+        )
         FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS -> listOf(
             "com.android.systemui.shade.NotificationShadeWindowView",
             "com.android.systemui.shade.ShadeExpansionStateManager",
