@@ -1124,6 +1124,7 @@ private fun MiuixShellContent(
 
         val activeCategory = if (state.selectedTab == 1 && state.settings.featuresGridLayout) selectedCategory else null
         val exitCategory = onClearCategory
+        var showFeatureSearch by remember { mutableStateOf(false) }
 
         if (state.settings.uiStyle == AppUiStyle.MATERIAL) {
             MaterialMainShell(
@@ -1188,6 +1189,13 @@ private fun MiuixShellContent(
                     },
                     actions = {
                         if (state.selectedTab == 1 && activeCategory == null) {
+                            IconButton(onClick = { showFeatureSearch = true }) {
+                                Icon(
+                                    imageVector = AppIcons.Search,
+                                    contentDescription = strings.featureSearchBtnDesc,
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
                             val isGrid = state.settings.featuresGridLayout
                             IconButton(
                                 onClick = {
@@ -1330,6 +1338,17 @@ private fun MiuixShellContent(
                     onOpenDiagnostics = { onOpenDiagnosticsScreen(true) },
                     onOpenThemeStudio = onOpenThemeStudio,
                     modifier = listModifier,
+                )
+            }
+            if (showFeatureSearch) {
+                MiuixFeatureSearchDialog(
+                    features = state.features,
+                    onOpenSettings = { id ->
+                        showFeatureSearch = false
+                        actions.onOpenFeatureSettings(id)
+                    },
+                    onToggleFeature = actions.onToggleFeature,
+                    onDismiss = { showFeatureSearch = false },
                 )
             }
         }
