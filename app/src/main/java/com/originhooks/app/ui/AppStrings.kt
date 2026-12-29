@@ -1530,9 +1530,9 @@ interface AppStrings {
     val featIslandLockTitle: String
         get() = "Lock in the island"
     val featIslandLockDesc: String
-        get() = "Shows a lock in the island on the lock screen with a face-scan ring, failure shake and unlock animation; hides vivo's face icon and tips. Requires SystemUI restart."
+        get() = "Shows a lock in the island on the lock screen with a face-scan ring, failure shake and unlock animation; hides vivo's face icon and tips. Changes apply live without restarting SystemUI."
     val featIslandLockLsposedHint: String
-        get() = "Requires LSPosed • Scopes: com.android.systemui and com.vivo.systemuiplugin • Restart required"
+        get() = "Requires LSPosed • Scopes: com.android.systemui and com.vivo.systemuiplugin"
     val featIslandSysEventsTitle: String
     val featIslandSysEventsDesc: String
     val featIslandSysEventsLsposedHint: String
@@ -3416,8 +3416,8 @@ object VietnameseStrings : AppStrings {
     override val islandBgSavedToast = "Đã lưu ảnh nền Đảo mở rộng"
     override val islandBgResetToast = "Đã xóa ảnh nền Đảo mở rộng"
     override val featIslandLockTitle = "Khoá trong Đảo"
-    override val featIslandLockDesc = "Hiển thị ổ khoá trong Đảo trên màn hình khoá kèm vòng quét khuôn mặt, rung khi nhận diện thất bại và hiệu ứng mở khoá; ẩn biểu tượng khuôn mặt và gợi ý của vivo. Cần khởi động lại SystemUI."
-    override val featIslandLockLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.android.systemui và com.vivo.systemuiplugin • Cần khởi động lại"
+    override val featIslandLockDesc = "Hiển thị ổ khoá trong Đảo trên màn hình khoá kèm vòng quét khuôn mặt, rung khi nhận diện thất bại và hiệu ứng mở khoá; ẩn biểu tượng khuôn mặt và gợi ý của vivo. Thay đổi có hiệu lực trực tiếp, không cần khởi động lại SystemUI."
+    override val featIslandLockLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.android.systemui và com.vivo.systemuiplugin"
     override val featIslandSysEventsTitle = "Sự kiện hệ thống trên Đảo"
     override val featIslandSysEventsDesc = "Hiển thị Đảo cho Sạc pin / FlashCharge, Tai nghe Bluetooth & % pin, Đèn pin (chạm để tắt), và chỉ báo Mic / Camera."
     override val featIslandSysEventsLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.android.systemui & com.vivo.systemuiplugin"
@@ -5298,8 +5298,8 @@ object EnglishStrings : AppStrings {
     override val islandBgSavedToast = "Island background saved"
     override val islandBgResetToast = "Island background reset"
     override val featIslandLockTitle = "Lock in the island"
-    override val featIslandLockDesc = "Shows a lock in the island on the lock screen with a face-scan ring, failure shake and unlock animation; hides vivo's face icon and tips. Requires SystemUI restart."
-    override val featIslandLockLsposedHint = "Requires LSPosed • Scopes: com.android.systemui and com.vivo.systemuiplugin • Restart required"
+    override val featIslandLockDesc = "Shows a lock in the island on the lock screen with a face-scan ring, failure shake and unlock animation; hides vivo's face icon and tips. Changes apply live without restarting SystemUI."
+    override val featIslandLockLsposedHint = "Requires LSPosed • Scopes: com.android.systemui and com.vivo.systemuiplugin"
     override val featIslandSysEventsTitle = "Island System Events"
     override val featIslandSysEventsDesc = "Show Atomic Island capsules for Charging / FlashCharge, Bluetooth TWS battery, Flashlight (1-tap off), and Mic / Camera privacy."
     override val featIslandSysEventsLsposedHint = "Requires LSPosed • Scopes: com.android.systemui & com.vivo.systemuiplugin"

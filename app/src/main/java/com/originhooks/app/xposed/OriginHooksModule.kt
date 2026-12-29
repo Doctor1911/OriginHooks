@@ -1067,12 +1067,6 @@ class OriginHooksModule : XposedModule() {
                     sysEvHook.installSystemUi(cl, isPrimaryProcess = (processName == FeatureRegistry.PKG_SYSTEMUI))
                 }
 
-                runHookInstall(FeatureRegistry.FEATURE_ISLAND_LOCK) { m ->
-                    val lockHook = LockIslandHook(m) { ensureRemotePrefs() }
-                    islandLockHook = lockHook
-                    lockHook.installSystemUi(cl)
-                }
-
                 runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
                     val aodHook = AodMusicCoverHook(m) { ensureRemotePrefs() }
                     aodMusicCoverHook = aodHook
@@ -1088,6 +1082,12 @@ class OriginHooksModule : XposedModule() {
                 // Overlay-only SystemUI hooks must run strictly in the primary com.android.systemui
                 // process (never inside com.vivo.systemuiplugin:island) to avoid duplicate overlays.
                 if (processName == FeatureRegistry.PKG_SYSTEMUI) {
+                    runHookInstall(FeatureRegistry.FEATURE_ISLAND_LOCK) { m ->
+                        val lockHook = LockIslandHook(m) { ensureRemotePrefs() }
+                        islandLockHook = lockHook
+                        lockHook.installSystemUi(cl)
+                    }
+
                     runHookInstall(FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP) { m ->
                         val lyricHook = IslandLyricStripHook(m) { ensureRemotePrefs() }
                         islandLyricStripHook = lyricHook

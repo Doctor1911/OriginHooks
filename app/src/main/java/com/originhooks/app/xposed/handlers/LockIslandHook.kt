@@ -160,6 +160,7 @@ class LockIslandHook(
                         module.hook(method)
                             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                             .intercept { chain ->
+                                if (cleanedUp) return@intercept chain.proceed()
                                 val res = chain.proceed()
                                 val nowShowing = chain.getArg(0) as? Boolean ?: false
                                 val nowOccluded = chain.getArg(1) as? Boolean ?: false
@@ -175,6 +176,7 @@ class LockIslandHook(
                         module.hook(method)
                             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                             .intercept { chain ->
+                                if (cleanedUp) return@intercept chain.proceed()
                                 val res = chain.proceed()
                                 if (chain.getArg(0) == true) {
                                     val ctx = contextFrom(chain.thisObject)
@@ -223,6 +225,7 @@ class LockIslandHook(
                 module.hook(method)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
+                        if (cleanedUp) return@intercept chain.proceed()
                         val res = chain.proceed()
                         val faceView = chain.thisObject as? View
                         if (faceView != null) {
@@ -246,6 +249,7 @@ class LockIslandHook(
                 module.hook(method)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
+                        if (cleanedUp) return@intercept chain.proceed()
                         val res = chain.proceed()
                         val faceView = chain.thisObject as? View
                         if (faceView != null) {
@@ -612,7 +616,7 @@ class LockIslandHook(
             params.windowAnimations = 0
             runCatching {
                 val titleField = WindowManager.LayoutParams::class.java.getField("title")
-                titleField.set(params, "ZeroXWareLockIsland")
+                titleField.set(params, "OriginHooksLockIsland")
             }
             runCatching {
                 val field = WindowManager.LayoutParams::class.java.getDeclaredField("privateFlags")

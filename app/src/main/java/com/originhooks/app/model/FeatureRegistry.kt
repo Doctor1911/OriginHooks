@@ -857,7 +857,6 @@ object FeatureRegistry {
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = false,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featIslandLockTitle },
             descriptionProvider = { it.featIslandLockDesc },
