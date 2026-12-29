@@ -182,6 +182,12 @@ object FeatureClassTargets {
             "com.android.systemui.statusbar.policy.KeyguardStateControllerImpl",
             "com.vivo.systemuiplugin.keyguard.theme.view.VivoFaceUnlockView",
         )
+        FeatureRegistry.FEATURE_PLAYER_LYRICS -> listOf(
+            "com.vivo.musicwidgetmix.service.MusicWidgetMixService",
+            "com.vivo.musicwidgetmix.event.LrcUpdateEvent",
+            "com.vivo.musicwidgetmix.controller.p0",
+            "p3.i2",
+        )
         FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE -> listOf(
             "com.android.server.BatteryService",
         )

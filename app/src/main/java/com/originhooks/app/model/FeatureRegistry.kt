@@ -67,6 +67,7 @@ object FeatureRegistry {
     const val FEATURE_EXTINGUISH_SCREEN_OFF = "extinguish_screen_off"
     const val FEATURE_ISLAND_GLOW = "island_glow"
     const val FEATURE_ISLAND_LYRIC_STRIP = "island_lyric_strip"
+    const val FEATURE_PLAYER_LYRICS = "player_lyrics"
     const val FEATURE_ISLAND_SYSTEM_EVENTS = "island_system_events"
     const val FEATURE_ISLAND_AOD_MUSIC = "island_aod_music"
     const val FEATURE_ISLAND_LOCK = "island_lock"
@@ -862,6 +863,18 @@ object FeatureRegistry {
             titleProvider = { it.featIslandLockTitle },
             descriptionProvider = { it.featIslandLockDesc },
             lsposedInstructionProvider = { it.featIslandLockLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_PLAYER_LYRICS,
+            category = FeatureCategory.ISLAND,
+            targetPackage = PKG_VIVO_MUSIC_WIDGET,
+            targetAppLabel = "Origin Player",
+            requiresLsposed = true,
+            hasSettings = false,
+            defaultEnabled = false,
+            titleProvider = { it.featPlayerLyricsTitle },
+            descriptionProvider = { it.featPlayerLyricsDesc },
+            lsposedInstructionProvider = { it.featPlayerLyricsLsposedHint },
         ),
         HookFeature(
             id = FEATURE_LAUNCHER_ICON_SIZE,
