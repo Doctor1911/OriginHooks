@@ -46,7 +46,6 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.regex.Pattern
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -73,6 +72,7 @@ class IslandLyricStripHook(
     private val receiverRegistered = AtomicBoolean(false)
 
     @Volatile private var enabled: Boolean = false
+    @Volatile private var cleanedUp: Boolean = false
     @Volatile private var dualLine: Boolean = false
     @Volatile private var opacityPct: Int = 68
     @Volatile private var fontSp: Int = 12
@@ -88,11 +88,9 @@ class IslandLyricStripHook(
     private var stripView: KaraokeLyricPillView? = null
     private var stripLp: WindowManager.LayoutParams? = null
 
-    private data class LyricLine(val timeMs: Long, val text: String)
-
-    private val lrcCache = LruCache<String, List<LyricLine>>(48)
+    private val lrcCache = LruCache<String, List<TimedLyricLine>>(48)
     @Volatile private var currentTrackKey: String = ""
-    @Volatile private var currentLyrics: List<LyricLine> = emptyList()
+    @Volatile private var currentLyrics: List<TimedLyricLine> = emptyList()
     @Volatile private var currentAccentColor: Int = Color.parseColor("#38BDF8")
     @Volatile private var isPlayingNow: Boolean = false
     @Volatile private var basePosMs: Long = 0L
@@ -125,6 +123,7 @@ class IslandLyricStripHook(
 
     private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (cleanedUp) return
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     cachedScreenInteractive = false
@@ -137,6 +136,9 @@ class IslandLyricStripHook(
                 Intent.ACTION_USER_PRESENT -> {
                     cachedScreenInteractive = true
                     cachedKeyguardLocked = false
+                }
+                Intent.ACTION_CONFIGURATION_CHANGED -> {
+                    cachedStatusBarHeightPx = 0
                 }
                 IslandGlowHook.ACTION_ISLAND_GEOMETRY_SYNC -> {
                     val state = intent.getIntExtra(IslandGlowHook.EXTRA_ISLAND_STATE, 0)
@@ -170,6 +172,8 @@ class IslandLyricStripHook(
             val now = SystemClock.uptimeMillis()
             if (now - lastFrameDrawMs >= 33L) { // ~30fps pure draw invalidation — zero Binder IPC!
                 lastFrameDrawMs = now
+                // Pick up IslandLiveBridge geometry changes even when no broadcast arrives.
+                updateWindowPosition()
                 view.invalidate()
             }
             scheduleNextFrame()
@@ -177,12 +181,36 @@ class IslandLyricStripHook(
     }
 
     fun install(cl: ClassLoader) {
+        if (cleanedUp) return
         reloadConfig()
+        module.log(Log.INFO, TAG, "install enabled=$enabled onlineFetch=$onlineFetch")
         hookContextBootstrap(cl)
-        mainHandler.postDelayed({ tryInitFromCurrentApp() }, 2500L)
+        scheduleInitRetry()
+    }
+
+    private val initRetryRunnable = object : Runnable {
+        private var attempts = 0
+        override fun run() {
+            if (!enabled || cleanedUp) return
+            if (hostContext == null) {
+                attempts++
+                tryInitFromCurrentApp()
+                if (hostContext == null && attempts <= 20) {
+                    mainHandler.postDelayed(this, 2000L)
+                } else if (hostContext == null) {
+                    module.log(Log.WARN, TAG, "Context init failed after $attempts attempts")
+                }
+            }
+        }
+    }
+
+    private fun scheduleInitRetry() {
+        mainHandler.removeCallbacks(initRetryRunnable)
+        mainHandler.postDelayed(initRetryRunnable, 1500L)
     }
 
     fun cleanupForHotReload() {
+        cleanedUp = true
         enabled = false
         mainHandler.removeCallbacksAndMessages(null)
         stopAnimation()
@@ -196,6 +224,7 @@ class IslandLyricStripHook(
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key != null &&
             key != enabledKey &&
             key != HookPreferences.KEY_LYRIC_STRIP_DUAL_LINE &&
@@ -227,6 +256,10 @@ class IslandLyricStripHook(
     }
 
     private fun reloadConfig() {
+        if (cleanedUp) {
+            enabled = false
+            return
+        }
         val prefs = runCatching { prefsProvider() }.getOrNull() ?: return
         enabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
         dualLine = runCatching {
@@ -267,7 +300,7 @@ class IslandLyricStripHook(
                 .intercept { chain ->
                     val res = chain.proceed()
                     val v = chain.thisObject as? View
-                    if (v != null && hostContext == null) {
+                    if (!cleanedUp && v != null && hostContext == null) {
                         val ctx = v.context.applicationContext ?: v.context
                         mainHandler.post { initWithContext(ctx) }
                     }
@@ -277,6 +310,7 @@ class IslandLyricStripHook(
     }
 
     private fun tryInitFromCurrentApp() {
+        if (cleanedUp) return
         if (hostContext != null) {
             if (enabled) startSessionMonitoring()
             return
@@ -295,10 +329,12 @@ class IslandLyricStripHook(
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     private fun initWithContext(ctx: Context) {
+        if (cleanedUp || hostContext != null) return
         hostContext = ctx
         windowManager = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
         mediaSessionManager = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
         refreshPowerAndKeyguardState()
+        module.log(Log.INFO, TAG, "initWithContext pkg=${ctx.packageName} enabled=$enabled wm=${windowManager != null} msm=${mediaSessionManager != null}")
         if (receiverRegistered.compareAndSet(false, true)) {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -322,19 +358,26 @@ class IslandLyricStripHook(
 
     private fun startSessionMonitoring() {
         val msm = mediaSessionManager ?: return
-        runCatching {
+        val ctx = hostContext ?: return
+        var listenerRegistered = runCatching {
             msm.addOnActiveSessionsChangedListener(sessionListener, null)
-        }.onFailure {
-            val ctx = hostContext
-            if (ctx != null) {
-                runCatching {
-                    msm.addOnActiveSessionsChangedListener(
-                        sessionListener,
-                        ComponentName(ctx, NotificationListenerService::class.java),
-                    )
-                }
+            true
+        }.getOrDefault(false)
+        if (!listenerRegistered) {
+            val listeners = listOf(
+                ComponentName(ctx, NotificationListenerService::class.java),
+                ComponentName(FeatureRegistry.PKG_SYSTEMUI, "com.android.systemui.statusbar.NotificationListener"),
+                ComponentName(FeatureRegistry.PKG_SYSTEMUI, "com.android.systemui.statusbar.phone.NotificationListener"),
+            )
+            for (component in listeners) {
+                listenerRegistered = runCatching {
+                    msm.addOnActiveSessionsChangedListener(sessionListener, component)
+                    true
+                }.getOrDefault(false)
+                if (listenerRegistered) break
             }
         }
+        module.log(Log.INFO, TAG, "startSessionMonitoring listenerRegistered=$listenerRegistered")
         pollActiveSessions()
         mainHandler.removeCallbacks(sessionPollRunnable)
         if (activeController == null) {
@@ -348,10 +391,17 @@ class IslandLyricStripHook(
         val ctx = hostContext ?: return
         var sessions = runCatching { msm.getActiveSessions(null) }.getOrNull()
         if (sessions.isNullOrEmpty()) {
-            sessions = runCatching {
-                msm.getActiveSessions(ComponentName(ctx, NotificationListenerService::class.java))
-            }.getOrNull()
+            val candidates = listOf(
+                ComponentName(ctx, NotificationListenerService::class.java),
+                ComponentName(FeatureRegistry.PKG_SYSTEMUI, "com.android.systemui.statusbar.NotificationListener"),
+                ComponentName(FeatureRegistry.PKG_SYSTEMUI, "com.android.systemui.statusbar.phone.NotificationListener"),
+            )
+            for (component in candidates) {
+                sessions = runCatching { msm.getActiveSessions(component) }.getOrNull()
+                if (!sessions.isNullOrEmpty()) break
+            }
         }
+        module.log(Log.DEBUG, TAG, "pollActiveSessions count=${sessions?.size ?: -1}")
         bindBestController(sessions)
     }
 
@@ -363,6 +413,7 @@ class IslandLyricStripHook(
             return
         }
         val best = controllers.firstOrNull { IslandMediaArt.isPlaying(it) } ?: controllers.firstOrNull()
+        module.log(Log.DEBUG, TAG, "bindBestController count=${controllers.size} best=${best?.packageName}")
         if (best == null) {
             detachController()
             isPlayingNow = false
@@ -411,13 +462,24 @@ class IslandLyricStripHook(
         val artist = (md.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: "").trim()
+        val album = md.getString(MediaMetadata.METADATA_KEY_ALBUM)?.trim().orEmpty()
         val durationSec = (md.getLong(MediaMetadata.METADATA_KEY_DURATION) / 1000L).toInt()
         if (title.isEmpty()) return
 
-        val key = "$title||$artist"
+        // Mornye karaoke mode rewrites METADATA_KEY_ARTIST with the current lyric line on
+        // every line while title/album stay stable. Only for Mornye, key the track by
+        // title+album so those transient artist updates do not clear/reload the lyrics;
+        // other players keep title+artist so same-title tracks stay distinct.
+        val isMornye = activeController?.packageName == "com.zarz.mornye"
+        val key = if (isMornye) {
+            if (album.isNotEmpty()) "$title||$album" else title
+        } else {
+            "$title||$artist"
+        }
         if (key == currentTrackKey) return
         currentTrackKey = key
         currentLyrics = emptyList()
+        module.log(Log.INFO, TAG, "updateMetadata title='$title' artist='$artist' album='$album' duration=$durationSec")
 
         val art = runCatching {
             md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
@@ -437,17 +499,30 @@ class IslandLyricStripHook(
             return
         }
 
-        if (!onlineFetch) {
-            updateOverlayVisibility()
-            return
-        }
-
         ioExecutor.execute {
             if (art != null) {
                 extractDominantAccent(art)?.let { currentAccentColor = it }
             }
-            val fetched = fetchSyncedLyricsFromLrclib(title, artist, durationSec)
+            var fetched: List<TimedLyricLine> = emptyList()
+            var source = "none"
+            val local = runCatching { LocalMlrc.findRaw(title, artist) }.getOrNull()
+            if (local != null) {
+                val parsed = runCatching { LocalMlrc.parse(local.second) }.getOrDefault(emptyList())
+                if (parsed.isNotEmpty()) {
+                    fetched = parsed
+                    source = "local:" + local.first
+                }
+            }
+            if (fetched.isEmpty() && onlineFetch) {
+                val online = runCatching { fetchSyncedLyricsFromLrclib(title, artist, durationSec) }
+                    .getOrDefault(emptyList())
+                if (online.isNotEmpty()) {
+                    fetched = online
+                    source = "lrclib"
+                }
+            }
             lrcCache.put(key, fetched)
+            module.log(Log.INFO, TAG, "Lyrics ${fetched.size} lines source=$source onlineFetch=$onlineFetch track='$title' artist='$artist'")
             mainHandler.post {
                 if (currentTrackKey == key) {
                     currentLyrics = fetched
@@ -521,11 +596,14 @@ class IslandLyricStripHook(
                         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 }
             }
-            if (runCatching { wm.addView(view, lp); true }.getOrDefault(false)) {
+            val addError = runCatching { wm.addView(view, lp) }.exceptionOrNull()
+            if (addError == null) {
                 stripView = view
                 stripLp = lp
-                module.log(Log.INFO, TAG, "Attached Karaoke Lyric Strip overlay (type=$type y=${lp.y})")
+                module.log(Log.INFO, TAG, "Attached Karaoke Lyric Strip overlay (type=$type y=${lp.y} w=$maxW h=$heightPx)")
                 return
+            } else {
+                module.log(Log.WARN, TAG, "addView failed type=$type error=${addError.javaClass.simpleName}:${addError.message}")
             }
         }
     }
@@ -537,9 +615,11 @@ class IslandLyricStripHook(
         val lp = stripLp ?: return
         val targetY = computeAnchorYPx(ctx)
         val targetH = computePillHeightPx(ctx)
-        if (lp.y != targetY || lp.height != targetH) {
+        val targetW = (ctx.resources.displayMetrics.widthPixels * 0.88f).toInt()
+        if (lp.y != targetY || lp.height != targetH || lp.width != targetW) {
             lp.y = targetY
             lp.height = targetH
+            lp.width = targetW
             runCatching { wm.updateViewLayout(v, lp) }
         }
     }
@@ -560,12 +640,15 @@ class IslandLyricStripHook(
             cachedStatusBarHeightPx = sbHeight
         }
         val islandBottom = IslandLiveBridge.islandBottomPx
-        val base = if (islandBottom in (sbHeight / 2)..(sbHeight * 3)) {
+        val base = if (islandBottom in (sbHeight / 2)..(sbHeight * 4)) {
             islandBottom
         } else {
-            sbHeight + (4f * dp).toInt()
+            // No reliable island geometry (bridge not updated / glow hook not broadcasting).
+            // Place clearly below status-bar/island area instead of overlapping it.
+            sbHeight + (44f * dp).toInt()
         }
-        return (base + (offsetYDp * dp).toInt()).coerceAtLeast((24f * dp).toInt())
+        val maxY = (ctx.resources.displayMetrics.heightPixels * 0.45f).toInt()
+        return (base + (offsetYDp * dp).toInt()).coerceIn((24f * dp).toInt(), maxY.coerceAtLeast((24f * dp).toInt()))
     }
 
     private fun computePillHeightPx(ctx: Context): Int {
@@ -653,6 +736,7 @@ class IslandLyricStripHook(
                 val span = max(600L, endMs - cur.timeMs)
                 progress = ((posMs - cur.timeMs).toFloat() / span.toFloat()).coerceIn(0f, 1f)
             }
+            val activeLine = if (!isInterlude) lyrics[idx] else null
 
             val padH = 14f * dp
             val maxTextW = (w - padH * 2 - 4f * dp).coerceAtLeast(60f * dp)
@@ -705,7 +789,30 @@ class IslandLyricStripHook(
             val clipLeft = pillRect.left + padH
             val clipRight = pillRect.right - padH
             val viewportW = (clipRight - clipLeft).coerceAtLeast(1f)
-            val headOffset = fullMainW * progress
+            var headOffset = fullMainW * progress
+            val words = activeLine?.words.orEmpty()
+            val hasWordTiming = !isInterlude && words.isNotEmpty()
+            if (hasWordTiming) {
+                var activeWord = -1
+                for (i in words.indices) {
+                    if (words[i].timeMs <= posMs) activeWord = i else break
+                }
+                if (activeWord >= 0) {
+                    val prefix = buildString {
+                        for (i in 0 until activeWord) append(words[i].text)
+                    }
+                    val prefixW = baseTextPaint.measureText(prefix)
+                    val wordW = baseTextPaint.measureText(words[activeWord].text)
+                    val wordStart = words[activeWord].timeMs
+                    val lineEnd = if (idx + 1 < lyrics.size) lyrics[idx + 1].timeMs else ((activeLine?.timeMs ?: 0L) + 4500L)
+                    val wordEnd = words.getOrNull(activeWord + 1)?.timeMs ?: lineEnd
+                    val wordSpan = max(120L, wordEnd - wordStart)
+                    val wordFrac = ((posMs - wordStart).toFloat() / wordSpan.toFloat()).coerceIn(0f, 1f)
+                    headOffset = prefixW + wordW * wordFrac
+                } else {
+                    headOffset = 0f
+                }
+            }
 
             // If line fits inside the pill, center it; if longer than viewport, smoothly pan
             // horizontally synced to karaoke progress so the actively sung words stay visible
@@ -723,14 +830,18 @@ class IslandLyricStripHook(
             canvas.clipRect(clipLeft, pillRect.top, clipRight, pillRect.bottom)
             canvas.drawText(activeText, textX, mainBaseline, baseTextPaint)
 
-            // Karaoke highlighted fill clipped cleanly from left to right synced with singing head
-            activeTextPaint.color = blendWithWhite(accent, 0.35f)
-            val fillRight = min(clipRight, textX + headOffset)
-            if (fillRight > clipLeft) {
-                canvas.save()
-                canvas.clipRect(clipLeft, pillRect.top, fillRight, pillRect.bottom)
-                canvas.drawText(activeText, textX, mainBaseline, activeTextPaint)
-                canvas.restore()
+            // Karaoke highlighted fill only when the lyric source actually provides
+            // per-word/letter timings; plain line-timed LRC must render uniformly without
+            // a synthetic left-to-right "fake karaoke" sweep.
+            if (hasWordTiming) {
+                activeTextPaint.color = blendWithWhite(accent, 0.35f)
+                val fillRight = min(clipRight, textX + headOffset)
+                if (fillRight > clipLeft) {
+                    canvas.save()
+                    canvas.clipRect(clipLeft, pillRect.top, fillRight, pillRect.bottom)
+                    canvas.drawText(activeText, textX, mainBaseline, activeTextPaint)
+                    canvas.restore()
+                }
             }
             canvas.restore()
 
@@ -744,7 +855,7 @@ class IslandLyricStripHook(
         }
     }
 
-    private fun findCurrentLineIndex(lyrics: List<LyricLine>, posMs: Long): Int {
+    private fun findCurrentLineIndex(lyrics: List<TimedLyricLine>, posMs: Long): Int {
         var lo = 0
         var hi = lyrics.lastIndex
         var ans = -1
@@ -760,7 +871,7 @@ class IslandLyricStripHook(
         return ans
     }
 
-    private fun fetchSyncedLyricsFromLrclib(title: String, artist: String, durationSec: Int): List<LyricLine> {
+    private fun fetchSyncedLyricsFromLrclib(title: String, artist: String, durationSec: Int): List<TimedLyricLine> {
         val cleanTitle = cleanTrackName(title)
         val cleanArtist = artist.substringBefore(",").substringBefore("feat.").trim()
         // 1. Exact /api/get
@@ -781,7 +892,7 @@ class IslandLyricStripHook(
                 val obj = JSONObject(body)
                 val synced = obj.optString("syncedLyrics", "")
                 if (synced.isNotBlank()) {
-                    val parsed = parseLrc(synced)
+                    val parsed = LocalMlrc.parse(synced)
                     if (parsed.isNotEmpty()) return parsed
                 }
             }
@@ -807,7 +918,7 @@ class IslandLyricStripHook(
                     }
                 }
                 if (!bestLrc.isNullOrBlank()) {
-                    return parseLrc(bestLrc)
+                    return LocalMlrc.parse(bestLrc)
                 }
             }
         }
@@ -817,10 +928,14 @@ class IslandLyricStripHook(
     private fun httpGetText(urlStr: String): String? = runCatching {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 4500
-            readTimeout = 5000
+            connectTimeout = 8000
+            readTimeout = 8000
+            useCaches = false
             setRequestProperty("User-Agent", "OriginHooks/3.5 (Android)")
             setRequestProperty("Accept", "application/json")
+            // LRCLIB/Cloudflare may leave keep-alive chunked responses without the
+            // terminating chunk; force connection close so readText() returns promptly.
+            setRequestProperty("Connection", "close")
         }
         try {
             if (conn.responseCode != 200) return@runCatching null
@@ -829,40 +944,6 @@ class IslandLyricStripHook(
             conn.disconnect()
         }
     }.getOrNull()
-
-    private fun parseLrc(lrc: String): List<LyricLine> {
-        val out = ArrayList<LyricLine>()
-        for (rawLine in lrc.lines()) {
-            val line = rawLine.trim()
-            if (line.isEmpty()) continue
-            val matcher = LRC_TIME_PATTERN.matcher(line)
-            val timestamps = ArrayList<Long>()
-            var lastEnd = 0
-            while (matcher.find()) {
-                val min = matcher.group(1)?.toLongOrNull() ?: continue
-                val sec = matcher.group(2)?.toLongOrNull() ?: continue
-                val fracRaw = matcher.group(3).orEmpty()
-                val fracMs = when (fracRaw.length) {
-                    1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
-                    2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
-                    3 -> fracRaw.toLongOrNull() ?: 0L
-                    else -> 0L
-                }
-                timestamps.add(min * 60_000L + sec * 1000L + fracMs)
-                lastEnd = matcher.end()
-            }
-            if (timestamps.isEmpty()) continue
-            // Strip enhanced word-level tags <mm:ss.xx> cleanly
-            val text = line.substring(lastEnd)
-                .replace(ENHANCED_WORD_TAG_REGEX, "")
-                .trim()
-            for (ts in timestamps) {
-                out.add(LyricLine(ts, text))
-            }
-        }
-        out.sortBy { it.timeMs }
-        return out
-    }
 
     private fun cleanTrackName(raw: String): String =
         raw.replace(TRACK_NOISE_REGEX, "").trim().ifEmpty { raw }
@@ -901,9 +982,10 @@ class IslandLyricStripHook(
 
     companion object {
         private const val TAG = "OriginHooks/LyricStrip"
-        private val LRC_TIME_PATTERN = Pattern.compile("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?]")
-        private val ENHANCED_WORD_TAG_REGEX = Regex("<\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?>")
-        private val TRACK_NOISE_REGEX = Regex("\\s*[\\[(](?:official\\s+video|official\\s+audio|lyrics?|mv|hd|4k|remastered|feat\\..*?)[\\])]", RegexOption.IGNORE_CASE)
+        private val TRACK_NOISE_REGEX = Regex(
+            "\\s*[\\[(](?:official\\s+video|official\\s+audio|lyrics?|mv|hd|4k|remastered|feat\\..*?)[\\])]",
+            RegexOption.IGNORE_CASE,
+        )
         private val OVERLAY_TYPES = intArrayOf(
             2024, // TYPE_NAVIGATION_BAR_PANEL
             2017, // TYPE_STATUS_BAR_SUB_PANEL

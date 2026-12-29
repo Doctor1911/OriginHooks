@@ -91,6 +91,7 @@ import com.originhooks.app.xposed.handlers.LauncherCylinderHook
 import com.originhooks.app.xposed.handlers.LauncherGenieAnimHook
 import com.originhooks.app.xposed.handlers.GoogleFeedLauncherHook
 import com.originhooks.app.xposed.handlers.IslandLyricStripHook
+import com.originhooks.app.xposed.handlers.PlayerLyricsHook
 import com.originhooks.app.xposed.handlers.IslandSystemEventsHook
 import com.originhooks.app.xposed.handlers.KeyguardBouncerElasticHook
 import com.originhooks.app.xposed.handlers.KsuHideJailbreakHook
@@ -227,6 +228,7 @@ class OriginHooksModule : XposedModule() {
     private var extinguishGameCubeHook: ExtinguishGameCubeHook? = null
     private var islandGlowHook: IslandGlowHook? = null
     private var islandLyricStripHook: IslandLyricStripHook? = null
+    private var playerLyricsHook: PlayerLyricsHook? = null
     private var islandSystemEventsHook: IslandSystemEventsHook? = null
     private var islandLockHook: LockIslandHook? = null
     private var islandLauncherHook: IslandLauncherHook? = null
@@ -324,6 +326,7 @@ class OriginHooksModule : XposedModule() {
         extinguishGameCubeHook?.onRemotePrefsChanged(key)
         islandGlowHook?.onRemotePrefsChanged(key)
         islandLyricStripHook?.onRemotePrefsChanged(key)
+        playerLyricsHook?.onRemotePrefsChanged(key)
         islandSystemEventsHook?.onRemotePrefsChanged(key)
         islandLockHook?.onRemotePrefsChanged(key)
         islandLauncherHook?.onRemotePrefsChanged(key)
@@ -570,6 +573,7 @@ class OriginHooksModule : XposedModule() {
         extinguishGameCubeHook?.cleanupForHotReload()
         islandGlowHook?.cleanupForHotReload()
         islandLyricStripHook?.cleanupForHotReload()
+        playerLyricsHook?.cleanupForHotReload()
         islandSystemEventsHook?.cleanupForHotReload()
         islandLockHook?.cleanupForHotReload()
         islandLauncherHook?.cleanupForHotReload()
@@ -643,6 +647,7 @@ class OriginHooksModule : XposedModule() {
         customFingerprintIconHook?.exportState(saved)
         volumeDialogStyleHook?.exportState(saved)
         googleFeedHook?.exportState(saved)
+        playerLyricsHook?.exportState(saved)
         param.setSavedInstanceState(saved)
         return true
     }
@@ -1448,6 +1453,12 @@ class OriginHooksModule : XposedModule() {
                     val flipHook = MusicCoverFlipHook(m) { ensureRemotePrefs() }
                     musicCoverFlipHook = flipHook
                     flipHook.install(cl)
+                }
+                runHookInstall(FeatureRegistry.FEATURE_PLAYER_LYRICS) { m ->
+                    val lyricsHook = PlayerLyricsHook(m) { ensureRemotePrefs() }
+                    playerLyricsHook = lyricsHook
+                    lyricsHook.install(cl)
+                    if (savedState != null) lyricsHook.restoreState(savedState)
                 }
             }
             FeatureRegistry.PKG_SETTINGS -> {

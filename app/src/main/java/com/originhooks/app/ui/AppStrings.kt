@@ -1605,6 +1605,12 @@ interface AppStrings {
     val lyricStripOffsetYTitle: String
     val lyricStripSyncOffsetTitle: String
     val lyricStripNote: String
+    val featPlayerLyricsTitle: String
+        get() = "Lyrics in the Player"
+    val featPlayerLyricsDesc: String
+        get() = "Shows synced lyrics inside Origin Player for any player with a standard MediaSession. Local .mlrc/.lrc files are used first; otherwise the track title, artist, album and duration are sent to lrclib.net. Starts working from the next track."
+    val featPlayerLyricsLsposedHint: String
+        get() = "Requires LSPosed • Scope: com.vivo.musicwidgetmix"
     val featHideRotationSuggestionTitle: String
     val featHideRotationSuggestionDesc: String
     val featHideRotationSuggestionLsposedHint: String
@@ -3493,11 +3499,11 @@ object VietnameseStrings : AppStrings {
     override val islandTaxiTitle = "Đặt xe & Giao đồ ăn"
     override val islandTaxiDesc = "Theo dõi chuyến xe / đơn giao hàng trên Đảo (Grab, Be, Xanh SM, ShopeeFood, Gojek, Uber, Yandex...)."
     override val featLyricStripTitle = "Thanh lời bài hát Karaoke (Dưới Đảo)"
-    override val featLyricStripDesc = "Hiển thị dải kính mờ chạy lời karaoke đồng bộ dưới Đảo Nguyên Tử cho Spotify, YouTube Music, Zing MP3... với màu theo ảnh bìa."
+    override val featLyricStripDesc = "Hiển thị dải kính mờ chạy lời karaoke đồng bộ dưới Đảo Nguyên Tử. Ưu tiên file .mlrc/.lrc cục bộ (karaoke theo từng chữ khi có), sau đó mới tải từ LRCLIB; màu theo ảnh bìa."
     override val featLyricStripLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.android.systemui"
     override val lyricStripOptionsSection = "Tuỳ chỉnh dải lời bài hát"
     override val lyricStripOnlineTitle = "Tự tải lời đồng bộ (LRCLIB)"
-    override val lyricStripOnlineDesc = "Tự động tìm và lưu bộ nhớ đệm lời LRC chuẩn thời gian theo tên bài hát & ca sĩ."
+    override val lyricStripOnlineDesc = "Tự động tìm và lưu bộ nhớ đệm lời LRC chuẩn thời gian trên LRCLIB khi không có file .mlrc/.lrc cục bộ."
     override val lyricStripDualLineTitle = "Hiển thị 2 dòng (Xem trước câu sau)"
     override val lyricStripDualLineDesc = "Hiện thêm dòng lời tiếp theo mờ nhẹ phía dưới câu đang hát."
     override val lyricStripHideLandTitle = "Tự ẩn khi xoay ngang"
@@ -3506,7 +3512,10 @@ object VietnameseStrings : AppStrings {
     override val lyricStripFontTitle = "Cỡ chữ lời bài hát"
     override val lyricStripOffsetYTitle = "Khoảng cách dưới Đảo"
     override val lyricStripSyncOffsetTitle = "Bù độ trễ lời (ms)"
-    override val lyricStripNote = "Lấy trực tiếp MediaSession đang phát trong SystemUI và tự động ẩn khi khóa màn hình, khi đảo mở rộng thành thẻ lớn hoặc khi xoay ngang."
+    override val lyricStripNote = "Lấy trực tiếp MediaSession đang phát trong SystemUI và tự động ẩn khi khóa màn hình, khi đảo mở rộng thành thẻ lớn hoặc khi xoay ngang. File .mlrc/.lrc tìm trong Music, Download và Documents; hiệu ứng tô chữ chỉ bật khi lời có mốc thời gian từng từ."
+    override val featPlayerLyricsTitle = "Lời bài hát trong trình phát"
+    override val featPlayerLyricsDesc = "Hiển thị lời đồng bộ trong Origin Player cho mọi trình phát dùng MediaSession chuẩn. Ưu tiên file .mlrc/.lrc cục bộ; nếu không có sẽ gửi tên bài, ca sĩ, album và thời lượng tới lrclib.net. Bắt đầu hoạt động từ bài tiếp theo."
+    override val featPlayerLyricsLsposedHint = "Yêu cầu LSPosed • Phạm vi: com.vivo.musicwidgetmix"
     override val featHideRotationSuggestionTitle = "Ẩn nút gợi ý xoay màn hình"
     override val featHideRotationSuggestionDesc = "Ẩn hoàn toàn nút tròn gợi ý xoay màn hình nổi lên ở góc dưới khi nghiêng máy lúc tắt Tự động xoay (hỗ trợ cả cử chỉ và 3 phím, áp dụng ngay)."
     override val featHideRotationSuggestionLsposedHint = "Yêu cầu LSPosed • Phạm vi: Khung hệ thống (system)"
@@ -5397,11 +5406,11 @@ object EnglishStrings : AppStrings {
     override val islandTaxiTitle = "Taxi & Food Delivery"
     override val islandTaxiDesc = "Track ride-hailing & food deliveries on the Island (Grab, Be, Xanh SM, ShopeeFood, Gojek, Uber, Yandex...)."
     override val featLyricStripTitle = "Karaoke Live Lyrics Strip"
-    override val featLyricStripDesc = "Floating frosted glass pill below Atomic Island showing synced karaoke lyrics for Spotify, YouTube Music, Apple Music, etc. tinted by album art."
+    override val featLyricStripDesc = "Floating frosted glass pill below Atomic Island showing synced lyrics for Spotify, YouTube Music, Apple Music, etc. Local .mlrc/.lrc files are used first with word-level karaoke when available, then LRCLIB; tinted by album art."
     override val featLyricStripLsposedHint = "Requires LSPosed • Scope: com.android.systemui"
     override val lyricStripOptionsSection = "Lyrics Strip Options"
     override val lyricStripOnlineTitle = "Auto-Fetch Synced LRC (LRCLIB)"
-    override val lyricStripOnlineDesc = "Automatically fetches and caches time-synced lyrics by track title and artist."
+    override val lyricStripOnlineDesc = "Automatically fetches and caches time-synced lyrics from LRCLIB when no local .mlrc/.lrc file matches."
     override val lyricStripDualLineTitle = "Dual-Line Mode (Next Line Preview)"
     override val lyricStripDualLineDesc = "Shows a subtle preview of the upcoming lyric line beneath the active karaoke line."
     override val lyricStripHideLandTitle = "Auto-Hide in Landscape"
@@ -5410,7 +5419,10 @@ object EnglishStrings : AppStrings {
     override val lyricStripFontTitle = "Lyrics Font Size"
     override val lyricStripOffsetYTitle = "Offset Below Island"
     override val lyricStripSyncOffsetTitle = "Sync Offset (ms)"
-    override val lyricStripNote = "Reads the active MediaSession in SystemUI and automatically hides on lockscreen, when Atomic Island expands into a big card, or in landscape."
+    override val lyricStripNote = "Reads the active MediaSession in SystemUI and automatically hides on lockscreen, when Atomic Island expands into a big card, or in landscape. Local .mlrc/.lrc files are looked up in Music, Download and Documents; word-by-word highlight is enabled only when the lyrics include per-word timings."
+    override val featPlayerLyricsTitle = "Lyrics in the Player"
+    override val featPlayerLyricsDesc = "Shows synced lyrics inside Origin Player for any player with a standard MediaSession. Local .mlrc/.lrc files are used first; otherwise the track title, artist, album and duration are sent to lrclib.net. Starts working from the next track."
+    override val featPlayerLyricsLsposedHint = "Requires LSPosed • Scope: com.vivo.musicwidgetmix"
     override val featHideRotationSuggestionTitle = "Hide Rotate Suggestion Button"
     override val featHideRotationSuggestionDesc = "Hides the floating rotate-screen suggestion icon that pops up in the corner when tilting the phone with Auto-Rotate off (works on both gesture and 3-button nav, applies immediately)."
     override val featHideRotationSuggestionLsposedHint = "Requires LSPosed • Scope: System Framework (system)"
