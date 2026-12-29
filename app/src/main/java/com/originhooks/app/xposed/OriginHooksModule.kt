@@ -93,6 +93,7 @@ import com.originhooks.app.xposed.handlers.IslandLyricStripHook
 import com.originhooks.app.xposed.handlers.IslandSystemEventsHook
 import com.originhooks.app.xposed.handlers.KeyguardBouncerElasticHook
 import com.originhooks.app.xposed.handlers.KsuHideJailbreakHook
+import com.originhooks.app.xposed.handlers.LockIslandHook
 import com.originhooks.app.xposed.handlers.LsposedIslandHook
 import com.originhooks.app.xposed.handlers.MusicCoverFlipHook
 import com.originhooks.app.xposed.handlers.NotificationGapFixHook
@@ -224,6 +225,7 @@ class OriginHooksModule : XposedModule() {
     private var islandGlowHook: IslandGlowHook? = null
     private var islandLyricStripHook: IslandLyricStripHook? = null
     private var islandSystemEventsHook: IslandSystemEventsHook? = null
+    private var islandLockHook: LockIslandHook? = null
     private var islandLauncherHook: IslandLauncherHook? = null
     private var launcherGenieAnimHook: LauncherGenieAnimHook? = null
     private var launcherIconSizeHook: LauncherIconSizeHook? = null
@@ -319,6 +321,7 @@ class OriginHooksModule : XposedModule() {
         islandGlowHook?.onRemotePrefsChanged(key)
         islandLyricStripHook?.onRemotePrefsChanged(key)
         islandSystemEventsHook?.onRemotePrefsChanged(key)
+        islandLockHook?.onRemotePrefsChanged(key)
         islandLauncherHook?.onRemotePrefsChanged(key)
         launcherGenieAnimHook?.onRemotePrefsChanged(key)
         launcherIconSizeHook?.onRemotePrefsChanged(key)
@@ -562,6 +565,7 @@ class OriginHooksModule : XposedModule() {
         islandGlowHook?.cleanupForHotReload()
         islandLyricStripHook?.cleanupForHotReload()
         islandSystemEventsHook?.cleanupForHotReload()
+        islandLockHook?.cleanupForHotReload()
         islandLauncherHook?.cleanupForHotReload()
         launcherGenieAnimHook?.cleanupForHotReload()
         launcherIconSizeHook?.cleanupForHotReload()
@@ -1063,6 +1067,12 @@ class OriginHooksModule : XposedModule() {
                     sysEvHook.installSystemUi(cl, isPrimaryProcess = (processName == FeatureRegistry.PKG_SYSTEMUI))
                 }
 
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_LOCK) { m ->
+                    val lockHook = LockIslandHook(m) { ensureRemotePrefs() }
+                    islandLockHook = lockHook
+                    lockHook.installSystemUi(cl)
+                }
+
                 runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
                     val aodHook = AodMusicCoverHook(m) { ensureRemotePrefs() }
                     aodMusicCoverHook = aodHook
@@ -1366,6 +1376,12 @@ class OriginHooksModule : XposedModule() {
                     sysEvHook.installPlugin(cl)
                 }
 
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_LOCK) { m ->
+                    val lockHook = LockIslandHook(m) { ensureRemotePrefs() }
+                    islandLockHook = lockHook
+                    lockHook.installPlugin(cl)
+                }
+
                 runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
                     val aodHook = AodMusicCoverHook(m) { ensureRemotePrefs() }
                     aodMusicCoverHook = aodHook
@@ -1540,6 +1556,7 @@ class OriginHooksModule : XposedModule() {
         islandMusicWaveRealHook?.install(pluginCl)
         islandGlowHook?.install(pluginCl)
         islandSystemEventsHook?.installPlugin(pluginCl)
+        islandLockHook?.installPlugin(pluginCl)
         aodMusicCoverHook?.installKeyguardPlugin(pluginCl)
         musicCoverFlipHook?.install(pluginCl)
         powerMenuHook?.install(pluginCl)

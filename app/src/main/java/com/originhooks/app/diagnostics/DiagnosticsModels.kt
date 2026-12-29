@@ -271,7 +271,8 @@ object FeatureScopeCatalog {
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEM),
             optionalScopes = listOf(FeatureRegistry.PKG_SYSTEMUI, FeatureRegistry.PKG_VIVO_GAMECUBE),
         )
-        FeatureRegistry.FEATURE_ISLAND_SYSTEM_EVENTS -> FeatureScopeSpec(
+        FeatureRegistry.FEATURE_ISLAND_SYSTEM_EVENTS,
+        FeatureRegistry.FEATURE_ISLAND_LOCK -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
             optionalScopes = listOf(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN),
         )
@@ -350,6 +351,7 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_DUAL_SIM_SIGNAL_STACK -> listOf("OriginHooks/SignalStack")
         FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF -> listOf("OriginHooks/Extinguish", "OriginHooks/ExtinguishUi", "OriginHooks/ExtinguishGC")
         FeatureRegistry.FEATURE_ISLAND_SYSTEM_EVENTS -> listOf("OriginHooks/IslandSysEvents")
+        FeatureRegistry.FEATURE_ISLAND_LOCK -> listOf("OriginHooks/LockIsland")
         FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC -> listOf("OriginHooks/AodMusic")
         FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON -> listOf("OriginHooks/FpIcon")
         FeatureRegistry.FEATURE_ISLAND_GLOW -> listOf("OriginHooks/IslandGlow")
