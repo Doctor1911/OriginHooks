@@ -254,6 +254,7 @@ class IslandAllAppsHook(
 
     fun cleanupForHotReload() {
         enabled = false
+        yandexEnabled = false
         activeDownloadKeyByPkg.clear()
         recordingStartByKey.clear()
         activeMediaNotifKeys.clear()
@@ -2239,15 +2240,38 @@ class IslandAllAppsHook(
             }
         }
         val visibleTexts = texts.filterKeys { it !in hidden }
-        val top = visibleTexts[0x7f0b2088].orEmpty() // topDescriptionView
-        val title = visibleTexts[0x7f0b203e].orEmpty() // titleView
-        val description = visibleTexts[0x7f0b07cb].orEmpty() // descriptionView
-        val remainingDistance = visibleTexts[0x7f0b192f].orEmpty() // remainingDistanceView
-        val arrivalTime = visibleTexts[0x7f0b201b].orEmpty() // timeOfArrivalView
-        val remainingTime = visibleTexts[0x7f0b1930].orEmpty() // remainingTimeView
-        val trafficLight = (visibleTexts[0x7f0b20c4] ?: visibleTexts[0x7f0b20ca]).orEmpty()
-        val locationWarning = visibleTexts[0x7f0b0f8e].orEmpty()
-        val icon = bitmaps[0x7f0b1801] ?: bitmaps[0x7f0b1802] ?: bitmaps[0x7f0b1bf2] ?: bitmaps[0x7f0b1bf3]
+        // Resolve Yandex Maps notification view IDs by entry name first so APK updates that
+        // renumber resources keep working; legacy hardcoded IDs remain as fallbacks.
+        val res = ctx?.let { runCatching { it.packageManager.getResourcesForApplication(pkg) }.getOrNull() }
+        val idByName = HashMap<String, Int>()
+        fun registerId(id: Int) {
+            if (id <= 0 || res == null || idByName.size > 64) return
+            val name = runCatching { res.getResourceEntryName(id) }.getOrNull() ?: return
+            idByName.putIfAbsent(name, id)
+        }
+        (visibleTexts.keys + bitmaps.keys).forEach { registerId(it) }
+        listOf(
+            0x7f0b2088, 0x7f0b203e, 0x7f0b07cb, 0x7f0b192f, 0x7f0b201b, 0x7f0b1930,
+            0x7f0b20c4, 0x7f0b20ca, 0x7f0b0f8e, 0x7f0b1801, 0x7f0b1802, 0x7f0b1bf2, 0x7f0b1bf3,
+        ).forEach { registerId(it) }
+        fun textValue(name: String, fallbackId: Int): String =
+            idByName[name]?.let { visibleTexts[it] }?.takeIf { it.isNotEmpty() }
+                ?: visibleTexts[fallbackId].orEmpty()
+        fun bitmapValue(name: String, fallbackId: Int): Bitmap? =
+            idByName[name]?.let { bitmaps[it] } ?: bitmaps[fallbackId]
+        val top = textValue("topDescriptionView", 0x7f0b2088)
+        val title = textValue("titleView", 0x7f0b203e)
+        val description = textValue("descriptionView", 0x7f0b07cb)
+        val remainingDistance = textValue("remainingDistanceView", 0x7f0b192f)
+        val arrivalTime = textValue("timeOfArrivalView", 0x7f0b201b)
+        val remainingTime = textValue("remainingTimeView", 0x7f0b1930)
+        val trafficLight = textValue("traffic_light_data", 0x7f0b20c4)
+            .ifEmpty { textValue("traffic_light_data_expanded", 0x7f0b20ca) }
+        val locationWarning = textValue("location_quality_warning", 0x7f0b0f8e)
+        val icon = bitmapValue("primaryIcon", 0x7f0b1801)
+            ?: bitmapValue("primaryIconTinted", 0x7f0b1802)
+            ?: bitmapValue("secondaryIcon", 0x7f0b1bf2)
+            ?: bitmapValue("secondaryIconTinted", 0x7f0b1bf3)
         val textDebug = visibleTexts.entries.joinToString(",") { "${Integer.toHexString(it.key)}=${it.value}" }
         val bmpDebug = bitmaps.keys.joinToString(",") { Integer.toHexString(it) }
         return YandexNavRemoteViews(
