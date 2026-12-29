@@ -8,6 +8,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.os.Build;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import io.github.libxposed.api.XposedInterface;
@@ -219,7 +220,7 @@ public final class LauncherCylinderHook {
                         boolean spin = intent.getBooleanExtra(LauncherCylinderConfig.KEY_SPIN_ICONS, true);
                         config = new LauncherCylinderConfig.Snapshot(style, intensity, fade, spin);
                         invalidateDedupCache();
-                        refreshConfigNow();
+                        refreshEnabledOnly();
                     }
                 }
             };
@@ -256,12 +257,25 @@ public final class LauncherCylinderHook {
         cleanedUp = true;
         installed = false;
         enabled = false;
-        ViewGroup ws = lastWorkspaceRef.get();
+        final ViewGroup ws = lastWorkspaceRef.get();
+        final WorkspaceState st = ws != null ? wsStates.get(ws) : null;
         if (ws != null) {
-            try {
-                resetWorkspaceAll(ws, getState(ws));
-                restoreVivoScrollEffect(ws, getState(ws));
-            } catch (Throwable ignored) {}
+            Runnable resetTask = new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        resetWorkspaceAll(ws, st);
+                        restoreVivoScrollEffect(ws, st);
+                    } catch (Throwable ignored) {}
+                }
+            };
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                resetTask.run();
+            } else {
+                try {
+                    ws.post(resetTask);
+                } catch (Throwable ignored) {}
+            }
         }
         if (registeredContext != null && receiver != null) {
             try {
@@ -286,7 +300,7 @@ public final class LauncherCylinderHook {
         }
     }
 
-    private void refreshConfigNow() {
+    private SharedPreferences resolvePrefs() {
         SharedPreferences prefs = null;
         if (prefsProvider != null) {
             try {
@@ -298,6 +312,15 @@ public final class LauncherCylinderHook {
                 prefs = module.getRemotePreferences(LauncherCylinderConfig.REMOTE_PREFS_NAME);
             } catch (Throwable ignored) {}
         }
+        return prefs;
+    }
+
+    private void refreshEnabledOnly() {
+        enabled = LauncherCylinderConfig.isEnabled(resolvePrefs());
+    }
+
+    private void refreshConfigNow() {
+        SharedPreferences prefs = resolvePrefs();
         enabled = LauncherCylinderConfig.isEnabled(prefs);
         config = LauncherCylinderConfig.readFromPrefs(prefs);
     }

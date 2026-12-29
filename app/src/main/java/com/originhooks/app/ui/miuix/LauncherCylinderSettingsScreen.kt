@@ -41,6 +41,7 @@ import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
+import com.originhooks.app.ui.RussianStrings
 import com.originhooks.app.ui.VietnameseStrings
 import com.originhooks.app.ui.adaptive.Card
 import com.originhooks.app.ui.adaptive.HorizontalDivider
@@ -116,7 +117,7 @@ private fun CylinderPreview(style: String, intensity: Int) {
         }
     }
     val p = t // 0..1
-    val amp = intensity / 100f
+    val amp = (intensity / 100f).coerceIn(0.4f, 1.35f)
     val leftRot = -55f * p * amp
     val rightRot = 55f * (1f - p) * amp
     val leftScale = 1f - 0.18f * p * amp
@@ -226,6 +227,7 @@ fun LauncherCylinderSettingsScreen(
     val context = LocalContext.current
     val strings = LocalAppStrings.current
     val isVi = strings === VietnameseStrings
+    val isRu = strings === RussianStrings
     val service = OriginHooksApplication.currentService
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
 
@@ -292,7 +294,11 @@ fun LauncherCylinderSettingsScreen(
 
             item {
                 Spacer(modifier = Modifier.height(12.dp))
-                SmallTitle(text = if (isVi) "Xem thử" else "Preview")
+                SmallTitle(text = when {
+                    isVi -> "Xem thử"
+                    isRu -> "Предпросмотр"
+                    else -> "Preview"
+                })
                 Card(modifier = Modifier.padding(horizontal = 12.dp)) {
                     CylinderPreview(style = style, intensity = intensity)
                 }
@@ -300,7 +306,11 @@ fun LauncherCylinderSettingsScreen(
 
             item {
                 Spacer(modifier = Modifier.height(12.dp))
-                SmallTitle(text = if (isVi) "Kiểu hiệu ứng" else "Effect style")
+                SmallTitle(text = when {
+                    isVi -> "Kiểu hiệu ứng"
+                    isRu -> "Стиль эффекта"
+                    else -> "Effect style"
+                })
                 Card(modifier = Modifier.padding(horizontal = 12.dp)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val ids = LauncherCylinderConfig.ALL_STYLE_IDS
@@ -332,34 +342,62 @@ fun LauncherCylinderSettingsScreen(
 
             item {
                 Spacer(modifier = Modifier.height(12.dp))
-                SmallTitle(text = if (isVi) "Điều chỉnh" else "Adjustments")
+                SmallTitle(text = when {
+                    isVi -> "Điều chỉnh"
+                    isRu -> "Настройки"
+                    else -> "Adjustments"
+                })
                 Card(modifier = Modifier.padding(horizontal = 12.dp)) {
                     BasicComponent {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(text = if (isVi) "Cường độ" else "Intensity", style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
+                                Text(
+                                    text = when {
+                                        isVi -> "Cường độ"
+                                        isRu -> "Интенсивность"
+                                        else -> "Intensity"
+                                    },
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
                                 Text(text = "$intensity%", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.primary)
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Slider(
                                 value = intensity.toFloat(),
-                                onValueChange = { intensity = it.roundToInt().coerceIn(0, 100); persist() },
-                                valueRange = 0f..100f,
+                                onValueChange = { intensity = it.roundToInt().coerceIn(40, 150); persist() },
+                                valueRange = 40f..150f,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SwitchPreference(
-                        title = if (isVi) "Mờ dần khi xoay" else "Fade during swipe",
-                        summary = if (isVi) "Giảm độ trong của trang khi hiệu ứng mạnh." else "Fade pages slightly during the effect.",
+                        title = when {
+                            isVi -> "Mờ dần khi xoay"
+                            isRu -> "Затухание при свайпе"
+                            else -> "Fade during swipe"
+                        },
+                        summary = when {
+                            isVi -> "Giảm độ trong của trang khi hiệu ứng mạnh."
+                            isRu -> "Слегка уменьшать прозрачность страниц при переходе."
+                            else -> "Fade pages slightly during the effect."
+                        },
                         checked = fade,
                         onCheckedChange = { fade = it; persist() },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SwitchPreference(
-                        title = if (isVi) "Xoay icon" else "Spin icons",
-                        summary = if (isVi) "Cho icon xoay nhẹ cùng hiệu ứng." else "Rotate icons slightly with the effect.",
+                        title = when {
+                            isVi -> "Xoay icon"
+                            isRu -> "Вращение иконок"
+                            else -> "Spin icons"
+                        },
+                        summary = when {
+                            isVi -> "Cho icon xoay nhẹ cùng hiệu ứng."
+                            isRu -> "Слегка вращать иконки вместе с эффектом."
+                            else -> "Rotate icons slightly with the effect."
+                        },
                         checked = spinIcons,
                         onCheckedChange = { spinIcons = it; persist() },
                     )
@@ -374,7 +412,11 @@ fun LauncherCylinderSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         TextButton(
-                            text = if (isVi) "Đặt lại" else "Reset",
+                            text = when {
+                                isVi -> "Đặt lại"
+                                isRu -> "Сбросить"
+                                else -> "Reset"
+                            },
                             onClick = {
                                 val d = LauncherCylinderConfig.Snapshot.defaults()
                                 style = d.style
@@ -386,7 +428,11 @@ fun LauncherCylinderSettingsScreen(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
-                            text = if (isVi) "Buộc dừng Launcher" else "Force stop Launcher",
+                            text = when {
+                                isVi -> "Buộc dừng Launcher"
+                                isRu -> "Перезапустить Launcher"
+                                else -> "Force stop Launcher"
+                            },
                             onClick = { onForceStop(listOf(LauncherCylinderConfig.PKG_BBK_LAUNCHER)) },
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.textButtonColorsPrimary(),

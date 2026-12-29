@@ -1018,7 +1018,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_LAUNCHER_CYLINDER_FX,
-            category = FeatureCategory.GESTURES_AI,
+            category = FeatureCategory.LAUNCHER,
             targetPackage = PKG_BBK_LAUNCHER,
             targetAppLabel = "Launcher",
             requiresLsposed = true,
