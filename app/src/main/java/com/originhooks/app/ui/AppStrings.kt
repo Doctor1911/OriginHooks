@@ -116,6 +116,7 @@ interface AppStrings {
     val featureSearchHint: String
     val featureSearchBtnDesc: String
     val featureNoMatch: String
+    val featureOpenSettings: String get() = "Open settings"
 
     // Feature #1: SmartShot Show Touches
     val featSmartShotTitle: String
@@ -2080,6 +2081,7 @@ object VietnameseStrings : AppStrings {
     override val featureSearchHint = "Tìm tính năng hoặc gói đích..."
     override val featureSearchBtnDesc = "Tìm kiếm tính năng"
     override val featureNoMatch = "Không có tính năng nào phù hợp."
+    override val featureOpenSettings = "Mở cài đặt"
 
     override val featSmartShotTitle = "Giữ hiển thị thao tác chạm"
     override val featSmartShotDesc = "Không bị tự tắt dấu chấm chạm trên màn hình mỗi khi bạn quay màn hình xong hoặc khởi động lại máy."

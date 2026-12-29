@@ -445,6 +445,7 @@ fun MaterialMainShell(
     val titles = listOf(strings.tabHome, strings.tabFeatures, strings.tabExtras, strings.tabSettings)
     val icons = listOf(AppIcons.Home, AppIcons.Extension, AppIcons.CubeBox, AppIcons.Settings)
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    var showFeatureSearch by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.selectedTab, activeCategory, state.settings.featuresGridLayout) {
         scrollBehavior.state.heightOffset = 0f
@@ -497,6 +498,19 @@ fun MaterialMainShell(
                 },
                 actions = {
                     if (state.selectedTab == 1 && activeCategory == null) {
+                        FilledTonalIconButton(
+                            onClick = { showFeatureSearch = true },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Search,
+                                contentDescription = strings.featureSearchBtnDesc,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         val isGrid = state.settings.featuresGridLayout
                         FilledTonalIconButton(
                             onClick = {
@@ -622,6 +636,17 @@ fun MaterialMainShell(
                 modifier = listModifier,
             )
         }
+    }
+    if (showFeatureSearch) {
+        MaterialFeatureSearchDialog(
+            features = state.features,
+            onOpenSettings = { id ->
+                showFeatureSearch = false
+                actions.onOpenFeatureSettings(id)
+            },
+            onToggleFeature = actions.onToggleFeature,
+            onDismiss = { showFeatureSearch = false },
+        )
     }
 }
 

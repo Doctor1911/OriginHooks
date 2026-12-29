@@ -141,6 +141,7 @@ object RussianStrings : AppStrings {
     override val featureSearchHint = "Поиск по названию или пакету..."
     override val featureSearchBtnDesc = "Поиск функций"
     override val featureNoMatch = "Подходящих функций не найдено."
+    override val featureOpenSettings = "Открыть настройки"
 
     override val featSmartShotTitle = "Сохранять показ касаний"
     override val featSmartShotDesc = "Запрещает S-capture (com.vivo.smartshot) автоматически сбрасывать показ касаний (show_touches = 0) после запуска или записи экрана."
