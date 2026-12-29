@@ -80,6 +80,7 @@ object FeatureRegistry {
     const val FEATURE_CENTERED_NOTIF_CLOCK = "centered_notif_clock"
     const val FEATURE_MATERIAL_NOTIFICATIONS = "material_notifications"
     const val FEATURE_AOSP_VOLUME_BAR = "aosp_volume_bar"
+    const val FEATURE_AOSP_POWER_MENU = "aosp_power_menu"
     const val FEATURE_POP_OUT_BUTTONS = "pop_out_buttons"
     const val FEATURE_FREESTYLE_CONTROL_CENTER = "freestyle_control_center"
     const val FEATURE_IOS26_CONTROL_CENTER = "ios26_control_center"
@@ -978,6 +979,19 @@ object FeatureRegistry {
             titleProvider = { it.featAospVolumeBarTitle },
             descriptionProvider = { it.featAospVolumeBarDesc },
             lsposedInstructionProvider = { it.featAospVolumeBarLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_AOSP_POWER_MENU,
+            category = FeatureCategory.UI_STATUSBAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = false,
+            badge = FeatureBadge.TEST,
+            defaultEnabled = false,
+            titleProvider = { it.featAospPowerMenuTitle },
+            descriptionProvider = { it.featAospPowerMenuDesc },
+            lsposedInstructionProvider = { it.featAospPowerMenuLsposedHint },
         ),
         HookFeature(
             id = FEATURE_POP_OUT_BUTTONS,

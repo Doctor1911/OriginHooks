@@ -98,6 +98,7 @@ import com.originhooks.app.xposed.handlers.LockIslandHook
 import com.originhooks.app.xposed.handlers.LsposedIslandHook
 import com.originhooks.app.xposed.handlers.MusicCoverFlipHook
 import com.originhooks.app.xposed.handlers.NotificationGapFixHook
+import com.originhooks.app.xposed.handlers.AospPowerMenuHook
 import com.originhooks.app.xposed.handlers.PowerMenuHook
 import com.originhooks.app.xposed.handlers.SettingsCaskScrollHook
 import com.originhooks.app.xposed.handlers.SettingsHomeEntryHook
@@ -209,6 +210,7 @@ class OriginHooksModule : XposedModule() {
     private var gameCubePanelTempsHook: GameCubePanelTempsHook? = null
     private var gameCubePerfStatsHook: GameCubePerfStatsHook? = null
     private var powerMenuHook: PowerMenuHook? = null
+    private var aospPowerMenuHook: AospPowerMenuHook? = null
     private var softRebootFrameworkHook: SoftRebootFrameworkHook? = null
     private var lsposedIslandHook: LsposedIslandHook? = null
     private var notificationGapFixHook: NotificationGapFixHook? = null
@@ -343,6 +345,7 @@ class OriginHooksModule : XposedModule() {
         aodMusicCoverHook?.onRemotePrefsChanged(key)
         customFingerprintIconHook?.onRemotePrefsChanged(key)
         windowStyleLauncherHook?.onRemotePrefsChanged(key)
+        aospPowerMenuHook?.onRemotePrefsChanged(key)
         windowStyleLockscreenHook?.onRemotePrefsChanged(key)
         windowStyleMoodCubeHook?.onRemotePrefsChanged(key)
     }
@@ -600,6 +603,8 @@ class OriginHooksModule : XposedModule() {
         windowStyleLauncherHook?.cleanupForHotReload()
         windowStyleLockscreenHook?.cleanupForHotReload()
         windowStyleMoodCubeHook?.cleanupForHotReload()
+        aospPowerMenuHook?.cleanupForHotReload()
+        aospPowerMenuHook = null
 
         val saved = HashMap<String, Any>()
         saved["is_system_server"] = isSystemServerProcess
@@ -1040,6 +1045,12 @@ class OriginHooksModule : XposedModule() {
                     val pmHook = PowerMenuHook(m) { ensureRemotePrefs() }
                     powerMenuHook = pmHook
                     pmHook.install(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_AOSP_POWER_MENU) { m ->
+                    val aospHook = AospPowerMenuHook(m) { ensureRemotePrefs() }
+                    aospPowerMenuHook = aospHook
+                    aospHook.install(cl)
                 }
 
                 runHookInstall(FeatureRegistry.FEATURE_ISLAND_ALL_APPS) { m ->
