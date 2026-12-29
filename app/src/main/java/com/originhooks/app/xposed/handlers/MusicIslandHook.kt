@@ -102,6 +102,7 @@ class MusicIslandHook(
     @Volatile private var forcePlayStateForSwitchPkg: String? = null
     @Volatile private var forcePlayStateUntilMs: Long = 0L
     @Volatile private var pinSwapInFlightPkg: String? = null
+    @Volatile private var pendingIdleCancelRunnable: Runnable? = null
     private val bypassSessionPinFilter = ThreadLocal<Boolean>()
     @Volatile var onPinChanged: (() -> Unit)? = null
 
@@ -148,6 +149,8 @@ class MusicIslandHook(
         forcePlayStateForSwitchPkg = null
         forcePlayStateUntilMs = 0L
         pinSwapInFlightPkg = null
+        pendingIdleCancelRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingIdleCancelRunnable = null
         pinnedMediaPkg = null
         capturedSessionListeners.clear()
         listenerWrappers.clear()
@@ -1800,6 +1803,12 @@ class MusicIslandHook(
                     "Pinned media package updated -> ${newPkg ?: "<none>"} (clearIfIdle=$clearIfIdle switchOnly=$switchOnly)",
                 )
                 mainAppInstance?.let { clearNegativeUidCache(it, null) }
+                if (newPkg != null) {
+                    // A real player is active/pinned again (e.g. transient rebound right after a
+                    // next/prev track skip) — cancel any pending idle island dismissal.
+                    pendingIdleCancelRunnable?.let { mainHandler.removeCallbacks(it) }
+                    pendingIdleCancelRunnable = null
+                }
                 mainHandler.post {
                     if (newPkg != null) {
                         switchActivePlayerToPinned(newPkg)
@@ -1850,6 +1859,21 @@ class MusicIslandHook(
         val appCtx = ctx?.applicationContext ?: ctx ?: resolveAppContext(mainAppInstance) ?: return
         if (hasAnyPlayingMediaSession(appCtx)) return
 
+        // Track skips (next/prev) briefly tear down and recreate the player's media session.
+        // Debounce idle cancellation so a transient gap doesn't dismiss the expanded island;
+        // only cancel if no playing session exists after the short grace window.
+        pendingIdleCancelRunnable?.let { mainHandler.removeCallbacks(it) }
+        val task = Runnable {
+            pendingIdleCancelRunnable = null
+            if (!isActive()) return@Runnable
+            if (hasAnyPlayingMediaSession(appCtx)) return@Runnable
+            performCancelMusicIslandIfIdle(appCtx)
+        }
+        pendingIdleCancelRunnable = task
+        mainHandler.postDelayed(task, 1000L)
+    }
+
+    private fun performCancelMusicIslandIfIdle(appCtx: Context) {
         pinnedMediaPkg = null
         pinSwapInFlightPkg = null
 
@@ -1917,7 +1941,7 @@ class MusicIslandHook(
                         }
                         Map::class.java.isAssignableFrom(f.type) -> {
                             val map = f.get(null) as? MutableMap<*, *> ?: return@runCatching
-                            if (isSupportBooleanMap(map)) {
+                            if (map.isEmpty() || isSupportBooleanMap(map)) {
                                 @Suppress("UNCHECKED_CAST")
                                 val strBoolMap = map as MutableMap<String, Any>
                                 for (pkg in toAdd) {
@@ -2088,6 +2112,8 @@ class MusicIslandHook(
             "yandex.music",
             "revanced",
             "morphe",
+            "mornye",
+            "zarz",
             "newpipe",
             "metrolist",
             "innertune",
@@ -2126,6 +2152,7 @@ class MusicIslandHook(
             "app.revanced.android.apps.youtube.music",
             "app.rvx.android.youtube",
             "app.rvx.android.apps.youtube.music",
+            "com.zarz.mornye",
         )
     }
 }
