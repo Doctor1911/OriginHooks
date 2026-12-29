@@ -1002,7 +1002,7 @@ class OriginHooksModule : XposedModule() {
                 runHookInstall(FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC) { m ->
                     val hook = NightPearlAodMusicHook(m) { ensureRemotePrefs() }
                     nightPearlAodMusicHook = hook
-                    hook.installNightPearl(cl)
+                    hook.installNightPearl(cl, appInfo?.sourceDir)
                 }
             }
             FeatureRegistry.PKG_BBK_UPDATER,
@@ -1477,7 +1477,7 @@ class OriginHooksModule : XposedModule() {
                 runHookInstall(FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC) { m ->
                     val npHook = NightPearlAodMusicHook(m) { ensureRemotePrefs() }
                     nightPearlAodMusicHook = npHook
-                    npHook.installMusicWidgetMix(cl)
+                    npHook.installMusicWidgetMix(cl, appInfo?.sourceDir)
                 }
             }
             FeatureRegistry.PKG_SETTINGS -> {

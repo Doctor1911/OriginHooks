@@ -8,13 +8,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
+import android.os.Binder
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -31,28 +31,38 @@ import android.widget.TextView
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
+import org.luckypray.dexkit.DexKitBridge
+import org.luckypray.dexkit.query.FindClass
+import org.luckypray.dexkit.query.FindMethod
+import org.luckypray.dexkit.query.matchers.ClassMatcher
+import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import kotlin.math.min
 
 /**
- * OriginOS 5 NightPearl (`com.vivo.nightpearl`) AOD music bridge.
+ * NightPearl (`com.vivo.nightpearl`) AOD third-party music bridge (OriginOS 5 / 6 / 7).
  *
- * OriginOS 5 renders third-party AOD music through `v4.a` ("AodMusicManager") instead of the
- * `com.vivo.aod` package used by OriginOS 6. This hook:
- *  - bypasses NightPearl's package whitelist (`v4.a.y`) while the feature is enabled;
- *  - feeds `EVENT_ALBUM_PATH_CHANGED` into NightPearl's MWM subscription by extending the
- *    listener list in `MusicWidgetMixService` (`b.K`);
- *  - optionally widens MWM's third-party player whitelist (`utils.d.P`) to any package with an
- *    active MediaSession;
+ * OriginOS CN renders AOD music inside `com.vivo.nightpearl` (`AodMusicManager`: `v4.a` on OS 5,
+ * `j6.a` on OS 6, `s9.a` on OS 7) rather than `com.vivo.aod`. This hook resolves obfuscated
+ * NightPearl & `com.vivo.musicwidgetmix` targets dynamically via DexKit (with signature-based
+ * reflection fallbacks) and:
+ *  - bypasses NightPearl's package whitelist (`isNotShowAodMusicByPkg`) while enabled;
+ *  - appends `EVENT_ALBUM_PATH_CHANGED` to NightPearl's MWM state-listener registration in
+ *    `MusicWidgetMixService`;
+ *  - widens MWM's third-party player whitelist predicates to packages with an active MediaSession;
  *  - injects the current album cover into `ll_aod_music_container` / `aod_music_icon` while the
- *    AOD music view is visible, restoring the original icon when paused/hidden/disabled.
+ *    AOD music view is visible (clipping the monochrome gradient foreground over the cover),
+ *    restoring the stock icon cleanly when paused, hidden, disabled, or during LSPosed Hot Reload.
  *
- * All hooks are PROTECTIVE and guarded; when the feature is off or classes are missing the
- * original behavior is kept untouched.
+ * All hooks use `ExceptionMode.PROTECTIVE` and are guarded by `cleanedUp` / `enabled`.
  */
 class NightPearlAodMusicHook(
     private val module: XposedInterface,
@@ -61,6 +71,7 @@ class NightPearlAodMusicHook(
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC)
 
     @Volatile private var enabled: Boolean = false
+    @Volatile private var cleanedUp: Boolean = false
     @Volatile private var lastPkg: String = ""
     @Volatile private var playState: Int = 0
     @Volatile private var albumPath: String = ""
@@ -69,15 +80,17 @@ class NightPearlAodMusicHook(
     @Volatile private var loadToken: Int = 0
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val executor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-        Thread(r, "OriginHooks-NightPearlCover").apply { isDaemon = true }
-    }
+    private val executorLock = Any()
+    @Volatile private var executor: ExecutorService? = null
     private val bitmapCache = LruCache<String, Bitmap>(8)
     private val containers: MutableSet<ViewGroup> = Collections.synchronizedSet(
         Collections.newSetFromMap(WeakHashMap()),
     )
     private val bindings = Collections.synchronizedMap(WeakHashMap<ViewGroup, ContainerBinding>())
     private val injectedViews = Collections.synchronizedMap(WeakHashMap<ViewGroup, ImageView>())
+    private val hookedMethods: MutableSet<Method> = Collections.synchronizedSet(
+        Collections.newSetFromMap(WeakHashMap()),
+    )
 
     private data class ContainerBinding(
         val icon: ImageView?,
@@ -88,45 +101,114 @@ class NightPearlAodMusicHook(
         val originalScaleType: ImageView.ScaleType?,
     )
 
-    /** Process `com.vivo.nightpearl` (AOD views + v4.a AodMusicManager). */
-    fun installNightPearl(cl: ClassLoader) {
+    private data class NightPearlTargets(
+        val mgrClass: Class<*>,
+        val whitelistMethod: Method? = null,
+        val addViewMethod: Method? = null,
+        val refreshMethods: List<Method> = emptyList(),
+        val screenOffFallbackMethods: List<Method> = emptyList(),
+    )
+
+    /** Process `com.vivo.nightpearl` (AOD views + AodMusicManager). */
+    fun installNightPearl(cl: ClassLoader, apkPath: String? = null) {
+        cleanedUp = false
         activeInstance = this
         reloadConfig()
 
-        val mgr = findAodManagerClass(cl)
-        if (mgr != null) {
-            hookManagerWhitelist(mgr)
-            hookManagerUi(mgr)
-            hookManagerEvents(mgr, cl)
-            module.log(Log.INFO, TAG, "NightPearl: hooked ${mgr.name}")
+        val targets = resolveNightPearlTargets(cl, apkPath)
+        if (targets != null) {
+            hookManagerWhitelist(targets.mgrClass, targets.whitelistMethod)
+            hookManagerUi(targets.mgrClass, targets.addViewMethod, targets.refreshMethods)
+            hookManagerEvents(targets.mgrClass)
+            module.log(Log.INFO, TAG, "NightPearl: hooked ${targets.mgrClass.name}")
         } else {
-            module.log(Log.WARN, TAG, "NightPearl: v4.a (AodMusicManager) not found; UI fallback only")
+            module.log(Log.WARN, TAG, "NightPearl: AodMusicManager not found; UI fallback only")
         }
-        hookScreenOffFallback(cl)
+        hookScreenOffFallback(cl, targets?.screenOffFallbackMethods.orEmpty())
         hookGradientOverlay(cl)
     }
 
     /** Process `com.vivo.musicwidgetmix`. */
-    fun installMusicWidgetMix(cl: ClassLoader) {
+    fun installMusicWidgetMix(cl: ClassLoader, apkPath: String? = null) {
+        cleanedUp = false
         activeInstance = this
         reloadConfig()
-        runCatching {
-            val inner = Class.forName("com.vivo.musicwidgetmix.service.MusicWidgetMixService\$b", false, cl)
-            hookMwmExpandEvents(inner)
-        }.onFailure { module.log(Log.WARN, TAG, "MWM: hook b.K failed: ${it.message}") }
-        runCatching {
-            val d = Class.forName("com.vivo.musicwidgetmix.utils.d", false, cl)
-            hookMwmWhitelist(d)
-        }.onFailure { module.log(Log.WARN, TAG, "MWM: hook d.P failed: ${it.message}") }
+
+        var expandHooked = false
+        var whitelistCount = 0
+
+        withDexKitBridge(cl, apkPath) { bridge ->
+            val regMethods = runCatching {
+                bridge.findMethod(
+                    FindMethod.create()
+                        .searchPackages(listOf("com.vivo.musicwidgetmix.service"))
+                        .matcher(
+                            MethodMatcher.create()
+                                .returnType(Void.TYPE)
+                                .paramCount(2)
+                                .usingStrings(listOf("registerMusicStateListener")),
+                        ),
+                )
+            }.getOrNull().orEmpty()
+            for (md in regMethods) {
+                val m = runCatching { md.getMethodInstance(cl) }.getOrNull() ?: continue
+                if (List::class.java.isAssignableFrom(m.parameterTypes[0])) {
+                    if (hookMwmExpandEventsMethod(m)) expandHooked = true
+                }
+            }
+
+            val appUtilsClsName = runCatching {
+                bridge.findClass(
+                    FindClass.create()
+                        .searchPackages(listOf("com.vivo.musicwidgetmix.utils"))
+                        .matcher(ClassMatcher.create().usingStrings(listOf("AppUtils", "supportList:"))),
+                ).firstOrNull { !it.name.contains('$') }?.name
+            }.getOrNull() ?: "com.vivo.musicwidgetmix.utils.d"
+
+            val wlMethods = runCatching {
+                bridge.findMethod(
+                    FindMethod.create()
+                        .matcher(
+                            MethodMatcher.create()
+                                .declaredClass(appUtilsClsName)
+                                .returnType(Boolean::class.javaPrimitiveType!!)
+                                .paramTypes(Context::class.java, String::class.java),
+                        ),
+                ).filter { md ->
+                    val strs = runCatching { md.usingStrings }.getOrNull().orEmpty()
+                    strs.any { it == ":" } && strs.none { it.contains("black", ignoreCase = true) }
+                }
+            }.getOrNull().orEmpty()
+            for (md in wlMethods) {
+                val m = runCatching { md.getMethodInstance(cl) }.getOrNull() ?: continue
+                if (Modifier.isStatic(m.modifiers) && hookMwmWhitelistMethod(m)) {
+                    whitelistCount++
+                }
+            }
+        }
+
+        if (!expandHooked) {
+            expandHooked = hookMwmExpandEventsFallback(cl)
+        }
+        if (whitelistCount == 0) {
+            whitelistCount = hookMwmWhitelistFallback(cl)
+        }
+        module.log(
+            Log.INFO,
+            TAG,
+            "MWM: expandEvents=$expandHooked whitelistHooks=$whitelistCount",
+        )
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key != null && key != enabledKey) return
         reloadConfig()
         syncAllSoon()
     }
 
     fun cleanupForHotReload() {
+        cleanedUp = true
         enabled = false
         currentBitmap = null
         albumPath = ""
@@ -134,12 +216,40 @@ class NightPearlAodMusicHook(
         lastPkg = ""
         playState = 0
         lastAlbumEventAt = 0L
-        val snapshot = synchronized(containers) { containers.toList() }
-        for (c in snapshot) bindings[c]?.let { restoreBinding(c, it) }
-        synchronized(containers) { containers.clear() }
+
+        synchronized(executorLock) {
+            executor?.shutdownNow()
+            executor = null
+        }
+        mainHandler.removeCallbacksAndMessages(null)
+
+        val containerSnapshot = synchronized(containers) {
+            containers.toList().also { containers.clear() }
+        }
+        val bindingSnapshot = ArrayList<Pair<ViewGroup, ContainerBinding>>(containerSnapshot.size)
+        val injectedSnapshot = ArrayList<Pair<ViewGroup, ImageView>>(containerSnapshot.size)
+        for (c in containerSnapshot) {
+            bindings.remove(c)?.let { bindingSnapshot.add(c to it) }
+            injectedViews.remove(c)?.let { injectedSnapshot.add(c to it) }
+        }
         bindings.clear()
         injectedViews.clear()
         bitmapCache.evictAll()
+
+        if (bindingSnapshot.isNotEmpty() || injectedSnapshot.isNotEmpty()) {
+            val restoreTask = Runnable {
+                for ((c, b) in bindingSnapshot) restoreBinding(c, b, removeInjected = true)
+                for ((_, iv) in injectedSnapshot) {
+                    runCatching { (iv.parent as? ViewGroup)?.removeView(iv) }
+                }
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                restoreTask.run()
+            } else {
+                mainHandler.post(restoreTask)
+            }
+        }
+
         if (activeInstance === this) activeInstance = null
     }
 
@@ -152,41 +262,205 @@ class NightPearlAodMusicHook(
         module.log(Log.WARN, TAG, "$where: ${t.javaClass.simpleName}: ${t.message}")
     }
 
+    private fun getOrCreateExecutor(): ExecutorService? = synchronized(executorLock) {
+        if (cleanedUp) return null
+        val cur = executor
+        if (cur != null && !cur.isShutdown) return cur
+        Executors.newSingleThreadExecutor { r ->
+            Thread(r, "OriginHooks-NightPearlCover").apply { isDaemon = true }
+        }.also { executor = it }
+    }
+
+    private inline fun withDexKitBridge(
+        cl: ClassLoader,
+        apkPath: String?,
+        block: (DexKitBridge) -> Unit,
+    ) {
+        val libLoaded = runCatching { System.loadLibrary("dexkit") }.isSuccess
+        if (!libLoaded) return
+        val bridge = openDexKitBridge(cl, apkPath) ?: return
+        runCatching {
+            bridge.use(block)
+        }.onFailure { logError("DexKit scan", it) }
+    }
+
+    private fun openDexKitBridge(cl: ClassLoader, apkPath: String?): DexKitBridge? {
+        runCatching {
+            val baseDexCls = Class.forName("dalvik.system.BaseDexClassLoader")
+            if (baseDexCls.isInstance(cl)) {
+                DexKitBridge.create(cl, true)
+            } else {
+                null
+            }
+        }.getOrNull()?.let { return it }
+        val path = apkPath?.takeIf { it.isNotBlank() } ?: runCatching { appContext()?.packageCodePath }.getOrNull()
+        if (!path.isNullOrBlank()) {
+            return runCatching { DexKitBridge.create(path) }.getOrNull()
+        }
+        return null
+    }
+
     /* ------------------------------------------------------------------------------------ */
-    /* NightPearl v4.a hooks                                                                */
+    /* NightPearl AodMusicManager hooks (OS 5 v4.a / OS 6 j6.a / OS 7 s9.a / dynamic)       */
     /* ------------------------------------------------------------------------------------ */
 
-    private fun findAodManagerClass(cl: ClassLoader): Class<*>? {
-        val direct = runCatching { Class.forName("v4.a", false, cl) }.getOrNull()
-        if (direct != null && looksLikeAodManager(direct)) return direct
+    private fun resolveNightPearlTargets(cl: ClassLoader, apkPath: String?): NightPearlTargets? {
+        var resolved: NightPearlTargets? = null
+        withDexKitBridge(cl, apkPath) { bridge ->
+            val mgrData = bridge.findClass(
+                FindClass.create().matcher(
+                    ClassMatcher.create().usingStrings(
+                        listOf("AodMusicManager", "EVENT_MUSIC_INFO_INIT", "com.android.bbkmusic"),
+                    ),
+                ),
+            ).firstOrNull { !it.name.contains('$') } ?: return@withDexKitBridge
 
-        // Fallback: scan short obfuscated class names in the NightPearl APK. Best effort only.
+            val mgrCls = runCatching { Class.forName(mgrData.name, false, cl) }.getOrNull()
+                ?: return@withDexKitBridge
+
+            val wlMethod = runCatching {
+                bridge.findMethod(
+                    FindMethod.create().matcher(
+                        MethodMatcher.create()
+                            .declaredClass(mgrData.name)
+                            .returnType(Boolean::class.javaPrimitiveType!!)
+                            .paramTypes(String::class.java)
+                            .usingStrings(listOf("isNotShowAodMusicByPkg")),
+                    ),
+                ).firstOrNull()?.getMethodInstance(cl)
+            }.getOrNull()
+
+            val addMethodData = runCatching {
+                bridge.findMethod(
+                    FindMethod.create().matcher(
+                        MethodMatcher.create()
+                            .declaredClass(mgrData.name)
+                            .paramTypes(ViewGroup::class.java)
+                            .usingStrings(listOf("addAodMusicView")),
+                    ),
+                ).firstOrNull()
+            }.getOrNull()
+            val addMethod = addMethodData?.let { runCatching { it.getMethodInstance(cl) }.getOrNull() }
+
+            val updateMethodData = runCatching {
+                bridge.findMethod(
+                    FindMethod.create().matcher(
+                        MethodMatcher.create()
+                            .declaredClass(mgrData.name)
+                            .paramCount(0)
+                            .usingStrings(listOf("updateAodMusicView")),
+                    ),
+                ).firstOrNull()
+            }.getOrNull()
+            val removeMethodData = runCatching {
+                bridge.findMethod(
+                    FindMethod.create().matcher(
+                        MethodMatcher.create()
+                            .declaredClass(mgrData.name)
+                            .paramCount(0)
+                            .usingStrings(listOf("removeAodMusicView")),
+                    ),
+                ).firstOrNull()
+            }.getOrNull()
+
+            val refreshMethods = LinkedHashSet<Method>()
+            updateMethodData?.let { runCatching { it.getMethodInstance(cl) }.getOrNull() }?.let { refreshMethods.add(it) }
+            removeMethodData?.let { runCatching { it.getMethodInstance(cl) }.getOrNull() }?.let { refreshMethods.add(it) }
+            if (updateMethodData != null) {
+                runCatching {
+                    val zeroArgMethods = bridge.findMethod(
+                        FindMethod.create().matcher(
+                            MethodMatcher.create()
+                                .declaredClass(mgrData.name)
+                                .paramCount(0)
+                                .returnType(Void.TYPE),
+                        ),
+                    )
+                    for (md in zeroArgMethods) {
+                        if (md.name == updateMethodData.name || md.name.startsWith("<")) continue
+                        if (md.invokes.any { it.descriptor == updateMethodData.descriptor }) {
+                            runCatching { md.getMethodInstance(cl) }.getOrNull()?.let { refreshMethods.add(it) }
+                        }
+                    }
+                }
+            }
+
+            val fallbackMethods = ArrayList<Method>()
+            if (addMethodData != null) {
+                for (clockClassName in SCREEN_OFF_CLOCK_CLASSES) {
+                    runCatching {
+                        val callers = bridge.findMethod(
+                            FindMethod.create().matcher(
+                                MethodMatcher.create()
+                                    .declaredClass(clockClassName)
+                                    .paramCount(0),
+                            ),
+                        )
+                        for (md in callers) {
+                            if (md.invokes.any { it.descriptor == addMethodData.descriptor }) {
+                                runCatching { md.getMethodInstance(cl) }.getOrNull()?.let { fallbackMethods.add(it) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            resolved = NightPearlTargets(
+                mgrClass = mgrCls,
+                whitelistMethod = wlMethod,
+                addViewMethod = addMethod,
+                refreshMethods = refreshMethods.toList(),
+                screenOffFallbackMethods = fallbackMethods,
+            )
+        }
+        if (resolved != null) return resolved
+
+        val fallbackCls = findAodManagerClassFallback(cl) ?: return null
+        return NightPearlTargets(mgrClass = fallbackCls)
+    }
+
+    private fun findAodManagerClassFallback(cl: ClassLoader): Class<*>? {
+        for (known in KNOWN_AOD_MANAGER_CLASSES) {
+            val direct = runCatching { Class.forName(known, false, cl) }.getOrNull()
+            if (direct != null && looksLikeAodManager(direct)) return direct
+        }
+
+        // Last-resort fallback: scan short obfuscated class names in the NightPearl APK.
         val ctx = appContext() ?: return null
         val apk = runCatching { ctx.packageCodePath }.getOrNull() ?: return null
         return runCatching {
             val dexCls = Class.forName("dalvik.system.DexFile")
             val ctor = dexCls.getDeclaredConstructor(String::class.java).apply { isAccessible = true }
             val dex = ctor.newInstance(apk)
-            val entries = dexCls.getMethod("entries").invoke(dex) as? java.util.Enumeration<*>
-            while (entries != null && entries.hasMoreElements()) {
-                val name = entries.nextElement() as? String ?: continue
-                if (!Regex("[a-z0-9]{1,3}\\.[a-z]").matches(name)) continue
-                val c = runCatching { Class.forName(name, false, cl) }.getOrNull() ?: continue
-                if (looksLikeAodManager(c)) return@runCatching c
+            try {
+                val entries = dexCls.getMethod("entries").invoke(dex) as? java.util.Enumeration<*>
+                while (entries != null && entries.hasMoreElements()) {
+                    val name = entries.nextElement() as? String ?: continue
+                    if (!OBF_CLASS_REGEX.matches(name)) continue
+                    val c = runCatching { Class.forName(name, false, cl) }.getOrNull() ?: continue
+                    if (looksLikeAodManager(c)) return@runCatching c
+                }
+                null
+            } finally {
+                runCatching { dexCls.getMethod("close").invoke(dex) }
             }
-            null
         }.getOrNull()
     }
 
     private fun looksLikeAodManager(cls: Class<*>): Boolean {
         if (cls.isInterface) return false
-        val ms = cls.declaredMethods
-        fun has(name: String, vararg params: Class<*>): Boolean =
-            ms.any { it.name == name && it.parameterTypes.size == params.size && it.parameterTypes.contentEquals(params) }
-        if (!has("p", ViewGroup::class.java)) return false
-        if (!has("G") || !has("D") || !has("C") || !has("u")) return false
+        val hasAddView = cls.declaredMethods.any {
+            it.parameterCount == 1 && ViewGroup::class.java.isAssignableFrom(it.parameterTypes[0])
+        }
+        if (!hasAddView) return false
+        val hasEventCallback = cls.declaredClasses.any { inner ->
+            inner.declaredMethods.any { isMwmEventCallbackMethod(it) }
+        }
+        if (!hasEventCallback) return false
         return cls.declaredFields.any { f ->
-            if (f.type != List::class.java) return@any false
+            if (!Modifier.isStatic(f.modifiers) || !List::class.java.isAssignableFrom(f.type)) {
+                return@any false
+            }
             runCatching {
                 f.isAccessible = true
                 (f.get(null) as? List<*>)?.contains("EVENT_MUSIC_INFO_INIT") == true
@@ -194,50 +468,78 @@ class NightPearlAodMusicHook(
         }
     }
 
-    private fun hookManagerWhitelist(cls: Class<*>) {
-        val y = cls.declaredMethods.firstOrNull {
-            it.name == "y" && it.parameterCount == 1 &&
+    private fun isMwmEventCallbackMethod(m: Method): Boolean =
+        !Modifier.isStatic(m.modifiers) &&
+            m.parameterCount == 2 &&
+            m.parameterTypes[0] == String::class.java &&
+            Bundle::class.java.isAssignableFrom(m.parameterTypes[1])
+
+    private fun hookManagerWhitelist(cls: Class<*>, resolvedMethod: Method?) {
+        val target = resolvedMethod ?: cls.declaredMethods.firstOrNull {
+            !Modifier.isStatic(it.modifiers) &&
+                Modifier.isPublic(it.modifiers) &&
+                it.parameterCount == 1 &&
                 it.parameterTypes[0] == String::class.java &&
                 it.returnType == Boolean::class.javaPrimitiveType
-        } ?: run { module.log(Log.WARN, TAG, "v4.a.y not found"); return }
+        } ?: cls.declaredMethods.firstOrNull {
+            it.name == "y" &&
+                it.parameterCount == 1 &&
+                it.parameterTypes[0] == String::class.java &&
+                it.returnType == Boolean::class.javaPrimitiveType
+        } ?: run {
+            module.log(Log.WARN, TAG, "${cls.name} whitelist method not found")
+            return
+        }
+        if (!hookedMethods.add(target)) return
         runCatching {
-            y.isAccessible = true
-            module.hook(y)
+            target.isAccessible = true
+            module.hook(target)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
                     val inst = activeInstance
-                    if (inst != null && inst.enabled) return@intercept false
+                    if (inst != null && !inst.cleanedUp && inst.enabled) return@intercept false
                     chain.proceed()
                 }
-        }.onFailure { logError("hook v4.a.y", it) }
+        }.onFailure { logError("hook ${cls.name}.${target.name}", it) }
     }
 
-    private fun hookManagerUi(cls: Class<*>) {
+    private fun hookManagerUi(
+        cls: Class<*>,
+        resolvedAddMethod: Method?,
+        resolvedRefreshMethods: List<Method>,
+    ) {
         val ms = cls.declaredMethods
-        val p = ms.firstOrNull {
-            it.name == "p" && it.parameterCount == 1 && ViewGroup::class.java.isAssignableFrom(it.parameterTypes[0])
+        val addMethod = resolvedAddMethod ?: ms.firstOrNull {
+            it.parameterCount == 1 && ViewGroup::class.java.isAssignableFrom(it.parameterTypes[0])
         }
-        if (p != null) {
+        if (addMethod != null && hookedMethods.add(addMethod)) {
             runCatching {
-                p.isAccessible = true
-                module.hook(p)
+                addMethod.isAccessible = true
+                module.hook(addMethod)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
                         val res = chain.proceed()
                         val inst = activeInstance
-                        if (inst != null && inst.enabled) {
+                        if (inst != null && !inst.cleanedUp && inst.enabled) {
                             runCatching {
                                 (chain.getArg(0) as? ViewGroup)?.let { inst.bindCover(it) }
                                 inst.syncAllSoon()
-                            }.onFailure { inst.logError("v4.a.p sync", it) }
+                            }.onFailure { inst.logError("${cls.name}.${addMethod.name} sync", it) }
                         }
                         res
                     }
-            }.onFailure { logError("hook v4.a.p", it) }
+            }.onFailure { logError("hook ${cls.name}.${addMethod.name}", it) }
         }
 
-        for (name in arrayOf("G", "C", "D")) {
-            val m = ms.firstOrNull { it.name == name && it.parameterCount == 0 } ?: continue
+        val refreshTargets = if (resolvedRefreshMethods.isNotEmpty()) {
+            resolvedRefreshMethods
+        } else {
+            arrayOf("G", "C", "D").mapNotNull { name ->
+                ms.firstOrNull { it.name == name && it.parameterCount == 0 }
+            }
+        }
+        for (m in refreshTargets) {
+            if (!hookedMethods.add(m)) continue
             runCatching {
                 m.isAccessible = true
                 module.hook(m)
@@ -245,49 +547,57 @@ class NightPearlAodMusicHook(
                     .intercept { chain ->
                         val res = chain.proceed()
                         val inst = activeInstance
-                        if (inst != null && inst.enabled) {
+                        if (inst != null && !inst.cleanedUp && inst.enabled) {
                             runCatching {
                                 inst.findMusicContainer(chain.thisObject)?.let { inst.bindCover(it) }
                                 inst.syncAllSoon()
-                            }.onFailure { inst.logError("v4.a.$name sync", it) }
+                            }.onFailure { inst.logError("${cls.name}.${m.name} sync", it) }
                         }
                         res
                     }
-            }.onFailure { logError("hook v4.a.$name", it) }
+            }.onFailure { logError("hook ${cls.name}.${m.name}", it) }
         }
     }
 
-    private fun hookManagerEvents(cls: Class<*>, cl: ClassLoader) {
-        val inner = cls.declaredClasses.firstOrNull { c ->
-            c.declaredMethods.any {
-                it.name == "z" && it.parameterCount == 2 &&
-                    it.parameterTypes[0] == String::class.java &&
-                    Bundle::class.java.isAssignableFrom(it.parameterTypes[1])
-            }
-        } ?: runCatching { Class.forName("${cls.name}\$b", false, cl) }.getOrNull() ?: return
-        val z = inner.declaredMethods.firstOrNull {
-            it.name == "z" && it.parameterCount == 2 &&
-                it.parameterTypes[0] == String::class.java &&
-                Bundle::class.java.isAssignableFrom(it.parameterTypes[1])
-        } ?: run { module.log(Log.WARN, TAG, "v4.a\$b.z not found"); return }
-        runCatching {
-            z.isAccessible = true
-            module.hook(z)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    val inst = activeInstance
-                    val event = chain.getArg(0) as? String
-                    val bundle = chain.getArg(1) as? Bundle
-                    if (inst != null && inst.enabled && event != null && bundle != null) {
-                        runCatching { inst.onMwmEvent(event, bundle) }.onFailure { inst.logError("onMwmEvent", it) }
-                    }
-                    val res = chain.proceed()
-                    if (inst != null && inst.enabled) {
-                        runCatching { inst.syncAllSoon() }.onFailure { inst.logError("z sync", it) }
-                    }
-                    res
+    private fun hookManagerEvents(cls: Class<*>) {
+        // Inner Binder callback class varies in method name across OS versions:
+        // OS 5: v4.a$b.z(String, Bundle), OS 6: j6.a$b.y(String, Bundle), OS 7: s9.a$b.F(String, Bundle).
+        val callbackMethods = ArrayList<Method>()
+        for (inner in cls.declaredClasses) {
+            for (m in inner.declaredMethods) {
+                if (isMwmEventCallbackMethod(m)) {
+                    callbackMethods.add(m)
                 }
-        }.onFailure { logError("hook v4.a\$b.z", it) }
+            }
+        }
+        if (callbackMethods.isEmpty()) {
+            module.log(Log.WARN, TAG, "${cls.name} inner (String, Bundle) callback not found")
+            return
+        }
+        for (cb in callbackMethods) {
+            if (!hookedMethods.add(cb)) continue
+            runCatching {
+                cb.isAccessible = true
+                module.hook(cb)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val inst = activeInstance
+                        val event = chain.getArg(0) as? String
+                        val bundle = chain.getArg(1) as? Bundle
+                        if (inst != null && !inst.cleanedUp && inst.enabled && event != null && bundle != null) {
+                            runCatching { inst.onMwmEvent(event, bundle) }
+                                .onFailure { inst.logError("onMwmEvent", it) }
+                        }
+                        val res = chain.proceed()
+                        if (inst != null && !inst.cleanedUp && inst.enabled) {
+                            runCatching { inst.syncAllSoon() }
+                                .onFailure { inst.logError("${cb.name} sync", it) }
+                        }
+                        res
+                    }
+                module.log(Log.INFO, TAG, "NightPearl: hooked event callback ${cb.declaringClass.name}.${cb.name}")
+            }.onFailure { logError("hook ${cb.declaringClass.name}.${cb.name}", it) }
+        }
     }
 
     /**
@@ -303,11 +613,12 @@ class NightPearlAodMusicHook(
         )
         for (className in targets) {
             val c = runCatching { Class.forName(className, false, cl) }.getOrNull() ?: continue
-            if (!hookedClasses.add(c)) continue
             val m = c.declaredMethods.firstOrNull {
-                it.name == "onDrawForeground" && it.parameterCount == 1 &&
+                it.name == "onDrawForeground" &&
+                    it.parameterCount == 1 &&
                     it.parameterTypes[0] == Canvas::class.java
             } ?: continue
+            if (!hookedMethods.add(m)) continue
             runCatching {
                 m.isAccessible = true
                 module.hook(m)
@@ -316,14 +627,16 @@ class NightPearlAodMusicHook(
                         val inst = activeInstance
                         val canvas = chain.getArg(0) as? Canvas
                         val view = chain.thisObject as? View
-                        if (inst != null && inst.enabled && canvas != null && view != null) {
+                        if (inst != null && !inst.cleanedUp && inst.enabled && canvas != null && view != null) {
                             val rect = runCatching { inst.coverRectIn(view) }.getOrNull()
                             if (rect != null && !rect.isEmpty) {
                                 canvas.save()
-                                canvas.clipOutRect(rect)
-                                val res = chain.proceed()
-                                canvas.restore()
-                                return@intercept res
+                                try {
+                                    canvas.clipOutRect(rect)
+                                    return@intercept chain.proceed()
+                                } finally {
+                                    canvas.restore()
+                                }
                             }
                         }
                         chain.proceed()
@@ -333,12 +646,12 @@ class NightPearlAodMusicHook(
     }
 
     private fun coverRectIn(ancestor: View): Rect? {
-        if (!enabled || currentBitmap == null) return null
+        if (cleanedUp || !enabled || currentBitmap == null) return null
         val snapshot = synchronized(containers) { containers.toList() }
         for (c in snapshot) {
             val b = bindings[c] ?: continue
             if (!isCoverShown(c, b)) continue
-            val icon = b.icon ?: continue
+            val icon = b.icon ?: injectedViews[c] ?: continue
             if (icon.visibility != View.VISIBLE || icon.width <= 0 || icon.height <= 0) continue
             if (!isDescendantOf(icon, ancestor)) continue
             val ancestorLoc = IntArray(2)
@@ -362,22 +675,28 @@ class NightPearlAodMusicHook(
     }
 
     private fun isCoverShown(container: ViewGroup, binding: ContainerBinding): Boolean {
-        val bmp = if (enabled) currentBitmap else null
+        val bmp = if (!cleanedUp && enabled) currentBitmap else null
         return bmp != null && !bmp.isRecycled &&
             container.visibility == View.VISIBLE &&
             binding.tv?.text?.isNotEmpty() == true
     }
 
     /** Public fallback that picks up the container in ScreenOffClockView/ScreenOffLargeClockView. */
-    private fun hookScreenOffFallback(cl: ClassLoader) {
-        val targets = listOf(
-            "com.vivo.nightpearl.view.ScreenOffClockView" to "x",
-            "com.vivo.nightpearl.view.LargeClockView.ScreenOffLargeClockView" to "j",
-        )
-        for ((className, methodName) in targets) {
-            val c = runCatching { Class.forName(className, false, cl) }.getOrNull() ?: continue
-            if (!hookedClasses.add(c)) continue
-            val m = c.declaredMethods.firstOrNull { it.name == methodName && it.parameterCount == 0 } ?: continue
+    private fun hookScreenOffFallback(cl: ClassLoader, resolvedMethods: List<Method>) {
+        val methods = if (resolvedMethods.isNotEmpty()) {
+            resolvedMethods
+        } else {
+            val fallbackPairs = listOf(
+                "com.vivo.nightpearl.view.ScreenOffClockView" to "x",
+                "com.vivo.nightpearl.view.LargeClockView.ScreenOffLargeClockView" to "j",
+            )
+            fallbackPairs.mapNotNull { (className, methodName) ->
+                val c = runCatching { Class.forName(className, false, cl) }.getOrNull() ?: return@mapNotNull null
+                c.declaredMethods.firstOrNull { it.name == methodName && it.parameterCount == 0 }
+            }
+        }
+        for (m in methods) {
+            if (!hookedMethods.add(m)) continue
             runCatching {
                 m.isAccessible = true
                 module.hook(m)
@@ -385,42 +704,59 @@ class NightPearlAodMusicHook(
                     .intercept { chain ->
                         val res = chain.proceed()
                         val inst = activeInstance
-                        if (inst != null && inst.enabled) {
+                        if (inst != null && !inst.cleanedUp && inst.enabled) {
                             runCatching {
                                 inst.findMusicContainer(chain.thisObject)?.let {
                                     inst.bindCover(it)
                                     inst.syncAllSoon()
                                 }
-                            }.onFailure { inst.logError("$className.$methodName sync", it) }
+                            }.onFailure { inst.logError("${m.declaringClass.simpleName}.${m.name} sync", it) }
                         }
                         res
                     }
-            }.onFailure { logError("hook $className.$methodName", it) }
+            }.onFailure { logError("hook ${m.declaringClass.name}.${m.name}", it) }
         }
     }
 
     /* ------------------------------------------------------------------------------------ */
-    /* MWM hooks                                                                            */
+    /* MWM hooks (OS 5 / OS 6 / OS 7)                                                       */
     /* ------------------------------------------------------------------------------------ */
 
-    private fun hookMwmExpandEvents(inner: Class<*>) {
-        val candidates = inner.declaredMethods.filter {
-            it.parameterCount == 2 &&
-                List::class.java.isAssignableFrom(it.parameterTypes[0]) &&
-                it.returnType == Void.TYPE
+    private fun hookMwmExpandEventsFallback(cl: ClassLoader): Boolean {
+        val svcCls = runCatching {
+            Class.forName("com.vivo.musicwidgetmix.service.MusicWidgetMixService", false, cl)
+        }.getOrNull() ?: return false
+        var hooked = false
+        for (inner in svcCls.declaredClasses) {
+            if (!Binder::class.java.isAssignableFrom(inner)) continue
+            val candidates = inner.declaredMethods.filter {
+                !Modifier.isStatic(it.modifiers) &&
+                    it.parameterCount == 2 &&
+                    List::class.java.isAssignableFrom(it.parameterTypes[0]) &&
+                    it.parameterTypes[1].isInterface &&
+                    it.returnType == Void.TYPE
+            }
+            for (m in candidates) {
+                if (hookMwmExpandEventsMethod(m)) hooked = true
+            }
         }
-        val k = candidates.firstOrNull { it.name == "K" } ?: candidates.firstOrNull() ?: return
-        runCatching {
-            k.isAccessible = true
-            module.hook(k)
+        return hooked
+    }
+
+    private fun hookMwmExpandEventsMethod(m: Method): Boolean {
+        if (!hookedMethods.add(m)) return true
+        return runCatching {
+            m.isAccessible = true
+            module.hook(m)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
                     val inst = activeInstance
-                    if (inst == null || !inst.enabled) return@intercept chain.proceed()
+                    if (inst == null || inst.cleanedUp || !inst.enabled) return@intercept chain.proceed()
                     val raw = chain.getArg(0) as? List<*> ?: return@intercept chain.proceed()
                     val list = ArrayList<String>(raw.size + 1)
                     for (e in raw) if (e is String) list.add(e)
-                    val isMusicListener = list.contains("EVENT_MUSIC_INFO_INIT") || list.contains("EVENT_PLAY_STATE_CHANGED")
+                    val isMusicListener = list.contains("EVENT_MUSIC_INFO_INIT") ||
+                        list.contains("EVENT_PLAY_STATE_CHANGED")
                     if (isMusicListener && !list.contains("EVENT_ALBUM_PATH_CHANGED")) {
                         list.add("EVENT_ALBUM_PATH_CHANGED")
                         val args = chain.args.toTypedArray()
@@ -429,30 +765,50 @@ class NightPearlAodMusicHook(
                     }
                     chain.proceed()
                 }
-        }.onFailure { logError("MWM hook b.K", it) }
+            true
+        }.onFailure { logError("MWM hook ${m.declaringClass.name}.${m.name}", it) }.getOrDefault(false)
     }
 
-    private fun hookMwmWhitelist(d: Class<*>) {
-        val p = d.declaredMethods.firstOrNull {
-            it.name == "P" && it.parameterCount == 2 &&
-                it.parameterTypes[0] == Context::class.java &&
-                it.parameterTypes[1] == String::class.java &&
-                it.returnType == Boolean::class.javaPrimitiveType
-        } ?: run { module.log(Log.WARN, TAG, "MWM d.P not found"); return }
-        runCatching {
-            p.isAccessible = true
-            module.hook(p)
+    private fun hookMwmWhitelistFallback(cl: ClassLoader): Int {
+        val d = runCatching { Class.forName("com.vivo.musicwidgetmix.utils.d", false, cl) }.getOrNull()
+            ?: return 0
+        val names = when {
+            Build.VERSION.SDK_INT <= 35 -> listOf("P", "Q")
+            Build.VERSION.SDK_INT == 36 -> listOf("Z", "W", "a0", "d0")
+            else -> listOf("Z", "d0", "e0")
+        }
+        var count = 0
+        for (name in names) {
+            val m = d.declaredMethods.firstOrNull {
+                it.name == name &&
+                    Modifier.isStatic(it.modifiers) &&
+                    it.parameterCount == 2 &&
+                    it.parameterTypes[0] == Context::class.java &&
+                    it.parameterTypes[1] == String::class.java &&
+                    it.returnType == Boolean::class.javaPrimitiveType
+            } ?: continue
+            if (hookMwmWhitelistMethod(m)) count++
+        }
+        return count
+    }
+
+    private fun hookMwmWhitelistMethod(m: Method): Boolean {
+        if (!hookedMethods.add(m)) return true
+        return runCatching {
+            m.isAccessible = true
+            module.hook(m)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
                     val orig = chain.proceed() as? Boolean ?: false
                     if (orig) return@intercept true
                     val inst = activeInstance
-                    if (inst == null || !inst.enabled) return@intercept false
+                    if (inst == null || inst.cleanedUp || !inst.enabled) return@intercept false
                     val ctx = chain.getArg(0) as? Context ?: return@intercept false
                     val pkg = chain.getArg(1) as? String ?: return@intercept false
                     pkg.isNotEmpty() && inst.hasActiveMediaSession(ctx, pkg)
                 }
-        }.onFailure { logError("MWM hook d.P", it) }
+            true
+        }.onFailure { logError("MWM hook ${m.declaringClass.name}.${m.name}", it) }.getOrDefault(false)
     }
 
     private fun hasActiveMediaSession(ctx: Context, pkg: String): Boolean {
@@ -472,6 +828,7 @@ class NightPearlAodMusicHook(
     /* ------------------------------------------------------------------------------------ */
 
     private fun onMwmEvent(event: String, b: Bundle) {
+        if (cleanedUp) return
         when (event) {
             "EVENT_PLAY_STATE_CHANGED" -> {
                 playState = b.getInt("playState", playState)
@@ -514,6 +871,7 @@ class NightPearlAodMusicHook(
     }
 
     private fun setAlbumPath(path: String) {
+        if (cleanedUp) return
         val p = path.trim()
         lastAlbumEventAt = SystemClock.elapsedRealtime()
         if (p == albumPath && (p.isEmpty() || currentBitmap != null)) return
@@ -537,13 +895,18 @@ class NightPearlAodMusicHook(
             syncAllSoon()
             return
         }
-        executor.execute {
-            val decoded = decodeCover(ctx, p)
-            mainHandler.post {
-                if (token != loadToken || albumPath != p) return@post
-                currentBitmap = decoded
-                if (decoded != null) bitmapCache.put(p, decoded)
-                syncAllContainers()
+        val exec = getOrCreateExecutor() ?: return
+        runCatching {
+            exec.execute {
+                if (cleanedUp || token != loadToken) return@execute
+                val decoded = decodeCover(ctx, p)
+                if (cleanedUp) return@execute
+                mainHandler.post {
+                    if (cleanedUp || token != loadToken || albumPath != p) return@post
+                    currentBitmap = decoded
+                    if (decoded != null) bitmapCache.put(p, decoded)
+                    syncAllContainers()
+                }
             }
         }
     }
@@ -560,8 +923,10 @@ class NightPearlAodMusicHook(
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
             val raw = openCoverStream(ctx, path)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
-            roundBitmap(raw, ctx.resources.displayMetrics.density * 5f)
-        } catch (t: Throwable) {
+            val rounded = roundBitmap(raw, ctx.resources.displayMetrics.density * 5f)
+            if (raw !== rounded && !raw.isRecycled) raw.recycle()
+            rounded
+        } catch (_: Throwable) {
             null
         }
     }
@@ -675,6 +1040,7 @@ class NightPearlAodMusicHook(
     }
 
     private fun bindCover(container: ViewGroup) {
+        if (cleanedUp) return
         containers.add(container)
         if (bindings.containsKey(container)) return
         val (icon, tv) = findMusicViews(container)
@@ -694,8 +1060,8 @@ class NightPearlAodMusicHook(
 
     private fun applyToContainer(container: ViewGroup, binding: ContainerBinding, bmp: Bitmap?) {
         val ctx = container.context
-        if (bmp == null || !isCoverShown(container, binding)) {
-            restoreBinding(container, binding)
+        if (cleanedUp || bmp == null || !isCoverShown(container, binding)) {
+            restoreBinding(container, binding, removeInjected = false)
             return
         }
         val target: ImageView = binding.icon ?: ensureInjectedIcon(container) ?: return
@@ -709,6 +1075,7 @@ class NightPearlAodMusicHook(
         target.scaleType = ImageView.ScaleType.CENTER_CROP
         target.setImageBitmap(bmp)
         target.visibility = View.VISIBLE
+        container.invalidate()
     }
 
     private fun ensureInjectedIcon(container: ViewGroup): ImageView? {
@@ -733,10 +1100,14 @@ class NightPearlAodMusicHook(
     }
 
     private fun syncAllSoon() {
-        mainHandler.post { syncAllContainers() }
+        if (cleanedUp) return
+        mainHandler.post {
+            if (!cleanedUp) syncAllContainers()
+        }
     }
 
     private fun syncAllContainers() {
+        if (cleanedUp) return
         val snapshot = synchronized(containers) { containers.toList() }
         val bmp = if (enabled) currentBitmap else null
         for (c in snapshot) {
@@ -744,13 +1115,23 @@ class NightPearlAodMusicHook(
             if (bmp != null && isCoverShown(c, b)) {
                 applyToContainer(c, b, bmp)
             } else {
-                restoreBinding(c, b)
+                restoreBinding(c, b, removeInjected = false)
             }
         }
     }
 
-    private fun restoreBinding(container: ViewGroup, binding: ContainerBinding) {
-        injectedViews[container]?.let { it.visibility = View.GONE }
+    private fun restoreBinding(
+        container: ViewGroup,
+        binding: ContainerBinding,
+        removeInjected: Boolean,
+    ) {
+        injectedViews[container]?.let { iv ->
+            if (removeInjected) {
+                runCatching { (iv.parent as? ViewGroup)?.removeView(iv) }
+            } else {
+                iv.visibility = View.GONE
+            }
+        }
         val icon = binding.icon ?: return
         runCatching {
             if (binding.originalScaleType != null) icon.scaleType = binding.originalScaleType
@@ -775,9 +1156,13 @@ class NightPearlAodMusicHook(
     companion object {
         private const val TAG = "OriginHooks/NightPearlAod"
         private const val COVER_TAG = "originhooks_np_cover"
+        private val OBF_CLASS_REGEX = Regex("[a-z0-9]{1,3}\\.[a-z]")
+        private val KNOWN_AOD_MANAGER_CLASSES = listOf("v4.a", "j6.a", "s9.a")
+        private val SCREEN_OFF_CLOCK_CLASSES = listOf(
+            "com.vivo.nightpearl.view.ScreenOffClockView",
+            "com.vivo.nightpearl.view.LargeClockView.ScreenOffLargeClockView",
+        )
 
         @Volatile private var activeInstance: NightPearlAodMusicHook? = null
-        private val hookedClasses: MutableSet<Class<*>> =
-            Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     }
 }

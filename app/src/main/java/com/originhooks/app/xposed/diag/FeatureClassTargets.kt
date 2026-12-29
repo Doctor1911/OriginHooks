@@ -159,7 +159,7 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC -> listOf(
             "com.vivo.aod.manager.AodMediaManager",
             "com.vivo.aod.widget.AodMusicView",
-            "v4.a",
+            "com.vivo.nightpearl.view.ScreenOffClockView",
             "com.vivo.musicwidgetmix.service.MusicWidgetMixService",
             "com.vivo.musicwidgetmix.utils.d",
         )
