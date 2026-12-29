@@ -173,9 +173,13 @@ jobs:
           ${COMMITS}
           EOF
 
-          # Point the rolling `nightly` tag to current dev HEAD
+          # Best-effort: move the rolling `nightly` tag to current dev HEAD.
+          # GitHub rejects GITHUB_TOKEN pushing a tag across commits that modify `.github/workflows/*`,
+          # so keep going and update the existing `nightly` release notes/assets anyway.
           git tag -f nightly HEAD
-          git push -f origin refs/tags/nightly
+          if ! git push -f origin refs/tags/nightly 2>&1; then
+            echo "::warning::Could not move tag 'nightly' with GITHUB_TOKEN (commit range touches .github/workflows/*); continuing to update Nightly release."
+          fi
 
           if gh release view nightly >/dev/null 2>&1; then
             # Remove older dated nightly APKs/sha256 before uploading the fresh build
