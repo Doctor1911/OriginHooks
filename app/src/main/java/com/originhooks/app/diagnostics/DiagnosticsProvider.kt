@@ -226,6 +226,10 @@ object DiagCheckinStore {
         return if (bootId.isNotEmpty()) "bc${bootCount}_$bootId" else "bc$bootCount"
     }
 
+    private fun currentAppLastUpdateTime(context: Context): Long = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+    }.getOrDefault(0L)
+
     fun acceptCheckin(
         context: Context,
         callingUid: Int,
@@ -252,6 +256,7 @@ object DiagCheckinStore {
         val wrapped = JSONObject().apply {
             put("bootToken", bootToken)
             put("appVersionCode", BuildConfig.VERSION_CODE)
+            put("appLastUpdateTime", currentAppLastUpdateTime(context))
             put("checkedInAtMs", System.currentTimeMillis())
             put("payload", rawJson)
         }
@@ -269,6 +274,7 @@ object DiagCheckinStore {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val bootToken = currentBootToken(context)
         val curVersion = BuildConfig.VERSION_CODE
+        val curLastUpdateTime = currentAppLastUpdateTime(context)
         val result = mutableListOf<ProcessDiagSnapshot>()
         val staleKeys = mutableListOf<String>()
 
@@ -276,7 +282,12 @@ object DiagCheckinStore {
             val str = value as? String ?: continue
             val parsed = runCatching {
                 val obj = JSONObject(str)
-                if (obj.optString("bootToken") != bootToken || obj.optInt("appVersionCode", -1) != curVersion) {
+                val cachedUpdateTime = obj.optLong("appLastUpdateTime", -1L)
+                if (
+                    obj.optString("bootToken") != bootToken ||
+                    obj.optInt("appVersionCode", -1) != curVersion ||
+                    (curLastUpdateTime > 0L && cachedUpdateTime != curLastUpdateTime)
+                ) {
                     staleKeys += key
                     null
                 } else {

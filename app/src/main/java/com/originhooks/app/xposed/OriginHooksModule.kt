@@ -84,6 +84,7 @@ import com.originhooks.app.xposed.handlers.GameCubeTouchRateHook
 import com.originhooks.app.xposed.handlers.GameCubeUnlockHook
 import com.originhooks.app.xposed.handlers.GameCubeVaaMemcHook
 import com.originhooks.app.xposed.handlers.GameWatchMemcThermalHook
+import com.originhooks.app.xposed.handlers.LowBatteryUnlockHook
 import com.originhooks.app.xposed.handlers.SystemGameUnlockHook
 import org.luckypray.dexkit.DexKitBridge
 import com.originhooks.app.xposed.handlers.DualSimSignalStackHook
@@ -222,6 +223,7 @@ class OriginHooksModule : XposedModule() {
     private var gameCubeVaaMemcHook: GameCubeVaaMemcHook? = null
     private var gameCubeTouchRateHook: GameCubeTouchRateHook? = null
     private var gameWatchMemcThermalHook: GameWatchMemcThermalHook? = null
+    private var lowBatteryUnlockHook: LowBatteryUnlockHook? = null
     private var systemGameUnlockHook: SystemGameUnlockHook? = null
     private var workbenchAppFilterSystemHook: WorkbenchAppFilterHook? = null
     private var workbenchAppFilterUiHook: WorkbenchAppFilterHook? = null
@@ -341,6 +343,7 @@ class OriginHooksModule : XposedModule() {
         gameCubeVaaMemcHook?.onRemotePrefsChanged(key)
         gameCubeTouchRateHook?.onRemotePrefsChanged(key)
         gameWatchMemcThermalHook?.onRemotePrefsChanged(key)
+        lowBatteryUnlockHook?.onRemotePrefsChanged(key)
         systemGameUnlockHook?.onRemotePrefsChanged(key)
         workbenchAppFilterSystemHook?.onRemotePrefsChanged(key)
         workbenchAppFilterUiHook?.onRemotePrefsChanged(key)
@@ -503,6 +506,8 @@ class OriginHooksModule : XposedModule() {
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_SPS) ||
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_GAMECUBE) ||
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_GAMEWATCH) ||
+            param.processName == FeatureRegistry.PKG_VIVO_CAMERA ||
+            param.processName == FeatureRegistry.PKG_VIVO_DAEMON ||
             param.processName == FeatureRegistry.PKG_PACKAGE_INSTALLER ||
             param.processName == FeatureRegistry.PKG_VIVO_MOODCUBE ||
             param.processName == FeatureRegistry.PKG_SETTINGS
@@ -597,6 +602,7 @@ class OriginHooksModule : XposedModule() {
         gameCubeVaaMemcHook?.cleanupForHotReload()
         gameCubeTouchRateHook?.cleanupForHotReload()
         gameWatchMemcThermalHook?.cleanupForHotReload()
+        lowBatteryUnlockHook?.cleanupForHotReload()
         systemGameUnlockHook?.cleanupForHotReload()
         workbenchAppFilterSystemHook?.cleanupForHotReload()
         workbenchAppFilterUiHook?.cleanupForHotReload()
@@ -742,6 +748,8 @@ class OriginHooksModule : XposedModule() {
             pkgName == FeatureRegistry.PKG_VIVO_SPS ||
             pkgName?.startsWith(FeatureRegistry.PKG_VIVO_GAMECUBE) == true ||
             pkgName?.startsWith(FeatureRegistry.PKG_VIVO_GAMEWATCH) == true ||
+            pkgName == FeatureRegistry.PKG_VIVO_CAMERA ||
+            pkgName == FeatureRegistry.PKG_VIVO_DAEMON ||
             pkgName == FeatureRegistry.PKG_PACKAGE_INSTALLER ||
             pkgName == FeatureRegistry.PKG_SETTINGS
         attachRemotePrefs(registerSystemListener = shouldListenPrefs)
@@ -1063,6 +1071,13 @@ class OriginHooksModule : XposedModule() {
                 runHookInstall(FeatureRegistry.FEATURE_BLOCK_VIVO_OTA) { m ->
                     BlockVivoOtaHook(m, packageName) { ensureRemotePrefs() }.install()
                 }
+                if (packageName == FeatureRegistry.PKG_VIVO_DAEMON && classLoader != null) {
+                    runHookInstall(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK) { m ->
+                        val lbHook = LowBatteryUnlockHook(m) { ensureRemotePrefs() }
+                        lowBatteryUnlockHook = lbHook
+                        lbHook.installDaemonService(classLoader, appInfo)
+                    }
+                }
             }
             FeatureRegistry.PKG_SYSTEMUI -> {
                 val cl = classLoader ?: return
@@ -1233,6 +1248,12 @@ class OriginHooksModule : XposedModule() {
                     }
                 }
 
+                runHookInstall(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK) { m ->
+                    val lbHook = LowBatteryUnlockHook(m) { ensureRemotePrefs() }
+                    lowBatteryUnlockHook = lbHook
+                    lbHook.installSystemUi(cl)
+                }
+
                 listenForSystemUiPluginClassLoader()
 
                 // Replay already-loaded SystemUIPlugin ClassLoaders after LSPosed Hot Reload
@@ -1395,6 +1416,11 @@ class OriginHooksModule : XposedModule() {
                         launcherWorkProfileFixHook = wpHook
                         wpHook.install(cl)
                     }
+                    runHookInstall(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK) { m ->
+                        val lbHook = LowBatteryUnlockHook(m) { ensureRemotePrefs() }
+                        lowBatteryUnlockHook = lbHook
+                        lbHook.installLauncher(cl)
+                    }
                 }
                 runWorkbenchHookInstall { m ->
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
@@ -1512,6 +1538,12 @@ class OriginHooksModule : XposedModule() {
                     val fontHook = PlayerLyricsFontHook(m) { ensureRemotePrefs() }
                     playerLyricsFontHook = fontHook
                     fontHook.install()
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK) { m ->
+                    val lbHook = LowBatteryUnlockHook(m) { ensureRemotePrefs() }
+                    lowBatteryUnlockHook = lbHook
+                    lbHook.installSystemUiPlugin(cl)
                 }
 
                 runWorkbenchHookInstall { m ->
@@ -1703,6 +1735,14 @@ class OriginHooksModule : XposedModule() {
                     gwHook.install(cl, appInfo)
                 }
             }
+            FeatureRegistry.PKG_VIVO_CAMERA -> {
+                val cl = classLoader ?: return
+                runHookInstall(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK) { m ->
+                    val lbHook = LowBatteryUnlockHook(m) { ensureRemotePrefs() }
+                    lowBatteryUnlockHook = lbHook
+                    lbHook.installCamera(cl, appInfo)
+                }
+            }
             FeatureRegistry.PKG_PACKAGE_INSTALLER -> {
                 val cl = classLoader ?: return
                 runHookInstall(FeatureRegistry.FEATURE_CLEAN_PACKAGE_INSTALLER) { m ->
@@ -1740,6 +1780,7 @@ class OriginHooksModule : XposedModule() {
         centeredNotifClockHook?.installPlugin(pluginCl)
         freestyleControlCenterHook?.installPlugin(pluginCl)
         lockscreenLiquidHook?.installSystemUiPlugin(pluginCl)
+        lowBatteryUnlockHook?.installSystemUiPlugin(pluginCl)
     }
 
     private fun applyMusicWidgetPluginHooks(pluginCl: ClassLoader, dexPath: String?) {

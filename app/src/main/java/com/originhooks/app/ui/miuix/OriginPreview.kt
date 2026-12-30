@@ -73,6 +73,7 @@ internal enum class OriginScene {
     IslandSystemEvents, GenieAnim, CorePatch, InstallerLocker, VolteVowifi,
     MusicCoverFlip, CustomFingerprint, ElasticBouncer, LauncherIconSize, HideHomePill, IconPack, PixelHome,
     CenteredNotifClock, MaterialNotifications, PopOutButtons, ControlCenter, Ios26ControlCenter, LockscreenLiquid,
+    LowBatteryUnlock,
     Generic,
 }
 
@@ -159,6 +160,7 @@ internal fun originSceneFor(featureId: String): OriginScene? = when (featureId) 
     "freestyle_control_center" -> OriginScene.ControlCenter
     "ios26_control_center" -> OriginScene.Ios26ControlCenter
     "lockscreen_liquid_theme" -> OriginScene.LockscreenLiquid
+    "low_battery_unlock" -> OriginScene.LowBatteryUnlock
     else -> OriginScene.Generic
 }
 
@@ -924,6 +926,7 @@ private fun DrawScope.renderOriginScene(scene: OriginScene, t: Float, W: Float, 
         OriginScene.ControlCenter -> sceneOControlCenter(t, W, H, tm, lang, clock)
         OriginScene.Ios26ControlCenter -> sceneOIos26ControlCenter(t, W, H, tm, lang, clock)
         OriginScene.LockscreenLiquid -> sceneOLockscreenLiquid(t, W, H, tm, lang, clock)
+        OriginScene.LowBatteryUnlock -> sceneOLowBatteryUnlock(t, W, H, tm, lang, clock)
         OriginScene.Generic -> sceneOGeneric(t, W, H, tm, lang, clock)
     }
 }
@@ -5369,6 +5372,225 @@ private fun DrawScope.sceneOLockscreenLiquid(t: Float, W: Float, H: Float, tm: T
     drawCircle(Color.White, radius = 14f, center = Offset(rx, ry))
 
     oPillChip(tm, pv(lang, "Эффект желе и волн на экране блокировки", "Elastic jelly & water ripple lockscreen", "Hiệu ứng thạch đàn hồi & gợn sóng (OS 7)", "锁屏果冻弹跳与水波纹特效"), 630f, H - 40f, Color(0xFF222226), OC_GREEN, 0.95f, check = true)
+}
+
+private fun DrawScope.sceneOLowBatteryUnlock(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
+    // Low-Battery Limits Unlock: 5% battery state transitioning from stock Camera exit dialog to unlocked Camera, Flashlight, Workbench & AOD.
+    drawRect(Color(0xFF0A0A0D), size = Size(W, H))
+    oStatusBar(tm, clock, t, notifSlots = emptyList(), battery = 5, charging = false, islandAlpha = 0f)
+    // Highlight the status bar battery pill in vivid red at 5%.
+    rrect(OC_RED, 1108f, 42f, 92f, 44f, 22f)
+    rrect(OC_RED, 1203f, 55f, 5f, 18f, 2.5f, 1f)
+    txtC(tm, "5%", 1154f, 48f, 27f, Color.White, FontWeight.Bold)
+
+    val unlock = easeInOut(pseg(t, 0.36f, 0.54f))
+    val blockedAlpha = 1f - unlock
+    val countdown = when {
+        t < 0.13f -> 3
+        t < 0.25f -> 2
+        else -> 1
+    }
+    val shutterTap = pseg(t, 0.70f, 0.76f) * (1f - pseg(t, 0.76f, 0.86f))
+
+    // Camera viewfinder frame.
+    val vx = 52f
+    val vy = 114f
+    val vw = 1156f
+    val vh = 342f
+    val vr = 42f
+    oWallThumb(vx, vy, vw, vh, vr)
+    rrect(Color.Black, vx, vy, vw, vh, vr, 0.76f * blockedAlpha + 0.22f * unlock)
+    if (shutterTap > 0.01f) {
+        rrect(Color.White, vx, vy, vw, vh, vr, 0.26f * shutterTap)
+    }
+    rstroke(Color(0x2AFFFFFF), vx, vy, vw, vh, vr, 2.5f)
+
+    // Subtle rule-of-thirds viewfinder grid when active.
+    if (unlock > 0.05f) {
+        val gridColor = Color.White.copy(alpha = 0.10f * unlock)
+        drawLine(gridColor, Offset(vx + vw / 3f, vy + 24f), Offset(vx + vw / 3f, vy + vh - 24f), 1.5f)
+        drawLine(gridColor, Offset(vx + vw * 2f / 3f, vy + 24f), Offset(vx + vw * 2f / 3f, vy + vh - 24f), 1.5f)
+        drawLine(gridColor, Offset(vx + 24f, vy + vh / 3f), Offset(vx + vw - 24f, vy + vh / 3f), 1.5f)
+        drawLine(gridColor, Offset(vx + 24f, vy + vh * 2f / 3f), Offset(vx + vw - 24f, vy + vh * 2f / 3f), 1.5f)
+    }
+
+    // Viewfinder top HUD: Flash indicator (left), PHOTO badge (center), Lock/Unlock status pill (right).
+    val flashCx = vx + 52f
+    val flashCy = vy + 39f
+    drawCircle(
+        color = if (unlock > 0.5f) OC_YELLOW.copy(alpha = 0.24f) else Color(0x552C2C2E),
+        radius = 23f,
+        center = Offset(flashCx, flashCy),
+    )
+    oBolt(flashCx, flashCy, 15f, if (unlock > 0.5f) OC_YELLOW else OC_MUTED)
+    if (blockedAlpha > 0.05f) {
+        drawLine(OC_RED, Offset(flashCx - 15f, flashCy - 15f), Offset(flashCx + 15f, flashCy + 15f), 4f, StrokeCap.Round, alpha = blockedAlpha)
+    }
+
+    rrect(Color.Black.copy(alpha = 0.45f), 532f, vy + 18f, 196f, 42f, 21f)
+    txtC(tm, pv(lang, "ФОТО · 1x", "PHOTO · 1x", "ẢNH · 1x", "拍照 · 1x"), 630f, vy + 25f, 23f, OC_TEXT, FontWeight.SemiBold, 0.55f + 0.45f * unlock)
+
+    val badgeX = vx + vw - 240f
+    val badgeY = vy + 18f
+    if (blockedAlpha > 0.02f) {
+        rrect(Color(0xD93A1214), badgeX, badgeY, 216f, 42f, 21f, blockedAlpha)
+        rstroke(OC_RED.copy(alpha = 0.65f), badgeX, badgeY, 216f, 42f, 21f, 2f, blockedAlpha)
+        txtC(tm, pv(lang, "БЛОК < 5%", "LOCKED < 5%", "KHÓA < 5%", "低电受限"), badgeX + 108f, badgeY + 7f, 22f, OC_RED, FontWeight.Bold, blockedAlpha)
+    }
+    if (unlock > 0.02f) {
+        rrect(Color(0xD910331D), badgeX, badgeY, 216f, 42f, 21f, unlock)
+        rstroke(OC_GREEN.copy(alpha = 0.65f), badgeX, badgeY, 216f, 42f, 21f, 2f, unlock)
+        txtC(tm, pv(lang, "АКТИВНА", "UNLOCKED", "ĐÃ MỞ KHÓA", "已解除限制"), badgeX + 108f, badgeY + 7f, 22f, OC_GREEN, FontWeight.Bold, unlock)
+    }
+
+    // Active Camera autofocus brackets & shutter button once unlocked.
+    if (unlock > 0.05f) {
+        val fcx = 590f
+        val fcy = 308f
+        val half = 54f * (1f - 0.05f * sin(t * 2f * PI.toFloat() * 2f).toFloat())
+        val leg = 22f
+        val fc = OC_YELLOW.copy(alpha = 0.92f * unlock)
+        drawLine(fc, Offset(fcx - half, fcy - half), Offset(fcx - half + leg, fcy - half), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx - half, fcy - half), Offset(fcx - half, fcy - half + leg), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx + half, fcy - half), Offset(fcx + half - leg, fcy - half), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx + half, fcy - half), Offset(fcx + half, fcy - half + leg), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx - half, fcy + half), Offset(fcx - half + leg, fcy + half), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx - half, fcy + half), Offset(fcx - half, fcy + half - leg), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx + half, fcy + half), Offset(fcx + half - leg, fcy + half), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx + half, fcy + half), Offset(fcx + half, fcy + half - leg), 4.5f, StrokeCap.Round)
+        drawCircle(fc, radius = 4f, center = Offset(fcx, fcy))
+
+        val scx = vx + vw - 98f
+        val scy = 308f
+        drawCircle(Color.White.copy(alpha = 0.95f * unlock), radius = 44f, center = Offset(scx, scy), style = Stroke(5f))
+        drawCircle(Color.White.copy(alpha = 0.96f * unlock), radius = 33f * (1f - 0.14f * shutterTap), center = Offset(scx, scy))
+    }
+
+    // Stock Camera low-battery exit countdown dialog (dismisses cleanly on unlock).
+    if (blockedAlpha > 0.01f) {
+        val scale = 0.88f + 0.12f * blockedAlpha
+        val dw = 650f * scale
+        val dh = 224f * scale
+        val dx = 630f - dw / 2f
+        val dy = 310f - dh / 2f
+        rrect(Color.Black.copy(alpha = 0.42f * blockedAlpha), dx + 4f, dy + 10f, dw, dh, 40f)
+        rrect(Color(0xFF1F2024), dx, dy, dw, dh, 40f, 0.97f * blockedAlpha)
+        rstroke(OC_RED.copy(alpha = 0.50f), dx, dy, dw, dh, 40f, 2.5f, blockedAlpha)
+        // Red low-battery icon inside dialog.
+        val bx = 630f - 26f * scale
+        val by = dy + 22f * scale
+        rstroke(OC_RED, bx, by, 48f * scale, 24f * scale, 6f * scale, 3f, blockedAlpha)
+        rrect(OC_RED, bx + 5f * scale, by + 5f * scale, 10f * scale, 14f * scale, 3f * scale, blockedAlpha)
+        rrect(OC_RED, bx + 50f * scale, by + 7f * scale, 4f * scale, 10f * scale, 2f * scale, blockedAlpha)
+
+        txtC(
+            tm,
+            pv(lang, "Недостаточный заряд батареи", "Battery too low for Camera", "Pin quá yếu, không thể dùng máy ảnh", "电量不足，无法使用相机"),
+            630f,
+            dy + 58f * scale,
+            27f * scale,
+            OC_TEXT,
+            FontWeight.SemiBold,
+            blockedAlpha,
+            maxWidth = dw - 44f,
+        )
+        txtC(
+            tm,
+            pv(lang, "Зарядите телефон как можно скорее", "Charge your phone as soon as possible", "Hãy sạc điện thoại sớm nhất có thể", "请尽快为手机充电"),
+            630f,
+            dy + 96f * scale,
+            21f * scale,
+            OC_MUTED,
+            FontWeight.Normal,
+            blockedAlpha,
+            maxWidth = dw - 44f,
+        )
+        val btnW = 340f * scale
+        val btnH = 52f * scale
+        rrect(OC_RED.copy(alpha = 0.22f), 630f - btnW / 2f, dy + 144f * scale, btnW, btnH, btnH / 2f, blockedAlpha)
+        txtC(
+            tm,
+            pv(lang, "Закрыть камеру ($countdown)", "Close Camera ($countdown)", "Đóng máy ảnh ($countdown)", "关闭相机 ($countdown)"),
+            630f,
+            dy + 154f * scale,
+            24f * scale,
+            OC_RED,
+            FontWeight.Bold,
+            blockedAlpha,
+            maxWidth = btnW - 24f,
+        )
+    }
+
+    // Row of 4 low-battery unlocked capability cards.
+    val rowY = 472f
+    val gap = 18f
+    val tileW = (vw - gap * 3f) / 4f
+    val tileH = 124f
+    val caps = listOf(
+        Triple(pv(lang, "Камера", "Camera", "Máy ảnh", "相机"), "< 5%" to pv(lang, "Фото + Flash", "Photo + Flash", "Ảnh + Flash", "拍照+闪光"), OC_GREEN),
+        Triple(pv(lang, "Фонарик", "Flashlight", "Đèn pin", "手电筒"), "< 20%" to pv(lang, "Работает", "Always on", "Mở bình thường", "正常开启"), OC_YELLOW),
+        Triple("Workbench", "< 20%" to pv(lang, "Без паузы", "Stays open", "Không tạm dừng", "不暂停"), OC_BLUE),
+        Triple(pv(lang, "AOD · Увед.", "AOD · Alert", "AOD · C.báo", "息屏 · 提醒"), "< 10%" to pv(lang, "Без блоков", "No popups", "Không chặn", "不弹窗"), OC_PURPLE),
+    )
+    caps.forEachIndexed { i, (title, subPair, accent) ->
+        val u = easeOut(pseg(t, 0.40f + i * 0.05f, 0.56f + i * 0.05f))
+        val tx = vx + i * (tileW + gap)
+        rrect(OC_CARD, tx, rowY, tileW, tileH, 32f, 0.96f)
+        if (u > 0.02f) {
+            rrect(accent, tx, rowY, tileW, tileH, 32f, 0.11f * u)
+        }
+        rstroke(if (u > 0.5f) accent.copy(alpha = 0.55f * u) else OC_LINE, tx, rowY, tileW, tileH, 32f, 2f)
+
+        val icx = tx + 44f
+        val icy = rowY + tileH / 2f
+        if (i == 0) {
+            pIcon(tm, AppSlot.Camera, icx, icy, 54f, 0.48f + 0.52f * u)
+        } else {
+            val tint = if (u > 0.5f) accent else OC_MUTED
+            drawCircle(tint.copy(alpha = if (u > 0.5f) 0.22f else 0.12f), radius = 28f, center = Offset(icx, icy))
+            when (i) {
+                1 -> oPvFlashlight(icx, icy, 16f, tint)
+                2 -> {
+                    rrect(tint, icx - 16f, icy - 11f, 17f, 22f, 4f, 0.92f)
+                    rrect(tint, icx + 4f, icy - 11f, 12f, 10f, 3f, 0.72f)
+                    rrect(tint, icx + 4f, icy + 2f, 12f, 9f, 3f, 0.72f)
+                }
+                else -> {
+                    drawCircle(tint, radius = 13f, center = Offset(icx, icy), style = Stroke(3.5f))
+                    drawLine(tint, Offset(icx, icy), Offset(icx, icy - 8f), 3.5f, StrokeCap.Round)
+                    drawLine(tint, Offset(icx, icy), Offset(icx + 6f, icy + 3f), 3.5f, StrokeCap.Round)
+                }
+            }
+        }
+
+        val labelX = tx + 84f
+        txt(tm, title, labelX, rowY + 30f, 22f, OC_TEXT, FontWeight.SemiBold, 0.62f + 0.38f * u, maxWidth = tileW - 118f)
+        val subText = if (u > 0.5f) subPair.second else subPair.first
+        val subColor = if (u > 0.5f) accent else OC_RED
+        txt(tm, subText, labelX, rowY + 68f, 20f, subColor, FontWeight.Medium, 0.95f, maxWidth = tileW - 96f)
+
+        // Top-right corner status dot (red X -> green check).
+        val bx = tx + tileW - 24f
+        val by = rowY + 24f
+        drawCircle(if (u > 0.5f) OC_GREEN.copy(alpha = 0.24f) else OC_RED.copy(alpha = 0.22f), radius = 13f, center = Offset(bx, by))
+        if (u > 0.5f) {
+            oCheck(bx, by, 13f, OC_GREEN, stroke = 3.5f, alpha = u)
+        } else {
+            oCross(bx, by, 11f, OC_RED, stroke = 3.5f, alpha = 1f - u)
+        }
+    }
+
+    oPillChip(
+        tm,
+        pv(lang, "Заряд 5% · Камера, фонарик, Workbench и AOD работают", "5% battery · Camera, Flashlight, Workbench & AOD unlocked", "Pin 5% · Camera, Đèn pin, Workbench & AOD vẫn chạy", "5% 电量 · 解锁相机、手电筒、工作台与息屏"),
+        630f,
+        H - 42f,
+        Color(0xFF222226),
+        OC_GREEN,
+        pseg(t, 0.52f, 0.68f) * 0.96f,
+        size = 26f,
+        check = true,
+    )
 }
 
 // NEW_SCENES_END

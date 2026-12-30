@@ -91,6 +91,7 @@ object FeatureRegistry {
     const val FEATURE_LAUNCHER_CYLINDER_FX = "launcher_cylinder_fx"
     const val FEATURE_GOOGLE_FEED = "google_feed"
     const val FEATURE_LOCKSCREEN_LIQUID_THEME = "lockscreen_liquid_theme"
+    const val FEATURE_LOW_BATTERY_UNLOCK = "low_battery_unlock"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -113,13 +114,14 @@ object FeatureRegistry {
     const val PROC_VIVO_BIOMETRICS = "com.vivo.biometrics"
     const val PKG_VIVO_GAMECUBE = "com.vivo.gamecube"
     const val PKG_VIVO_GAMEWATCH = "com.vivo.gamewatch"
+    const val PKG_VIVO_CAMERA = "com.android.camera"
     const val PKG_PACKAGE_INSTALLER = "com.android.packageinstaller"
     const val PKG_VIVO_MOODCUBE = "com.vivo.moodcube"
 
     val features: List<HookFeature> = listOf(
         HookFeature(
             id = FEATURE_SMARTSHOT_KEEP_SHOW_TOUCHES,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_VIVO_SMARTSHOT,
             targetAppLabel = "S-capture",
             requiresLsposed = true,
@@ -131,7 +133,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_TOUCHDOT_CUSTOM_POINTER,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -155,7 +157,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_UNLOCK_CN_GMS,
-            category = FeatureCategory.SYSTEM_NETWORK,
+            category = FeatureCategory.CN_RESTRICTIONS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -179,7 +181,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_SYSTEMUI_AI_TO_HISTORY,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -191,7 +193,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_SYSTEMUI_WIFI_FLOW,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -239,7 +241,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_CLIPBOARD_OVERLAY,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -275,7 +277,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_COMPACT_CALL_BANNER,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -300,7 +302,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_DISABLE_FLAG_SECURE,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.SYSTEM_NETWORK,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -348,7 +350,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_PER_APP_HEADSUP_BLOCK,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -408,7 +410,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_UNIVERSAL_BADGE,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -420,7 +422,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_CHAT_BUBBLES,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -432,7 +434,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_HIDE_ROTATION_SUGGESTION,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -468,7 +470,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_KEEP_LOCKSCREEN_NOTIF,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -480,7 +482,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_CUSTOM_STATUS_BAR,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -492,7 +494,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_FLASH_NOTIF,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -588,7 +590,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_DISABLE_HDR_BOOST,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -600,7 +602,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_RANDOM_PIN_PAD,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -612,7 +614,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_STATUS_BAR_DOUBLE_TAP,
-            category = FeatureCategory.GESTURES_AI,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -636,7 +638,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_SYSTEM_FONT,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -648,7 +650,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_CRT_SCREEN_OFF,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -674,7 +676,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_CUSTOM_FINGERPRINT_ICON,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_VIVO_FINGERPRINTUI,
             targetAppLabel = "FingerprintUI",
             requiresLsposed = true,
@@ -687,7 +689,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_KEYGUARD_ELASTIC_BOUNCER,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -750,7 +752,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_NOTIF_GAP_FIX,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -786,7 +788,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_DUAL_SIM_SIGNAL_STACK,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -965,7 +967,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_CENTERED_NOTIF_CLOCK,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -978,7 +980,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_MATERIAL_NOTIFICATIONS,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -991,7 +993,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_AOSP_VOLUME_BAR,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -1004,7 +1006,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_AOSP_POWER_MENU,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -1017,7 +1019,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_POP_OUT_BUTTONS,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework + System UI",
             requiresLsposed = true,
@@ -1030,7 +1032,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_FREESTYLE_CONTROL_CENTER,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -1043,7 +1045,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_IOS26_CONTROL_CENTER,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -1056,7 +1058,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_WINDOW_STYLE_EFFECTS,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_BBK_LAUNCHER,
             targetAppLabel = "OriginOS Launcher",
             requiresLsposed = true,
@@ -1069,7 +1071,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_SETTINGS_CASK_SCROLL,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SETTINGS,
             targetAppLabel = "Settings",
             requiresLsposed = true,
@@ -1095,7 +1097,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_LOCKSCREEN_LIQUID_THEME,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -1105,6 +1107,18 @@ object FeatureRegistry {
             titleProvider = { it.featLockscreenLiquidTitle },
             descriptionProvider = { it.featLockscreenLiquidDesc },
             lsposedInstructionProvider = { it.featLockscreenLiquidLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LOW_BATTERY_UNLOCK,
+            category = FeatureCategory.SYSTEM_NETWORK,
+            targetPackage = PKG_VIVO_CAMERA,
+            targetAppLabel = "Camera + System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            titleProvider = { it.featLowBattUnlockTitle },
+            descriptionProvider = { it.featLowBattUnlockDesc },
+            lsposedInstructionProvider = { it.featLowBattUnlockLsposedHint },
         ),
     )
 

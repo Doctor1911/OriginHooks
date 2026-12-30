@@ -2,6 +2,7 @@ package com.originhooks.app.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -16,6 +17,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 data class ReleaseInfo(
     val tagName: String,
@@ -26,6 +30,7 @@ data class ReleaseInfo(
     val notes: String,
     val directApkDownloadUrl: String? = apkDownloadUrl,
     val commitSha: String? = null,
+    val publishedEpochSec: Long? = null,
     val viaProxy: Boolean = false,
 )
 
@@ -38,6 +43,8 @@ sealed class UpdateCheckResult {
 object UpdateChecker {
     const val REPO_URL = "https://github.com/Doctor1911/OriginHooks"
     const val DEFAULT_GH_PROXY = "https://gh-proxy.org/"
+    private const val PART_CACHE_TTL_MS = 10L * 60L * 1000L
+    private const val APK_CACHE_TTL_MS = 24L * 60L * 60L * 1000L
     private val GH_PROXY_MIRRORS = listOf(
         "https://gh-proxy.org/",
         "https://ghfast.top/",
@@ -55,6 +62,10 @@ object UpdateChecker {
     private val COMMIT_MARKER_REGEX = Regex("""commit:\s*([0-9a-fA-F]{7,12})""", RegexOption.IGNORE_CASE)
     private val NIGHTLY_APK_SHA_REGEX = Regex("""OriginHooks-nightly-\d{8}-([0-9a-fA-F]{7,12})\.apk""")
     private val RELEASE_TAG_HREF_REGEX = Regex("""/Doctor1911/OriginHooks/releases/tag/([^"'\s<>?#]+)""")
+    private val BUILT_AT_ICT_REGEX = Regex(
+        """Built at:(?:\*\*|</strong>)?\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s+ICT""",
+        RegexOption.IGNORE_CASE,
+    )
 
     fun proxifyUrl(rawUrl: String, proxyBase: String = DEFAULT_GH_PROXY): String {
         val trimmed = rawUrl.trim()
@@ -117,6 +128,47 @@ object UpdateChecker {
         }
         runCatching { partFile.delete() }
         Result.failure(lastError ?: IllegalStateException("Download failed"))
+    }
+
+    /**
+     * Removes stale cached update APKs in `cacheDir/updates/` on app startup so completed
+     * updates or abandoned downloads do not linger indefinitely in app cache.
+     */
+    fun cleanupStaleCachedApks(context: Context) {
+        val dir = File(context.cacheDir, "updates")
+        if (!dir.isDirectory) return
+        val appLastUpdateTime = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager
+                    .getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+                    .lastUpdateTime
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+            }
+        } catch (_: Throwable) {
+            0L
+        }
+        val now = System.currentTimeMillis()
+        dir.listFiles()?.forEach { file ->
+            if (!file.isFile) return@forEach
+            val ageMs = now - file.lastModified()
+            val shouldDelete = when {
+                file.name.endsWith(".part") -> ageMs > PART_CACHE_TTL_MS
+                file.name.endsWith(".apk") -> {
+                    (appLastUpdateTime > 0L && file.lastModified() <= appLastUpdateTime) ||
+                        ageMs > APK_CACHE_TTL_MS
+                }
+                else -> false
+            }
+            if (shouldDelete) {
+                try {
+                    file.delete()
+                } catch (_: Throwable) {
+                    // Best-effort cache cleanup.
+                }
+            }
+        }
     }
 
     /**
@@ -421,6 +473,7 @@ object UpdateChecker {
                 val directApk = apkName?.let { "$REPO_URL/releases/download/nightly/$it" }
                 val applyProxy = useGhProxy || mirror != null
                 val proxyBase = mirror ?: DEFAULT_GH_PROXY
+                val builtEpoch = parseBuiltAtIctEpochSec(body)
                 val info = ReleaseInfo(
                     tagName = if (!sha.isNullOrBlank()) "nightly-$sha" else "nightly",
                     title = if (!sha.isNullOrBlank()) "OriginHooks Nightly ($sha)" else "OriginHooks Nightly",
@@ -430,6 +483,7 @@ object UpdateChecker {
                     notes = "",
                     directApkDownloadUrl = directApk,
                     commitSha = sha,
+                    publishedEpochSec = builtEpoch,
                     viaProxy = applyProxy && directApk != null,
                 )
                 return evaluateNightlyResult(info)
@@ -445,15 +499,45 @@ object UpdateChecker {
     private fun evaluateNightlyResult(info: ReleaseInfo): UpdateCheckResult {
         val remoteSha = info.commitSha?.trim().orEmpty()
         val localSha = BuildConfig.GIT_SHA.trim()
-        val isSameCommit = BuildConfig.IS_NIGHTLY_BUILD &&
-            remoteSha.isNotEmpty() &&
+        val currentLabel = if (BuildConfig.IS_NIGHTLY_BUILD) {
+            "nightly · $localSha"
+        } else {
+            "${BuildConfig.VERSION_NAME} · $localSha"
+        }
+        val isSameCommit = remoteSha.isNotEmpty() &&
             localSha.isNotEmpty() &&
             remoteSha.equals(localSha, ignoreCase = true)
-        return if (isSameCommit) {
-            UpdateCheckResult.UpToDate("nightly · $localSha")
-        } else {
-            UpdateCheckResult.UpdateAvailable(info)
+        if (isSameCommit) {
+            return UpdateCheckResult.UpToDate(currentLabel)
         }
+        val localCommitEpoch = BuildConfig.GIT_COMMIT_EPOCH_SEC
+        val remoteEpoch = info.publishedEpochSec ?: 0L
+        if (localCommitEpoch > 0L && remoteEpoch > 0L && remoteEpoch <= localCommitEpoch) {
+            return UpdateCheckResult.UpToDate(currentLabel)
+        }
+        return UpdateCheckResult.UpdateAvailable(info)
+    }
+
+    private fun parseIsoUtcEpochSec(raw: String?): Long? {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        return runCatching {
+            val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            fmt.parse(text)?.time?.div(1000L)
+        }.getOrNull()
+    }
+
+    private fun parseBuiltAtIctEpochSec(text: String): Long? {
+        val stamp = BUILT_AT_ICT_REGEX.find(text)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        if (stamp.isEmpty()) return null
+        return runCatching {
+            val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("GMT+07:00")
+            }
+            fmt.parse(stamp)?.time?.div(1000L)
+        }.getOrNull()
     }
 
     private fun parseReleaseObject(
@@ -468,7 +552,9 @@ object UpdateChecker {
         val notes = obj.optString("body", "").trim()
 
         var datedApkUrl: String? = null
+        var datedApkUpdatedAt: String? = null
         var fallbackApkUrl: String? = null
+        var fallbackApkUpdatedAt: String? = null
         var shaFromAsset: String? = null
         val assets = obj.optJSONArray("assets")
         if (assets != null) {
@@ -477,17 +563,24 @@ object UpdateChecker {
                 val aName = a.optString("name", "")
                 if (!aName.endsWith(".apk", ignoreCase = true)) continue
                 val dl = a.optString("browser_download_url", "").takeIf { it.isNotBlank() } ?: continue
+                val assetTs = a.optString("updated_at", "").ifBlank { a.optString("created_at", "") }
                 val m = NIGHTLY_APK_SHA_REGEX.find(aName)
                 if (m != null) {
                     shaFromAsset = m.groupValues[1]
                     datedApkUrl = dl
+                    datedApkUpdatedAt = assetTs
                 } else if (fallbackApkUrl == null) {
                     fallbackApkUrl = dl
+                    fallbackApkUpdatedAt = assetTs
                 }
             }
         }
         val directApk = datedApkUrl ?: fallbackApkUrl
+        val selectedAssetUpdatedAt = if (datedApkUrl != null) datedApkUpdatedAt else fallbackApkUpdatedAt
         val commitSha = COMMIT_MARKER_REGEX.find(notes)?.groupValues?.getOrNull(1) ?: shaFromAsset
+        val publishedEpochSec = parseBuiltAtIctEpochSec(notes)
+            ?: parseIsoUtcEpochSec(selectedAssetUpdatedAt)
+            ?: parseIsoUtcEpochSec(obj.optString("published_at", ""))
         val displayTag = if (rawTag.equals("nightly", ignoreCase = true) && !commitSha.isNullOrBlank()) {
             "nightly-$commitSha"
         } else {
@@ -504,6 +597,7 @@ object UpdateChecker {
             notes = notes,
             directApkDownloadUrl = directApk,
             commitSha = commitSha,
+            publishedEpochSec = publishedEpochSec,
             viaProxy = viaProxy && resolvedDownload != null,
         )
     }

@@ -84,6 +84,7 @@ private val ORDERED_FORCE_STOP_PACKAGES = listOf(
     FeatureRegistry.PKG_BBK_LAUNCHER,
     FeatureRegistry.PKG_VIVO_GAMECUBE,
     FeatureRegistry.PKG_VIVO_GAMEWATCH,
+    FeatureRegistry.PKG_VIVO_CAMERA,
     FeatureRegistry.PKG_VIVO_MUSIC_WIDGET,
     FeatureRegistry.PKG_VIVO_NIGHTPEARL,
     FeatureRegistry.PKG_VIVO_AOD,
@@ -118,6 +119,7 @@ private fun friendlyPackageLabel(pkg: String, strings: AppStrings): String = whe
     FeatureRegistry.PKG_AOSP_LAUNCHER -> "AOSP Launcher"
     FeatureRegistry.PKG_VIVO_GAMECUBE -> strings.qfsPkgGameCube
     FeatureRegistry.PKG_VIVO_GAMEWATCH -> "GameWatch"
+    FeatureRegistry.PKG_VIVO_CAMERA -> strings.qfsPkgCamera
     FeatureRegistry.PKG_VIVO_MUSIC_WIDGET -> strings.qfsPkgOriginPlayer
     FeatureRegistry.PKG_VIVO_NIGHTPEARL -> strings.qfsPkgNightPearlAod
     FeatureRegistry.PKG_VIVO_AOD -> strings.qfsPkgVivoAod

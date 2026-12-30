@@ -3,7 +3,8 @@ package com.originhooks.app.model
 import com.originhooks.app.ui.AppStrings
 
 enum class FeatureCategory {
-    UI_STATUSBAR,
+    UI_EFFECTS,
+    STATUS_BAR,
     ISLAND,
     LAUNCHER,
     GAMES,

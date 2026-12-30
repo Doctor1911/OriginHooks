@@ -167,6 +167,7 @@ object FeatureScopeCatalog {
         FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN,
         FeatureRegistry.PKG_VIVO_GAMECUBE,
         FeatureRegistry.PKG_VIVO_GAMEWATCH,
+        FeatureRegistry.PKG_VIVO_CAMERA,
         FeatureRegistry.PKG_PACKAGE_INSTALLER,
         FeatureRegistry.PKG_VIVO_MUSIC_WIDGET,
         FeatureRegistry.PKG_VIVO_UPSLIDE,
@@ -331,6 +332,15 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEM, FeatureRegistry.PKG_SYSTEMUI),
         )
+        FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
+            optionalScopes = listOf(
+                FeatureRegistry.PKG_VIVO_CAMERA,
+                FeatureRegistry.PKG_VIVO_DAEMON,
+                FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN,
+                FeatureRegistry.PKG_BBK_LAUNCHER,
+            ),
+        )
         HookPreferences.KEY_EXTRA_KSU_HIDE_JAILBREAK -> FeatureScopeSpec(
             requiredScopes = emptyList(),
             optionalScopes = KSU_MANAGER_PACKAGES,
@@ -393,6 +403,7 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_ISLAND_ALL_APPS -> listOf("OriginHooks/IslandAllApps", "OriginHooks/MusicIsland", "OriginHooks/IslandSpring", "OriginHooks/IslandLauncher")
         FeatureRegistry.FEATURE_CIRCLE_TO_SEARCH -> listOf("OriginHooks/CtsFramework", "OriginHooks/CtsSystemUiHome", "OriginHooks/CtsVivoGesture", "OriginHooks/CtsGoogle")
         FeatureRegistry.FEATURE_FCM_FIX -> listOf("OriginHooks/FcmSystem", "OriginHooks/FcmGms")
+        FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK -> listOf("OriginHooks/LowBattery")
         else -> emptyList()
     }
 

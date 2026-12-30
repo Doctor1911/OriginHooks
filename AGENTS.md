@@ -45,6 +45,7 @@ Multiple contributors and AI agents work in parallel. In these 5 shared files, *
 5. Wire minimally into `OriginHooksModule.kt`.
 6. Add English defaults + Vietnamese overrides in `AppStrings.kt`.
 7. Add settings UI (if configurable) under `ui/miuix/` and wire routes for both MIUIX & Material 3 shells.
+8. Add a matching animated preview scene in `ui/miuix/OriginPreview.kt` (`OriginScene`, `originSceneFor`, `renderOriginScene`) — never leave new features falling back to `OriginScene.Generic`.
 
 ## 5. Pre-PR Verification
 Before claiming work is ready:

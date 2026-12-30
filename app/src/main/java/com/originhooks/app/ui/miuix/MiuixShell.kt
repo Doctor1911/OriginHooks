@@ -1171,6 +1171,21 @@ private fun MiuixShellContent(
                 return
             }
 
+            FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK }
+                    ?.isEnabled == true
+                LowBatteryUnlockSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
             FeatureRegistry.FEATURE_GOOGLE_FEED -> {
                 val isEnabled = state.features
                     .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_GOOGLE_FEED }
@@ -2089,7 +2104,8 @@ private fun MiuixInfoRow(label: String, value: String) {
 }
 
 internal fun categoryTitle(strings: com.originhooks.app.ui.AppStrings, category: FeatureCategory): String = when (category) {
-    FeatureCategory.UI_STATUSBAR -> strings.catUiStatusBar
+    FeatureCategory.UI_EFFECTS -> strings.catUiEffects
+    FeatureCategory.STATUS_BAR -> strings.catStatusBar
     FeatureCategory.ISLAND -> strings.catIsland
     FeatureCategory.LAUNCHER -> strings.catLauncher
     FeatureCategory.GAMES -> strings.catGames
@@ -2100,7 +2116,8 @@ internal fun categoryTitle(strings: com.originhooks.app.ui.AppStrings, category:
 }
 
 internal fun categoryIcon(category: FeatureCategory): ImageVector = when (category) {
-    FeatureCategory.UI_STATUSBAR -> AppIcons.Smartphone
+    FeatureCategory.UI_EFFECTS -> AppIcons.Palette
+    FeatureCategory.STATUS_BAR -> AppIcons.Smartphone
     FeatureCategory.ISLAND -> AppIcons.OriginRing
     FeatureCategory.LAUNCHER -> AppIcons.Home
     FeatureCategory.GAMES -> AppIcons.Gamepad
@@ -2111,7 +2128,8 @@ internal fun categoryIcon(category: FeatureCategory): ImageVector = when (catego
 }
 
 internal fun categoryAccent(category: FeatureCategory): Color = when (category) {
-    FeatureCategory.UI_STATUSBAR -> Color(0xFF60A5FA)
+    FeatureCategory.UI_EFFECTS -> Color(0xFF818CF8)
+    FeatureCategory.STATUS_BAR -> Color(0xFF60A5FA)
     FeatureCategory.ISLAND -> Color(0xFF38BDF8)
     FeatureCategory.LAUNCHER -> Color(0xFFFB923C)
     FeatureCategory.GAMES -> Color(0xFFA78BFA)

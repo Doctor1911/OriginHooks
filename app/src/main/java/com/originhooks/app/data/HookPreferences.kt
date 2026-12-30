@@ -81,6 +81,11 @@ object HookPreferences {
     const val WB_FILTER_ALL = "all"
     const val WB_FILTER_BLACKLIST = "blacklist"
     const val WB_FILTER_WHITELIST = "whitelist"
+    const val KEY_LOW_BATT_CAMERA = "low_batt_camera"
+    const val KEY_LOW_BATT_FLASHLIGHT = "low_batt_flashlight"
+    const val KEY_LOW_BATT_WORKBENCH = "low_batt_workbench"
+    const val KEY_LOW_BATT_AOD = "low_batt_aod"
+    const val KEY_LOW_BATT_SYSUI_DIALOG = "low_batt_sysui_dialog"
     const val KEY_DISABLE_SECURE_BLOCK_DETECT = "disable_secure_block_detect"
     const val KEY_SILENT_REBOOT_BLOCK_INACTIVITY = "silent_reboot_block_inactivity"
     const val KEY_MULTI_FREEFORM_LIMIT = "multi_freeform_limit"
@@ -981,6 +986,36 @@ object HookPreferences {
         val encoded = packages.map { it.trim() }.filter { it.isNotEmpty() }.sorted().joinToString(",")
         writeStringPref(context, service, KEY_WB_WHITELIST_PACKAGES, encoded)
     }
+
+    fun isLowBattCameraEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LOW_BATT_CAMERA, true)
+
+    fun setLowBattCameraEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LOW_BATT_CAMERA, enabled)
+
+    fun isLowBattFlashlightEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LOW_BATT_FLASHLIGHT, true)
+
+    fun setLowBattFlashlightEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LOW_BATT_FLASHLIGHT, enabled)
+
+    fun isLowBattWorkbenchEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LOW_BATT_WORKBENCH, true)
+
+    fun setLowBattWorkbenchEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LOW_BATT_WORKBENCH, enabled)
+
+    fun isLowBattAodEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LOW_BATT_AOD, true)
+
+    fun setLowBattAodEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LOW_BATT_AOD, enabled)
+
+    fun isLowBattSysUiDialogEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_LOW_BATT_SYSUI_DIALOG, true)
+
+    fun setLowBattSysUiDialogEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_LOW_BATT_SYSUI_DIALOG, enabled)
 
     fun isDisableSecureBlockDetect(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_DISABLE_SECURE_BLOCK_DETECT, true)

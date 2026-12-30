@@ -107,6 +107,16 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_GAMECUBE_PERF_STATS -> listOf(
             "com.vivo.gameassistant.homegui.sideslide.panels.performance.common.panel.PerformancePanelPanelView",
         )
+        FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK -> listOf(
+            "com.android.camera.ui.ext.DefaultUICtlHandler",
+            "com.android.camera.ui.commonui.ShutterButton",
+            "com.vivo.systemui.power.PowerWarningsManager",
+            "com.vivo.systemui.statusbar.island.LowPowerIsland",
+            "com.android.wm.shell.vivomultitask.policy.VivoMultiTaskPolicyManager",
+            "com.vivo.systemuiplugin.systemui.statusbar.policy.VivoFlashlightControllerImpl",
+            "com.vivo.systemuiplugin.systemui.qs.controllers.impl.VivoLowerPowerModeControllerImpl",
+            "com.vivo.daemonService.flashlight.VivoFlashlightService",
+        )
         FeatureRegistry.FEATURE_CRT_SCREEN_OFF -> listOf(
             "com.android.server.display.DisplayPowerController",
             "com.android.server.display.ColorFade",

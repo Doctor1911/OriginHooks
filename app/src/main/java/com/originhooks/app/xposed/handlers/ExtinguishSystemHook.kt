@@ -108,11 +108,22 @@ class ExtinguishSystemHook(
                 ACTION_CONTROL -> {
                     val cmd = intent.getStringExtra(EXTRA_CMD) ?: "toggle"
                     val delayMs = intent.getLongExtra(EXTRA_DELAY_MS, 0L).coerceIn(0L, 5000L)
+                    val overrideMode = intent.getStringExtra(EXTRA_MODE)
+                    if (overrideMode == HookPreferences.EXTINGUISH_MODE_POWER_OFF ||
+                        overrideMode == HookPreferences.EXTINGUISH_MODE_BRIGHTNESS_NEG1
+                    ) {
+                        mode = overrideMode
+                    }
+                    if (intent.hasExtra(EXTRA_WAKE_VOLUME)) {
+                        wakeOnVolume = intent.getBooleanExtra(EXTRA_WAKE_VOLUME, wakeOnVolume)
+                    }
                     val overrideTimer = intent.getIntExtra(EXTRA_TIMER_MIN, -1)
                     if (overrideTimer >= 0) {
                         timerMinutes = overrideTimer.coerceIn(0, 240)
                     }
-                    handleControlCommand(cmd, delayMs)
+                    if (cmd != "config") {
+                        handleControlCommand(cmd, delayMs)
+                    }
                 }
                 Intent.ACTION_SCREEN_OFF -> {
                     // System legitimately entered sleep — clear our flag so next wake is normal
@@ -851,5 +862,8 @@ class ExtinguishSystemHook(
         const val EXTRA_ACTIVE = "active"
         const val EXTRA_MODE = "mode"
         const val EXTRA_TIMER_END_MS = "timer_end_ms"
+        const val EXTRA_WAKE_VOLUME = "wake_volume"
+        const val EXTRA_TOUCH_LOCK = "touch_lock"
+        const val EXTRA_FLOATING_BTN = "floating_btn"
     }
 }
