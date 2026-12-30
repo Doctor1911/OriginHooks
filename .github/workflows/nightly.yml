@@ -2,8 +2,10 @@ name: Nightly Build (dev)
 
 on:
   schedule:
-    # Daily at 00:23 UTC (07:23 Vietnam time; avoids 00:00-00:15 UTC GitHub Actions cron peak drops) — skipped automatically if HEAD matches current nightly
-    - cron: '23 0 * * *'
+    # Daily at 23:07 UTC (06:07 Vietnam time, ahead of the congested 00:00-00:59 UTC window)
+    # plus a fallback slot at 01:37 UTC (08:37 ICT) — skipped automatically if HEAD matches current nightly
+    - cron: '7 23 * * *'
+    - cron: '37 1 * * *'
   workflow_dispatch:
     inputs:
       send_telegram:
