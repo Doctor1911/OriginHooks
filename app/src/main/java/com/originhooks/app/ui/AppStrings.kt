@@ -659,6 +659,9 @@ interface AppStrings {
     val tempRootModChargeBoostTitle: String
     val tempRootModChargeBoostDesc: String
     val tempRootModChargeBoostNote: String
+    val tempRootModSmartThermalMonsterTitle: String
+    val tempRootModSmartThermalMonsterDesc: String
+    val tempRootModSmartThermalMonsterNote: String
     val tempRootModThermalTitle: String
     val tempRootModThermalDesc: String
     val tempRootModThermalNote: String
@@ -2802,9 +2805,12 @@ object VietnameseStrings : AppStrings {
     override val tempRootModV4aHidlTitle = "ViPER4Android RE (HIDL · Bản vá vivo/iQOO)"
     override val tempRootModV4aHidlDesc = "Bộ xử lý hiệu ứng âm thanh ViPER4Android RE cho các máy vivo / iQOO dùng HIDL Audio HAL (Android 14/15, OriginOS 5 hoặc dòng chip chưa lên AIDL). Tự động vá đầy đủ audio_effects (.xml/.conf), hỗ trợ USB-C/Submix, bind-mount an toàn cho TempRoot/KSU và tự khởi động lại audio HAL."
     override val tempRootModV4aHidlNote = "Dành cho máy dùng HIDL (Non-AIDL) • Cần cài kèm app ViPER4Android • Đã Việt hóa"
-    override val tempRootModChargeBoostTitle = "Tăng tốc sạc iQOO Neo 10 Pro+ (V2463A)"
-    override val tempRootModChargeBoostDesc = "Tăng tốc sạc an toàn cho iQOO Neo 10 Pro+ (V2463A / Snapdragon 8 Elite / pin 2-cell 120W): điều chỉnh USER_IBAT qua pmic-votable, giữ nguyên bảo vệ phần cứng DCHG_FCC, trần dòng DT gốc 11500mA, bảo vệ nhiệt kép (mạch 45–52°C, pin 40.5–43.5°C) và tự động tạm dừng Charge Boost khi bật Cấp nguồn trực tiếp / Ngắt nguồn vào."
-    override val tempRootModChargeBoostNote = "Dành riêng V2463A • skip_mount an toàn TempRoot • WebUI tiếng Việt"
+    override val tempRootModChargeBoostTitle = "Tăng tốc sạc iQOO Neo (V2463A / V2425A)"
+    override val tempRootModChargeBoostDesc = "Tăng tốc sạc an toàn cho iQOO Neo 10 Pro+ (V2463A) và iQOO Neo 10 (V2425A, Snapdragon 8 Gen 3, pin đôi 120W): can thiệp USER_IBAT qua pmic-votable, giữ nguyên toàn bộ lớp bảo vệ phần cứng DCHG_FCC, khóa trần DT 11500mA và bảo vệ nhiệt kép (bo mạch 45–52°C, pin 40.5–43.5°C). Tự nhận diện máy để cài đúng gói module."
+    override val tempRootModChargeBoostNote = "Chỉ dành cho V2463A / V2425A • An toàn TempRoot (skip_mount) • WebUI Tiếng Việt / English"
+    override val tempRootModSmartThermalMonsterTitle = "SmartThermal Monster Unlock (iQOO Neo 10)"
+    override val tempRootModSmartThermalMonsterDesc = "Chỉ dành cho iQOO Neo 10 (PD2425). Mở khóa trần CPU/GPU theo kiểu thích ứng (không khóa xung cố định) và tắt giới hạn nhiệt/độ sáng/FPS chỉ khi ở chế độ Monster (power_save_type 5-8) trong game đã chọn Ultra. Chế độ Cân bằng/Tiết kiệm pin giữ nguyên stock. Vẫn giữ bảo vệ phần cứng pin/PMIC. Tự khôi phục stock khi pin >= 55°C hoặc CPU >= 108°C. Hỗ trợ OriginOS 6/7 mang tính thử nghiệm."
+    override val tempRootModSmartThermalMonsterNote = "Chỉ iQOO Neo 10 (PD2425) • OriginOS 5 ổn định, OriginOS 6/7 thử nghiệm • Chỉ kích hoạt ở Monster mode (Ultra Game Mode) • Dùng có rủi ro"
     override val tempRootModThermalTitle = "Tắt điều khiển nhiệt & Mở khóa xung CPU/GPU"
     override val tempRootModThermalDesc = "Bản v2.9.12-unlock (@huyzxr) cho OriginOS 5/6: tích hợp WebUI đa ngôn ngữ (VI/EN/ZH/RU) với 7 công tắc bật/tắt hoàn tác tức thì, khóa trạng thái nhiệt Android chống tụt FPS khi nóng, giữ đúng xung CPU/GPU tự chỉnh (3C/Scene/FKM), tắt dịch vụ nhiệt/PEM/RSC FAS và sửa triệt để lỗi chạy trùng 2 tiến trình nền trên TempRoot (SIGKILL + .daemon.lock)."
     override val tempRootModThermalNote = "OriginOS 5/6 • WebUI đa ngôn ngữ & 7 công tắc • Khóa nhiệt chống tụt FPS • TempRoot Safe\n\n• Lưu ý: Mở WebUI ngay trong KernelSU/SukiSU/APatch để bật/tắt từng mục; nên dùng 3C CPU Manager để quản lý xung CPU/GPU.\n• Khuyến nghị gắn sò lạnh tản nhiệt nếu chơi game nặng ở mức xung tối đa."
@@ -4884,9 +4890,12 @@ object EnglishStrings : AppStrings {
     override val tempRootModV4aHidlTitle = "ViPER4Android RE (HIDL · vivo/iQOO Fix)"
     override val tempRootModV4aHidlDesc = "ViPER4Android Reverse Engineered audio processor for vivo/iQOO devices using legacy HIDL Audio HAL (OriginOS 5 / Android 14–15). Auto-patches all audio_effects (.xml/.conf) with USB/Submix deviceEffects, TempRoot/KSU bind-mount, and full audio HAL restart."
     override val tempRootModV4aHidlNote = "For HIDL (Non-AIDL) devices • Pair with ViPER4Android app • Localized VI"
-    override val tempRootModChargeBoostTitle = "iQOO Neo 10 Pro+ Charge Boost (V2463A)"
-    override val tempRootModChargeBoostDesc = "Safe fast-charging boost for iQOO Neo 10 Pro+ (V2463A / Snapdragon 8 Elite / 2-cell 120W): tunes USER_IBAT via pmic-votable while keeping all DCHG_FCC hardware protections, 11500mA DT cap, dual thermal guards, and auto-pauses Charge Boost whenever Direct Drive / Input Suspend bypass is active."
-    override val tempRootModChargeBoostNote = "V2463A only • skip_mount TempRoot Safe • Vietnamese WebUI"
+    override val tempRootModChargeBoostTitle = "iQOO Neo Charge Boost (V2463A / V2425A)"
+    override val tempRootModChargeBoostDesc = "Safe fast-charging boost for iQOO Neo 10 Pro+ (V2463A) and iQOO Neo 10 (V2425A, Snapdragon 8 Gen 3, dual-cell 120W): injects USER_IBAT via pmic-votable while keeping all DCHG_FCC hardware protections, clamps to the 11500mA device-tree cap, and enforces dual thermal guards (board 45–52°C, battery 40.5–43.5°C). Auto-detects the device to install the matching module package."
+    override val tempRootModChargeBoostNote = "V2463A / V2425A only • skip_mount TempRoot Safe • VI / EN WebUI"
+    override val tempRootModSmartThermalMonsterTitle = "SmartThermal Monster Unlock (iQOO Neo 10)"
+    override val tempRootModSmartThermalMonsterDesc = "For iQOO Neo 10 (PD2425) only. Adaptively uncaps CPU/GPU ceilings (not fixed clocks) and disables thermal brightness/FPS caps only in Monster mode (power_save_type 5-8) inside Ultra-selected games. Balanced/Power Saving stay stock. Battery/PMIC hardware protections remain intact. Emergency guard restores stock at battery >= 55°C or CPU >= 108°C. OriginOS 6/7 support is experimental."
+    override val tempRootModSmartThermalMonsterNote = "iQOO Neo 10 (PD2425) only • OriginOS 5 stable, OriginOS 6/7 experimental • Activates only in Monster mode (Ultra Game Mode) • Use at your own risk"
     override val tempRootModThermalTitle = "vivo/iQOO Thermal Killer & CPU/GPU Unlock"
     override val tempRootModThermalDesc = "v2.9.12-unlock (@huyzxr) for OriginOS 5/6: multilingual WebUI (VI/EN/ZH/RU) with 7 live toggles and instant rollback, Android thermal status lock to prevent FPS drops, preserves custom CPU/GPU clocks (3C/Scene/FKM), disables thermal/PEM/RSC FAS throttling, and fixes duplicate background daemons under TempRoot (SIGKILL + .daemon.lock)."
     override val tempRootModThermalNote = "OriginOS 5/6 • Multilingual WebUI & 7 toggles • Thermal lock anti-FPS drop • TempRoot Safe\n\n• Tip: Open WebUI in KernelSU/SukiSU/APatch to toggle each feature live; pair with 3C CPU Manager for custom CPU/GPU clocks.\n• Recommended: Use an external semiconductor cooler (TEC) if playing heavy games at max clocks."
