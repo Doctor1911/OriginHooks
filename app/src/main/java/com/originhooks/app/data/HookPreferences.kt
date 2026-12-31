@@ -86,6 +86,10 @@ object HookPreferences {
     const val KEY_LOW_BATT_WORKBENCH = "low_batt_workbench"
     const val KEY_LOW_BATT_AOD = "low_batt_aod"
     const val KEY_LOW_BATT_SYSUI_DIALOG = "low_batt_sysui_dialog"
+    const val KEY_VDE_UNLOCK_SDR2HDR = "vde_unlock_sdr2hdr"
+    const val KEY_VDE_UNLOCK_NOVA_MEMC = "vde_unlock_nova_memc"
+    const val KEY_VDE_UNLOCK_NOVA_AISR = "vde_unlock_nova_aisr"
+    const val KEY_VDE_IGNORE_DANMAKU = "vde_ignore_danmaku"
     const val KEY_DISABLE_SECURE_BLOCK_DETECT = "disable_secure_block_detect"
     const val KEY_SILENT_REBOOT_BLOCK_INACTIVITY = "silent_reboot_block_inactivity"
     const val KEY_MULTI_FREEFORM_LIMIT = "multi_freeform_limit"
@@ -1016,6 +1020,30 @@ object HookPreferences {
 
     fun setLowBattSysUiDialogEnabled(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_LOW_BATT_SYSUI_DIALOG, enabled)
+
+    fun isVdeUnlockSdr2HdrEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_VDE_UNLOCK_SDR2HDR, true)
+
+    fun setVdeUnlockSdr2HdrEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_VDE_UNLOCK_SDR2HDR, enabled)
+
+    fun isVdeUnlockNovaMemcEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_VDE_UNLOCK_NOVA_MEMC, true)
+
+    fun setVdeUnlockNovaMemcEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_VDE_UNLOCK_NOVA_MEMC, enabled)
+
+    fun isVdeUnlockNovaAisrEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_VDE_UNLOCK_NOVA_AISR, true)
+
+    fun setVdeUnlockNovaAisrEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_VDE_UNLOCK_NOVA_AISR, enabled)
+
+    fun isVdeIgnoreDanmakuEnabled(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_VDE_IGNORE_DANMAKU, false)
+
+    fun setVdeIgnoreDanmakuEnabled(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_VDE_IGNORE_DANMAKU, enabled)
 
     fun isDisableSecureBlockDetect(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_DISABLE_SECURE_BLOCK_DETECT, true)

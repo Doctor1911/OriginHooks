@@ -404,6 +404,7 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_CIRCLE_TO_SEARCH -> listOf("OriginHooks/CtsFramework", "OriginHooks/CtsSystemUiHome", "OriginHooks/CtsVivoGesture", "OriginHooks/CtsGoogle")
         FeatureRegistry.FEATURE_FCM_FIX -> listOf("OriginHooks/FcmSystem", "OriginHooks/FcmGms")
         FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK -> listOf("OriginHooks/LowBattery")
+        FeatureRegistry.FEATURE_VIDEO_DISPLAY_ENHANCE -> listOf("OriginHooks/VideoDisplayEnhance")
         else -> emptyList()
     }
 
