@@ -95,6 +95,7 @@ internal data class ExtraCatalogItem(
     val kind: ExtraKind,
     val version: String,
     val fileName: String,
+    val supportedModels: Set<String> = emptySet(),
     @DrawableRes val drawableIconRes: Int? = null,
     val vectorIcon: ImageVector? = null,
     val iconTint: Color = Color(0xFF3B82F6),
@@ -113,6 +114,26 @@ internal data class ExtraCatalogItem(
     val descProvider: (AppStrings) -> String,
     val noteProvider: (AppStrings) -> String,
 )
+
+private val currentDeviceModelIds: Set<String> by lazy {
+    listOf(Build.MODEL, Build.PRODUCT, Build.DEVICE)
+        .mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }
+        .toSet()
+}
+
+private fun isV2463ADevice(): Boolean =
+    Build.MODEL.contains("V2463A", ignoreCase = true) ||
+        currentDeviceModelIds.any { it.equals("PD2463", ignoreCase = true) }
+
+private fun isV2425ADevice(): Boolean =
+    currentDeviceModelIds.any {
+        it.equals("V2425A", ignoreCase = true) || it.equals("PD2425", ignoreCase = true)
+    }
+
+private fun ExtraCatalogItem.matchesCurrentDevice(): Boolean =
+    supportedModels.isEmpty() || supportedModels.any { target ->
+        currentDeviceModelIds.any { it.equals(target, ignoreCase = true) }
+    }
 
 internal val EXTRA_CATALOG_ITEMS: List<ExtraCatalogItem> = listOf(
     // Companion APKs (downloaded on demand from GitHub)
@@ -194,10 +215,19 @@ internal val EXTRA_CATALOG_ITEMS: List<ExtraCatalogItem> = listOf(
         id = "v2463a_charge_boost",
         kind = ExtraKind.MODULE,
         version = "v3581",
-        fileName = if (Build.MODEL.contains("V2463A")) "v2463a_iqoo_neo_10_pro_plus_charge_boost_vi.zip" else "v2425a_iqoo_neo_10_charge_boost_vi.zip",
+        fileName = when {
+            isV2463ADevice() -> "v2463a_iqoo_neo_10_pro_plus_charge_boost_vi.zip"
+            isV2425ADevice() -> "v2425a_iqoo_neo_10_charge_boost_vi.zip"
+            else -> ""
+        },
+        supportedModels = setOf("V2463A", "PD2463", "V2425A", "PD2425"),
         vectorIcon = AppIcons.Bolt,
         iconTint = Color(0xFFD97706),
-        assetPath = if (Build.MODEL.contains("V2463A")) "temproot_modules/v2463a_iqoo_neo_10_pro_plus_charge_boost_vi.zip" else "temproot_modules/v2425a_iqoo_neo_10_charge_boost_vi.zip",
+        assetPath = when {
+            isV2463ADevice() -> "temproot_modules/v2463a_iqoo_neo_10_pro_plus_charge_boost_vi.zip"
+            isV2425ADevice() -> "temproot_modules/v2425a_iqoo_neo_10_charge_boost_vi.zip"
+            else -> null
+        },
         titleProvider = { it.tempRootModChargeBoostTitle },
         subtitleProvider = { it.tempRootModChargeBoostDesc },
         descProvider = { it.tempRootModChargeBoostDesc },
@@ -208,6 +238,7 @@ internal val EXTRA_CATALOG_ITEMS: List<ExtraCatalogItem> = listOf(
         kind = ExtraKind.MODULE,
         version = "v1.1-os5-6-7",
         fileName = "smartthermal_monster_unlock_iqoo_neo10_os5-6-7_exp_vi.zip",
+        supportedModels = setOf("V2425A", "PD2425"),
         vectorIcon = AppIcons.Bolt,
         iconTint = Color(0xFFDC2626),
         assetPath = "temproot_modules/smartthermal_monster_unlock_iqoo_neo10_os5-6-7_exp_vi.zip",
@@ -242,7 +273,7 @@ internal val EXTRA_CATALOG_ITEMS: List<ExtraCatalogItem> = listOf(
         descProvider = { it.tempRootModAntiMagicaDesc },
         noteProvider = { it.tempRootModAntiMagicaNote },
     ),
-)
+).filter { it.matchesCurrentDevice() }
 
 @Composable
 fun MiuixExtrasTab(
