@@ -269,11 +269,13 @@ fun WindowStyleSettingsScreen(
             contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding() + 8.dp,
                 bottom = innerPadding.calculateBottomPadding() + 28.dp,
+                start = 12.dp,
+                end = 12.dp,
             ),
         ) {
             // ---- Master Switch + Scope Status ----
             item {
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
                         title = strings.featWindowStyleTitle,
                         summary = strings.featWindowStyleDesc,
@@ -301,7 +303,7 @@ fun WindowStyleSettingsScreen(
                         "Live Effects ($activeCount/${WindowStyleConfig.EFFECT_COUNT} active)"
                     },
                 )
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -427,7 +429,7 @@ fun WindowStyleSettingsScreen(
             item {
                 Spacer(modifier = Modifier.height(12.dp))
                 SmallTitle(text = if (isVi) "Vị trí hiển thị" else "Display Locations")
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
                         title = if (isVi) "Màn hình chính (Launcher)" else "Home Screen (Launcher)",
                         summary = if (isVi) {
@@ -482,7 +484,7 @@ fun WindowStyleSettingsScreen(
                         "Lock Screen & Shade Behavior"
                     },
                 )
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
                         title = if (isVi) "Chạm tay tương tác" else "Interactive Touch FX",
                         summary = if (isVi) {
@@ -535,7 +537,7 @@ fun WindowStyleSettingsScreen(
             item {
                 Spacer(modifier = Modifier.height(12.dp))
                 SmallTitle(text = if (isVi) "Tùy chỉnh hiệu ứng Tuyết rơi" else "Snowfall Physics")
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
                         title = if (isVi) "Tuyết đọng trên thanh Dock" else "Snow Accumulation on Dock",
                         summary = if (isVi) {
@@ -635,9 +637,7 @@ fun WindowStyleSettingsScreen(
                     listOf(WindowStyleConfig.PKG_BBK_LAUNCHER)
                 }
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     TextButton(

@@ -21,12 +21,16 @@ import io.github.libxposed.api.XposedInterface
 import java.util.Locale
 
 /**
- * Injects a native "Tắt màn / Extinguish" toggle tile directly into GameCube's Game Tools grid
+ * Injects a native "Tắt màn / Extinguish" tile directly into GameCube's Game Tools grid
  * (`EdgeFunctionsAdapter`) right alongside ROG Info via [GameCubeSidebarInjector].
  *
- *  - Tap: closes the sidebar naturally (1.3s grace delay) and cuts display power while the game
- *    keeps running at full speed in the foreground.
- *  - Long-press: cycles quick auto-wake timer (Off -> 15m -> 30m -> 60m).
+ * Tapping the tile opens an in-panel GameCube customization page (via [GameCubePanelHost])
+ * matching stock GameCube tools:
+ *  - Prominent "Turn Screen Off Now" CTA button
+ *  - Screen-off mode selector (Display Power Off vs OLED Brightness -1)
+ *  - Auto-wake timer selector (Off / 15m / 30m / 60m / 2h)
+ *  - Touch lock, Wake with Volume keys, and Floating Pill toggles synced live to
+ *    `system_server` (`ExtinguishSystemHook`) and `com.android.systemui` (`ExtinguishUiHook`).
  */
 class ExtinguishGameCubeHook(
     private val module: XposedInterface,
@@ -34,9 +38,15 @@ class ExtinguishGameCubeHook(
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF)
 
+    @Volatile private var appContext: Context? = null
     @Volatile private var enabled: Boolean = false
     @Volatile private var showSidebarBtn: Boolean = true
+    @Volatile private var mode: String = HookPreferences.EXTINGUISH_MODE_POWER_OFF
     @Volatile private var quickTimerMin: Int = 0
+    @Volatile private var wakeVolume: Boolean = true
+    @Volatile private var touchLock: Boolean = true
+    @Volatile private var floatingBtn: Boolean = false
+    @Volatile private var localOverridesLoaded: Boolean = false
 
     private val tileProvider = object : GameCubeSidebarInjector.TileProvider {
         override val id: String = "extinguish_screen_off"
@@ -45,6 +55,9 @@ class ExtinguishGameCubeHook(
 
         override fun bindTile(adapter: Any, itemView: View, bgOn: Drawable?, bgOff: Drawable?) {
             val ctx = itemView.context ?: return
+            appContext = ctx.applicationContext
+            restoreLocalOverridesIfNeeded(ctx.applicationContext)
+
             val allImages = ArrayList<ImageView>(3)
             var labelTv: TextView? = null
             GameCubeSidebarInjector.collectTileViews(itemView, allImages) { tv ->
@@ -67,18 +80,7 @@ class ExtinguishGameCubeHook(
             }
 
             val onClick = View.OnClickListener {
-                triggerExtinguishFromGameCube(ctx)
-            }
-            val onLongClick = View.OnLongClickListener {
-                quickTimerMin = when (quickTimerMin) {
-                    0 -> 15
-                    15 -> 30
-                    30 -> 60
-                    else -> 0
-                }
-                Toast.makeText(ctx, localizedTimerToast(quickTimerMin), Toast.LENGTH_SHORT).show()
-                GameCubeSidebarInjector.notifyAllAdapters()
-                true
+                openExtinguishPanel(itemView)
             }
 
             iconView?.apply {
@@ -90,15 +92,17 @@ class ExtinguishGameCubeHook(
                 }
                 setImageDrawable(ExtinguishTileIconDrawable(Color.WHITE, quickTimerMin > 0))
                 setOnClickListener(onClick)
-                setOnLongClickListener(onLongClick)
+                setOnLongClickListener(null)
+                isLongClickable = false
             }
 
             labelTv?.apply {
                 val baseLabel = localizedTileLabel()
-                text = if (quickTimerMin > 0) "$baseLabel\n(${quickTimerMin}m)" else baseLabel
+                text = if (quickTimerMin > 0) "$baseLabel\n(${formatTimerShort(quickTimerMin)})" else baseLabel
                 visibility = View.VISIBLE
                 setOnClickListener(onClick)
-                setOnLongClickListener(onLongClick)
+                setOnLongClickListener(null)
+                isLongClickable = false
             }
         }
 
@@ -114,6 +118,7 @@ class ExtinguishGameCubeHook(
     }
 
     fun cleanupForHotReload() {
+        localOverridesLoaded = false
         GameCubeSidebarInjector.unregister(tileProvider.id)
     }
 
@@ -121,11 +126,19 @@ class ExtinguishGameCubeHook(
         if (key != null &&
             key != enabledKey &&
             key != HookPreferences.KEY_EXTINGUISH_GAMECUBE_BTN &&
-            key != HookPreferences.KEY_EXTINGUISH_TIMER_MIN
+            key != HookPreferences.KEY_EXTINGUISH_MODE &&
+            key != HookPreferences.KEY_EXTINGUISH_TIMER_MIN &&
+            key != HookPreferences.KEY_EXTINGUISH_WAKE_VOLUME &&
+            key != HookPreferences.KEY_EXTINGUISH_TOUCH_LOCK &&
+            key != HookPreferences.KEY_EXTINGUISH_FLOATING_BTN
         ) {
             return
         }
+        if (key != null) {
+            clearLocalOverride(key)
+        }
         reloadConfig()
+        appContext?.let { applyLocalOverrides(it) }
         GameCubeSidebarInjector.notifyAllAdapters()
     }
 
@@ -135,9 +148,247 @@ class ExtinguishGameCubeHook(
         showSidebarBtn = runCatching {
             prefs.getBoolean(HookPreferences.KEY_EXTINGUISH_GAMECUBE_BTN, true)
         }.getOrDefault(true)
+        mode = runCatching {
+            prefs.getString(HookPreferences.KEY_EXTINGUISH_MODE, HookPreferences.EXTINGUISH_MODE_POWER_OFF)
+        }.getOrNull().takeIf {
+            it == HookPreferences.EXTINGUISH_MODE_POWER_OFF ||
+                it == HookPreferences.EXTINGUISH_MODE_BRIGHTNESS_NEG1
+        } ?: HookPreferences.EXTINGUISH_MODE_POWER_OFF
         quickTimerMin = runCatching {
             prefs.getInt(HookPreferences.KEY_EXTINGUISH_TIMER_MIN, 0)
         }.getOrDefault(0).coerceIn(0, 240)
+        wakeVolume = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_EXTINGUISH_WAKE_VOLUME, true)
+        }.getOrDefault(true)
+        touchLock = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_EXTINGUISH_TOUCH_LOCK, true)
+        }.getOrDefault(true)
+        floatingBtn = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_EXTINGUISH_FLOATING_BTN, false)
+        }.getOrDefault(false)
+    }
+
+    private fun restoreLocalOverridesIfNeeded(ctx: Context) {
+        if (localOverridesLoaded) return
+        synchronized(this) {
+            if (localOverridesLoaded) return
+            applyLocalOverrides(ctx)
+            localOverridesLoaded = true
+        }
+    }
+
+    private fun applyLocalOverrides(ctx: Context) {
+        val sp = runCatching {
+            ctx.getSharedPreferences(LOCAL_PREFS, Context.MODE_PRIVATE)
+        }.getOrNull() ?: return
+        if (sp.contains(ovKey(HookPreferences.KEY_EXTINGUISH_MODE))) {
+            val saved = sp.getString(ovKey(HookPreferences.KEY_EXTINGUISH_MODE), null)
+            if (saved == HookPreferences.EXTINGUISH_MODE_POWER_OFF ||
+                saved == HookPreferences.EXTINGUISH_MODE_BRIGHTNESS_NEG1
+            ) {
+                mode = saved
+            }
+        }
+        if (sp.contains(ovKey(HookPreferences.KEY_EXTINGUISH_TIMER_MIN))) {
+            quickTimerMin = sp.getInt(ovKey(HookPreferences.KEY_EXTINGUISH_TIMER_MIN), quickTimerMin).coerceIn(0, 240)
+        }
+        if (sp.contains(ovKey(HookPreferences.KEY_EXTINGUISH_WAKE_VOLUME))) {
+            wakeVolume = sp.getBoolean(ovKey(HookPreferences.KEY_EXTINGUISH_WAKE_VOLUME), wakeVolume)
+        }
+        if (sp.contains(ovKey(HookPreferences.KEY_EXTINGUISH_TOUCH_LOCK))) {
+            touchLock = sp.getBoolean(ovKey(HookPreferences.KEY_EXTINGUISH_TOUCH_LOCK), touchLock)
+        }
+        if (sp.contains(ovKey(HookPreferences.KEY_EXTINGUISH_FLOATING_BTN))) {
+            floatingBtn = sp.getBoolean(ovKey(HookPreferences.KEY_EXTINGUISH_FLOATING_BTN), floatingBtn)
+        }
+    }
+
+    private fun persistStringOverride(key: String, value: String) {
+        val ctx = appContext ?: return
+        runCatching {
+            ctx.getSharedPreferences(LOCAL_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(ovKey(key), value)
+                .apply()
+        }
+    }
+
+    private fun persistIntOverride(key: String, value: Int) {
+        val ctx = appContext ?: return
+        runCatching {
+            ctx.getSharedPreferences(LOCAL_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(ovKey(key), value)
+                .apply()
+        }
+    }
+
+    private fun persistBoolOverride(key: String, value: Boolean) {
+        val ctx = appContext ?: return
+        runCatching {
+            ctx.getSharedPreferences(LOCAL_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(ovKey(key), value)
+                .apply()
+        }
+    }
+
+    private fun clearLocalOverride(key: String) {
+        val ctx = appContext ?: return
+        runCatching {
+            ctx.getSharedPreferences(LOCAL_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .remove(ovKey(key))
+                .apply()
+        }
+    }
+
+    private fun ovKey(key: String): String = "ov_$key"
+
+    private fun openExtinguishPanel(anchorView: View) {
+        val opened = GameCubePanelHost.openSubPanel(
+            panelId = tileProvider.id,
+            anchorView = anchorView,
+            title = localizedTileLabel(),
+        ) { panelCtx, dismiss ->
+            buildExtinguishPanel(panelCtx, dismiss)
+        }
+        if (!opened) {
+            triggerExtinguishFromGameCube(anchorView.context)
+        }
+    }
+
+    private fun buildExtinguishPanel(ctx: Context, dismiss: () -> Unit): View {
+        val (scroll, content) = GameCubePanelHost.createScrollBody(ctx)
+
+        // Prominent top CTA to cut screen power immediately
+        content.addView(
+            GameCubePanelHost.createPrimaryActionButton(ctx, tr("Tắt màn ngay", "Turn Screen Off Now", "立即息屏挂机", "Выключить экран")) {
+                dismiss()
+                triggerExtinguishFromGameCube(ctx)
+            },
+        )
+
+        content.addView(GameCubePanelHost.createDivider(ctx))
+        content.addView(
+            GameCubePanelHost.createSectionLabel(
+                ctx,
+                tr("Chế độ & Hẹn giờ", "Mode & Auto-Wake Timer", "模式与定时亮屏", "Режим и таймер"),
+            ),
+        )
+
+        content.addView(
+            GameCubePanelHost.createSegmentedRow(
+                ctx = ctx,
+                title = tr("Chế độ tắt màn", "Screen-off mode", "息屏方式", "Режим выключения"),
+                options = listOf(
+                    HookPreferences.EXTINGUISH_MODE_POWER_OFF to tr("Cắt nguồn màn", "Power Off", "面板断电", "Питание"),
+                    HookPreferences.EXTINGUISH_MODE_BRIGHTNESS_NEG1 to tr("Độ sáng -1", "Brightness -1", "亮度 -1", "Яркость -1"),
+                ),
+                initial = mode,
+                stacked = true,
+            ) { selected ->
+                mode = selected
+                persistStringOverride(HookPreferences.KEY_EXTINGUISH_MODE, selected)
+                broadcastConfig(ctx)
+            },
+        )
+
+        content.addView(
+            GameCubePanelHost.createHintText(
+                ctx,
+                tr(
+                    "Cắt nguồn màn tiết kiệm pin nhất; chọn Độ sáng -1 nếu game bị khựng.",
+                    "Power Off saves the most battery; use Brightness -1 if a game pauses.",
+                    "面板断电最省电；若游戏卡顿可切换亮度 -1。",
+                    "Отключение питания экономит максимум заряда; Яркость -1 — запасной вариант.",
+                ),
+            ),
+        )
+
+        content.addView(
+            GameCubePanelHost.createSegmentedRow(
+                ctx = ctx,
+                title = tr("Hẹn giờ tự bật lại", "Auto-wake timer", "定时自动亮屏", "Таймер пробуждения"),
+                options = listOf(
+                    0 to tr("Tắt", "Off", "关", "Выкл"),
+                    15 to "15m",
+                    30 to "30m",
+                    60 to "60m",
+                    120 to "2h",
+                ),
+                initial = quickTimerMin,
+                stacked = true,
+            ) { selectedMin ->
+                quickTimerMin = selectedMin
+                persistIntOverride(HookPreferences.KEY_EXTINGUISH_TIMER_MIN, selectedMin)
+                broadcastConfig(ctx)
+                GameCubeSidebarInjector.notifyAllAdapters()
+            },
+        )
+
+        content.addView(GameCubePanelHost.createDivider(ctx))
+        content.addView(
+            GameCubePanelHost.createSectionLabel(
+                ctx,
+                tr("Bảo vệ & Đánh thức", "Safety & Controls", "防误触与唤醒", "Защита и пробуждение"),
+            ),
+        )
+
+        content.addView(
+            GameCubePanelHost.createSwitchRow(
+                ctx = ctx,
+                title = tr("Khóa cảm ứng khi tắt màn", "Lock touch while off", "息屏时锁定触控", "Блокировка касаний"),
+                subtitle = tr("Chống chạm nhầm • chạm 5 lần khẩn cấp để mở", "Blocks pocket taps • 5 quick taps wakes", "防误触 • 连续点击5次可紧急唤醒", "Защита от нажатий • 5 касаний разбудят"),
+                initialChecked = touchLock,
+            ) { checked ->
+                touchLock = checked
+                persistBoolOverride(HookPreferences.KEY_EXTINGUISH_TOUCH_LOCK, checked)
+                broadcastConfig(ctx)
+            }.first,
+        )
+
+        content.addView(
+            GameCubePanelHost.createSwitchRow(
+                ctx = ctx,
+                title = tr("Phím Âm lượng để mở lại", "Wake with Volume keys", "音量键唤醒屏幕", "Пробуждение кнопкой громкости"),
+                subtitle = tr("Phím Nguồn luôn đánh thức ngay lập tức", "Power key always wakes immediately", "电源键始终可立即亮屏", "Кнопка питания всегда включает экран"),
+                initialChecked = wakeVolume,
+            ) { checked ->
+                wakeVolume = checked
+                persistBoolOverride(HookPreferences.KEY_EXTINGUISH_WAKE_VOLUME, checked)
+                broadcastConfig(ctx)
+            }.first,
+        )
+
+        content.addView(
+            GameCubePanelHost.createSwitchRow(
+                ctx = ctx,
+                title = tr("Nút nổi ngoài game", "Floating pill button", "悬浮开关按钮", "Плавающая кнопка"),
+                subtitle = tr("Hiện nút tắt màn nhanh trên màn hình hệ thống", "Show quick screen-off edge pill", "在屏幕边缘显示快捷息屏浮球", "Быстрая кнопка на краю экрана"),
+                initialChecked = floatingBtn,
+            ) { checked ->
+                floatingBtn = checked
+                persistBoolOverride(HookPreferences.KEY_EXTINGUISH_FLOATING_BTN, checked)
+                broadcastConfig(ctx)
+            }.first,
+        )
+
+        return scroll
+    }
+
+    private fun broadcastConfig(ctx: Context) {
+        runCatching {
+            val intent = Intent(ExtinguishSystemHook.ACTION_CONTROL).apply {
+                putExtra(ExtinguishSystemHook.EXTRA_CMD, "config")
+                putExtra(ExtinguishSystemHook.EXTRA_MODE, mode)
+                putExtra(ExtinguishSystemHook.EXTRA_TIMER_MIN, quickTimerMin)
+                putExtra(ExtinguishSystemHook.EXTRA_WAKE_VOLUME, wakeVolume)
+                putExtra(ExtinguishSystemHook.EXTRA_TOUCH_LOCK, touchLock)
+                putExtra(ExtinguishSystemHook.EXTRA_FLOATING_BTN, floatingBtn)
+            }
+            ctx.sendBroadcast(intent)
+        }
     }
 
     private fun triggerExtinguishFromGameCube(ctx: Context) {
@@ -146,13 +397,25 @@ class ExtinguishGameCubeHook(
             val intent = Intent(ExtinguishSystemHook.ACTION_CONTROL).apply {
                 putExtra(ExtinguishSystemHook.EXTRA_CMD, "off")
                 putExtra(ExtinguishSystemHook.EXTRA_DELAY_MS, 1300L)
-                if (quickTimerMin > 0) {
-                    putExtra(ExtinguishSystemHook.EXTRA_TIMER_MIN, quickTimerMin)
-                }
+                putExtra(ExtinguishSystemHook.EXTRA_MODE, mode)
+                putExtra(ExtinguishSystemHook.EXTRA_TIMER_MIN, quickTimerMin)
+                putExtra(ExtinguishSystemHook.EXTRA_WAKE_VOLUME, wakeVolume)
+                putExtra(ExtinguishSystemHook.EXTRA_TOUCH_LOCK, touchLock)
+                putExtra(ExtinguishSystemHook.EXTRA_FLOATING_BTN, floatingBtn)
             }
             ctx.sendBroadcast(intent)
         }
     }
+
+    private fun formatTimerShort(min: Int): String = if (min >= 120 && min % 60 == 0) "${min / 60}h" else "${min}m"
+
+    private fun tr(vi: String, en: String, zh: String, ru: String): String =
+        when (Locale.getDefault().language.lowercase(Locale.ROOT)) {
+            "vi" -> vi
+            "zh" -> zh
+            "ru" -> ru
+            else -> en
+        }
 
     private fun localizedTileLabel(): String = when (Locale.getDefault().language.lowercase(Locale.ROOT)) {
         "vi" -> "Tắt màn"
@@ -168,23 +431,6 @@ class ExtinguishGameCubeHook(
         "zh" -> "1秒后息屏挂机 • 按电源/音量键恢复"
         "ru" -> "Выключение экрана через 1с • Питание/Громкость — возврат"
         else -> "Screen off in 1s • Press Power/Volume to wake"
-    }
-
-    private fun localizedTimerToast(min: Int): String {
-        val lang = Locale.getDefault().language.lowercase(Locale.ROOT)
-        return if (min == 0) {
-            when (lang) {
-                "vi" -> "Hẹn giờ tự bật: Tắt"
-                "zh" -> "定时亮屏：关闭"
-                else -> "Auto-wake timer: Off"
-            }
-        } else {
-            when (lang) {
-                "vi" -> "Hẹn giờ tự bật: ${min} phút"
-                "zh" -> "定时亮屏：${min} 分钟"
-                else -> "Auto-wake timer: ${min}m"
-            }
-        }
     }
 
     private class ExtinguishTileIconDrawable(
@@ -236,5 +482,6 @@ class ExtinguishGameCubeHook(
 
     companion object {
         private const val TAG = "OriginHooks/ExtinguishGC"
+        private const val LOCAL_PREFS = "originhooks_extinguish_local"
     }
 }

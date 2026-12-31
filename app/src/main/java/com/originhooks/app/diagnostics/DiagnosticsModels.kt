@@ -166,6 +166,8 @@ object FeatureScopeCatalog {
         FeatureRegistry.PKG_SYSTEMUI,
         FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN,
         FeatureRegistry.PKG_VIVO_GAMECUBE,
+        FeatureRegistry.PKG_VIVO_GAMEWATCH,
+        FeatureRegistry.PKG_VIVO_CAMERA,
         FeatureRegistry.PKG_PACKAGE_INSTALLER,
         FeatureRegistry.PKG_VIVO_MUSIC_WIDGET,
         FeatureRegistry.PKG_VIVO_UPSLIDE,
@@ -267,6 +269,10 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_KEYGUARD_ELASTIC_BOUNCER -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
         )
+        FeatureRegistry.FEATURE_GAMECUBE_UNLOCK -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_VIVO_GAMECUBE),
+            optionalScopes = listOf(FeatureRegistry.PKG_SYSTEM, FeatureRegistry.PKG_VIVO_GAMEWATCH),
+        )
         FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEM),
             optionalScopes = listOf(FeatureRegistry.PKG_SYSTEMUI, FeatureRegistry.PKG_VIVO_GAMECUBE),
@@ -293,9 +299,7 @@ object FeatureScopeCatalog {
         )
         FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
-        )
-        FeatureRegistry.FEATURE_PLAYER_LYRICS -> FeatureScopeSpec(
-            requiredScopes = listOf(FeatureRegistry.PKG_VIVO_MUSIC_WIDGET),
+            optionalScopes = listOf(FeatureRegistry.PKG_VIVO_MUSIC_WIDGET),
         )
         FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_BBK_LAUNCHER, FeatureRegistry.PKG_VIVO_UPSLIDE),
@@ -303,9 +307,16 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_LAUNCHER_ICON_SIZE,
         FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS,
         FeatureRegistry.FEATURE_LAUNCHER_ICON_PACK,
-        FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME,
+        FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_BBK_LAUNCHER),
+        )
         FeatureRegistry.FEATURE_GOOGLE_FEED -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_BBK_LAUNCHER),
+            optionalScopes = listOf(FeatureRegistry.PKG_GOOGLE_APP),
+        )
+        FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_BBK_LAUNCHER, FeatureRegistry.PKG_SYSTEMUI),
+            optionalScopes = listOf(FeatureRegistry.PKG_VIVO_MOODCUBE),
         )
         FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK,
         FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER,
@@ -320,6 +331,15 @@ object FeatureScopeCatalog {
         )
         FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEM, FeatureRegistry.PKG_SYSTEMUI),
+        )
+        FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK -> FeatureScopeSpec(
+            requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
+            optionalScopes = listOf(
+                FeatureRegistry.PKG_VIVO_CAMERA,
+                FeatureRegistry.PKG_VIVO_DAEMON,
+                FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN,
+                FeatureRegistry.PKG_BBK_LAUNCHER,
+            ),
         )
         HookPreferences.KEY_EXTRA_KSU_HIDE_JAILBREAK -> FeatureScopeSpec(
             requiredScopes = emptyList(),
@@ -351,7 +371,17 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_CORE_PATCH -> listOf("OriginHooks/CorePatch")
         FeatureRegistry.FEATURE_INSTALLER_LOCKER -> listOf("OriginHooks/InstallerLocker")
         FeatureRegistry.FEATURE_ROG_REALTIME_HUD -> listOf("OriginHooks/RogHud")
-        FeatureRegistry.FEATURE_GAMECUBE_UNLOCK -> listOf("OriginHooks/GameCubeUnlock", "OriginHooks/FiCustom", "OriginHooks/SrCustom")
+        FeatureRegistry.FEATURE_GAMECUBE_UNLOCK -> listOf(
+            "OriginHooks/GameCubeUnlock",
+            "OriginHooks/GpuPanel",
+            "OriginHooks/MonsterPlus",
+            "OriginHooks/VaaMemc",
+            "OriginHooks/TouchRate",
+            "OriginHooks/GameWatchMemc",
+            "OriginHooks/SystemGameUnlock",
+            "OriginHooks/FiCustom",
+            "OriginHooks/SrCustom",
+        )
         FeatureRegistry.FEATURE_GAMECUBE_PANEL_TEMPS -> listOf("OriginHooks/GameCubeTemps")
         FeatureRegistry.FEATURE_GAMECUBE_PERF_STATS -> listOf("OriginHooks/GameCubePerfStats")
         FeatureRegistry.FEATURE_POWER_MENU_PLUS -> listOf("OriginHooks/PowerMenu")
@@ -368,12 +398,12 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC -> listOf("OriginHooks/AodMusic", "OriginHooks/NightPearlAod")
         FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON -> listOf("OriginHooks/FpIcon")
         FeatureRegistry.FEATURE_ISLAND_GLOW -> listOf("OriginHooks/IslandGlow")
-        FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> listOf("OriginHooks/LyricStrip")
-        FeatureRegistry.FEATURE_PLAYER_LYRICS -> listOf("OriginHooks/PlayerLyrics")
+        FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> listOf("OriginHooks/LyricStrip", "OriginHooks/PlayerLyrics")
         HookPreferences.KEY_EXTRA_KSU_HIDE_JAILBREAK -> listOf("OriginHooks/KsuHideJailbreak")
         FeatureRegistry.FEATURE_ISLAND_ALL_APPS -> listOf("OriginHooks/IslandAllApps", "OriginHooks/MusicIsland", "OriginHooks/IslandSpring", "OriginHooks/IslandLauncher")
         FeatureRegistry.FEATURE_CIRCLE_TO_SEARCH -> listOf("OriginHooks/CtsFramework", "OriginHooks/CtsSystemUiHome", "OriginHooks/CtsVivoGesture", "OriginHooks/CtsGoogle")
         FeatureRegistry.FEATURE_FCM_FIX -> listOf("OriginHooks/FcmSystem", "OriginHooks/FcmGms")
+        FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK -> listOf("OriginHooks/LowBattery")
         else -> emptyList()
     }
 

@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import com.originhooks.app.data.BackupRestoreManager
 import com.originhooks.app.data.RootShellHelper
+import com.originhooks.app.data.UpdateChecker
+import com.originhooks.app.diagnostics.DiagnosticsEngine
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import org.lsposed.hiddenapibypass.HiddenApiBypass
@@ -27,6 +29,17 @@ class OriginHooksApplication : Application() {
             }
         }
         RootShellHelper.init()
+        Thread({
+            try {
+                UpdateChecker.cleanupStaleCachedApks(applicationContext)
+                DiagnosticsEngine.cleanupStaleCachedReports(applicationContext)
+            } catch (_: Throwable) {
+                // Best-effort startup cache cleanup.
+            }
+        }, "oh-cache-cleanup").apply {
+            isDaemon = true
+            start()
+        }
         XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {
             override fun onServiceBind(service: XposedService) {
                 currentService = service

@@ -124,6 +124,7 @@ class IslandAllAppsHook(
     private val trackedMediaCallbacks: ConcurrentHashMap<MediaController, MediaController.Callback> = ConcurrentHashMap()
     private val islandQueueLock = Any()
     private val islandQueue = ArrayList<String>()
+    private val demotedUrgentIds = HashSet<String>()
     private val mediaQueueLock = Any()
     private val mediaQueue = ArrayList<String>()
     private val mediaPausedAtMs: ConcurrentHashMap<String, Long> = ConcurrentHashMap()
@@ -296,7 +297,10 @@ class IslandAllAppsHook(
             runCatching { mc.unregisterCallback(cb) }
         }
         trackedMediaCallbacks.clear()
-        synchronized(islandQueueLock) { islandQueue.clear() }
+        synchronized(islandQueueLock) {
+            islandQueue.clear()
+            demotedUrgentIds.clear()
+        }
         synchronized(mediaQueueLock) { mediaQueue.clear() }
         restoreAllStockSwipeSlops()
         stockSwipeSlopsByHelper.clear()
@@ -1417,7 +1421,14 @@ class IslandAllAppsHook(
                                 // Round-robin rotate: promote tapped Side Island to index 0 (Main Pill)
                                 // and move previous Main Island to the BACK of the queue so 3+ events
                                 // cycle cleanly (A -> B -> C -> A) without ever losing App 1!
+                                // Also demote Main Island if it was a transient urgent notification
+                                // (e.g. AntiGem / Telegram marquee with priority <= 2) so our tap swap
+                                // is not immediately overwritten back by isUrgentIslandBean().
                                 synchronized(islandQueueLock) {
+                                    demotedUrgentIds.remove(sideId)
+                                    if (mainId != null && mainId != sideId) {
+                                        demotedUrgentIds.add(mainId)
+                                    }
                                     islandQueue.remove(sideId)
                                     if (mainId != null && mainId != sideId) {
                                         islandQueue.remove(mainId)
@@ -1653,8 +1664,16 @@ class IslandAllAppsHook(
             synchronized(islandQueueLock) {
                 if (!forward && islandQueue.size >= 3) {
                     val lastId = islandQueue.removeAt(islandQueue.lastIndex)
+                    demotedUrgentIds.remove(lastId)
+                    if (mainId != null && mainId != lastId) {
+                        demotedUrgentIds.add(mainId)
+                    }
                     islandQueue.add(0, lastId)
                 } else {
+                    demotedUrgentIds.remove(sideId)
+                    if (mainId != null && mainId != sideId) {
+                        demotedUrgentIds.add(mainId)
+                    }
                     islandQueue.remove(sideId)
                     if (mainId != null && mainId != sideId) {
                         islandQueue.remove(mainId)
@@ -1709,7 +1728,10 @@ class IslandAllAppsHook(
     private fun fixDualMediaOrderingInList(list: MutableList<Any>?, isSortedList: Boolean) {
         if (list.isNullOrEmpty()) {
             if (isSortedList) {
-                synchronized(islandQueueLock) { islandQueue.clear() }
+                synchronized(islandQueueLock) {
+                    islandQueue.clear()
+                    demotedUrgentIds.clear()
+                }
             }
             return
         }
@@ -1731,21 +1753,26 @@ class IslandAllAppsHook(
             }
         }
 
-        // Sync round-robin queue of non-urgent real islands:
+        // Sync round-robin queue of non-urgent (or user-demoted urgent) real islands:
         // App 1 stays at queue[0] (Main Pill); App 2, App 3... append to the back so opening
         // new events never overwrites App 1 unless the user taps the Side Circle to rotate!
-        val orderedIds: List<String> = synchronized(islandQueueLock) {
+        val orderedIds: List<String>
+        val demotedSnapshot: Set<String>
+        synchronized(islandQueueLock) {
             if (isSortedList) {
                 val presentSet = realIds.filterTo(HashSet()) { it.isNotEmpty() }
                 islandQueue.retainAll(presentSet)
+                demotedUrgentIds.retainAll(presentSet)
                 for (i in realBeans.indices) {
                     val id = realIds[i]
-                    if (id.isNotEmpty() && id !in islandQueue && !isUrgentIslandBean(realBeans[i])) {
+                    val treatAsUrgent = isUrgentIslandBean(realBeans[i]) && id !in demotedUrgentIds
+                    if (id.isNotEmpty() && id !in islandQueue && !treatAsUrgent) {
                         islandQueue.add(id)
                     }
                 }
             }
-            ArrayList(islandQueue)
+            orderedIds = ArrayList(islandQueue)
+            demotedSnapshot = HashSet(demotedUrgentIds)
         }
 
         val urgentBeans = ArrayList<Any>()
@@ -1754,7 +1781,7 @@ class IslandAllAppsHook(
         for (i in realBeans.indices) {
             val bean = realBeans[i]
             val id = realIds[i]
-            if (isUrgentIslandBean(bean)) {
+            if (isUrgentIslandBean(bean) && id !in demotedSnapshot) {
                 urgentBeans.add(bean)
             } else if (id.isNotEmpty()) {
                 queuedById[id] = bean

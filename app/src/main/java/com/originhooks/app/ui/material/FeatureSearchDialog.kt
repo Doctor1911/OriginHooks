@@ -39,6 +39,7 @@ import com.originhooks.app.ui.miuix.StrongAuthWarningDialog
 import com.originhooks.app.ui.miuix.categoryAccent
 import com.originhooks.app.ui.miuix.categoryIcon
 import com.originhooks.app.ui.miuix.categoryTitle
+import com.originhooks.app.ui.theme.LocalCustomTextColor
 
 @Composable
 fun MaterialFeatureSearchDialog(
@@ -85,6 +86,11 @@ fun MaterialFeatureSearchDialog(
             }
         },
         shape = RoundedCornerShape(28.dp),
+        containerColor = if (LocalCustomTextColor.current != null) {
+            MaterialTheme.colorScheme.background.copy(alpha = 1f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+        },
         title = {
             val active = detail?.let { selected ->
                 features.firstOrNull { it.feature.id == selected.feature.id } ?: selected
@@ -134,6 +140,7 @@ fun MaterialFeatureSearchDialog(
                         Text(
                             text = when (unavailableReason) {
                                 FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                                FeatureUnavailableReason.ORIGIN_OS7_NATIVE -> strings.featOs7NativeRestriction
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFD97706),
@@ -177,7 +184,7 @@ fun MaterialFeatureSearchDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 1f))
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                         decorationBox = { inner ->
                             if (query.isEmpty()) {

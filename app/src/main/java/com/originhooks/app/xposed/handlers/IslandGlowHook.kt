@@ -1,7 +1,10 @@
 package com.originhooks.app.xposed.handlers
 
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -21,6 +24,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -38,6 +42,7 @@ import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -76,6 +81,7 @@ class IslandGlowHook(
     @Volatile private var enabled: Boolean = false
     @Volatile private var allAppsEnabled: Boolean = false
     @Volatile private var lyricEnabled: Boolean = false
+    @Volatile private var cleanedUp: Boolean = false
 
     // Edge glow config
     @Volatile private var style: String = HookPreferences.ISLAND_GLOW_STYLE_BREATHING
@@ -111,6 +117,19 @@ class IslandGlowHook(
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     @Volatile private var lastBroadcastState: Int = -1
     @Volatile private var lastBroadcastBottomPx: Int = -1
+    @Volatile private var lastCollapsedBottomPx: Int = 0
+    @Volatile private var lastObservedState: Int = 0
+    private val geometryReceiverRegistered = AtomicBoolean(false)
+    @Volatile private var receiverAppCtx: Context? = null
+
+    private val geometryRequestReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (cleanedUp || !lyricEnabled) return
+            if (intent?.action != ACTION_ISLAND_GEOMETRY_REQUEST) return
+            val ctx = receiverAppCtx ?: context?.applicationContext ?: return
+            broadcastGeometryNow(ctx, lastObservedState, lastCollapsedBottomPx)
+        }
+    }
 
     // Reflection caches
     private var animatorField: Field? = null
@@ -305,7 +324,9 @@ class IslandGlowHook(
     }
 
     fun cleanupForHotReload() {
+        cleanedUp = true
         enabled = false
+        lyricEnabled = false
         animScheduled = false
         mainHandler.removeCallbacksAndMessages(null)
         unregisterGyroSensor()
@@ -313,6 +334,14 @@ class IslandGlowHook(
         gyroAccelInit = false
         gyroShimmer = 0f
         runCatching { Choreographer.getInstance().removeFrameCallback(frameCallback) }
+        if (geometryReceiverRegistered.compareAndSet(true, false)) {
+            runCatching { receiverAppCtx?.unregisterReceiver(geometryRequestReceiver) }
+        }
+        receiverAppCtx = null
+        lastBroadcastState = -1
+        lastBroadcastBottomPx = -1
+        lastCollapsedBottomPx = 0
+        lastObservedState = 0
         synchronized(trackedContainers) { trackedContainers.clear() }
         cachedBgBitmap?.let { if (!it.isRecycled) runCatching { it.recycle() } }
         cachedBgBitmap = null
@@ -323,10 +352,12 @@ class IslandGlowHook(
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key != null &&
             key != enabledKey &&
             key != islandAllAppsKey &&
             key != lyricEnabledKey &&
+            key != HookPreferences.KEY_LYRIC_STRIP_SHOW_STRIP &&
             key != HookPreferences.KEY_ISLAND_GLOW_STYLE &&
             key != HookPreferences.KEY_ISLAND_GLOW_COLOR_MODE &&
             key != HookPreferences.KEY_ISLAND_GLOW_COLOR_HEX &&
@@ -351,6 +382,15 @@ class IslandGlowHook(
             return
         }
         reloadConfig()
+        if (key == null || key == lyricEnabledKey || key == HookPreferences.KEY_LYRIC_STRIP_SHOW_STRIP) {
+            lastBroadcastState = -1
+            lastBroadcastBottomPx = -1
+            if (lyricEnabled) {
+                receiverAppCtx?.let { ctx ->
+                    broadcastGeometryNow(ctx, lastObservedState, lastCollapsedBottomPx)
+                }
+            }
+        }
         if (!enabled || style != HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS) {
             unregisterGyroSensor()
         }
@@ -365,7 +405,11 @@ class IslandGlowHook(
         val prefs = runCatching { prefsProvider() }.getOrNull() ?: return
         enabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
         allAppsEnabled = runCatching { prefs.getBoolean(islandAllAppsKey, false) }.getOrDefault(false)
-        lyricEnabled = runCatching { prefs.getBoolean(lyricEnabledKey, false) }.getOrDefault(false)
+        val lyricMaster = runCatching { prefs.getBoolean(lyricEnabledKey, false) }.getOrDefault(false)
+        val lyricShowStrip = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_LYRIC_STRIP_SHOW_STRIP, true)
+        }.getOrDefault(true)
+        lyricEnabled = lyricMaster && lyricShowStrip
 
         style = runCatching {
             prefs.getString(HookPreferences.KEY_ISLAND_GLOW_STYLE, HookPreferences.ISLAND_GLOW_STYLE_BREATHING)
@@ -601,6 +645,10 @@ class IslandGlowHook(
                     val inst = activeInstance ?: return@intercept chain.proceed()
                     val view = chain.thisObject as? View
                     val canvas = chain.getArg(0) as? Canvas
+                    if (view != null) {
+                        synchronized(inst.trackedContainers) { inst.trackedContainers.add(view) }
+                        inst.ensureGeometryReceiver(view.context.applicationContext)
+                    }
                     if (view == null || canvas == null || (!inst.enabled && !inst.lyricEnabled)) {
                         return@intercept chain.proceed()
                     }
@@ -814,10 +862,18 @@ class IslandGlowHook(
         } else {
             readMainBounds(view, drawRect)
         }
+        ensureGeometryReceiver(view.context.applicationContext)
+        lastObservedState = state
         val topPad = readParentWindowTopPadding(view)
-        val bottomPx = if (boundsOk) (drawRect.bottom + topPad).toInt() else 0
-        IslandLiveBridge.updateIslandGeometry(state = state, bottomPx = bottomPx)
-        maybeBroadcastGeometry(view, state, bottomPx)
+        // Only record collapsed pill bottom so expanded cards (state == 4) or expand/collapse
+        // transition frames never poison the Karaoke Lyric Strip vertical anchor.
+        val collapsedBottomPx = if (state in 1..3 && boundsOk && drawRect.height() in 20f..180f) {
+            (drawRect.bottom + topPad).toInt().also { if (it > 0) lastCollapsedBottomPx = it }
+        } else {
+            lastCollapsedBottomPx
+        }
+        IslandLiveBridge.updateIslandGeometry(state = state, bottomPx = collapsedBottomPx)
+        maybeBroadcastGeometry(view, state, collapsedBottomPx)
 
         val meaningful = enabled && !isNativeCharging && state != 0 && boundsOk && isMeaningfulPill(view, drawRect)
         if (!meaningful) {
@@ -1845,12 +1901,34 @@ class IslandGlowHook(
         return null
     }
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private fun ensureGeometryReceiver(appCtx: Context?) {
+        if (cleanedUp || appCtx == null) return
+        if (!geometryReceiverRegistered.compareAndSet(false, true)) return
+        receiverAppCtx = appCtx
+        val filter = IntentFilter(ACTION_ISLAND_GEOMETRY_REQUEST)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                appCtx.registerReceiver(geometryRequestReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                appCtx.registerReceiver(geometryRequestReceiver, filter)
+            }
+        }.onFailure {
+            receiverAppCtx = null
+            geometryReceiverRegistered.set(false)
+        }
+    }
+
     private fun maybeBroadcastGeometry(view: View, state: Int, bottomPx: Int) {
         if (!lyricEnabled) return
         val bottomChanged = bottomPx > 0 && abs(bottomPx - lastBroadcastBottomPx) > 6
         if (state == lastBroadcastState && !bottomChanged) return
         lastBroadcastState = state
         if (bottomPx > 0) lastBroadcastBottomPx = bottomPx
+        broadcastGeometryNow(view.context.applicationContext, state, bottomPx)
+    }
+
+    private fun broadcastGeometryNow(appCtx: Context, state: Int, bottomPx: Int) {
         runCatching {
             val intent = Intent(ACTION_ISLAND_GEOMETRY_SYNC).apply {
                 setPackage(FeatureRegistry.PKG_SYSTEMUI)
@@ -1860,7 +1938,7 @@ class IslandGlowHook(
                     putExtra(EXTRA_ISLAND_COLOR, IslandLiveBridge.primaryColor)
                 }
             }
-            view.context.applicationContext.sendBroadcast(intent)
+            appCtx.sendBroadcast(intent)
         }
     }
 
@@ -1875,6 +1953,7 @@ class IslandGlowHook(
         private const val CLASS_ISLAND_MUSIC_WAVE_VIEW = "com.vivo.island.widget.music.IslandMusicWaveView"
 
         const val ACTION_ISLAND_GEOMETRY_SYNC = "com.originhooks.action.ISLAND_GEOMETRY_SYNC"
+        const val ACTION_ISLAND_GEOMETRY_REQUEST = "com.originhooks.action.ISLAND_GEOMETRY_REQUEST"
         const val EXTRA_ISLAND_STATE = "state"
         const val EXTRA_ISLAND_BOTTOM_PX = "bottom_px"
         const val EXTRA_ISLAND_COLOR = "accent_color"

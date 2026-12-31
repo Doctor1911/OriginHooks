@@ -21,6 +21,7 @@ import android.view.Display
 import android.view.Gravity
 import android.view.Surface
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
@@ -62,8 +63,15 @@ class LockIslandHook(
     @Volatile private var occluded: Boolean = false
     @Volatile private var unlocking: Boolean = false
     @Volatile private var failedUntil: Long = 0L
+    @Volatile private var unlockedSinceMs: Long = 0L
+    @Volatile private var unlockAutoHidden: Boolean = false
     @Volatile private var face: Int = FACE_IDLE
     @Volatile private var view: LockIslandView? = null
+    @Volatile private var windowParams: WindowManager.LayoutParams? = null
+    @Volatile private var currentConfig: LockIslandView.Config = LockIslandView.Config()
+    @Volatile private var currentOffsetY: Int = 0
+    @Volatile private var autoHideUnlockedEnabled: Boolean = true
+    @Volatile private var autoHideUnlockedMs: Long = DEFAULT_UNLOCKED_HOLD_MS
     @Volatile private var windowShown: Boolean = false
     @Volatile private var registeredReceiver: BroadcastReceiver? = null
     private val started = AtomicBoolean(false)
@@ -93,6 +101,12 @@ class LockIslandHook(
             hideNow()
             return@Runnable
         }
+        if (unlockAutoHidden) {
+            unlocking = false
+            view?.reset()
+            setWindowShown(false)
+            return@Runnable
+        }
         when (isKeyguardLocked(app)) {
             false -> hideNow()
             null -> if (!showing) hideNow()
@@ -104,6 +118,16 @@ class LockIslandHook(
     }
 
     private val faceFailUpdate = Runnable { update() }
+
+    private val autoHideUnlocked = Runnable {
+        if (cleanedUp || !enabled) return@Runnable
+        if (face == FACE_UNLOCKED && !unlocking) {
+            unlockAutoHidden = true
+            view?.show(LockIslandView.Mode.HIDDEN)
+            mainHandler.removeCallbacks(hardHide)
+            mainHandler.postDelayed(hardHide, HARD_HIDE_FALLBACK_MS)
+        }
+    }
 
     private val screenOnRefresh = Runnable { refreshAfterScreenOn() }
 
@@ -218,7 +242,7 @@ class LockIslandHook(
         }
         if (!hookedFaceTypes.add(cls)) return
         var hooked = 0
-        for (name in listOf("onFinishInflate", "onAttachedToWindow")) {
+        for (name in listOf("onFinishInflate", "onAttachedToWindow", "updateViewVisibility")) {
             val method = runCatching { cls.getDeclaredMethod(name) }.getOrNull() ?: continue
             runCatching {
                 method.isAccessible = true
@@ -238,9 +262,33 @@ class LockIslandHook(
                 hooked++
             }.onFailure { module.log(Log.WARN, TAG, "FACE_HOOK_ERROR $name ${it.message}") }
         }
+        val tipsMethods = runCatching {
+            cls.declaredMethods.filter { it.name == "setFaceTipsText" }
+        }.getOrDefault(emptyList())
+        for (method in tipsMethods) {
+            runCatching {
+                method.isAccessible = true
+                module.hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (cleanedUp) return@intercept chain.proceed()
+                        val res = chain.proceed()
+                        val faceView = chain.thisObject as? View
+                        if (faceView != null) {
+                            faceViews.add(faceView)
+                            start(faceView.context)
+                            conceal(faceView)
+                        }
+                        res
+                    }
+                hooked++
+            }.onFailure { module.log(Log.WARN, TAG, "FACE_TIPS_HOOK_ERROR ${it.message}") }
+        }
         val updateMethods = runCatching {
             cls.declaredMethods.filter {
-                it.name == "updateFaceIcon" && it.parameterTypes.size == 2
+                it.name == "updateFaceIcon" &&
+                    it.parameterTypes.isNotEmpty() &&
+                    it.parameterTypes[0] == Int::class.javaPrimitiveType
             }
         }.getOrDefault(emptyList())
         for (method in updateMethods) {
@@ -253,6 +301,8 @@ class LockIslandHook(
                         val res = chain.proceed()
                         val faceView = chain.thisObject as? View
                         if (faceView != null) {
+                            faceViews.add(faceView)
+                            start(faceView.context)
                             conceal(faceView)
                         }
                         val state = chain.getArg(0) as? Int
@@ -267,6 +317,7 @@ class LockIslandHook(
         }
         if (hooked > 0) {
             module.log(Log.INFO, TAG, "LockIsland face view hook installed ($hooked hooks)")
+            postMain { discoverExistingFaceViews(cls) }
         } else {
             hookedFaceTypes.remove(cls)
         }
@@ -274,10 +325,39 @@ class LockIslandHook(
 
     fun onRemotePrefsChanged(key: String?) {
         if (cleanedUp) return
-        if (key == null || key == enabledKey) {
-            val value = readEnabled()
-            postMain {
+        val isToggle = key == null || key == enabledKey
+        val isConfig = key == null ||
+            key == HookPreferences.KEY_ISLAND_LOCK_STYLE ||
+            key == HookPreferences.KEY_ISLAND_LOCK_SHOW_SCAN_BAR ||
+            key == HookPreferences.KEY_ISLAND_LOCK_ALWAYS_EXPAND ||
+            key == HookPreferences.KEY_ISLAND_LOCK_EXPAND_MODE ||
+            key == HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_UNLOCKED ||
+            key == HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_SEC ||
+            key == HookPreferences.KEY_ISLAND_LOCK_OFFSET_Y
+        if (!isToggle && !isConfig) return
+
+        val value = readEnabled()
+        val newConfig = readConfig()
+        val newOffsetY = readOffsetY(app)
+        val newAutoHideEnabled = readAutoHideUnlockedEnabled()
+        val newAutoHideMs = readAutoHideUnlockedMs()
+        postMain {
+            currentConfig = newConfig
+            currentOffsetY = newOffsetY
+            autoHideUnlockedEnabled = newAutoHideEnabled
+            autoHideUnlockedMs = newAutoHideMs
+            if (!newAutoHideEnabled) {
+                mainHandler.removeCallbacks(autoHideUnlocked)
+                unlockAutoHidden = false
+            }
+            view?.applyConfig(newConfig)
+            applyWindowOffset(newOffsetY)
+            if (isToggle) {
                 enabled = value
+                val types = synchronized(hookedFaceTypes) { hookedFaceTypes.toList() }
+                for (cls in types) {
+                    discoverExistingFaceViews(cls)
+                }
                 val snapshot = synchronized(faceViews) { faceViews.toList() }
                 for (faceView in snapshot) {
                     conceal(faceView)
@@ -289,6 +369,8 @@ class LockIslandHook(
                     syncShowingFromKeyguard(null)
                     update()
                 }
+            } else if (enabled) {
+                update()
             }
         }
     }
@@ -301,6 +383,8 @@ class LockIslandHook(
             occluded = false
             unlocking = false
             failedUntil = 0L
+            unlockedSinceMs = 0L
+            unlockAutoHidden = false
             face = FACE_IDLE
             mainHandler.removeCallbacksAndMessages(null)
             val views = synchronized(faceViews) { faceViews.toList() }
@@ -310,6 +394,7 @@ class LockIslandHook(
             faceViews.clear()
             val oldView = view
             view = null
+            windowParams = null
             windowShown = false
             if (oldView != null) {
                 runCatching {
@@ -342,6 +427,78 @@ class LockIslandHook(
         return runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
     }
 
+    private fun readConfig(): LockIslandView.Config {
+        val prefs = runCatching { prefsProvider() }.getOrNull()
+        val styleKey = runCatching {
+            prefs?.getString(
+                HookPreferences.KEY_ISLAND_LOCK_STYLE,
+                HookPreferences.ISLAND_LOCK_STYLE_EXPANDED,
+            )
+        }.getOrNull()
+        val style = if (styleKey == HookPreferences.ISLAND_LOCK_STYLE_COMPACT) {
+            LockIslandView.Style.COMPACT
+        } else {
+            LockIslandView.Style.EXPANDED
+        }
+        val showScanBar = runCatching {
+            prefs?.getBoolean(HookPreferences.KEY_ISLAND_LOCK_SHOW_SCAN_BAR, true)
+        }.getOrNull() ?: true
+        val expandModeKey = runCatching {
+            prefs?.getString(HookPreferences.KEY_ISLAND_LOCK_EXPAND_MODE, "")
+        }.getOrNull().orEmpty()
+        val expandMode = when (expandModeKey) {
+            HookPreferences.ISLAND_LOCK_EXPAND_NEVER -> LockIslandView.ExpandMode.NEVER
+            HookPreferences.ISLAND_LOCK_EXPAND_ON_SCAN -> LockIslandView.ExpandMode.ON_SCAN
+            HookPreferences.ISLAND_LOCK_EXPAND_ALWAYS -> LockIslandView.ExpandMode.ALWAYS
+            else -> {
+                val legacyAlways = runCatching {
+                    prefs?.getBoolean(HookPreferences.KEY_ISLAND_LOCK_ALWAYS_EXPAND, false)
+                }.getOrNull() ?: false
+                if (legacyAlways) LockIslandView.ExpandMode.ALWAYS else LockIslandView.ExpandMode.ON_SCAN
+            }
+        }
+        return LockIslandView.Config(
+            style = style,
+            showScanBar = showScanBar,
+            expandMode = expandMode,
+        )
+    }
+
+    private fun readOffsetY(context: Context?): Int {
+        val prefs = runCatching { prefsProvider() }.getOrNull()
+        if (prefs != null && runCatching { prefs.contains(HookPreferences.KEY_ISLAND_LOCK_OFFSET_Y) }.getOrDefault(false)) {
+            return runCatching {
+                prefs.getInt(HookPreferences.KEY_ISLAND_LOCK_OFFSET_Y, 0)
+            }.getOrDefault(0).coerceIn(MIN_OFFSET, MAX_OFFSET)
+        }
+        return if (context != null) readIslandOffset(context) else 0
+    }
+
+    private fun applyWindowOffset(px: Int) {
+        val islandView = view ?: return
+        val params = windowParams ?: return
+        if (!placeOffset(params, px)) return
+        runCatching {
+            val wm = (islandView.context ?: app)?.getSystemService(WindowManager::class.java)
+            wm?.updateViewLayout(islandView, params)
+        }
+    }
+
+    private fun readAutoHideUnlockedEnabled(): Boolean {
+        val prefs = runCatching { prefsProvider() }.getOrNull() ?: return true
+        return runCatching {
+            prefs.getBoolean(HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_UNLOCKED, true)
+        }.getOrDefault(true)
+    }
+
+    private fun readAutoHideUnlockedMs(): Long {
+        val prefs = runCatching { prefsProvider() }.getOrNull() ?: return DEFAULT_UNLOCKED_HOLD_MS
+        val sec = runCatching {
+            prefs.getInt(HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_SEC, 3)
+        }.getOrDefault(3).coerceIn(1, 10)
+        return sec * 1000L
+    }
+
     private fun start(context: Context?): Boolean {
         if (cleanedUp) return false
         if (started.get()) return enabled
@@ -350,6 +507,10 @@ class LockIslandHook(
         app = ctx
         power = runCatching { ctx.getSystemService(PowerManager::class.java) }.getOrNull()
         enabled = readEnabled()
+        currentConfig = readConfig()
+        currentOffsetY = readOffsetY(ctx)
+        autoHideUnlockedEnabled = readAutoHideUnlockedEnabled()
+        autoHideUnlockedMs = readAutoHideUnlockedMs()
         registerReceiver(ctx)
         return enabled
     }
@@ -385,6 +546,35 @@ class LockIslandHook(
             }
         }
         return resolveCurrentApp()
+    }
+
+    private fun discoverExistingFaceViews(faceCls: Class<*>) {
+        if (cleanedUp) return
+        runCatching {
+            val wmgCls = Class.forName("android.view.WindowManagerGlobal")
+            val wmg = wmgCls.getMethod("getInstance").invoke(null) ?: return
+            val viewsField = wmgCls.getDeclaredField("mViews").apply { isAccessible = true }
+            val roots = (viewsField.get(wmg) as? List<*>)?.toList().orEmpty()
+            for (root in roots) {
+                val rootView = root as? View ?: continue
+                collectFaceViews(rootView, faceCls)
+            }
+        }
+    }
+
+    private fun collectFaceViews(view: View, faceCls: Class<*>) {
+        if (faceCls.isInstance(view)) {
+            faceViews.add(view)
+            start(view.context)
+            conceal(view)
+            return
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val child = view.getChildAt(i) ?: continue
+                collectFaceViews(child, faceCls)
+            }
+        }
     }
 
     private fun conceal(faceView: View) {
@@ -477,6 +667,20 @@ class LockIslandHook(
         if (cleanedUp) return
         val previous = face
         face = state
+        if (state == FACE_UNLOCKED) {
+            if (unlockedSinceMs == 0L) {
+                unlockedSinceMs = SystemClock.uptimeMillis()
+                unlockAutoHidden = false
+                mainHandler.removeCallbacks(autoHideUnlocked)
+                if (autoHideUnlockedEnabled) {
+                    mainHandler.postDelayed(autoHideUnlocked, autoHideUnlockedMs)
+                }
+            }
+        } else {
+            unlockedSinceMs = 0L
+            unlockAutoHidden = false
+            mainHandler.removeCallbacks(autoHideUnlocked)
+        }
         if (start(context)) {
             syncShowingFromKeyguard(context)
             if ((state == FACE_FAILED || state == FACE_FAIL_ANIM) &&
@@ -503,12 +707,25 @@ class LockIslandHook(
             return
         }
         if (showing && !occluded) {
+            if (face == FACE_UNLOCKED && unlockAutoHidden) {
+                if (windowShown && view?.mode != LockIslandView.Mode.HIDDEN) {
+                    view?.show(LockIslandView.Mode.HIDDEN)
+                }
+                return
+            }
             val mode = when {
                 (face == FACE_FAILED || face == FACE_FAIL_ANIM) &&
                     SystemClock.uptimeMillis() < failedUntil -> LockIslandView.Mode.FAILED
                 face == FACE_SCANNING -> LockIslandView.Mode.SCANNING
                 face == FACE_UNLOCKED -> LockIslandView.Mode.UNLOCKED
                 else -> LockIslandView.Mode.LOCKED
+            }
+            if (mode == LockIslandView.Mode.UNLOCKED && unlockedSinceMs == 0L) {
+                unlockedSinceMs = SystemClock.uptimeMillis()
+                mainHandler.removeCallbacks(autoHideUnlocked)
+                if (autoHideUnlockedEnabled) {
+                    mainHandler.postDelayed(autoHideUnlocked, autoHideUnlockedMs)
+                }
             }
             ensureWindow()?.show(mode)
             return
@@ -524,15 +741,41 @@ class LockIslandHook(
             hideNow()
             return
         }
+        mainHandler.removeCallbacks(autoHideUnlocked)
+        if (unlockAutoHidden) {
+            hideNow()
+            return
+        }
         val islandView = ensureWindow() ?: return
         val alreadyUnlocked = islandView.mode == LockIslandView.Mode.UNLOCKED
+        val alreadyShownLongEnough = alreadyUnlocked &&
+            unlockedSinceMs > 0L &&
+            (SystemClock.uptimeMillis() - unlockedSinceMs) >= 550L
         unlocking = true
-        module.log(Log.INFO, TAG, "unlock animation started (alreadyUnlocked=$alreadyUnlocked)")
-        islandView.show(LockIslandView.Mode.UNLOCKED)
+        module.log(
+            Log.INFO,
+            TAG,
+            "unlock animation started (alreadyUnlocked=$alreadyUnlocked shownLong=$alreadyShownLongEnough)",
+        )
+        islandView.applyConfig(currentConfig)
         mainHandler.removeCallbacks(finishUnlock)
         mainHandler.removeCallbacks(hardHide)
-        mainHandler.postDelayed(finishUnlock, if (alreadyUnlocked) 325L else 650L)
-        mainHandler.postDelayed(hardHide, if (alreadyUnlocked) 1100L else 1450L)
+        if (alreadyShownLongEnough) {
+            // User already saw the unlocked badge on lockscreen before swiping up;
+            // collapse immediately so it never overlaps the homescreen's Atomic Island.
+            finishUnlock.run()
+            return
+        }
+        islandView.show(LockIslandView.Mode.UNLOCKED)
+        val isExpanded = currentConfig.style == LockIslandView.Style.EXPANDED
+        val finishDelay = when {
+            isExpanded && alreadyUnlocked -> 320L
+            isExpanded -> 680L
+            alreadyUnlocked -> 260L
+            else -> 560L
+        }
+        mainHandler.postDelayed(finishUnlock, finishDelay)
+        mainHandler.postDelayed(hardHide, finishDelay + 800L)
     }
 
     private fun hideNow() {
@@ -540,10 +783,13 @@ class LockIslandHook(
         mainHandler.removeCallbacks(finishUnlock)
         mainHandler.removeCallbacks(hardHide)
         mainHandler.removeCallbacks(faceFailUpdate)
-        if (unlocking || windowShown || view?.mode != LockIslandView.Mode.HIDDEN) {
+        mainHandler.removeCallbacks(autoHideUnlocked)
+        if (unlocking || windowShown || (view != null && view?.mode != LockIslandView.Mode.HIDDEN)) {
             module.log(Log.INFO, TAG, "hideNow (unlocking=$unlocking windowShown=$windowShown)")
         }
         unlocking = false
+        unlockedSinceMs = 0L
+        unlockAutoHidden = false
         view?.reset()
         setWindowShown(false)
     }
@@ -594,7 +840,7 @@ class LockIslandHook(
                     density,
                 )
             }
-            val islandView = LockIslandView(ctx, anchor)
+            val islandView = LockIslandView(ctx, anchor, currentConfig)
             islandView.onHidden = {
                 unlocking = false
                 setWindowShown(false)
@@ -623,10 +869,11 @@ class LockIslandHook(
                 field.isAccessible = true
                 field.setInt(params, field.getInt(params) or 0x50)
             }
-            placeOffset(params, readIslandOffset(ctx))
+            placeOffset(params, currentOffsetY)
             islandView.visibility = View.GONE
             wm.addView(islandView, params)
             view = islandView
+            windowParams = params
             setWindowShown(true)
             islandView
         }.onFailure {
@@ -680,6 +927,7 @@ class LockIslandHook(
         private const val FACE_SCANNING = 4
         private const val FACE_FAIL_ANIM = 5
         private const val FAIL_HOLD_MS = 650L
-        private const val HARD_HIDE_FALLBACK_MS = 600L
+        private const val DEFAULT_UNLOCKED_HOLD_MS = 3000L
+        private const val HARD_HIDE_FALLBACK_MS = 950L
     }
 }

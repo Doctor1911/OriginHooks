@@ -128,8 +128,8 @@ import com.originhooks.app.ui.miuix.EXTRA_CATALOG_ITEMS
 import com.originhooks.app.ui.miuix.EXTRA_HOOK_KSU_HIDE_JAILBREAK
 import com.originhooks.app.ui.miuix.ExtraCatalogItem
 import com.originhooks.app.ui.miuix.ExtraKind
-import com.originhooks.app.ui.miuix.FeaturePreviewDialog
 import com.originhooks.app.ui.miuix.FeaturePreviewInline
+import com.originhooks.app.ui.miuix.QuickForceStopDialog
 import com.originhooks.app.ui.miuix.StrongAuthWarningDialog
 import com.originhooks.app.ui.miuix.categoryAccent
 import com.originhooks.app.ui.miuix.categoryIcon
@@ -449,6 +449,7 @@ fun MaterialMainShell(
     val icons = listOf(AppIcons.Home, AppIcons.Extension, AppIcons.CubeBox, AppIcons.Settings)
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     var showFeatureSearch by remember { mutableStateOf(false) }
+    var showQuickForceStop by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.selectedTab, activeCategory, state.settings.featuresGridLayout) {
         scrollBehavior.state.heightOffset = 0f
@@ -500,6 +501,21 @@ fun MaterialMainShell(
                     }
                 },
                 actions = {
+                    if (state.selectedTab == 0 || state.selectedTab == 1) {
+                        FilledTonalIconButton(
+                            onClick = { showQuickForceStop = true },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.PowerStop,
+                                contentDescription = strings.qfsCardTitle,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                    }
                     if (state.selectedTab == 1 && activeCategory == null) {
                         FilledTonalIconButton(
                             onClick = { showFeatureSearch = true },
@@ -649,6 +665,13 @@ fun MaterialMainShell(
             },
             onToggleFeature = actions.onToggleFeature,
             onDismiss = { showFeatureSearch = false },
+        )
+    }
+    if (showQuickForceStop) {
+        QuickForceStopDialog(
+            state = state,
+            onForceStop = actions.onForceStopPackages,
+            onDismiss = { showQuickForceStop = false },
         )
     }
 }
@@ -1239,7 +1262,6 @@ private fun MaterialFeaturesTab(
 ) {
     val strings = LocalAppStrings.current
     var infoDialogFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
-    var previewFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
     var pendingStrongAuthEnable by remember { mutableStateOf(false) }
 
     val groupedFeatures = remember(state.features) {
@@ -1371,6 +1393,7 @@ private fun MaterialFeaturesTab(
                                     MaterialSplitFeatureRow(
                                         item = item,
                                         showBadge = item.feature.badge == FeatureBadge.TEST ||
+                                            item.feature.badge == FeatureBadge.VACC ||
                                             (state.settings.showNewFixBadges &&
                                                 item.feature.badge != FeatureBadge.NONE &&
                                                 item.feature.id !in state.seenBadgeFeatureIds),
@@ -1531,7 +1554,7 @@ private fun MaterialFeaturesTab(
         val detailListState = remember(selectedCategory) {
             categoryListStates.getOrPut(selectedCategory) { LazyListState() }
         }
-        BackHandler(enabled = infoDialogFeature == null && previewFeature == null && !pendingStrongAuthEnable, onBack = onBackToCategories)
+        BackHandler(enabled = infoDialogFeature == null && !pendingStrongAuthEnable, onBack = onBackToCategories)
         LazyColumn(
             state = detailListState,
             modifier = modifier,
@@ -1549,6 +1572,7 @@ private fun MaterialFeaturesTab(
                         MaterialSplitFeatureRow(
                             item = item,
                             showBadge = item.feature.badge == FeatureBadge.TEST ||
+                                item.feature.badge == FeatureBadge.VACC ||
                                 (state.settings.showNewFixBadges &&
                                     item.feature.badge != FeatureBadge.NONE &&
                                     item.feature.id !in state.seenBadgeFeatureIds),
@@ -1650,6 +1674,7 @@ private fun MaterialFeaturesTab(
                         Text(
                             text = when (activeInfo.unavailableReason) {
                                 FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                                FeatureUnavailableReason.ORIGIN_OS7_NATIVE -> strings.featOs7NativeRestriction
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = warnAmber,
@@ -1664,7 +1689,6 @@ private fun MaterialFeaturesTab(
                     }
                     FeaturePreviewInline(
                         featureId = activeInfo.feature.id,
-                        onClick = { previewFeature = activeInfo; infoDialogFeature = null },
                     )
                 }
             },
@@ -1673,15 +1697,6 @@ private fun MaterialFeaturesTab(
                     Text(strings.done)
                 }
             },
-        )
-    }
-
-    val preview = previewFeature
-    if (preview != null) {
-        FeaturePreviewDialog(
-            featureId = preview.feature.id,
-            title = preview.feature.titleProvider(strings),
-            onDismiss = { previewFeature = null },
         )
     }
 
@@ -1739,6 +1754,7 @@ private fun MaterialSplitFeatureRow(
                         Spacer(Modifier.width(8.dp))
                         val (badgeLabel, badgeBg, badgeFg) = when (item.feature.badge) {
                             FeatureBadge.TEST -> Triple("TEST", Color(0xFF9333EA).copy(alpha = 0.16f), Color(0xFF9333EA))
+                            FeatureBadge.VACC -> Triple("VACC", Color(0xFF0EA5E9).copy(alpha = 0.16f), Color(0xFF0EA5E9))
                             FeatureBadge.NEW -> Triple(
                                 strings.badgeNew,
                                 MaterialTheme.colorScheme.primaryContainer,
@@ -1765,6 +1781,7 @@ private fun MaterialSplitFeatureRow(
                     Text(
                         text = when (item.unavailableReason) {
                             FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                            FeatureUnavailableReason.ORIGIN_OS7_NATIVE -> strings.featOs7NativeRestriction
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = warnAmber,

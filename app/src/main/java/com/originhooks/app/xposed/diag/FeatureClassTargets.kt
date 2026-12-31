@@ -95,13 +95,27 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_GAMECUBE_UNLOCK -> listOf(
             "com.vivo.gameassistant.utils.e0",
             "com.vivo.gameassistant.utils.z0",
+            "com.vivo.gameassistant.utils.i0",
             "com.vivo.gameassistant.frameinterpolation.frameinterstrategy.FrameInterViewV3",
             "com.vivo.gameassistant.superresolution.SuperResolutionView",
+            "com.vivo.gameassistant.controlpanel.GpuPanelView",
+            "com.vivo.gameassistant.homegui.sideslide.panels.performance.modeshift.ModeShiftBar",
+            "com.vivo.gameassistant.homegui.sideslide.panels.performance.samplingrate.SamplingRateView",
             "com.vivo.common.frameintersupportlist.entity.a",
         )
         FeatureRegistry.FEATURE_GAMECUBE_PANEL_TEMPS,
         FeatureRegistry.FEATURE_GAMECUBE_PERF_STATS -> listOf(
             "com.vivo.gameassistant.homegui.sideslide.panels.performance.common.panel.PerformancePanelPanelView",
+        )
+        FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK -> listOf(
+            "com.android.camera.ui.ext.DefaultUICtlHandler",
+            "com.android.camera.ui.commonui.ShutterButton",
+            "com.vivo.systemui.power.PowerWarningsManager",
+            "com.vivo.systemui.statusbar.island.LowPowerIsland",
+            "com.android.wm.shell.vivomultitask.policy.VivoMultiTaskPolicyManager",
+            "com.vivo.systemuiplugin.systemui.statusbar.policy.VivoFlashlightControllerImpl",
+            "com.vivo.systemuiplugin.systemui.qs.controllers.impl.VivoLowerPowerModeControllerImpl",
+            "com.vivo.daemonService.flashlight.VivoFlashlightService",
         )
         FeatureRegistry.FEATURE_CRT_SCREEN_OFF -> listOf(
             "com.android.server.display.DisplayPowerController",
@@ -180,16 +194,12 @@ object FeatureClassTargets {
         )
         FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> listOf(
             "com.android.systemui.statusbar.phone.PhoneStatusBarView",
+            "com.vivo.musicwidgetmix.service.MusicWidgetMixService",
+            "com.vivo.musicwidgetmix.event.LrcUpdateEvent",
         )
         FeatureRegistry.FEATURE_ISLAND_LOCK -> listOf(
             "com.android.systemui.statusbar.policy.KeyguardStateControllerImpl",
             "com.vivo.systemuiplugin.keyguard.theme.view.VivoFaceUnlockView",
-        )
-        FeatureRegistry.FEATURE_PLAYER_LYRICS -> listOf(
-            "com.vivo.musicwidgetmix.service.MusicWidgetMixService",
-            "com.vivo.musicwidgetmix.event.LrcUpdateEvent",
-            "com.vivo.musicwidgetmix.controller.p0",
-            "p3.i2",
         )
         FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE -> listOf(
             "com.android.server.BatteryService",
@@ -282,6 +292,14 @@ object FeatureClassTargets {
             "com.vivo.jovi.remoteservice.launcherclient.ILauncherOverlay\$Stub",
             "com.vivo.jovi.remoteservice.launcherclient.ILauncherOverlayCallback",
         )
+        FeatureRegistry.FEATURE_LOCKSCREEN_LIQUID_THEME -> listOf(
+            "com.android.systemui.shade.NotificationShadeWindowView",
+            "com.android.systemui.statusbar.StatusBarStateControllerImpl",
+            "com.android.systemui.statusbar.policy.KeyguardStateControllerImpl",
+            "com.vivo.systemuiplugin.keyguard.wallpaper.KeyguardWallpaperContainer",
+            "com.vivo.systemuiplugin.keyguard.wallpaper.template.TemplateWallpaperView",
+            "com.vivo.systemuiplugin.keyguard.wallpaper.template.StaticWallpaperDOFView",
+        )
         FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS -> listOf(
             "com.android.systemui.shade.NotificationShadeWindowView",
             "com.android.systemui.shade.ShadeExpansionStateManager",
@@ -334,8 +352,8 @@ object FeatureClassTargets {
             "com.android.systemui.volume.VolumeDialogImpl",
         )
         FeatureRegistry.FEATURE_AOSP_POWER_MENU -> listOf(
-            "com.vivo.systemui.plugin.VivoPluginCrashHelper",
-            "com.vivo.systemuiplugin.systemui.statusbar.globalactions.VivoGlobalActionImp",
+            "com.android.systemui.globalactions.GlobalActionsComponent",
+            "com.android.systemui.globalactions.GlobalActionsImpl",
         )
         FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> listOf(
             "com.android.server.policy.PhoneWindowManager",

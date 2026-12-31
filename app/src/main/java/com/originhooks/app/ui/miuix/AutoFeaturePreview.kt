@@ -218,6 +218,8 @@ private fun sceneFor(featureId: String): AutoScene = when (featureId) {
     else -> AutoScene.GENERIC
 }
 
+private const val PREVIEW_CYCLE_DURATION_MS = 5600
+
 @Composable
 fun AutoFeaturePreview(
     featureId: String,
@@ -242,7 +244,7 @@ fun AutoFeaturePreview(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3600, easing = LinearEasing),
+                animation = tween(durationMillis = PREVIEW_CYCLE_DURATION_MS, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "auto_preview_origin_phase",
@@ -262,7 +264,7 @@ fun AutoFeaturePreview(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            animation = tween(durationMillis = PREVIEW_CYCLE_DURATION_MS, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "auto_preview_phase",
@@ -590,7 +592,7 @@ private fun DrawScope.sceneGameCubeUnlock(t: Float, w: Float, h: Float, tm: Text
 
     // Performance overlay on the right.
     val prog = easeOut(seg(t, 0.08f, 0.72f))
-    val fps = (30 + 30 * prog).roundToInt()
+    val fps = (60 + 84 * prog).roundToInt()
     val px = w * 0.56f
     val py = h * 0.21f
     val pw = w * 0.30f
@@ -614,12 +616,12 @@ private fun DrawScope.sceneGameCubeUnlock(t: Float, w: Float, h: Float, tm: Text
     val barW = pw * 0.70f
     val barH = h * 0.040f
     box(C_WELL, barX, barY, barW, barH, barH / 2f)
-    box(if (prog > 0.86f) C_GREEN else C_BLUE, barX, barY, barW * (0.30f + 0.70f * prog), barH, barH / 2f)
+    box(if (prog > 0.86f) C_GREEN else C_BLUE, barX, barY, barW * (0.42f + 0.58f * prog), barH, barH / 2f)
 
     val active = t in 0.42f..0.92f
     pillBadge(tm, "FI", w * 0.21f, h * 0.73f, h * 0.05f, active, C_VIOLET)
-    pillBadge(tm, "SR", w * 0.39f, h * 0.73f, h * 0.05f, active, C_CYAN)
-    label(tm, "30 → 60", w * 0.5f, h * 0.085f, h * 0.06f, C_MUTED, mono = true, center = true)
+    pillBadge(tm, "SR 1.5K", w * 0.41f, h * 0.73f, h * 0.05f, active, C_CYAN)
+    label(tm, "60 → 144", w * 0.5f, h * 0.085f, h * 0.06f, C_MUTED, mono = true, center = true)
 }
 
 /* ------------------------------------------------------------------------- */

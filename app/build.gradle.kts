@@ -30,6 +30,16 @@ val gitCommitSha: String = providers.gradleProperty("originhooks.gitSha")
     .map { raw -> raw.filter { it.isLetterOrDigit() }.take(12).ifEmpty { "local" } }
     .getOrElse("local")
 
+val gitCommitEpochSec: Long = providers.gradleProperty("originhooks.buildEpoch")
+    .orElse(
+        providers.exec {
+            commandLine("git", "show", "-s", "--format=%ct", "HEAD")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.map { it.trim() },
+    )
+    .map { it.toLongOrNull() ?: 0L }
+    .getOrElse(0L)
+
 android {
     namespace = "com.originhooks.app"
     compileSdk {
@@ -47,6 +57,7 @@ android {
 
         buildConfigField("Boolean", "IS_NIGHTLY_BUILD", isNightlyBuild.toString())
         buildConfigField("String", "GIT_SHA", "\"$gitCommitSha\"")
+        buildConfigField("long", "GIT_COMMIT_EPOCH_SEC", "${gitCommitEpochSec}L")
 
         ndk {
             abiFilters += "arm64-v8a"

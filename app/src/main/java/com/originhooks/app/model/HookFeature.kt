@@ -3,7 +3,8 @@ package com.originhooks.app.model
 import com.originhooks.app.ui.AppStrings
 
 enum class FeatureCategory {
-    UI_STATUSBAR,
+    UI_EFFECTS,
+    STATUS_BAR,
     ISLAND,
     LAUNCHER,
     GAMES,
@@ -18,10 +19,12 @@ enum class FeatureBadge {
     NEW,
     FIX,
     TEST,
+    VACC,
 }
 
 enum class FeatureUnavailableReason {
     ORIGIN_OS6_PLUS,
+    ORIGIN_OS7_NATIVE,
 }
 
 data class HookFeature(
@@ -34,6 +37,7 @@ data class HookFeature(
     val defaultEnabled: Boolean = false,
     val badge: FeatureBadge = FeatureBadge.NONE,
     val requiresOriginOs6Plus: Boolean = false,
+    val unsupportedOnOriginOs7Plus: Boolean = false,
     val titleProvider: (AppStrings) -> String,
     val descriptionProvider: (AppStrings) -> String,
     val lsposedInstructionProvider: (AppStrings) -> String,

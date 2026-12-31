@@ -1066,6 +1066,22 @@ private fun MiuixShellContent(
                 return
             }
 
+            FeatureRegistry.FEATURE_ISLAND_LOCK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_ISLAND_LOCK }
+                    ?.isEnabled == true
+                LockIslandSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    isSystemUiPluginScopeGranted = state.isSystemUiPluginScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_ISLAND_LOCK, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
             FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> {
                 val isEnabled = state.features
                     .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP }
@@ -1073,6 +1089,9 @@ private fun MiuixShellContent(
                 IslandLyricSettingsScreen(
                     isFeatureEnabled = isEnabled,
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP, checked)
+                    },
                     onBack = actions.onCloseFeatureSettings,
                 )
                 return
@@ -1122,11 +1141,71 @@ private fun MiuixShellContent(
                 )
                 return
             }
+
+            FeatureRegistry.FEATURE_LOCKSCREEN_LIQUID_THEME -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LOCKSCREEN_LIQUID_THEME }
+                    ?.isEnabled == true
+                LockscreenLiquidSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LOCKSCREEN_LIQUID_THEME, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_GAMECUBE_UNLOCK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_GAMECUBE_UNLOCK }
+                    ?.isEnabled == true
+                GameCubeUnlockSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_GAMECUBE_UNLOCK, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK }
+                    ?.isEnabled == true
+                LowBatteryUnlockSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_GOOGLE_FEED -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_GOOGLE_FEED }
+                    ?.isEnabled == true
+                GoogleFeedSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_GOOGLE_FEED, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
         }
 
         val activeCategory = if (state.selectedTab == 1 && state.settings.featuresGridLayout) selectedCategory else null
         val exitCategory = onClearCategory
         var showFeatureSearch by remember { mutableStateOf(false) }
+        var showQuickForceStop by remember { mutableStateOf(false) }
 
         if (state.settings.uiStyle == AppUiStyle.MATERIAL) {
             MaterialMainShell(
@@ -1190,6 +1269,15 @@ private fun MiuixShellContent(
                         }
                     },
                     actions = {
+                        if (state.selectedTab == 0 || state.selectedTab == 1) {
+                            IconButton(onClick = { showQuickForceStop = true }) {
+                                Icon(
+                                    imageVector = AppIcons.PowerStop,
+                                    contentDescription = strings.qfsCardTitle,
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                         if (state.selectedTab == 1 && activeCategory == null) {
                             IconButton(onClick = { showFeatureSearch = true }) {
                                 Icon(
@@ -1351,6 +1439,13 @@ private fun MiuixShellContent(
                     },
                     onToggleFeature = actions.onToggleFeature,
                     onDismiss = { showFeatureSearch = false },
+                )
+            }
+            if (showQuickForceStop) {
+                QuickForceStopDialog(
+                    state = state,
+                    onForceStop = actions.onForceStopPackages,
+                    onDismiss = { showQuickForceStop = false },
                 )
             }
         }
@@ -2009,7 +2104,8 @@ private fun MiuixInfoRow(label: String, value: String) {
 }
 
 internal fun categoryTitle(strings: com.originhooks.app.ui.AppStrings, category: FeatureCategory): String = when (category) {
-    FeatureCategory.UI_STATUSBAR -> strings.catUiStatusBar
+    FeatureCategory.UI_EFFECTS -> strings.catUiEffects
+    FeatureCategory.STATUS_BAR -> strings.catStatusBar
     FeatureCategory.ISLAND -> strings.catIsland
     FeatureCategory.LAUNCHER -> strings.catLauncher
     FeatureCategory.GAMES -> strings.catGames
@@ -2020,7 +2116,8 @@ internal fun categoryTitle(strings: com.originhooks.app.ui.AppStrings, category:
 }
 
 internal fun categoryIcon(category: FeatureCategory): ImageVector = when (category) {
-    FeatureCategory.UI_STATUSBAR -> AppIcons.Smartphone
+    FeatureCategory.UI_EFFECTS -> AppIcons.Palette
+    FeatureCategory.STATUS_BAR -> AppIcons.Smartphone
     FeatureCategory.ISLAND -> AppIcons.OriginRing
     FeatureCategory.LAUNCHER -> AppIcons.Home
     FeatureCategory.GAMES -> AppIcons.Gamepad
@@ -2031,7 +2128,8 @@ internal fun categoryIcon(category: FeatureCategory): ImageVector = when (catego
 }
 
 internal fun categoryAccent(category: FeatureCategory): Color = when (category) {
-    FeatureCategory.UI_STATUSBAR -> Color(0xFF60A5FA)
+    FeatureCategory.UI_EFFECTS -> Color(0xFF818CF8)
+    FeatureCategory.STATUS_BAR -> Color(0xFF60A5FA)
     FeatureCategory.ISLAND -> Color(0xFF38BDF8)
     FeatureCategory.LAUNCHER -> Color(0xFFFB923C)
     FeatureCategory.GAMES -> Color(0xFFA78BFA)
@@ -2167,7 +2265,6 @@ private fun MiuixFeaturesTab(
 ) {
     val strings = LocalAppStrings.current
     var infoDialogFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
-    var previewFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
     var pendingStrongAuthEnable by remember { mutableStateOf(false) }
 
     val groupedFeatures = remember(state.features) {
@@ -2265,6 +2362,7 @@ private fun MiuixFeaturesTab(
                                 SplitFeatureRow(
                                     item = item,
                                     showBadge = item.feature.badge == FeatureBadge.TEST ||
+                                        item.feature.badge == FeatureBadge.VACC ||
                                         (state.settings.showNewFixBadges &&
                                             item.feature.badge != FeatureBadge.NONE &&
                                             item.feature.id !in state.seenBadgeFeatureIds),
@@ -2336,7 +2434,7 @@ private fun MiuixFeaturesTab(
         val detailListState = remember(selectedCategory) {
             categoryListStates.getOrPut(selectedCategory) { LazyListState() }
         }
-        BackHandler(enabled = infoDialogFeature == null && previewFeature == null && !pendingStrongAuthEnable, onBack = onBackToCategories)
+        BackHandler(enabled = infoDialogFeature == null && !pendingStrongAuthEnable, onBack = onBackToCategories)
         LazyColumn(
             state = detailListState,
             modifier = modifier,
@@ -2354,6 +2452,7 @@ private fun MiuixFeaturesTab(
                         SplitFeatureRow(
                             item = item,
                             showBadge = item.feature.badge == FeatureBadge.TEST ||
+                                item.feature.badge == FeatureBadge.VACC ||
                                 (state.settings.showNewFixBadges &&
                                     item.feature.badge != FeatureBadge.NONE &&
                                     item.feature.id !in state.seenBadgeFeatureIds),
@@ -2448,6 +2547,7 @@ private fun MiuixFeaturesTab(
                 Text(
                     text = when (activeInfo.unavailableReason) {
                         FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                        FeatureUnavailableReason.ORIGIN_OS7_NATIVE -> strings.featOs7NativeRestriction
                     },
                     style = MiuixTheme.textStyles.footnote1,
                     color = warnAmber,
@@ -2464,7 +2564,6 @@ private fun MiuixFeaturesTab(
             Spacer(Modifier.height(12.dp))
             FeaturePreviewInline(
                 featureId = activeInfo.feature.id,
-                onClick = { previewFeature = activeInfo; infoDialogFeature = null },
             )
             Spacer(Modifier.height(12.dp))
             TextButton(
@@ -2475,15 +2574,6 @@ private fun MiuixFeaturesTab(
             )
             }
         }
-    }
-
-    val preview = previewFeature
-    if (preview != null) {
-        FeaturePreviewDialog(
-            featureId = preview.feature.id,
-            title = preview.feature.titleProvider(strings),
-            onDismiss = { previewFeature = null },
-        )
     }
 
     StrongAuthWarningDialog(
@@ -2548,6 +2638,7 @@ private fun SplitFeatureRow(
                         Spacer(Modifier.width(6.dp))
                         val (badgeLabel, badgeColor) = when (item.feature.badge) {
                             FeatureBadge.TEST -> "TEST" to Color(0xFF9333EA)
+                            FeatureBadge.VACC -> "VACC" to Color(0xFF0EA5E9)
                             FeatureBadge.NEW -> strings.badgeNew to MiuixTheme.colorScheme.primary
                             else -> strings.badgeFix to Color(0xFFD97706)
                         }
@@ -2571,6 +2662,7 @@ private fun SplitFeatureRow(
                     Text(
                         text = when (item.unavailableReason) {
                             FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                            FeatureUnavailableReason.ORIGIN_OS7_NATIVE -> strings.featOs7NativeRestriction
                         },
                         style = MiuixTheme.textStyles.footnote1,
                         color = warnAmber,

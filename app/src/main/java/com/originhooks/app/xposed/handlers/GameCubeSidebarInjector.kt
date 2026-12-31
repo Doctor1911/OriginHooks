@@ -65,15 +65,21 @@ object GameCubeSidebarInjector {
                     hookedClassLoader = cl
                 }
             }
+            GameCubePanelHost.ensureHooked(module, cl)
         }
         notifyAllAdapters()
     }
 
     fun unregister(id: String) {
         val removedSentinel: Any?
+        val noProvidersLeft: Boolean
         synchronized(lock) {
             providers.remove(id)
             removedSentinel = sentinelItems.remove(id)
+            noProvidersLeft = providers.isEmpty()
+        }
+        if (noProvidersLeft) {
+            GameCubePanelHost.cleanupForHotReload()
         }
         val notify = adapterNotifyMethod
         val runCleanup = Runnable {

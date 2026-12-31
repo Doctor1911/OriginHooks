@@ -267,10 +267,12 @@ fun LauncherCylinderSettingsScreen(
             contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding() + 8.dp,
                 bottom = innerPadding.calculateBottomPadding() + 28.dp,
+                start = 12.dp,
+                end = 12.dp,
             ),
         ) {
             item {
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
                         title = strings.featLauncherCylinderTitle,
                         summary = strings.featLauncherCylinderDesc,
@@ -299,7 +301,7 @@ fun LauncherCylinderSettingsScreen(
                     isRu -> "Предпросмотр"
                     else -> "Preview"
                 })
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     CylinderPreview(style = style, intensity = intensity)
                 }
             }
@@ -311,7 +313,7 @@ fun LauncherCylinderSettingsScreen(
                     isRu -> "Стиль эффекта"
                     else -> "Effect style"
                 })
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val ids = LauncherCylinderConfig.ALL_STYLE_IDS
                         for (rowStart in ids.indices step 2) {
@@ -347,7 +349,7 @@ fun LauncherCylinderSettingsScreen(
                     isRu -> "Настройки"
                     else -> "Adjustments"
                 })
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     BasicComponent {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -406,7 +408,7 @@ fun LauncherCylinderSettingsScreen(
 
             item {
                 Spacer(modifier = Modifier.height(12.dp))
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

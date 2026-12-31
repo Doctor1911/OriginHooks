@@ -146,6 +146,7 @@ class IslandLyricStripHook(
                     val accent = intent.getIntExtra(IslandGlowHook.EXTRA_ISLAND_COLOR, 0)
                     IslandLiveBridge.updateIslandGeometry(state, bottomPx)
                     if (accent != 0) IslandLiveBridge.updateAccent(accent, accent)
+                    mainHandler.post { updateWindowPosition() }
                 }
             }
             mainHandler.post { updateOverlayVisibility() }
@@ -209,6 +210,22 @@ class IslandLyricStripHook(
         mainHandler.postDelayed(initRetryRunnable, 1500L)
     }
 
+    fun exportState(out: MutableMap<String, Any>) {
+        if (IslandLiveBridge.islandBottomPx > 0) {
+            out["lyric_strip_island_bottom_px"] = IslandLiveBridge.islandBottomPx
+            out["lyric_strip_island_state"] = IslandLiveBridge.islandState
+        }
+    }
+
+    fun restoreState(saved: Map<*, *>) {
+        if (cleanedUp) return
+        val bottomPx = (saved["lyric_strip_island_bottom_px"] as? Int) ?: 0
+        val state = (saved["lyric_strip_island_state"] as? Int) ?: 0
+        if (bottomPx > 0) {
+            IslandLiveBridge.updateIslandGeometry(state, bottomPx)
+        }
+    }
+
     fun cleanupForHotReload() {
         cleanedUp = true
         enabled = false
@@ -227,6 +244,7 @@ class IslandLyricStripHook(
         if (cleanedUp) return
         if (key != null &&
             key != enabledKey &&
+            key != HookPreferences.KEY_LYRIC_STRIP_SHOW_STRIP &&
             key != HookPreferences.KEY_LYRIC_STRIP_DUAL_LINE &&
             key != HookPreferences.KEY_LYRIC_STRIP_OPACITY &&
             key != HookPreferences.KEY_LYRIC_STRIP_FONT_SP &&
@@ -242,7 +260,10 @@ class IslandLyricStripHook(
         mainHandler.post {
             if (enabled) {
                 if (hostContext == null) tryInitFromCurrentApp()
-                if (!wasEnabled) startSessionMonitoring()
+                if (!wasEnabled) {
+                    startSessionMonitoring()
+                    requestIslandGeometrySync()
+                }
                 stripView?.refreshStyle()
                 updateWindowPosition()
                 updateOverlayVisibility()
@@ -261,7 +282,11 @@ class IslandLyricStripHook(
             return
         }
         val prefs = runCatching { prefsProvider() }.getOrNull() ?: return
-        enabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
+        val master = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
+        val showStrip = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_LYRIC_STRIP_SHOW_STRIP, true)
+        }.getOrDefault(true)
+        enabled = master && showStrip
         dualLine = runCatching {
             prefs.getBoolean(HookPreferences.KEY_LYRIC_STRIP_DUAL_LINE, false)
         }.getOrDefault(false)
@@ -353,6 +378,17 @@ class IslandLyricStripHook(
         }
         if (enabled) {
             startSessionMonitoring()
+            requestIslandGeometrySync()
+        }
+    }
+
+    private fun requestIslandGeometrySync() {
+        val ctx = hostContext ?: return
+        runCatching {
+            val intent = Intent(IslandGlowHook.ACTION_ISLAND_GEOMETRY_REQUEST).apply {
+                setPackage(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN)
+            }
+            ctx.sendBroadcast(intent)
         }
     }
 
@@ -640,12 +676,12 @@ class IslandLyricStripHook(
             cachedStatusBarHeightPx = sbHeight
         }
         val islandBottom = IslandLiveBridge.islandBottomPx
-        val base = if (islandBottom in (sbHeight / 2)..(sbHeight * 4)) {
+        val base = if (islandBottom in (sbHeight / 2)..(sbHeight * 2)) {
             islandBottom
         } else {
-            // No reliable island geometry (bridge not updated / glow hook not broadcasting).
-            // Place clearly below status-bar/island area instead of overlapping it.
-            sbHeight + (44f * dp).toInt()
+            // Collapsed Atomic Island pill sits inside the status bar area around the cutout;
+            // anchor just beneath the status bar until IslandGlowHook syncs the exact pill bottom.
+            sbHeight + (4f * dp).toInt()
         }
         val maxY = (ctx.resources.displayMetrics.heightPixels * 0.45f).toInt()
         return (base + (offsetYDp * dp).toInt()).coerceIn((24f * dp).toInt(), maxY.coerceAtLeast((24f * dp).toInt()))

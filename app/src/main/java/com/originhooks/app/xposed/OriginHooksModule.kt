@@ -75,10 +75,18 @@ import com.originhooks.app.xposed.handlers.sysui.CenteredNotifClockHook
 import com.originhooks.app.xposed.handlers.sysui.MaterialNotificationsHook
 import com.originhooks.app.xposed.handlers.sysui.PopOutButtonsHook
 import com.originhooks.app.xposed.handlers.sysui.VolumeDialogStyleHook
+import com.originhooks.app.xposed.handlers.GameCubeGpuPanelHook
+import com.originhooks.app.xposed.handlers.GameCubeMonsterPlusHook
 import com.originhooks.app.xposed.handlers.GameCubePanelTempsHook
 import com.originhooks.app.xposed.handlers.GameCubePerfStatsHook
 import com.originhooks.app.xposed.handlers.GameCubeSrCustomHook
+import com.originhooks.app.xposed.handlers.GameCubeTouchRateHook
 import com.originhooks.app.xposed.handlers.GameCubeUnlockHook
+import com.originhooks.app.xposed.handlers.GameCubeVaaMemcHook
+import com.originhooks.app.xposed.handlers.GameWatchMemcThermalHook
+import com.originhooks.app.xposed.handlers.LowBatteryUnlockHook
+import com.originhooks.app.xposed.handlers.SystemGameUnlockHook
+import org.luckypray.dexkit.DexKitBridge
 import com.originhooks.app.xposed.handlers.DualSimSignalStackHook
 import com.originhooks.app.xposed.handlers.AodMusicCoverHook
 import com.originhooks.app.xposed.handlers.NightPearlAodMusicHook
@@ -92,9 +100,11 @@ import com.originhooks.app.xposed.handlers.LauncherCylinderHook
 import com.originhooks.app.xposed.handlers.LauncherGenieAnimHook
 import com.originhooks.app.xposed.handlers.GoogleFeedLauncherHook
 import com.originhooks.app.xposed.handlers.IslandLyricStripHook
+import com.originhooks.app.xposed.handlers.PlayerLyricsFontHook
 import com.originhooks.app.xposed.handlers.PlayerLyricsHook
 import com.originhooks.app.xposed.handlers.IslandSystemEventsHook
 import com.originhooks.app.xposed.handlers.KeyguardBouncerElasticHook
+import com.originhooks.app.xposed.handlers.LockscreenLiquidHook
 import com.originhooks.app.xposed.handlers.KsuHideJailbreakHook
 import com.originhooks.app.xposed.handlers.LockIslandHook
 import com.originhooks.app.xposed.handlers.LsposedIslandHook
@@ -112,6 +122,7 @@ import com.originhooks.app.xposed.handlers.WindowStyleLockscreenHook
 import com.originhooks.app.xposed.handlers.WindowStyleMoodCubeHook
 import com.originhooks.app.xposed.diag.DiagnosticXposedInterface
 import com.originhooks.app.xposed.diag.HookDiagnosticTracker
+import com.originhooks.app.xposed.workbench.WorkbenchAppFilterHook
 import com.originhooks.app.xposed.workbench.WorkbenchDesktopEntry
 import com.originhooks.app.xposed.workbench.WorkbenchGates
 import com.originhooks.app.xposed.workbench.WorkbenchLauncherEntryHook
@@ -207,6 +218,15 @@ class OriginHooksModule : XposedModule() {
     private var systemFontHook: SystemFontHook? = null
     private var crtScreenOffHook: CrtScreenOffHook? = null
     private var gameCubeUnlockHook: GameCubeUnlockHook? = null
+    private var gameCubeGpuPanelHook: GameCubeGpuPanelHook? = null
+    private var gameCubeMonsterPlusHook: GameCubeMonsterPlusHook? = null
+    private var gameCubeVaaMemcHook: GameCubeVaaMemcHook? = null
+    private var gameCubeTouchRateHook: GameCubeTouchRateHook? = null
+    private var gameWatchMemcThermalHook: GameWatchMemcThermalHook? = null
+    private var lowBatteryUnlockHook: LowBatteryUnlockHook? = null
+    private var systemGameUnlockHook: SystemGameUnlockHook? = null
+    private var workbenchAppFilterSystemHook: WorkbenchAppFilterHook? = null
+    private var workbenchAppFilterUiHook: WorkbenchAppFilterHook? = null
     private var gameCubeFiCustomHook: GameCubeFiCustomHook? = null
     private var gameCubeSrCustomHook: GameCubeSrCustomHook? = null
     private var gameCubePanelTempsHook: GameCubePanelTempsHook? = null
@@ -230,6 +250,7 @@ class OriginHooksModule : XposedModule() {
     private var islandGlowHook: IslandGlowHook? = null
     private var islandLyricStripHook: IslandLyricStripHook? = null
     private var playerLyricsHook: PlayerLyricsHook? = null
+    private var playerLyricsFontHook: PlayerLyricsFontHook? = null
     private var islandSystemEventsHook: IslandSystemEventsHook? = null
     private var islandLockHook: LockIslandHook? = null
     private var islandLauncherHook: IslandLauncherHook? = null
@@ -255,6 +276,7 @@ class OriginHooksModule : XposedModule() {
     private var windowStyleLauncherHook: WindowStyleLauncherHook? = null
     private var windowStyleLockscreenHook: WindowStyleLockscreenHook? = null
     private var windowStyleMoodCubeHook: WindowStyleMoodCubeHook? = null
+    private var lockscreenLiquidHook: LockscreenLiquidHook? = null
 
     private val diagPrefListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         if (key == HookPreferences.KEY_DIAG_PROBE_REQUEST) {
@@ -316,6 +338,15 @@ class OriginHooksModule : XposedModule() {
         systemFontHook?.onRemotePrefsChanged(key)
         crtScreenOffHook?.onRemotePrefsChanged(key)
         gameCubeUnlockHook?.onRemotePrefsChanged(key)
+        gameCubeGpuPanelHook?.onRemotePrefsChanged(key)
+        gameCubeMonsterPlusHook?.onRemotePrefsChanged(key)
+        gameCubeVaaMemcHook?.onRemotePrefsChanged(key)
+        gameCubeTouchRateHook?.onRemotePrefsChanged(key)
+        gameWatchMemcThermalHook?.onRemotePrefsChanged(key)
+        lowBatteryUnlockHook?.onRemotePrefsChanged(key)
+        systemGameUnlockHook?.onRemotePrefsChanged(key)
+        workbenchAppFilterSystemHook?.onRemotePrefsChanged(key)
+        workbenchAppFilterUiHook?.onRemotePrefsChanged(key)
         gameCubeFiCustomHook?.onRemotePrefsChanged(key)
         gameCubeSrCustomHook?.onRemotePrefsChanged(key)
         gameCubePanelTempsHook?.onRemotePrefsChanged(key)
@@ -329,6 +360,7 @@ class OriginHooksModule : XposedModule() {
         islandGlowHook?.onRemotePrefsChanged(key)
         islandLyricStripHook?.onRemotePrefsChanged(key)
         playerLyricsHook?.onRemotePrefsChanged(key)
+        playerLyricsFontHook?.onRemotePrefsChanged(key)
         islandSystemEventsHook?.onRemotePrefsChanged(key)
         islandLockHook?.onRemotePrefsChanged(key)
         islandLauncherHook?.onRemotePrefsChanged(key)
@@ -354,6 +386,7 @@ class OriginHooksModule : XposedModule() {
         aospPowerMenuHook?.onRemotePrefsChanged(key)
         windowStyleLockscreenHook?.onRemotePrefsChanged(key)
         windowStyleMoodCubeHook?.onRemotePrefsChanged(key)
+        lockscreenLiquidHook?.onRemotePrefsChanged(key)
     }
 
     private fun ensureRemotePrefs(): SharedPreferences? {
@@ -472,6 +505,9 @@ class OriginHooksModule : XposedModule() {
             param.processName == FeatureRegistry.PKG_VIVO_UPSLIDE ||
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_SPS) ||
             param.processName.startsWith(FeatureRegistry.PKG_VIVO_GAMECUBE) ||
+            param.processName.startsWith(FeatureRegistry.PKG_VIVO_GAMEWATCH) ||
+            param.processName == FeatureRegistry.PKG_VIVO_CAMERA ||
+            param.processName == FeatureRegistry.PKG_VIVO_DAEMON ||
             param.processName == FeatureRegistry.PKG_PACKAGE_INSTALLER ||
             param.processName == FeatureRegistry.PKG_VIVO_MOODCUBE ||
             param.processName == FeatureRegistry.PKG_SETTINGS
@@ -560,6 +596,16 @@ class OriginHooksModule : XposedModule() {
         keepAccessibilityHook?.cleanupForHotReload()
         systemFontHook?.cleanupForHotReload()
         crtScreenOffHook?.cleanupForHotReload()
+        gameCubeUnlockHook?.cleanupForHotReload()
+        gameCubeGpuPanelHook?.cleanupForHotReload()
+        gameCubeMonsterPlusHook?.cleanupForHotReload()
+        gameCubeVaaMemcHook?.cleanupForHotReload()
+        gameCubeTouchRateHook?.cleanupForHotReload()
+        gameWatchMemcThermalHook?.cleanupForHotReload()
+        lowBatteryUnlockHook?.cleanupForHotReload()
+        systemGameUnlockHook?.cleanupForHotReload()
+        workbenchAppFilterSystemHook?.cleanupForHotReload()
+        workbenchAppFilterUiHook?.cleanupForHotReload()
         gameCubePanelTempsHook?.cleanupForHotReload()
         gameCubePerfStatsHook?.cleanupForHotReload()
         gameCubeSrCustomHook?.cleanupForHotReload()
@@ -578,6 +624,7 @@ class OriginHooksModule : XposedModule() {
         islandGlowHook?.cleanupForHotReload()
         islandLyricStripHook?.cleanupForHotReload()
         playerLyricsHook?.cleanupForHotReload()
+        playerLyricsFontHook?.cleanupForHotReload()
         islandSystemEventsHook?.cleanupForHotReload()
         islandLockHook?.cleanupForHotReload()
         islandLauncherHook?.cleanupForHotReload()
@@ -614,6 +661,7 @@ class OriginHooksModule : XposedModule() {
         windowStyleMoodCubeHook?.cleanupForHotReload()
         aospPowerMenuHook?.cleanupForHotReload()
         aospPowerMenuHook = null
+        lockscreenLiquidHook?.cleanupForHotReload()
 
         val saved = HashMap<String, Any>()
         saved["is_system_server"] = isSystemServerProcess
@@ -652,6 +700,7 @@ class OriginHooksModule : XposedModule() {
         customFingerprintIconHook?.exportState(saved)
         volumeDialogStyleHook?.exportState(saved)
         googleFeedHook?.exportState(saved)
+        islandLyricStripHook?.exportState(saved)
         playerLyricsHook?.exportState(saved)
         param.setSavedInstanceState(saved)
         return true
@@ -698,6 +747,9 @@ class OriginHooksModule : XposedModule() {
             pkgName == FeatureRegistry.PKG_VIVO_UPSLIDE ||
             pkgName == FeatureRegistry.PKG_VIVO_SPS ||
             pkgName?.startsWith(FeatureRegistry.PKG_VIVO_GAMECUBE) == true ||
+            pkgName?.startsWith(FeatureRegistry.PKG_VIVO_GAMEWATCH) == true ||
+            pkgName == FeatureRegistry.PKG_VIVO_CAMERA ||
+            pkgName == FeatureRegistry.PKG_VIVO_DAEMON ||
             pkgName == FeatureRegistry.PKG_PACKAGE_INSTALLER ||
             pkgName == FeatureRegistry.PKG_SETTINGS
         attachRemotePrefs(registerSystemListener = shouldListenPrefs)
@@ -941,6 +993,9 @@ class OriginHooksModule : XposedModule() {
 
         runWorkbenchHookInstall { m ->
             WorkbenchGates.installSystemServer(m, classLoader) { ensureRemotePrefs() }
+            val wbFilter = WorkbenchAppFilterHook(m) { ensureRemotePrefs() }
+            workbenchAppFilterSystemHook = wbFilter
+            wbFilter.installSystemServer(classLoader)
         }
 
         runHookInstall(FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF) { m ->
@@ -954,6 +1009,12 @@ class OriginHooksModule : XposedModule() {
             val popOutHook = PopOutButtonsHook(m) { ensureRemotePrefs() }
             popOutButtonsSystemHook = popOutHook
             popOutHook.installSystemServer(classLoader)
+        }
+
+        runHookInstall(FeatureRegistry.FEATURE_GAMECUBE_UNLOCK) { m ->
+            val sysGameHook = SystemGameUnlockHook(m) { ensureRemotePrefs() }
+            systemGameUnlockHook = sysGameHook
+            sysGameHook.install(classLoader)
         }
     }
 
@@ -1009,6 +1070,13 @@ class OriginHooksModule : XposedModule() {
             FeatureRegistry.PKG_VIVO_DAEMON -> {
                 runHookInstall(FeatureRegistry.FEATURE_BLOCK_VIVO_OTA) { m ->
                     BlockVivoOtaHook(m, packageName) { ensureRemotePrefs() }.install()
+                }
+                if (packageName == FeatureRegistry.PKG_VIVO_DAEMON && classLoader != null) {
+                    runHookInstall(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK) { m ->
+                        val lbHook = LowBatteryUnlockHook(m) { ensureRemotePrefs() }
+                        lowBatteryUnlockHook = lbHook
+                        lbHook.installDaemonService(classLoader, appInfo)
+                    }
                 }
             }
             FeatureRegistry.PKG_SYSTEMUI -> {
@@ -1118,15 +1186,19 @@ class OriginHooksModule : XposedModule() {
                 // process (never inside com.vivo.systemuiplugin:island) to avoid duplicate overlays.
                 if (processName == FeatureRegistry.PKG_SYSTEMUI) {
                     runHookInstall(FeatureRegistry.FEATURE_ISLAND_LOCK) { m ->
-                        val lockHook = LockIslandHook(m) { ensureRemotePrefs() }
-                        islandLockHook = lockHook
+                        val lockHook = islandLockHook
+                            ?: LockIslandHook(m) { ensureRemotePrefs() }.also { islandLockHook = it }
                         lockHook.installSystemUi(cl)
                     }
 
                     runHookInstall(FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP) { m ->
                         val lyricHook = IslandLyricStripHook(m) { ensureRemotePrefs() }
                         islandLyricStripHook = lyricHook
+                        if (savedState != null) lyricHook.restoreState(savedState)
                         lyricHook.install(cl)
+                        val fontHook = PlayerLyricsFontHook(m) { ensureRemotePrefs() }
+                        playerLyricsFontHook = fontHook
+                        fontHook.install()
                     }
 
                     runHookInstall(FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF) { m ->
@@ -1166,6 +1238,20 @@ class OriginHooksModule : XposedModule() {
                     val fsHook = FreestyleControlCenterHook(m) { ensureRemotePrefs() }
                     freestyleControlCenterHook = fsHook
                     fsHook.installSystemUi(cl)
+                }
+
+                if (!processName.contains(":") && android.os.Build.VERSION.SDK_INT < 37) {
+                    runHookInstall(FeatureRegistry.FEATURE_LOCKSCREEN_LIQUID_THEME) { m ->
+                        val liquidHook = LockscreenLiquidHook(m) { ensureRemotePrefs() }
+                        lockscreenLiquidHook = liquidHook
+                        liquidHook.installSystemUi(cl)
+                    }
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK) { m ->
+                    val lbHook = LowBatteryUnlockHook(m) { ensureRemotePrefs() }
+                    lowBatteryUnlockHook = lbHook
+                    lbHook.installSystemUi(cl)
                 }
 
                 listenForSystemUiPluginClassLoader()
@@ -1248,6 +1334,9 @@ class OriginHooksModule : XposedModule() {
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
                     WorkbenchGates.installUi(m, cl) { ensureRemotePrefs() }
                     WorkbenchDesktopEntry.install(m, cl) { ensureRemotePrefs() }
+                    val wbUiFilter = WorkbenchAppFilterHook(m) { ensureRemotePrefs() }
+                    workbenchAppFilterUiHook = wbUiFilter
+                    wbUiFilter.installUi(cl)
                 }
 
                 if (!processName.contains(":")) {
@@ -1327,6 +1416,11 @@ class OriginHooksModule : XposedModule() {
                         launcherWorkProfileFixHook = wpHook
                         wpHook.install(cl)
                     }
+                    runHookInstall(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK) { m ->
+                        val lbHook = LowBatteryUnlockHook(m) { ensureRemotePrefs() }
+                        lowBatteryUnlockHook = lbHook
+                        lbHook.installLauncher(cl)
+                    }
                 }
                 runWorkbenchHookInstall { m ->
                     WorkbenchGates.installCore(m, cl) { ensureRemotePrefs() }
@@ -1351,6 +1445,11 @@ class OriginHooksModule : XposedModule() {
                         googleFeedHook = gfHook
                         if (savedState != null) gfHook.restoreState(savedState)
                         gfHook.install(cl)
+                    }
+                    runHookInstall(FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP) { m ->
+                        val fontHook = PlayerLyricsFontHook(m) { ensureRemotePrefs() }
+                        playerLyricsFontHook = fontHook
+                        fontHook.install()
                     }
                 }
             }
@@ -1418,8 +1517,8 @@ class OriginHooksModule : XposedModule() {
                 }
 
                 runHookInstall(FeatureRegistry.FEATURE_ISLAND_LOCK) { m ->
-                    val lockHook = LockIslandHook(m) { ensureRemotePrefs() }
-                    islandLockHook = lockHook
+                    val lockHook = islandLockHook
+                        ?: LockIslandHook(m) { ensureRemotePrefs() }.also { islandLockHook = it }
                     lockHook.installPlugin(cl)
                 }
 
@@ -1433,6 +1532,18 @@ class OriginHooksModule : XposedModule() {
                     val flipHook = MusicCoverFlipHook(m) { ensureRemotePrefs() }
                     musicCoverFlipHook = flipHook
                     flipHook.install(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP) { m ->
+                    val fontHook = PlayerLyricsFontHook(m) { ensureRemotePrefs() }
+                    playerLyricsFontHook = fontHook
+                    fontHook.install()
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK) { m ->
+                    val lbHook = LowBatteryUnlockHook(m) { ensureRemotePrefs() }
+                    lowBatteryUnlockHook = lbHook
+                    lbHook.installSystemUiPlugin(cl)
                 }
 
                 runWorkbenchHookInstall { m ->
@@ -1468,11 +1579,14 @@ class OriginHooksModule : XposedModule() {
                     musicCoverFlipHook = flipHook
                     flipHook.install(cl)
                 }
-                runHookInstall(FeatureRegistry.FEATURE_PLAYER_LYRICS) { m ->
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP) { m ->
                     val lyricsHook = PlayerLyricsHook(m) { ensureRemotePrefs() }
                     playerLyricsHook = lyricsHook
                     lyricsHook.install(cl)
                     if (savedState != null) lyricsHook.restoreState(savedState)
+                    val fontHook = PlayerLyricsFontHook(m) { ensureRemotePrefs() }
+                    playerLyricsFontHook = fontHook
+                    fontHook.install()
                 }
                 runHookInstall(FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC) { m ->
                     val npHook = NightPearlAodMusicHook(m) { ensureRemotePrefs() }
@@ -1534,6 +1648,12 @@ class OriginHooksModule : XposedModule() {
                     musicCoverFlipHook = flipHook
                 }
 
+                runHookInstall(FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP) { m ->
+                    val fontHook = PlayerLyricsFontHook(m) { ensureRemotePrefs() }
+                    playerLyricsFontHook = fontHook
+                    fontHook.install()
+                }
+
                 // Replay already-loaded MusicWidgetMix ClassLoaders after LSPosed Hot Reload
                 (savedState?.get("music_widget_cls") as? Map<*, *>)?.forEach { (k, v) ->
                     val pluginCl = k as? ClassLoader ?: return@forEach
@@ -1550,9 +1670,38 @@ class OriginHooksModule : XposedModule() {
                     hudHook.install(cl)
                 }
                 runHookInstall(FeatureRegistry.FEATURE_GAMECUBE_UNLOCK) { m ->
-                    val unlockHook = GameCubeUnlockHook(m) { ensureRemotePrefs() }
-                    gameCubeUnlockHook = unlockHook
-                    unlockHook.install(cl, appInfo)
+                    val sharedBridge = runCatching {
+                        val apkPath = appInfo?.sourceDir
+                        if (!apkPath.isNullOrEmpty()) {
+                            System.loadLibrary("dexkit")
+                            DexKitBridge.create(apkPath)
+                        } else {
+                            null
+                        }
+                    }.getOrNull()
+                    try {
+                        val unlockHook = GameCubeUnlockHook(m) { ensureRemotePrefs() }
+                        gameCubeUnlockHook = unlockHook
+                        unlockHook.install(cl, appInfo, sharedBridge)
+
+                        val gpuHook = GameCubeGpuPanelHook(m) { ensureRemotePrefs() }
+                        gameCubeGpuPanelHook = gpuHook
+                        gpuHook.install(cl, sharedBridge)
+
+                        val monsterHook = GameCubeMonsterPlusHook(m) { ensureRemotePrefs() }
+                        gameCubeMonsterPlusHook = monsterHook
+                        monsterHook.install(cl, sharedBridge)
+
+                        val vaaMemcHook = GameCubeVaaMemcHook(m) { ensureRemotePrefs() }
+                        gameCubeVaaMemcHook = vaaMemcHook
+                        vaaMemcHook.install(cl, sharedBridge)
+
+                        val touchRateHook = GameCubeTouchRateHook(m) { ensureRemotePrefs() }
+                        gameCubeTouchRateHook = touchRateHook
+                        touchRateHook.install(cl, sharedBridge)
+                    } finally {
+                        runCatching { sharedBridge?.close() }
+                    }
 
                     val fiHook = GameCubeFiCustomHook(m) { ensureRemotePrefs() }
                     gameCubeFiCustomHook = fiHook
@@ -1576,6 +1725,22 @@ class OriginHooksModule : XposedModule() {
                     val extGcHook = ExtinguishGameCubeHook(m) { ensureRemotePrefs() }
                     extinguishGameCubeHook = extGcHook
                     extGcHook.install(cl)
+                }
+            }
+            FeatureRegistry.PKG_VIVO_GAMEWATCH -> {
+                val cl = classLoader ?: return
+                runHookInstall(FeatureRegistry.FEATURE_GAMECUBE_UNLOCK) { m ->
+                    val gwHook = GameWatchMemcThermalHook(m) { ensureRemotePrefs() }
+                    gameWatchMemcThermalHook = gwHook
+                    gwHook.install(cl, appInfo)
+                }
+            }
+            FeatureRegistry.PKG_VIVO_CAMERA -> {
+                val cl = classLoader ?: return
+                runHookInstall(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK) { m ->
+                    val lbHook = LowBatteryUnlockHook(m) { ensureRemotePrefs() }
+                    lowBatteryUnlockHook = lbHook
+                    lbHook.installCamera(cl, appInfo)
                 }
             }
             FeatureRegistry.PKG_PACKAGE_INSTALLER -> {
@@ -1614,6 +1779,8 @@ class OriginHooksModule : XposedModule() {
         powerMenuHook?.install(pluginCl)
         centeredNotifClockHook?.installPlugin(pluginCl)
         freestyleControlCenterHook?.installPlugin(pluginCl)
+        lockscreenLiquidHook?.installSystemUiPlugin(pluginCl)
+        lowBatteryUnlockHook?.installSystemUiPlugin(pluginCl)
     }
 
     private fun applyMusicWidgetPluginHooks(pluginCl: ClassLoader, dexPath: String?) {

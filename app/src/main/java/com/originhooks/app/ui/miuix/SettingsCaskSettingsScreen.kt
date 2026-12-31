@@ -305,11 +305,13 @@ fun SettingsCaskSettingsScreen(
             contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding() + 8.dp,
                 bottom = innerPadding.calculateBottomPadding() + 28.dp,
+                start = 12.dp,
+                end = 12.dp,
             ),
         ) {
             // ---- Master Switch + Scope ----
             item {
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
                         title = strings.featSettingsCaskTitle,
                         summary = strings.featSettingsCaskDesc,
@@ -341,7 +343,7 @@ fun SettingsCaskSettingsScreen(
                         "Live Preview (Swipe Below)"
                     },
                 )
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -553,7 +555,7 @@ fun SettingsCaskSettingsScreen(
             item {
                 Spacer(modifier = Modifier.height(12.dp))
                 SmallTitle(text = if (isVi) "Kiểu hiệu ứng (14 kiểu)" else "Animation Style (14 Styles)")
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -601,7 +603,7 @@ fun SettingsCaskSettingsScreen(
             item {
                 Spacer(modifier = Modifier.height(12.dp))
                 SmallTitle(text = if (isVi) "Tinh chỉnh tốc độ & độ mạnh" else "Speed & Intensity")
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     CaskSliderRow(
                         title = if (isVi) "Thời lượng hiệu ứng" else "Animation Duration",
                         valueText = "$durationMs ms",
@@ -665,7 +667,7 @@ fun SettingsCaskSettingsScreen(
             item {
                 Spacer(modifier = Modifier.height(12.dp))
                 SmallTitle(text = if (isVi) "Đường cong chuyển động & Hướng vuốt" else "Motion Curve & Direction")
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -742,7 +744,7 @@ fun SettingsCaskSettingsScreen(
             item {
                 Spacer(modifier = Modifier.height(12.dp))
                 SmallTitle(text = if (isVi) "Phạm vi & Hành vi" else "Scope & Behavior")
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
                         title = if (isVi) "Kết hợp mờ dần (Fade-in)" else "Fade-in Opacity",
                         summary = if (isVi) "Mục mới hiện ra từ mờ sang rõ" else "Fade items smoothly while animating",
@@ -827,7 +829,7 @@ fun SettingsCaskSettingsScreen(
             item {
                 Spacer(modifier = Modifier.height(12.dp))
                 SmallTitle(text = if (isVi) "Ghi chú phạm vi LSPosed" else "LSPosed Scope Tip")
-                Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = if (isVi) {
                             "Bắt buộc tích «Cài đặt (com.android.settings)». Nếu muốn hiệu ứng chạy luôn ở các trang mở sang app riêng như Pin (com.iqoo.powersaving), Quyền (com.vivo.permissionmanager), Hiệu ứng động (com.vivo.nightpearl), Trợ năng (com.vivo.accessibility), iManager (com.iqoo.secure) thì tích thêm chúng trong LSPosed."
@@ -848,9 +850,7 @@ fun SettingsCaskSettingsScreen(
                     text = if (isVi) "Buộc dừng Cài đặt (com.android.settings)" else "Force Stop Settings",
                     onClick = { onForceStop(listOf(SettingsCaskConfig.PKG_SETTINGS)) },
                     colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }

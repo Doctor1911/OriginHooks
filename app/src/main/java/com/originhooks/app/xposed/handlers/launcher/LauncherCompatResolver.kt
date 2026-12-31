@@ -447,18 +447,20 @@ internal object LauncherCompatResolver {
         ) {
             return false
         }
-        // Track both 1x1 and multi-cell (2x2/2x1/1x2) OriginFolderIcons; LauncherIconSizeHook
-        // scales large folders down proportionally when userScale < 1f without inflating past 1f.
+        // Walk the FULL ancestor chain before returning true: open folders nest ItemIcon inside
+        // ShortcutAndWidgetContainer -> OriginFolderCellLayout/FolderCellLayout -> OriginFolder.
+        // Returning early on ShortcutAndWidgetContainer would misclassify open-folder icons as
+        // workspace icons and shrink their labels when home icon scale > 100%.
+        var sawWorkspaceContainer = false
         var parent: Any? = view.parent
-        for (i in 0 until 12) {
-            val v = parent as? View ?: return false
+        for (i in 0 until 14) {
+            val v = parent as? View ?: break
             val clsName = v.javaClass.name
-            // Exclude open folders (FolderCellLayout / OriginFolder / FolderPagedView),
-            // mini-icons inside folders, widget pickers, and app drawers.
             if (clsName.contains("Folder", ignoreCase = true) ||
                 clsName.contains("AllWidget", ignoreCase = true) ||
                 clsName.contains("AllApp", ignoreCase = true) ||
-                clsName.contains("Drawer", ignoreCase = true)
+                clsName.contains("Drawer", ignoreCase = true) ||
+                clsName.contains("Preview", ignoreCase = true)
             ) {
                 return false
             }
@@ -467,11 +469,56 @@ internal object LauncherCompatResolver {
                 clsName.contains("Workspace", ignoreCase = true) ||
                 clsName.contains("Hotseat", ignoreCase = true)
             ) {
-                return true
+                sawWorkspaceContainer = true
             }
             parent = v.parent
         }
-        return false
+        return sawWorkspaceContainer
+    }
+
+    /**
+     * Returns true for app icons (`ItemIcon` / `AppIcon` TextViews) inside an **open** folder
+     * (`OriginFolder` / `Folder`), strictly excluding closed-folder mini-preview icons
+     * (`OriginFolderIcon` / `ContainerForIconInFolder`), app drawer, and widget pickers.
+     */
+    fun isOpenFolderLauncherIcon(view: View): Boolean {
+        if (view !is android.widget.TextView) return false
+        if (!isLauncherIconView(view)) return false
+        val selfName = view.javaClass.name
+        if (selfName.contains("FolderIcon", ignoreCase = true) ||
+            selfName.contains("OriginFolderClick", ignoreCase = true) ||
+            selfName.contains("ContainerForIconInFolder", ignoreCase = true)
+        ) {
+            return false
+        }
+        var sawOpenFolder = false
+        var parent: Any? = view.parent
+        for (i in 0 until 14) {
+            val v = parent as? View ?: break
+            val clsName = v.javaClass.name
+            if (clsName.contains("FolderIcon", ignoreCase = true) ||
+                clsName.contains("ContainerForIconInFolder", ignoreCase = true) ||
+                clsName.contains("ContainerForPreviewInFolder", ignoreCase = true) ||
+                clsName.contains("FolderPreview", ignoreCase = true) ||
+                clsName.contains("AllWidget", ignoreCase = true) ||
+                clsName.contains("AllApp", ignoreCase = true) ||
+                clsName.contains("Drawer", ignoreCase = true) ||
+                clsName.contains("Preview", ignoreCase = true)
+            ) {
+                return false
+            }
+            if (clsName.contains("FolderCellLayout", ignoreCase = true) ||
+                clsName.contains("FolderPagedView", ignoreCase = true) ||
+                clsName.contains("OriginFolderContainer", ignoreCase = true) ||
+                clsName.contains("OriginFolderMain", ignoreCase = true) ||
+                clsName.endsWith(".OriginFolder") ||
+                clsName.endsWith(".Folder")
+            ) {
+                sawOpenFolder = true
+            }
+            parent = v.parent
+        }
+        return sawOpenFolder
     }
 
     fun isWorkspaceWidgetHostView(view: View): Boolean {
@@ -490,11 +537,13 @@ internal object LauncherCompatResolver {
             cls = cls.superclass
         }
         if (!matchedClass) return false
+        var sawWorkspaceContainer = false
         var parent: Any? = view.parent
-        for (i in 0 until 12) {
-            val v = parent as? View ?: return false
+        for (i in 0 until 14) {
+            val v = parent as? View ?: break
             val clsName = v.javaClass.name
-            if (clsName.contains("AllWidget", ignoreCase = true) ||
+            if (clsName.contains("Folder", ignoreCase = true) ||
+                clsName.contains("AllWidget", ignoreCase = true) ||
                 clsName.contains("Drawer", ignoreCase = true) ||
                 clsName.contains("Preview", ignoreCase = true) ||
                 clsName.contains("ContainerForIconInFolder", ignoreCase = true) ||
@@ -509,11 +558,11 @@ internal object LauncherCompatResolver {
                 clsName.contains("ShortcutAndWidget", ignoreCase = true) ||
                 clsName.contains("Workspace", ignoreCase = true)
             ) {
-                return true
+                sawWorkspaceContainer = true
             }
             parent = v.parent
         }
-        return false
+        return sawWorkspaceContainer
     }
 
     fun isLargeFolderView(view: View): Boolean {

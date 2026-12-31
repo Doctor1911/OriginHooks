@@ -72,7 +72,8 @@ internal enum class OriginScene {
     ExtinguishScreenOff, HideDeviceAdmins, HideRotationSuggestion, IslandAodMusic, IslandGlow, IslandLyricStrip,
     IslandSystemEvents, GenieAnim, CorePatch, InstallerLocker, VolteVowifi,
     MusicCoverFlip, CustomFingerprint, ElasticBouncer, LauncherIconSize, HideHomePill, IconPack, PixelHome,
-    CenteredNotifClock, MaterialNotifications, PopOutButtons, ControlCenter,
+    CenteredNotifClock, MaterialNotifications, PopOutButtons, ControlCenter, Ios26ControlCenter, LockscreenLiquid,
+    LowBatteryUnlock,
     Generic,
 }
 
@@ -156,7 +157,10 @@ internal fun originSceneFor(featureId: String): OriginScene? = when (featureId) 
     "material_notifications" -> OriginScene.MaterialNotifications
     "aosp_volume_bar" -> OriginScene.AospVolumePanel
     "pop_out_buttons" -> OriginScene.PopOutButtons
-    "freestyle_control_center", "ios26_control_center" -> OriginScene.ControlCenter
+    "freestyle_control_center" -> OriginScene.ControlCenter
+    "ios26_control_center" -> OriginScene.Ios26ControlCenter
+    "lockscreen_liquid_theme" -> OriginScene.LockscreenLiquid
+    "low_battery_unlock" -> OriginScene.LowBatteryUnlock
     else -> OriginScene.Generic
 }
 
@@ -920,6 +924,9 @@ private fun DrawScope.renderOriginScene(scene: OriginScene, t: Float, W: Float, 
         OriginScene.MaterialNotifications -> sceneOMaterialNotifications(t, W, H, tm, lang, clock)
         OriginScene.PopOutButtons -> sceneOPopOutButtons(t, W, H, tm, lang, clock)
         OriginScene.ControlCenter -> sceneOControlCenter(t, W, H, tm, lang, clock)
+        OriginScene.Ios26ControlCenter -> sceneOIos26ControlCenter(t, W, H, tm, lang, clock)
+        OriginScene.LockscreenLiquid -> sceneOLockscreenLiquid(t, W, H, tm, lang, clock)
+        OriginScene.LowBatteryUnlock -> sceneOLowBatteryUnlock(t, W, H, tm, lang, clock)
         OriginScene.Generic -> sceneOGeneric(t, W, H, tm, lang, clock)
     }
 }
@@ -1030,72 +1037,60 @@ private fun DrawScope.sceneOTouchDot(t: Float, W: Float, H: Float, tm: TextMeasu
 private fun DrawScope.sceneOScreenshotTouches(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
     oWallpaper(W, H)
     oStatusBar(tm, clock, t, notifSlots = listOf(AppSlot.Messages))
-    oHomeGrid(tm, t, W, H, dim = 0.12f)
-    oDock(tm, H)
+    oHomeGrid(tm, t, W, H, dim = 0.28f)
+    oDock(tm, H, iconAlpha = 0.7f)
 
-    // Capture flash + frame sweep.
-    val flash = pseg(t, 0.02f, 0.12f) * (1f - pseg(t, 0.12f, 0.24f))
-    if (flash > 0.01f) drawRect(Color.White.copy(alpha = 0.45f * flash), size = Size(W, H))
-    val sweep = pseg(t, 0.05f, 0.36f)
-    if (sweep > 0f && sweep < 1f) {
-        val y = 40f + (H - 80f) * easeInOut(sweep)
-        val cl = 60f
-        for ((cx, cy, dx, dy) in listOf(
-            CornerQuad(48f, 40f, 1f, 1f), CornerQuad(1212f, 40f, -1f, 1f),
-            CornerQuad(48f, H - 40f, 1f, -1f), CornerQuad(1212f, H - 40f, -1f, -1f),
-        )) {
-            drawLine(Color.White, Offset(cx, cy), Offset(cx + dx * cl, cy), 6f, StrokeCap.Round)
-            drawLine(Color.White, Offset(cx, cy), Offset(cx, cy + dy * cl), 6f, StrokeCap.Round)
-        }
-        drawLine(Color.White.copy(alpha = 0.75f), Offset(56f, y), Offset(1204f, y), 4f, StrokeCap.Round)
+    // Screen recording pill stops halfway through, yet the "Show taps" dot stays active.
+    val stopped = t >= 0.48f
+    val pillW = 356f
+    val pillX = 72f
+    val pillY = 148f
+    rrect(Color.Black.copy(alpha = 0.30f), pillX + 4f, pillY + 8f, pillW, 76f, 38f)
+    rrect(if (stopped) Color(0xFF23252C) else Color(0xFF2B181A), pillX, pillY, pillW, 76f, 38f, 0.96f)
+    rstroke(if (stopped) Color(0x28FFFFFF) else OC_RED.copy(alpha = 0.55f), pillX, pillY, pillW, 76f, 38f, 2f)
+    if (!stopped) {
+        val blink = 0.45f + 0.55f * pwave(t, 3f)
+        drawCircle(OC_RED.copy(alpha = blink), radius = 14f, center = Offset(pillX + 42f, pillY + 38f))
+        val secs = (t / 0.48f * 8f).roundToInt().coerceIn(0, 8)
+        txt(tm, "REC 00:0$secs", pillX + 74f, pillY + 21f, 30f, OC_TEXT, FontWeight.SemiBold)
+    } else {
+        rrect(OC_MUTED, pillX + 30f, pillY + 26f, 24f, 24f, 5f)
+        txt(tm, pv(lang, "Запись завершена", "Recording stopped", "Đã dừng quay", "录屏已结束"), pillX + 70f, pillY + 22f, 26f, OC_MUTED, FontWeight.Medium, maxWidth = pillW - 90f)
     }
 
-    // Captured touch pointer stays visible in the screenshot.
-    val dotX = 810f
-    val dotY = 462f
-    val dotA = pseg(t, 0.24f, 0.4f)
-    drawCircle(OC_TEAL.copy(alpha = 0.95f * dotA), radius = 21f, center = Offset(dotX, dotY))
-    drawCircle(Color.White, radius = 8f, center = Offset(dotX, dotY))
+    // Moving white touch indicator stays visible both during AND after screen recording stops.
+    val dotX = 630f + 220f * sin((t * 1.4f) * 2.0 * PI).toFloat()
+    val dotY = 330f + 56f * cos((t * 1.4f) * 2.0 * PI).toFloat()
+    drawCircle(Color.White.copy(alpha = 0.24f), radius = 44f, center = Offset(dotX, dotY))
+    drawCircle(Color.White.copy(alpha = 0.94f), radius = 24f, center = Offset(dotX, dotY))
+    rstroke(OC_TEAL, dotX - 30f, dotY - 30f, 60f, 60f, 30f, 3.5f, 0.85f)
 
-    // Screenshot thumbnail flying into the bottom-left corner.
-    val slide = easeOut(pseg(t, 0.36f, 0.62f))
-    if (slide > 0.01f) {
-        val tx = 44f
-        val ty = H - 176f + (1f - slide) * 120f
-        rrect(Color.Black.copy(alpha = 0.35f), tx + 4f, ty + 8f, 220f, 150f, 30f, slide)
-        rrect(Color(0xFF1C1C1E), tx - 5f, ty - 5f, 230f, 160f, 32f, slide)
-        oWallThumb(tx, ty, 220f, 150f, 27f)
-        // Mini icons inside the captured image.
-        for (i in 0 until 4) {
-            rrect(Color.White.copy(alpha = 0.85f), tx + 24f + i * 46f, ty + 28f, 30f, 30f, 9f, slide)
-        }
-        drawCircle(OC_TEAL.copy(alpha = slide), radius = 7f, center = Offset(tx + 158f, ty + 104f))
-        drawCircle(Color.White.copy(alpha = slide), radius = 2.6f, center = Offset(tx + 158f, ty + 104f))
-        // Share / edit / favorite toolbar pill.
-        val pillX = tx + 244f
-        val pillY = ty + 62f
-        rrect(Color(0xFF232326), pillX, pillY, 470f, 88f, 44f, 0.95f * slide)
-        for (i in 0 until 3) {
-            val icx = pillX + 76f + i * 158f
-            drawCircle(Color.White.copy(alpha = 0.10f * slide), radius = 30f, center = Offset(icx, pillY + 44f))
-            when (i) {
-                0 -> { // share
-                    drawLine(Color.White.copy(alpha = slide), Offset(icx - 10f, pillY + 48f), Offset(icx + 10f, pillY + 30f), 5f, StrokeCap.Round)
-                    drawLine(Color.White.copy(alpha = slide), Offset(icx + 10f, pillY + 30f), Offset(icx + 12f, pillY + 52f), 5f, StrokeCap.Round)
-                    rrect(Color.White.copy(alpha = 0.9f * slide), icx - 15f, pillY + 42f, 30f, 20f, 5f, slide)
-                }
-                1 -> { // edit
-                    drawLine(Color.White.copy(alpha = slide), Offset(icx - 13f, pillY + 52f), Offset(icx + 13f, pillY + 34f), 6f, StrokeCap.Round)
-                }
-                else -> { // delete
-                    drawLine(Color.White.copy(alpha = slide), Offset(icx - 12f, pillY + 34f), Offset(icx + 12f, pillY + 54f), 6f, StrokeCap.Round)
-                    drawLine(Color.White.copy(alpha = slide), Offset(icx + 12f, pillY + 34f), Offset(icx - 12f, pillY + 54f), 6f, StrokeCap.Round)
-                }
-            }
-        }
-    }
-    val chipA = pseg(t, 0.58f, 0.72f)
-    oPillChip(tm, pv(lang, "Скриншот сохранён", "Screenshot saved", "Đã lưu ảnh chụp", "截图已保存"), 630f, H - 44f, Color(0xFF232326), OC_GREEN, chipA * 0.95f, check = true)
+    // System setting row card showing "Show taps" remains ON after recording stops.
+    val cardY = H - 232f
+    rrect(Color.Black.copy(alpha = 0.28f), 74f, cardY + 8f, 1112f, 118f, 40f)
+    rrect(Color(0xFF1F2127), 70f, cardY, 1112f, 118f, 40f, 0.96f)
+    rstroke(OC_GREEN.copy(alpha = if (stopped) 0.55f else 0.20f), 70f, cardY, 1112f, 118f, 40f, 2.5f)
+    drawCircle(Color.White.copy(alpha = 0.92f), radius = 16f, center = Offset(132f, cardY + 59f))
+    drawCircle(OC_TEAL.copy(alpha = 0.35f), radius = 28f, center = Offset(132f, cardY + 59f))
+    txt(tm, pv(lang, "Отображать касания", "Show taps", "Hiển thị thao tác chạm", "显示点按操作"), 186f, cardY + 26f, 34f, OC_TEXT, FontWeight.SemiBold, maxWidth = 760f)
+    txt(
+        tm,
+        if (stopped) {
+            pv(lang, "Остаётся включённым после записи", "Stays enabled after recording", "Vẫn bật sau khi dừng quay", "录屏结束后保持开启")
+        } else {
+            pv(lang, "Активно во время записи экрана", "Active while screen recording", "Đang bật khi quay màn hình", "录屏期间保持开启")
+        },
+        186f,
+        cardY + 70f,
+        24f,
+        if (stopped) OC_GREEN else OC_MUTED,
+        FontWeight.Medium,
+        maxWidth = 760f,
+    )
+    oSwitch(1062f, cardY + 59f, true, 1f, tint = OC_GREEN)
+
+    val chipA = pseg(t, 0.52f, 0.68f)
+    oPillChip(tm, pv(lang, "Точка касания не сбрасывается", "Show taps preserved", "Không tự tắt dấu chấm chạm", "点按显示不被关闭"), 630f, H - 46f, Color(0xFF232326), OC_GREEN, chipA * 0.95f, check = true)
 }
 
 private fun DrawScope.sceneOFlagSecure(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
@@ -1272,72 +1267,98 @@ private fun DrawScope.sceneOOtaBlock(t: Float, W: Float, H: Float, tm: TextMeasu
 }
 
 private fun DrawScope.sceneOAiHistory(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
-    oWallpaper(W, H)
-    oStatusBar(tm, clock, t, notifSlots = listOf(AppSlot.Messages))
-    oHomeGrid(tm, t, W, H, dim = 0.42f)
+    oWallpaper(W, H, dim = 0.72f, topShade = 0.34f)
+    oStatusBar(tm, clock, t, notifSlots = emptyList(), islandAlpha = 0f)
 
-    val enter = easeOut(pseg(t, 0.04f, 0.22f))
-    val leave = easeInOut(pseg(t, 0.46f, 0.68f))
-    val title = pv(lang, "AI-помощник", "AI assistant", "Trợ lý AI", "AI 助手")
-    val body = pv(lang, "Сводка уведомлений готова", "Notification summary is ready", "Đã xong tóm tắt thông báo", "通知摘要已生成")
-    val y = 168f - (1f - enter) * 180f - leave * 210f
-    val a = enter * (1f - leave)
-    if (a > 0.01f) {
-        rrect(Color(0xFF28282C), 78f, y, 1104f, 196f, 54f, 0.96f * a)
-        rstroke(Color(0x22FFFFFF), 78f, y, 1104f, 196f, 54f, 2f, a)
-        oAiIcon(170f, y + 98f, 92f, a)
-        txt(tm, title, 244f, y + 38f, 37f, OC_TEXT, FontWeight.SemiBold, a, maxWidth = 760f)
-        txt(tm, body, 244f, y + 92f, 33f, Color(0xFFD1D1D6), FontWeight.Normal, a * 0.95f, maxWidth = 760f)
-        txt(tm, clock, 1130f, y + 44f, 27f, OC_MUTED, alpha = a)
+    // Notification Center header: clock on left, top-right AI button remapped to History / Settings / App.
+    txt(tm, clock, 68f, 114f, 64f, OC_TEXT, FontWeight.SemiBold, shadow = true)
+    txt(tm, pv(lang, "Центр уведомлений", "Notification Center", "Trung tâm thông báo", "通知中心"), 68f, 190f, 26f, OC_MUTED, FontWeight.Medium)
+
+    val morph = easeInOut(pseg(t, 0.22f, 0.44f))
+    val bx = 1134f
+    val by = 156f
+    val pulse = 0.5f + 0.5f * pwave(t, 2f)
+    drawCircle(OC_TEAL.copy(alpha = 0.22f * morph * pulse), radius = 64f, center = Offset(bx, by))
+    drawCircle(if (morph > 0.5f) Color(0xFF233245) else Color(0xFF2B2834), radius = 48f, center = Offset(bx, by))
+    drawCircle(if (morph > 0.5f) OC_TEAL else Color(0xFF9B7BFF), radius = 48f, center = Offset(bx, by), style = Stroke(3.5f))
+    if (morph < 0.5f) {
+        oAiIcon(bx, by, 54f, 1f - morph * 2f)
+    } else {
+        val hiA = (morph - 0.5f) * 2f
+        drawArc(OC_TEAL, -40f, 280f, false, Offset(bx - 21f, by - 21f), Size(42f, 42f), style = Stroke(5.5f, cap = StrokeCap.Round), alpha = hiA)
+        drawLine(OC_TEAL, Offset(bx, by), Offset(bx, by - 12f), 5f, StrokeCap.Round, alpha = hiA)
+        drawLine(OC_TEAL, Offset(bx, by), Offset(bx + 10f, by + 6f), 5f, StrokeCap.Round, alpha = hiA)
     }
-    val chipA = pseg(t, 0.64f, 0.78f)
-    oPillChip(tm, pv(lang, "Перемещено в историю", "Moved to history", "Đã chuyển vào lịch sử", "已移至历史记录"), 630f, H - 100f, Color(0xFF222226), OC_GREEN, chipA * 0.96f, check = true)
+
+    // Callout arrow showing the remapped top-right button action.
+    val open = easeOut(pseg(t, 0.48f, 0.68f))
+    val cardY = 256f + (1f - open) * 28f
+    rrect(Color.Black.copy(alpha = 0.28f), 68f, cardY + 8f, 1124f, 268f, 46f)
+    rrect(Color(0xFF1F2128), 64f, cardY, 1124f, 268f, 46f, 0.96f)
+    rstroke(if (open > 0.3f) OC_TEAL.copy(alpha = 0.45f) else Color(0x22FFFFFF), 64f, cardY, 1124f, 268f, 46f, 2f)
+    txt(
+        tm,
+        if (open > 0.3f) {
+            pv(lang, "История уведомлений", "Notification history", "Lịch sử thông báo", "通知历史记录")
+        } else {
+            pv(lang, "Уведомления", "Notifications", "Thông báo", "通知")
+        },
+        106f,
+        cardY + 26f,
+        32f,
+        if (open > 0.3f) OC_TEAL else OC_TEXT,
+        FontWeight.SemiBold,
+        maxWidth = 820f,
+    )
+    listOf(
+        Pair(AppSlot.Messages, pv(lang, "Новое сообщение · 2 мин назад", "New message · 2m ago", "Tin nhắn mới · 2 phút trước", "新消息 · 2分钟前")),
+        Pair(AppSlot.Settings, pv(lang, "Настройки / выбранное приложение", "Settings / custom app shortcut", "Cài đặt / ứng dụng tùy chọn", "设置 / 自定义应用快捷方式")),
+    ).forEachIndexed { idx, (slot, line) ->
+        val ry = cardY + 88f + idx * 82f
+        rrect(Color(0xFF2A2D36), 102f, ry, 1048f, 68f, 24f, 0.92f)
+        pIcon(tm, slot, 146f, ry + 34f, 44f)
+        txt(tm, line, 190f, ry + 18f, 27f, OC_TEXT, FontWeight.Medium, maxWidth = 900f)
+    }
+
+    val chipA = pseg(t, 0.56f, 0.72f)
+    oPillChip(tm, pv(lang, "Кнопка AI → История / Настройки / Приложение", "AI button → History / Settings / App", "Nút AI → Lịch sử / Cài đặt / Ứng dụng", "AI 按钮 → 通知历史 / 设置 / 应用"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, chipA * 0.96f, check = true)
 }
 
 private fun DrawScope.sceneOWifiFlow(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
-    val phase = (t * 2f) % 1f
-    val speed = when {
-        t < 0.33f -> "42,3 KB/s"
-        t < 0.66f -> "628 KB/s"
-        else -> "1,4 MB/s"
-    }
-    oWallpaper(W, H)
-    oStatusBar(tm, clock, t, speed = speed, notifSlots = emptyList())
-    oHomeGrid(tm, t, W, H, dim = 0.38f)
-    oDock(tm, H, iconAlpha = 0.55f)
+    // Notification Center bottom footer displaying Wi-Fi & Mobile data usage (Today / Month).
+    oWallpaper(W, H, dim = 0.74f, topShade = 0.34f)
+    oStatusBar(tm, clock, t, notifSlots = emptyList(), islandAlpha = 0f)
+    txt(tm, clock, 68f, 108f, 58f, OC_TEXT, FontWeight.SemiBold, shadow = true)
 
-    // Highlight the live speed area in the status bar.
+    // Two sample notifications inside the Notification Center.
+    listOf(
+        Pair(AppSlot.Messages, pv(lang, "Привет! Как дела?", "Hey! How are you?", "Chào bạn! Khỏe không?", "嗨！最近怎么样？")),
+        Pair(AppSlot.Weather, pv(lang, "Без осадков сегодня", "Clear sky today", "Trời quang hôm nay", "今天晴朗无雨")),
+    ).forEachIndexed { i, (slot, msg) ->
+        val ny = 192f + i * 114f
+        rrect(Color(0xFF23252C), 64f, ny, 1132f, 96f, 34f, 0.92f)
+        pIcon(tm, slot, 118f, ny + 48f, 54f)
+        txt(tm, OriginPreviewAssets.label(slot), 166f, ny + 18f, 28f, OC_TEXT, FontWeight.SemiBold, maxWidth = 700f)
+        txt(tm, msg, 166f, ny + 54f, 24f, OC_MUTED, FontWeight.Normal, maxWidth = 860f)
+    }
+
+    // Highlighted Notification Center footer showing Wi-Fi + 5G usage.
+    val showBoth = t >= 0.48f
+    val fy = H - 220f
     val glow = 0.55f + 0.45f * pwave(t, 2f)
-    rrect(OC_TEAL.copy(alpha = 0.12f * glow), 838f, 22f, 176f, 84f, 42f)
-    rstroke(OC_TEAL.copy(alpha = 0.75f), 838f, 22f, 176f, 84f, 42f, 4f, 0.55f + 0.35f * glow)
-
-    // Floating zoomed status-bar detail to make the feature readable.
-    val cw = 620f
-    val ch = 170f
-    val cx = 630f
-    val cy = 300f
-    rrect(Color.Black.copy(alpha = 0.25f), cx - cw / 2f, cy - ch / 2f + 10f, cw, ch, 48f)
-    rrect(Color(0xFF232326), cx - cw / 2f, cy - ch / 2f, cw, ch, 48f, 0.96f)
-    rstroke(Color(0x22FFFFFF), cx - cw / 2f, cy - ch / 2f, cw, ch, 48f, 2f)
-    // Three mini status elements: signal, speed, Wi-Fi.
-    oSignalBars(cx - 264f, cy + 28f, 56f, 46f, OC_TEXT)
-    rrect(OC_TEAL.copy(alpha = 0.16f), cx - 142f, cy - 52f, 296f, 104f, 30f)
-    txtC(tm, speed, cx + 6f, cy - 34f, 44f, OC_TEAL, FontWeight.SemiBold, maxWidth = 270f)
-    // Up / down arrows.
-    val dir = if (phase < 0.5f) 1f else -1f
-    val ax = cx - 114f
-    val ay = cy + 6f * dir
-    drawLine(OC_TEAL, Offset(ax, ay - 18f * dir), Offset(ax, ay + 18f * dir), 6f, StrokeCap.Round)
-    drawLine(OC_TEAL, Offset(ax - 11f, ay + 6f * dir), Offset(ax, ay + 19f * dir), 6f, StrokeCap.Round)
-    drawLine(OC_TEAL, Offset(ax + 11f, ay + 6f * dir), Offset(ax, ay + 19f * dir), 6f, StrokeCap.Round)
-    oWifiArc(cx + 250f, cy + 24f, 38f, OC_TEXT)
-    txtC(tm, "4G", cx + 170f, cy - 22f, 38f, OC_TEXT, FontWeight.SemiBold)
-    // Dynamic speed scale bars under the card.
-    for (i in 0 until 14) {
-        val on = i < (phase * 14f).roundToInt().coerceIn(1, 14)
-        val bh = 14f + i * 3.4f
-        rrect(if (on) OC_TEAL else Color(0xFF3A3A3C), cx - 182f + i * 27f, cy + ch / 2f + 58f - bh, 14f, bh, 7f, if (on) 0.95f else 0.8f)
+    rrect(Color.Black.copy(alpha = 0.28f), 68f, fy + 8f, 1124f, 112f, 38f)
+    rrect(Color(0xFF1D2430), 64f, fy, 1124f, 112f, 38f, 0.98f)
+    rstroke(OC_TEAL.copy(alpha = 0.45f + 0.35f * glow), 64f, fy, 1124f, 112f, 38f, 3f)
+    oWifiArc(124f, fy + 68f, 30f, OC_TEAL)
+    val usageLine = if (!showBoth) {
+        pv(lang, "Wi-Fi сегодня: 1,42 ГБ · Месяц: 38,6 ГБ", "Wi-Fi today: 1.42 GB · Month: 38.6 GB", "Wi-Fi hôm nay: 1,42 GB · Tháng này: 38,6 GB", "今日 Wi-Fi：1.42 GB · 本月：38.6 GB")
+    } else {
+        pv(lang, "Wi-Fi: 1,42 ГБ  |  5G: 486 МБ", "Wi-Fi: 1.42 GB  |  5G: 486 MB", "Wi-Fi: 1,42 GB  |  5G: 486 MB", "Wi-Fi：1.42 GB  |  5G：486 MB")
     }
+    txt(tm, usageLine, 178f, fy + 24f, 31f, OC_TEXT, FontWeight.SemiBold, maxWidth = 960f)
+    txt(tm, pv(lang, "Нижняя панель Центра уведомлений", "Notification Center bottom footer", "Khu vực dưới cùng Trung tâm thông báo", "通知中心底部区域"), 178f, fy + 66f, 23f, OC_TEAL, FontWeight.Medium, maxWidth = 960f)
+
+    oPillChip(tm, pv(lang, "Трафик Wi-Fi в Центре уведомлений", "Wi-Fi usage in Notification Center", "Dung lượng Wi-Fi ở Trung tâm thông báo", "通知中心显示 Wi-Fi 流量"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, 0.95f, check = true)
 }
 
 private fun DrawScope.sceneODevNotif(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
@@ -1597,32 +1618,37 @@ private fun DrawScope.sceneOLauncherUnlock(t: Float, W: Float, H: Float, tm: Tex
 }
 
 private fun DrawScope.sceneODomesticPrompts(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
-    oWallpaper(W, H)
-    oStatusBar(tm, clock, t, notifSlots = listOf(AppSlot.Messages))
-    oHomeGrid(tm, t, W, H, dim = 0.42f)
-    oDock(tm, H, iconAlpha = 0.7f)
+    oWallpaper(W, H, dim = 0.55f)
+    oStatusBar(tm, clock, t, notifSlots = emptyList())
+    oHomeGrid(tm, t, W, H, dim = 0.34f, startY = 390f, rowStep = 122f, iconSize = 86f, showLabels = false)
 
-    val enter = easeOut(pseg(t, 0.04f, 0.22f))
-    val kill = easeInOut(pseg(t, 0.42f, 0.6f))
-    val y = 168f - (1f - enter) * 170f - kill * 190f
-    val a = pseg(t, 0.04f, 0.16f) * (1f - pseg(t, 0.44f, 0.6f))
-    if (a > 0.01f) {
-        oHeadsUp(
-            tm, t, AppSlot.Store, pv(lang, "Скидки недели", "Weekly deals", "Ưu đãi tuần này", "每周优惠"),
-            pv(lang, "Только сегодня −50% на всё!", "Today only −50% off everything!", "Chỉ hôm nay giảm 50% toàn bộ!", "仅限今天全场 5 折！"),
-            clock, y = y, alpha = a, accent = OC_ORANGE,
-        )
-    }
-    val chipA = pseg(t, 0.56f, 0.72f)
-    if (chipA > 0.01f) {
-        val r = 86f
-        val cx = 630f
-        val cy = H * 0.5f
-        drawCircle(OC_RED.copy(alpha = 0.14f * chipA), radius = r * 1.35f, center = Offset(cx, cy))
-        drawCircle(Color(0xFF2A1B1C), radius = r * chipA, center = Offset(cx, cy))
-        oCross(cx, cy, 62f * chipA, OC_RED, stroke = 12f * chipA, alpha = chipA)
-    }
-    oPillChip(tm, pv(lang, "Рекламный баннер заблокирован", "Promo banner blocked", "Đã chặn banner quảng cáo", "广告横幅已拦截"), 630f, H - 64f, Color(0xFF222226), OC_GREEN, pseg(t, 0.64f, 0.8f) * 0.96f, check = true)
+    val switched = easeInOut(pseg(t, 0.38f, 0.56f))
+    // Left card: V-Appstore CN redirect blocked.
+    val cardY = 166f
+    rrect(Color(0xFF241B1E), 60f, cardY, 520f, 290f, 44f, 0.96f)
+    rstroke(OC_RED.copy(alpha = 0.45f), 60f, cardY, 520f, 290f, 44f, 2.5f)
+    pIcon(tm, AppSlot.Store, 134f, cardY + 74f, 68f, 0.65f)
+    txt(tm, "V-Appstore (CN)", 192f, cardY + 46f, 32f, OC_TEXT, FontWeight.SemiBold, 0.7f, maxWidth = 360f)
+    txt(tm, pv(lang, "Перенаправление", "Store redirect", "Chuyển hướng CN", "跳转应用商店"), 192f, cardY + 90f, 24f, OC_RED, FontWeight.Medium, maxWidth = 360f)
+    drawCircle(OC_RED.copy(alpha = 0.18f), radius = 44f, center = Offset(320f, cardY + 206f))
+    oCross(320f, cardY + 206f, 38f, OC_RED, stroke = 8f)
+
+    // Arrow from blocked V-Appstore to Google Play.
+    val arrowA = 0.4f + 0.6f * switched
+    drawLine(OC_GREEN.copy(alpha = arrowA), Offset(594f, cardY + 145f), Offset(666f, cardY + 145f), 7f, StrokeCap.Round)
+    drawLine(OC_GREEN.copy(alpha = arrowA), Offset(646f, cardY + 125f), Offset(666f, cardY + 145f), 7f, StrokeCap.Round)
+    drawLine(OC_GREEN.copy(alpha = arrowA), Offset(646f, cardY + 165f), Offset(666f, cardY + 145f), 7f, StrokeCap.Round)
+
+    // Right card: Google Play opens directly without CN install verification prompt.
+    rrect(Color(0xFF1A2622), 680f, cardY, 520f, 290f, 44f, 0.96f)
+    rstroke(OC_GREEN.copy(alpha = 0.35f + 0.5f * switched), 680f, cardY, 520f, 290f, 44f, 3f)
+    pIcon(tm, AppSlot.Gms, 754f, cardY + 74f, 68f)
+    txt(tm, "Google Play", 812f, cardY + 46f, 34f, OC_TEXT, FontWeight.Bold, maxWidth = 360f)
+    txt(tm, pv(lang, "Прямое открытие", "Opens directly", "Mở trực tiếp", "直接打开"), 812f, cardY + 90f, 24f, OC_GREEN, FontWeight.Medium, maxWidth = 360f)
+    rrect(OC_GREEN.copy(alpha = 0.22f + 0.2f * switched), 744f, cardY + 174f, 392f, 68f, 34f)
+    txtC(tm, pv(lang, "Установить", "Install", "Cài đặt", "安装"), 940f, cardY + 190f, 30f, OC_GREEN, FontWeight.Bold)
+
+    oPillChip(tm, pv(lang, "Без V-Appstore и CN-запросов", "No V-Appstore redirects or CN prompts", "Chặn V-Appstore & cảnh báo CN", "拦截应用商店跳转与弹窗"), 630f, H - 52f, Color(0xFF222226), OC_GREEN, pseg(t, 0.45f, 0.62f) * 0.96f, check = true)
 }
 
 private fun DrawScope.sceneOCallBanner(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
@@ -1639,9 +1665,10 @@ private fun DrawScope.sceneOCallBanner(t: Float, W: Float, H: Float, tm: TextMea
     rrect(Color(0xFF28282C), 62f, y, 1136f, 190f, 66f, 0.96f * a)
     rstroke(Color(0x1FFFFFFF), 62f, y, 1136f, 190f, 66f, 2f, a)
     // Caller avatar.
-    drawCircle(Brush.linearGradient(listOf(Color(0xFF5B8CFF), Color(0xFF9B5BFF)), start = Offset(100f, y + 46f), end = Offset(196f, y + 142f)), radius = 50f, center = Offset(148f, y + 95f), alpha = a)
-    txtC(tm, "А", 148f, y + 62f, 48f, Color.White, FontWeight.SemiBold, a)
     val caller = pv(lang, "Алексей", "Alex", "Minh", "联系人")
+    val initial = caller.firstOrNull()?.uppercase() ?: "M"
+    drawCircle(Brush.linearGradient(listOf(Color(0xFF5B8CFF), Color(0xFF9B5BFF)), start = Offset(100f, y + 46f), end = Offset(196f, y + 142f)), radius = 50f, center = Offset(148f, y + 95f), alpha = a)
+    txtC(tm, initial, 148f, y + 62f, 48f, Color.White, FontWeight.SemiBold, a)
     txt(tm, caller, 226f, y + 42f, 38f, OC_TEXT, FontWeight.SemiBold, a, maxWidth = 420f)
     txt(tm, pv(lang, "Входящий вызов", "Incoming call", "Cuộc gọi đến", "来电"), 226f, y + 96f, 31f, Color(0xFFD1D1D6), alpha = a)
     // Answer / decline round buttons.
@@ -1806,45 +1833,42 @@ private fun DrawScope.sceneOFreeform(t: Float, W: Float, H: Float, tm: TextMeasu
 }
 
 private fun DrawScope.sceneOPrivacy(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
-    oWallpaper(W, H)
+    oWallpaper(W, H, dim = 0.62f)
     oStatusBar(tm, clock, t, notifSlots = emptyList(), islandAlpha = 0f)
-    oHomeGrid(tm, t, W, H, dim = 0.45f)
 
-    val off = easeInOut(pseg(t, 0.30f, 0.52f))
-    // Green privacy indicator in the status bar turns off with camera access.
-    val indA = 1f - off
-    if (indA > 0.01f) {
-        rrect(OC_GREEN.copy(alpha = 0.95f * indA), 1000f, 48f, 26f, 30f, 13f, indA)
-        drawCircle(OC_GREEN.copy(alpha = 0.35f * indA), radius = 30f + 10f * pwave(t, 2f), center = Offset(1013f, 63f))
+    val off = easeInOut(pseg(t, 0.28f, 0.52f))
+    val py = 122f
+    rrect(Color.Black.copy(alpha = 0.25f), 50f, py + 10f, 1160f, 434f, 52f)
+    rrect(Color(0xFF1C1C1E), 50f, py, 1160f, 434f, 52f, 0.98f)
+    rstroke(Color(0x1FFFFFFF), 50f, py, 1160f, 434f, 52f, 2f)
+    txt(tm, pv(lang, "Телеметрия Vivo (CN)", "Vivo Telemetry Services", "Dịch vụ thu thập dữ liệu Vivo", "vivo 后台遥测服务"), 96f, py + 36f, 38f, OC_TEXT, FontWeight.Bold, maxWidth = 960f)
+    drawRect(OC_LINE, Offset(96f, py + 98f), Size(1068f, 2f))
+
+    val rows = listOf(
+        Triple("VCode Analytics", pv(lang, "Сбор статистики использования", "Usage telemetry uploader", "Gửi dữ liệu sử dụng ngầm", "后台使用数据上报"), 0),
+        Triple("BBK LogSystem", pv(lang, "Фоновые отчёты диагностики", "Background diagnostic logs", "Nhật ký chẩn đoán chạy ngầm", "后台诊断日志服务"), 1),
+        Triple("DataCollect", pv(lang, "Облачная аналитика", "Cloud analytics daemon", "Thu thập dữ liệu đám mây", "云端数据收集服务"), 2),
+    )
+    rows.forEachIndexed { idx, (name, sub, _) ->
+        val ry = py + 124f + idx * 96f
+        val rowOff = easeInOut(pseg(t, 0.22f + idx * 0.08f, 0.44f + idx * 0.08f))
+        drawCircle(if (rowOff > 0.5f) OC_GREEN.copy(alpha = 0.16f) else OC_ORANGE.copy(alpha = 0.16f), radius = 32f, center = Offset(128f, ry + 34f))
+        drawCircle(if (rowOff > 0.5f) OC_GREEN else OC_ORANGE, radius = 12f, center = Offset(128f, ry + 34f))
+        txt(tm, name, 184f, ry + 6f, 32f, OC_TEXT, FontWeight.SemiBold, maxWidth = 720f)
+        txt(
+            tm,
+            if (rowOff > 0.5f) pv(lang, "Отключено · меньше нагрузки", "Disabled · cooler & lighter", "Đã tắt · máy nhẹ & mát hơn", "已停用 · 更省电更流畅") else sub,
+            184f,
+            ry + 46f,
+            23f,
+            if (rowOff > 0.5f) OC_GREEN else OC_MUTED,
+            maxWidth = 740f,
+        )
+        oSwitch(1066f, ry + 34f, rowOff < 0.5f, 1f - rowOff, tint = OC_ORANGE)
     }
 
-    val py = 132f
-    rrect(Color.Black.copy(alpha = 0.25f), 50f, py + 10f, 1160f, 400f, 56f)
-    rrect(Color(0xFF1C1C1E), 50f, py, 1160f, 400f, 56f, 0.98f)
-    rstroke(Color(0x1FFFFFFF), 50f, py, 1160f, 400f, 56f, 2f)
-    pIcon(tm, AppSlot.Camera, 132f, py + 78f, 76f)
-    txt(tm, OriginPreviewAssets.label(AppSlot.Camera), 190f, py + 44f, 42f, OC_TEXT, FontWeight.SemiBold, maxWidth = 700f)
-    txt(tm, pv(lang, "Управление доступом", "Access control", "Kiểm soát quyền truy cập", "访问控制"), 190f, py + 98f, 28f, OC_MUTED, maxWidth = 700f)
-    drawRect(OC_LINE, Offset(188f, py + 148f), Size(972f, 2f))
-
-    // Camera row.
-    drawCircle(OC_ORANGE.copy(alpha = 0.18f), radius = 38f, center = Offset(132f, py + 214f))
-    rrect(OC_ORANGE, 110f, py + 202f, 44f, 32f, 8f)
-    drawCircle(OC_ORANGE, radius = 8f, center = Offset(132f, py + 218f), style = Stroke(4f))
-    txt(tm, pv(lang, "Доступ к камере", "Camera access", "Quyền truy cập camera", "相机权限"), 198f, py + 186f, 36f, OC_TEXT, FontWeight.Medium, maxWidth = 720f)
-    txt(tm, if (off > 0.5f) pv(lang, "Запрещено", "Blocked", "Đã chặn", "已禁止") else pv(lang, "Разрешено", "Allowed", "Đã cho phép", "已允许"), 198f, py + 234f, 27f, if (off > 0.5f) OC_RED else OC_MUTED, maxWidth = 700f)
-    oSwitch(1060f, py + 214f, off < 0.5f, 1f - off, tint = OC_GREEN)
-
-    // Microphone row.
-    drawCircle(OC_TEAL.copy(alpha = 0.18f), radius = 38f, center = Offset(132f, py + 318f))
-    rrect(OC_TEAL, 122f, py + 300f, 20f, 28f, 10f)
-    drawArc(OC_TEAL, 0f, 180f, false, Offset(112f, py + 314f), Size(40f, 34f), style = Stroke(4f))
-    txt(tm, pv(lang, "Доступ к микрофону", "Microphone access", "Quyền truy cập mic", "麦克风权限"), 198f, py + 290f, 36f, OC_TEXT, FontWeight.Medium, maxWidth = 700f)
-    txt(tm, pv(lang, "Разрешено", "Allowed", "Đã cho phép", "已允许"), 198f, py + 338f, 27f, OC_MUTED, maxWidth = 700f)
-    oSwitch(1060f, py + 318f, true, 1f, tint = OC_GREEN)
-
-    val chipA = pseg(t, 0.54f, 0.7f)
-    oPillChip(tm, pv(lang, "Доступ к камере отозван", "Camera access revoked", "Đã thu hồi quyền camera", "已撤销相机权限"), 630f, H - 50f, Color(0xFF222226), OC_GREEN, chipA * 0.96f, check = true)
+    val chipA = pseg(t, 0.56f, 0.72f)
+    oPillChip(tm, pv(lang, "Службы телеметрии отключены", "Telemetry services disabled", "Đã tắt dịch vụ thu thập dữ liệu", "后台遥测服务已关闭"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, chipA * 0.96f, check = true)
 }
 
 private fun DrawScope.sceneOPerAppHeadsup(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
@@ -1894,23 +1918,23 @@ private fun DrawScope.oFingerprint(cx: Float, cy: Float, r: Float, color: Color,
 private fun DrawScope.sceneOStrongAuth(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
     oWallpaper(W, H, dim = 0.34f, topShade = 0.3f)
     oStatusBar(tm, "", t, notifSlots = emptyList(), islandAlpha = 0f)
-    oLockClock(tm, clock, lang, y = 110f, size = 150f)
+    oLockClock(tm, clock, lang, y = 104f, size = 148f)
 
-    val secs = 60 - (45f * easeInOut(t)).roundToInt()
-    val cy = 410f
-    val cx = 630f
-    rrect(Color.Black.copy(alpha = 0.20f), 196f, cy - 66f + 8f, 868f, 132f, 66f)
-    rrect(Color(0xFF232326), 196f, cy - 66f, 868f, 132f, 66f, 0.95f)
-    rstroke(Color(0x22FFFFFF), 196f, cy - 66f, 868f, 132f, 66f, 2f)
-    // Biometric icon with progress ring.
-    drawCircle(OC_BLUE.copy(alpha = 0.18f), radius = 42f, center = Offset(288f, cy))
-    oFingerprint(288f, cy, 34f, OC_TEAL, 0.85f + 0.15f * pwave(t, 2f))
-    drawArc(OC_BLUE, -90f, 360f * (secs / 60f), false, Offset(288f - 50f, cy - 50f), Size(100f, 100f), style = Stroke(6f, cap = StrokeCap.Round))
-    txt(tm, pv(lang, "Вход по отпечатку", "Fingerprint unlock", "Mở khóa vân tay", "指纹解锁"), 362f, cy - 46f, 36f, OC_TEXT, FontWeight.SemiBold, maxWidth = 500f)
-    txt(tm, pv(lang, "Ожидание биометрии", "Waiting for biometrics", "Đang chờ sinh trắc học", "等待生物识别"), 362f, cy + 4f, 27f, OC_MUTED, maxWidth = 500f)
-    rrect(OC_BLUE.copy(alpha = 0.18f), 944f, cy - 34f, 96f, 68f, 34f)
-    txtC(tm, "$secs с", 992f, cy - 22f, 32f, OC_TEAL, FontWeight.SemiBold)
-    oPillChip(tm, pv(lang, "Таймаут продлён", "Timeout extended", "Đã gia hạn thời gian chờ", "超时已延长"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, pseg(t, 0.5f, 0.66f) * 0.95f, check = true)
+    val extend = easeInOut(pseg(t, 0.24f, 0.58f))
+    val days = (3 + 27 * extend).roundToInt()
+    val cy = 412f
+    rrect(Color.Black.copy(alpha = 0.20f), 146f, cy - 68f + 8f, 968f, 136f, 68f)
+    rrect(Color(0xFF232326), 146f, cy - 68f, 968f, 136f, 68f, 0.96f)
+    rstroke(OC_TEAL.copy(alpha = 0.25f + 0.45f * extend), 146f, cy - 68f, 968f, 136f, 68f, 2.5f)
+    drawCircle(OC_BLUE.copy(alpha = 0.18f), radius = 44f, center = Offset(238f, cy))
+    oFingerprint(238f, cy, 34f, OC_TEAL, 0.85f + 0.15f * pwave(t, 2f))
+    drawArc(OC_TEAL, -90f, 360f * (0.12f + 0.88f * extend), false, Offset(238f - 50f, cy - 50f), Size(100f, 100f), style = Stroke(6f, cap = StrokeCap.Round))
+    txt(tm, pv(lang, "Лимит пароля (72 ч)", "StrongAuth PIN cycle", "Chu kỳ nhập lại PIN (3 ngày)", "密码重验周期 (72小时)"), 312f, cy - 44f, 34f, OC_TEXT, FontWeight.SemiBold, maxWidth = 540f)
+    txt(tm, pv(lang, "Отпечаток работает дольше", "Fingerprint stays active longer", "Dùng vân tay không bị hỏi PIN", "更长时间免重输锁屏密码"), 312f, cy + 4f, 25f, OC_MUTED, maxWidth = 540f)
+    val badgeText = pv(lang, "$days дн.", "${days}d", "$days ngày", "${days}天")
+    rrect(OC_TEAL.copy(alpha = 0.18f), 896f, cy - 34f, 184f, 68f, 34f)
+    txtC(tm, badgeText, 988f, cy - 20f, 30f, OC_TEAL, FontWeight.Bold)
+    oPillChip(tm, pv(lang, "3 дня → 30 дней (1–365 дн.)", "3 days → 30 days (1–365d)", "3 ngày → 30 ngày (1–365 ngày)", "3 天 → 30 天（1–365天）"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, pseg(t, 0.5f, 0.66f) * 0.95f, check = true)
 }
 
 private fun DrawScope.oAppCardPreview(tm: TextMeasurer, slot: AppSlot, x: Float, y: Float, w: Float, h: Float, alpha: Float) {
@@ -2175,38 +2199,40 @@ private fun DrawScope.sceneOLockNotif(t: Float, W: Float, H: Float, tm: TextMeas
 }
 
 private fun DrawScope.sceneOStatusBar(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
-    val speed = if ((t * 3f) % 1f < 0.5f) "42,3 KB/s" else "1,2 MB/s"
-    oWallpaper(W, H)
-    oStatusBar(tm, clock, t, speed = speed, battery = 76, charging = true, notifSlots = listOf(AppSlot.Messages, AppSlot.Store), ringBattery = true)
-    oHomeGrid(tm, t, W, H, dim = 0.42f)
-    oDock(tm, H, iconAlpha = 0.7f)
+    oWallpaper(W, H, dim = 0.36f)
+    oHomeGrid(tm, t, W, H, dim = 0.44f, startY = 390f, rowStep = 122f, iconSize = 86f)
+    oDock(tm, H, iconAlpha = 0.65f)
 
-    // Custom ring battery highlighted.
-    val glow = 0.5f + 0.5f * pwave(t, 2f)
-    drawCircle(OC_GREEN.copy(alpha = 0.10f + 0.10f * glow), radius = 58f, center = Offset(1122f, 64f))
-    drawCircle(OC_GREEN.copy(alpha = 0.5f + 0.3f * glow), radius = 42f, center = Offset(1122f, 64f), style = Stroke(4f))
+    // Expanded 2-line status bar preview matching OriginHooks CustomStatusBarHook.
+    val sec = (((t * 6f).toInt() + 10) % 60).toString().padStart(2, '0')
+    val fullTime = "$clock:$sec"
+    // Top real-scale status bar strip.
+    txt(tm, fullTime, 48f, 22f, 34f, OC_TEXT, FontWeight.SemiBold)
+    txt(tm, pv(lang, "29/12 · Пн", "29/12 · Mon", "29/12 · 21/11", "12/29 · 农历廿一"), 48f, 62f, 24f, Color(0xFFFF6B6B), FontWeight.SemiBold)
+    rrect(Color(0xFF050505), 510f, 28f, 240f, 54f, 27f)
+    oWifiArc(974f, 52f, 22f, OC_TEXT)
+    txtR(tm, "85.01%", 1212f, 22f, 32f, OC_TEXT, FontWeight.SemiBold)
+    txtR(tm, "28.5°C -210mA 120FPS", 1212f, 62f, 22f, OC_GREEN, FontWeight.SemiBold)
 
-    // Magnified callout of the customised cluster.
-    val cw = 900f
-    val ch = 176f
+    // Magnified 2-line status bar callout card.
+    val glow = 0.5f + 0.5f * pwave(t, 1.8f)
+    val cw = 1120f
+    val ch = 204f
     val cx = 630f
-    val cy = 320f
-    rrect(Color.Black.copy(alpha = 0.25f), cx - cw / 2f, cy - ch / 2f + 10f, cw, ch, 52f)
-    rrect(Color(0xFF232326), cx - cw / 2f, cy - ch / 2f, cw, ch, 52f, 0.96f)
-    rstroke(Color(0x22FFFFFF), cx - cw / 2f, cy - ch / 2f, cw, ch, 52f, 2f)
-    // custom ring battery, large
-    val bxc = cx - 316f
-    val byc = cy
-    drawCircle(OC_TEXT.copy(alpha = 0.2f), radius = 46f, center = Offset(bxc, byc), style = Stroke(13f))
-    drawArc(OC_GREEN, -90f, 360f * 0.76f, false, Offset(bxc - 46f, byc - 46f), Size(92f, 92f), style = Stroke(13f, cap = StrokeCap.Round))
-    txtC(tm, "76", bxc, byc - 28f, 42f, OC_TEXT, FontWeight.Bold)
-    oBolt(bxc + 78f, byc, 30f, OC_YELLOW)
-    // time + speed + signal + wifi
-    txt(tm, clock, cx - 178f, cy - 32f, 58f, OC_TEXT, FontWeight.SemiBold)
-    txt(tm, speed, cx + 40f, cy - 36f, 40f, OC_TEAL, FontWeight.SemiBold, maxWidth = 190f)
-    oWifiArc(cx + 318f, byc + 4f, 40f, OC_TEXT)
-    oSignalBars(cx + 170f, byc + 28f, 52f, 44f, OC_TEXT)
-    oPillChip(tm, pv(lang, "Кастомизированная строка состояния", "Custom status bar", "Thanh trạng thái tùy chỉnh", "自定义状态栏"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, pseg(t, 0.42f, 0.6f) * 0.95f, check = true)
+    val cy = 286f
+    rrect(Color.Black.copy(alpha = 0.28f), cx - cw / 2f + 4f, cy - ch / 2f + 10f, cw, ch, 48f)
+    rrect(Color(0xFF1E2027), cx - cw / 2f, cy - ch / 2f, cw, ch, 48f, 0.97f)
+    rstroke(OC_TEAL.copy(alpha = 0.35f + 0.35f * glow), cx - cw / 2f, cy - ch / 2f, cw, ch, 48f, 2.5f)
+    // Left 2-line cluster (Clock+Seconds + Date / Lunar / Custom text).
+    txt(tm, fullTime, cx - cw / 2f + 44f, cy - 72f, 54f, OC_TEXT, FontWeight.Bold)
+    txt(tm, pv(lang, "29/12 · Пн · Имя", "29/12 · Mon · Label", "29/12 · 21/11 ÂL", "12/29 · 农历 · 自定义"), cx - cw / 2f + 44f, cy + 6f, 32f, Color(0xFFFF6B6B), FontWeight.SemiBold, maxWidth = 480f)
+    // Right 2-line cluster (Battery + Temp / Current / FPS).
+    oWifiArc(cx + 212f, cy - 28f, 30f, OC_TEXT)
+    oSignalBars(cx + 124f, cy - 20f, 44f, 36f, OC_TEXT)
+    txtR(tm, "85.01%", cx + cw / 2f - 44f, cy - 68f, 48f, OC_TEXT, FontWeight.Bold)
+    txtR(tm, "28.5°C -210mA 120FPS", cx + cw / 2f - 44f, cy + 10f, 30f, OC_GREEN, FontWeight.SemiBold)
+
+    oPillChip(tm, pv(lang, "2-строчная строка состояния", "2-line expanded status bar", "Thanh trạng thái 2 dòng mở rộng", "双行扩展状态栏"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, pseg(t, 0.35f, 0.55f) * 0.96f, check = true)
 }
 
 private fun DrawScope.sceneOFlashNotif(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
@@ -2260,7 +2286,7 @@ private fun DrawScope.sceneOInstaller(t: Float, W: Float, H: Float, tm: TextMeas
     rrect(Color.White.copy(alpha = 0.95f * enter), ix + 28f, iy + 34f, 48f, 13f, 6.5f)
     rrect(Color.White.copy(alpha = 0.75f * enter), ix + 28f, iy + 56f, 34f, 11f, 5.5f)
     txtC(tm, pv(lang, "Приложение.apk", "App.apk", "Ứng dụng.apk", "应用.apk"), 630f, top + 160f, 38f, OC_TEXT, FontWeight.Bold, enter, maxWidth = 1000f)
-    txtC(tm, "v1.0.0 · 42,6 МБ", 630f, top + 212f, 26f, OC_MUTED, alpha = enter)
+    txtC(tm, pv(lang, "v1.0.0 · 42,6 МБ", "v1.0.0 · 42.6 MB", "v1.0.0 · 42,6 MB", "v1.0.0 · 42.6 MB"), 630f, top + 212f, 26f, OC_MUTED, alpha = enter)
 
     val prog = easeInOut(pseg(t, 0.26f, 0.64f))
     val done = prog >= 0.999f
@@ -2475,42 +2501,51 @@ private fun DrawScope.sceneOSafeVolume(t: Float, W: Float, H: Float, tm: TextMea
     oHomeGrid(tm, t, W, H, dim = 0.55f)
     oDock(tm, H, iconAlpha = 0.6f)
 
-    val lvl = 0.55f + 0.65f * easeInOut(pseg(t, 0.12f, 0.62f))
+    // Headphone volume glides smoothly past the 70% safe-media threshold to 100% without a warning dialog.
+    val lvl = 0.48f + 0.52f * easeInOut(pseg(t, 0.12f, 0.66f))
     val px = 950f
-    val py = 150f
-    val pw = 260f
-    val ph = (H - 250f).coerceAtLeast(300f)
-    rrect(Color.Black.copy(alpha = 0.3f), px + 6f, py + 12f, pw, ph, 76f)
-    rrect(Color(0xFF232326), px, py, pw, ph, 76f, 0.97f)
-    rstroke(Color(0x22FFFFFF), px, py, pw, ph, 76f, 2f)
-    // Music note icon at top.
+    val py = 148f
+    val pw = 250f
+    val ph = (H - 246f).coerceAtLeast(300f)
+    rrect(Color.Black.copy(alpha = 0.3f), px + 6f, py + 12f, pw, ph, 74f)
+    rrect(Color(0xFF232326), px, py, pw, ph, 74f, 0.97f)
+    rstroke(Color(0x22FFFFFF), px, py, pw, ph, 74f, 2f)
     val ncx = px + pw / 2f
-    drawCircle(OC_MUTED.copy(alpha = 0.22f), radius = 46f, center = Offset(ncx, py + 68f))
-    txtC(tm, "♪", ncx, py + 36f, 52f, OC_TEXT)
-    // Slider track.
-    val trackTop = py + 146f
-    val trackBottom = py + ph - 112f
+    drawCircle(OC_MUTED.copy(alpha = 0.22f), radius = 44f, center = Offset(ncx, py + 66f))
+    txtC(tm, "🎧", ncx, py + 38f, 44f, OC_TEXT)
+    val trackTop = py + 140f
+    val trackBottom = py + ph - 108f
     val trackH = trackBottom - trackTop
     val trackX = ncx - 12f
     rrect(Color(0xFF3A3A3D), trackX, trackTop, 24f, trackH, 12f)
-    val frac = (lvl / 1.3f).coerceIn(0f, 1f)
+    val frac = lvl.coerceIn(0f, 1f)
     val knobY = trackBottom - trackH * frac
     rrect(Brush.verticalGradient(listOf(OC_TEAL, OC_BLUE), startY = knobY, endY = trackBottom), trackX, knobY, 24f, trackBottom - knobY, 12f)
-    // 100% threshold marker.
-    val markY = trackBottom - trackH * (1f / 1.3f)
-    rrect(OC_MUTED.copy(alpha = 0.6f), trackX - 16f, markY - 2f, 56f, 4f, 2f)
-    txt(tm, "100%", trackX + 46f, markY - 16f, 22f, OC_MUTED)
-    drawCircle(Color.Black.copy(alpha = 0.3f), radius = 30f, center = Offset(ncx + 2f, knobY + 4f))
-    drawCircle(Color.White, radius = 28f, center = Offset(ncx, knobY))
+    // 70% safe-media threshold marker.
+    val markY = trackBottom - trackH * 0.70f
+    rrect(OC_ORANGE.copy(alpha = 0.85f), trackX - 18f, markY - 2f, 60f, 4f, 2f)
+    txt(tm, "70%", trackX + 46f, markY - 14f, 22f, OC_ORANGE)
+    drawCircle(Color.White, radius = 26f, center = Offset(ncx, knobY))
     drawCircle(OC_TEAL, radius = 10f, center = Offset(ncx, knobY))
-    // Speaker icon at bottom.
-    txtC(tm, "🔊", ncx, trackBottom + 34f, 40f, OC_TEXT)
-    // Volume percentage pill left of panel.
+    txtC(tm, "🔊", ncx, trackBottom + 30f, 38f, OC_TEXT)
+
+    // Crossed-out "High volume warning" card on the left showing the popup is suppressed.
+    val pastSafe = lvl >= 0.70f
     val pct = (lvl * 100f).roundToInt()
-    val over = pct > 100
-    rrect(if (over) OC_TEAL else Color(0xFF232326), 780f, knobY - 38f, 146f, 76f, 38f, 0.97f)
-    txtC(tm, "$pct%", 853f, knobY - 25f, 36f, if (over) Color.Black else OC_TEXT, FontWeight.Bold)
-    oPillChip(tm, pv(lang, "Громкость выше 100% без предупреждений", "Volume above 100% without warnings", "Âm lượng trên 100% không cảnh báo", "音量超过 100% 无警告"), 630f, H - 48f, Color(0xFF222226), OC_GREEN, pseg(t, 0.56f, 0.72f) * 0.95f, check = true)
+    rrect(if (pastSafe) OC_TEAL else Color(0xFF232326), 764f, knobY - 36f, 152f, 72f, 36f, 0.97f)
+    txtC(tm, "$pct%", 840f, knobY - 22f, 34f, if (pastSafe) Color.Black else OC_TEXT, FontWeight.Bold)
+
+    val cardA = pseg(t, 0.36f, 0.54f)
+    if (cardA > 0.01f) {
+        rrect(Color(0xFF241D20), 76f, 228f, 624f, 168f, 38f, 0.94f * cardA)
+        rstroke(OC_RED.copy(alpha = 0.45f), 76f, 228f, 624f, 168f, 38f, 2.5f, cardA)
+        drawCircle(OC_RED.copy(alpha = 0.18f), radius = 34f, center = Offset(142f, 312f), alpha = cardA)
+        oCross(142f, 312f, 28f, OC_RED, stroke = 6f, alpha = cardA)
+        txt(tm, pv(lang, "Предупреждение о громкости", "High volume warning", "Cảnh báo âm lượng cao", "高音量安全警告"), 198f, 266f, 28f, OC_TEXT, FontWeight.SemiBold, cardA, maxWidth = 470f)
+        txt(tm, pv(lang, "Подавлено · звук не снижается", "Suppressed · no auto-lower", "Đã tắt · không tự hạ âm lượng", "已拦截 · 不再自动降音量"), 198f, 314f, 23f, OC_GREEN, FontWeight.Medium, cardA, maxWidth = 470f)
+    }
+
+    oPillChip(tm, pv(lang, "Без предупреждения о безопасной громкости", "No safe media volume warning", "Tắt cảnh báo âm lượng tai nghe (70–100%)", "解除安全音量警告与自动降音"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, pseg(t, 0.50f, 0.68f) * 0.95f, check = true)
 }
 
 
@@ -3654,91 +3689,146 @@ private fun DrawScope.sceneOSoftRebootSlide(t: Float, W: Float, H: Float, tm: Te
 }
 
 private fun DrawScope.sceneOAospVolumePanel(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
-    oWallpaper(W, H, dim = 0.46f)
+    // Side vertical AOSP Monet & Material 3 Expressive segmented pill volume bar.
+    oWallpaper(W, H, dim = 0.44f)
     oStatusBar(tm, clock, t, notifSlots = emptyList())
-    oHomeGrid(tm, t, W, H, dim = 0.42f, startY = 300f, rowStep = 124f, iconSize = 86f, showLabels = false)
-    val enter = easeOut(pseg(t, 0.03f, 0.24f))
-    rrect(Color.Black.copy(alpha = 0.34f * enter), 0f, 0f, W, H)
-    val pw = 600f
-    val ph = 392f
-    val px = 1160f - pw * enter
-    val py = 164f
-    rrect(Color.Black.copy(alpha = 0.35f * enter), px + 8f, py + 12f, pw, ph, 58f)
-    rrect(Color(0xFF1D2026), px, py, pw, ph, 58f, 0.98f * enter)
-    rstroke(Color(0x24FFFFFF), px, py, pw, ph, 58f, 2f, enter)
-    txt(tm, pv(lang, "Звук", "Sound", "Âm thanh", "声音"), px + 44f, py + 32f, 36f, OC_TEXT, FontWeight.SemiBold, enter)
-    val adW = 142f
-    rrect(Color(0xFF243A5E), px + pw - adW - 36f, py + 30f, adW, 48f, 24f, 0.95f * enter)
-    txtC(tm, "Android 15", px + pw - adW / 2f - 36f, py + 40f, 23f, Color(0xFFB7D2FF), FontWeight.SemiBold, enter)
-    val rows = listOf(
-        Triple(AppSlot.Music, pv(lang, "Медиа", "Media", "Phương tiện", "媒体"), 0.52f + 0.26f * pwave(t, 1.2f)),
-        Triple(AppSlot.Phone, pv(lang, "Звонок", "Calls", "Cuộc gọi", "通话"), 0.36f),
-        Triple(AppSlot.Clock, pv(lang, "Будильник", "Alarm", "Báo thức", "闹钟"), 0.72f),
-    )
-    rows.forEachIndexed { i, (slot, label, level) ->
-        val ry = py + 112f + i * 88f
-        pIcon(tm, slot, px + 68f, ry + 30f, 44f, enter)
-        txt(tm, label, px + 106f, ry - 2f, 28f, OC_TEXT, FontWeight.Medium, enter, maxWidth = 180f)
-        val slX = px + 214f
-        val slW = pw - 258f
-        val slY = ry + 20f
-        rrect(Color(0xFF343841), slX, slY, slW, 18f, 9f, enter)
-        rrect(OC_BLUE, slX, slY, slW * level, 18f, 9f, 0.96f * enter)
-        drawCircle(Color.White, radius = 15f, center = Offset(slX + slW * level, slY + 9f), alpha = enter)
-    }
-    drawRect(Color(0x1FFFFFFF), Offset(px + 44f, py + ph - 88f), Size(pw - 88f, 2f), alpha = enter)
-    // Media volume expanded row hint.
-    rrect(Color(0xFF262A32), px + 44f, py + ph - 66f, pw - 88f, 44f, 22f, 0.9f * enter)
-    drawCircle(OC_BLUE, radius = 7f, center = Offset(px + 72f, py + ph - 44f), alpha = enter)
-    txt(tm, pv(lang, "Системная панель громкости", "System volume panel", "Bảng âm lượng hệ thống", "系统音量面板"), px + 92f, py + ph - 58f, 22f, Color(0xFFD1D1D6), FontWeight.Medium, enter, maxWidth = pw - 150f)
+    oHomeGrid(tm, t, W, H, dim = 0.38f, startY = 300f, rowStep = 124f, iconSize = 86f, showLabels = false)
 
-    oPillChip(tm, pv(lang, "Штатная панель громкости Android", "Stock Android volume panel", "Bảng âm lượng Android gốc", "原生 Android 音量面板"), 630f, H - 48f, Color(0xFF222226), OC_GREEN, pseg(t, 0.40f, 0.56f) * 0.96f, check = true)
+    val enter = easeOut(pseg(t, 0.04f, 0.22f))
+    val m3Style = t >= 0.50f
+    val level = 0.38f + 0.46f * pwave(t, 1.3f)
+
+    // Left comparison label card indicating style toggle (AOSP Monet vs Material 3 Expressive).
+    val infoX = 110f
+    val infoY = 236f
+    rrect(Color.Black.copy(alpha = 0.25f * enter), infoX + 6f, infoY + 10f, 640f, 198f, 44f, enter)
+    rrect(Color(0xFF1F222B), infoX, infoY, 640f, 198f, 44f, 0.95f * enter)
+    rstroke(Color(0xFF8AB4F8).copy(alpha = 0.35f), infoX, infoY, 640f, 198f, 44f, 2f, enter)
+    txt(
+        tm,
+        if (m3Style) "Material 3 Expressive" else "AOSP Monet",
+        infoX + 42f,
+        infoY + 38f,
+        36f,
+        Color(0xFFBFD4FF),
+        FontWeight.Bold,
+        enter,
+    )
+    txt(
+        tm,
+        if (m3Style) {
+            pv(lang, "Сегментированный слайдер-капсула", "Segmented pill slider", "Thanh viên thuốc phân đoạn M3", "分段胶囊样式音量条")
+        } else {
+            pv(lang, "Вертикальная шкала Android Monet", "Vertical Android Monet bar", "Thanh âm lượng dọc AOSP Monet", "AOSP Monet 竖向音量条")
+        },
+        infoX + 42f,
+        infoY + 96f,
+        26f,
+        OC_MUTED,
+        FontWeight.Medium,
+        enter,
+        maxWidth = 560f,
+    )
+    // Two style indicator dots.
+    rrect(if (!m3Style) Color(0xFF8AB4F8) else Color(0xFF3B404E), infoX + 42f, infoY + 150f, 48f, 12f, 6f, enter)
+    rrect(if (m3Style) Color(0xFF8AB4F8) else Color(0xFF3B404E), infoX + 104f, infoY + 150f, 48f, 12f, 6f, enter)
+
+    // Real right-edge vertical volume bar.
+    val bx = 1048f + (1f - enter) * 180f
+    val by = 148f
+    val bw = 132f
+    val bh = 428f
+    // Top ringer mode pill.
+    rrect(Color(0xFF282C36), bx + 16f, by, 100f, 82f, 41f, 0.96f * enter)
+    txtC(tm, "🔔", bx + 66f, by + 20f, 34f, Color(0xFFD8E4FF), alpha = enter)
+
+    // Vertical slider capsule.
+    val sy = by + 98f
+    val sh = 250f
+    if (!m3Style) {
+        rrect(Color(0xFF282C36), bx + 16f, sy, 100f, sh, 50f, 0.97f * enter)
+        val fillH = (sh * level).coerceAtLeast(64f)
+        rrect(Color(0xFFA8C7FA), bx + 16f, sy + sh - fillH, 100f, fillH, 50f, 0.98f * enter)
+        txtC(tm, "♪", bx + 66f, sy + sh - 56f, 36f, Color(0xFF14223B), FontWeight.Bold, enter)
+    } else {
+        // Material 3 Expressive segmented pill slider with thin handle notch.
+        val fillH = (sh * level).coerceIn(58f, sh - 46f)
+        val splitY = sy + sh - fillH
+        rrect(Color(0xFF2B303D), bx + 16f, sy, 100f, (splitY - sy - 14f).coerceAtLeast(12f), 28f, 0.97f * enter)
+        rrect(Color(0xFFD0BCFF), bx + 8f, splitY - 6f, 116f, 12f, 6f, enter)
+        rrect(Color(0xFFD0BCFF), bx + 16f, splitY + 14f, 100f, (sy + sh - splitY - 14f).coerceAtLeast(24f), 28f, 0.98f * enter)
+        txtC(tm, "♪", bx + 66f, sy + sh - 54f, 34f, Color(0xFF28184B), FontWeight.Bold, enter)
+    }
+
+    // Bottom expand ("...") pill button.
+    val ey = sy + sh + 16f
+    rrect(Color(0xFF282C36), bx + 16f, ey, 100f, 64f, 32f, 0.96f * enter)
+    for (d in -1..1) {
+        drawCircle(Color(0xFFD8E4FF), radius = 5.5f, center = Offset(bx + 66f + d * 18f, ey + 32f), alpha = enter)
+    }
+
+    oPillChip(tm, pv(lang, "Панель громкости AOSP / Material 3", "AOSP Monet & Material 3 volume bar", "Thanh âm lượng AOSP / Material 3", "AOSP / Material 3 音量条"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, pseg(t, 0.35f, 0.55f) * 0.96f, check = true)
 }
 
 private fun DrawScope.sceneOAospPowerMenu(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
-    oWallpaper(W, H, dim = 0.62f)
+    // Stock Android 15/16 AOSP Material You centered 2x2 GlobalActionsDialogLite grid.
+    oWallpaper(W, H, dim = 0.64f)
     oStatusBar(tm, clock, t, notifSlots = emptyList())
-    oHomeGrid(tm, t, W, H, dim = 0.34f, startY = 300f, rowStep = 124f, iconSize = 86f, showLabels = false)
-    val enter = easeOut(pseg(t, 0.04f, 0.26f))
-    rrect(Color.Black.copy(alpha = 0.48f * enter), 0f, 0f, W, H)
-    txt(tm, pv(lang, "Питание", "Power", "Nguồn", "电源"), 702f, 112f, 40f, OC_TEXT, FontWeight.Bold, enter)
-    val rows = listOf(
-        Triple(OC_RED, pv(lang, "Выключить", "Power off", "Tắt nguồn", "关机"), 0),
-        Triple(OC_BLUE, pv(lang, "Перезагрузить", "Restart", "Khởi động lại", "重启"), 1),
-        Triple(OC_GREEN, pv(lang, "Экстренный вызов", "Emergency", "Gọi khẩn cấp", "紧急呼叫"), 2),
+    oHomeGrid(tm, t, W, H, dim = 0.28f, startY = 300f, rowStep = 124f, iconSize = 86f, showLabels = false)
+    val enter = easeOut(pseg(t, 0.04f, 0.24f))
+    rrect(Color.Black.copy(alpha = 0.54f * enter), 0f, 0f, W, H)
+
+    val cardW = 396f
+    val cardH = 176f
+    val gapX = 28f
+    val gapY = 28f
+    val startX = 630f - cardW - gapX / 2f
+    val startY = 176f
+    val tiles = listOf(
+        Triple(Color(0xFFF2B8B5), Color(0xFF601410), pv(lang, "Экстренный вызов", "Emergency", "Khẩn cấp", "紧急呼叫")),
+        Triple(Color(0xFF2B2F3A), Color(0xFFE2E6F0), pv(lang, "Заблокировать", "Lockdown", "Khóa ngay", "立即锁定")),
+        Triple(Color(0xFF2B2F3A), Color(0xFFE2E6F0), pv(lang, "Выключить", "Power off", "Tắt nguồn", "关机")),
+        Triple(Color(0xFF2B2F3A), Color(0xFFE2E6F0), pv(lang, "Перезагрузить", "Restart", "Khởi động lại", "重启")),
     )
-    val press = t in 0.42f..0.56f
-    rows.forEachIndexed { i, (color, title, _) ->
-        val stagger = easeOut(pseg(t, 0.08f + i * 0.05f, 0.30f + i * 0.05f))
-        val x = 648f + (1f - stagger) * 420f
-        val y = 176f + i * 118f
-        val pressed = i == 0 && press
-        rrect(Color.Black.copy(alpha = 0.25f * stagger), x + 6f, y + 10f, 560f, 98f, 49f, stagger)
-        rrect(if (pressed) Color(0xFF333844) else Color(0xFF24272E), x, y, 560f, 98f, 49f, 0.98f * stagger)
-        rstroke(if (pressed) OC_RED.copy(alpha = 0.55f) else Color(0x24FFFFFF), x, y, 560f, 98f, 49f, 2.5f, stagger)
-        drawCircle(color, radius = 36f, center = Offset(x + 54f, y + 49f), alpha = stagger)
-        if (i == 0) {
-            drawArc(Color.White, -60f, 280f, false, Offset(x + 54f - 18f, y + 49f - 18f), Size(36f, 36f), style = Stroke(6f, cap = StrokeCap.Round), alpha = stagger)
-            drawLine(Color.White, Offset(x + 54f, y + 49f - 22f), Offset(x + 54f, y + 49f - 4f), 6f, StrokeCap.Round, alpha = stagger)
-        } else if (i == 1) {
-            drawArc(Color.White, -60f, 280f, false, Offset(x + 54f - 18f, y + 49f - 18f), Size(36f, 36f), style = Stroke(6f, cap = StrokeCap.Round), alpha = stagger)
-            drawLine(Color.White, Offset(x + 54f + 12f, y + 49f - 20f), Offset(x + 54f + 21f, y + 49f - 12f), 6f, StrokeCap.Round, alpha = stagger)
-            drawLine(Color.White, Offset(x + 54f + 12f, y + 49f - 20f), Offset(x + 54f + 7f, y + 49f - 7f), 6f, StrokeCap.Round, alpha = stagger)
-        } else {
-            val pp = Path().apply {
-                moveTo(x + 32f, y + 38f)
-                cubicTo(x + 37f, y + 52f, x + 50f, y + 64f, x + 64f, y + 68f)
-                lineTo(x + 72f, y + 58f)
-                lineTo(x + 62f, y + 48f)
-                lineTo(x + 50f, y + 56f)
-                cubicTo(x + 43f, y + 48f, x + 38f, y + 42f, x + 35f, y + 36f)
-                close()
+    val scale = 0.90f + 0.10f * enter
+    tiles.forEachIndexed { idx, (bg, fg, label) ->
+        val col = idx % 2
+        val row = idx / 2
+        val x = startX + col * (cardW + gapX)
+        val y = startY + row * (cardH + gapY)
+        val cx = x + cardW / 2f
+        val cy = y + cardH / 2f
+        val w = cardW * scale
+        val h = cardH * scale
+        val pressed = idx == 2 && t in 0.44f..0.58f
+        val tileBg = if (pressed) Color(0xFF3E4454) else bg
+        rrect(Color.Black.copy(alpha = 0.26f * enter), cx - w / 2f + 4f, cy - h / 2f + 8f, w, h, 46f, enter)
+        rrect(tileBg, cx - w / 2f, cy - h / 2f, w, h, 46f, 0.98f * enter)
+        val iy = cy - 22f
+        when (idx) {
+            0 -> {
+                // Emergency star / cross glyph.
+                drawLine(fg, Offset(cx, iy - 22f), Offset(cx, iy + 22f), 6f, StrokeCap.Round, alpha = enter)
+                drawLine(fg, Offset(cx - 19f, iy - 11f), Offset(cx + 19f, iy + 11f), 6f, StrokeCap.Round, alpha = enter)
+                drawLine(fg, Offset(cx - 19f, iy + 11f), Offset(cx + 19f, iy - 11f), 6f, StrokeCap.Round, alpha = enter)
             }
-            drawPath(pp, Color.White, alpha = stagger)
+            1 -> {
+                oLockShape(cx, iy + 2f, 38f, fg, enter)
+            }
+            2 -> {
+                drawArc(fg, -60f, 280f, false, Offset(cx - 19f, iy - 19f), Size(38f, 38f), style = Stroke(5.5f, cap = StrokeCap.Round), alpha = enter)
+                drawLine(fg, Offset(cx, iy - 23f), Offset(cx, iy - 4f), 5.5f, StrokeCap.Round, alpha = enter)
+            }
+            else -> {
+                drawArc(fg, -60f, 280f, false, Offset(cx - 19f, iy - 19f), Size(38f, 38f), style = Stroke(5.5f, cap = StrokeCap.Round), alpha = enter)
+                drawLine(fg, Offset(cx + 13f, iy - 21f), Offset(cx + 22f, iy - 13f), 5.5f, StrokeCap.Round, alpha = enter)
+                drawLine(fg, Offset(cx + 13f, iy - 21f), Offset(cx + 8f, iy - 8f), 5.5f, StrokeCap.Round, alpha = enter)
+            }
         }
-        txt(tm, title, x + 112f, y + 28f, 34f, OC_TEXT, FontWeight.Medium, stagger, maxWidth = 420f)
+        txtC(tm, label, cx, cy + 20f, 28f, fg, FontWeight.SemiBold, enter, maxWidth = w - 32f)
     }
-    oPillChip(tm, pv(lang, "Стандартное меню питания Android", "Stock Android power menu", "Menu nguồn Android gốc", "原生 Android 电源菜单"), 630f, H - 48f, Color(0xFF222226), OC_GREEN, pseg(t, 0.54f, 0.70f) * 0.96f, check = true)
+
+    oPillChip(tm, pv(lang, "Меню питания AOSP (Material You)", "Stock AOSP Material You power menu", "Menu nguồn AOSP (Material You)", "原生 AOSP Material You 电源菜单"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, pseg(t, 0.42f, 0.58f) * 0.96f, check = true)
 }
 
 private fun DrawScope.sceneOIslandBluetooth(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
@@ -4371,36 +4461,32 @@ private fun DrawScope.sceneOHideRotationSuggestion(t: Float, W: Float, H: Float,
 }
 
 private fun DrawScope.sceneOIslandAodMusic(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
-    // Always-On Display: almost black canvas with dim clock and now-playing info.
-    drawRect(Color(0xFF050506), size = Size(W, H))
-    drawRect(Brush.verticalGradient(listOf(Color(0xFF0B0B10), Color(0xFF020203)), startY = 0f, endY = H), size = Size(W, H))
-    txtC(tm, clock, 630f, 84f, 150f, Color(0xFFE8E8EC), FontWeight.Thin, 0.9f)
-    txtC(tm, pv(lang, "Понедельник, 22 декабря", "Monday, December 22", "Thứ Hai, 22 tháng 12", "12月22日 星期一"), 630f, 252f, 28f, Color(0xFF8E8E93), FontWeight.Medium, 0.9f)
-    // Album art.
-    val artS = 208f
-    val ax = 630f - artS / 2f
-    val ay = 304f
-    val glow = 0.5f + 0.5f * pwave(t, 0.7f)
-    rrect(Brush.linearGradient(listOf(Color(0xFFFF4D8D), Color(0xFF7B2FF7)), start = Offset(ax - 16f, ay - 16f), end = Offset(ax + artS + 16f, ay + artS + 16f)), ax - 10f, ay - 10f, artS + 20f, artS + 20f, 48f, 0.16f * glow)
-    rrect(Brush.linearGradient(listOf(Color(0xFFFF375F), Color(0xFFFF9F0A), Color(0xFF7B2FF7)), start = Offset(ax, ay), end = Offset(ax + artS, ay + artS)), ax, ay, artS, artS, 40f)
-    drawCircle(Color.White.copy(alpha = 0.20f), radius = 68f, center = Offset(ax + artS / 2f, ay + artS / 2f))
-    drawCircle(Color.White.copy(alpha = 0.90f), radius = 26f, center = Offset(ax + artS / 2f, ay + artS / 2f))
-    drawCircle(Color(0xFF16161A), radius = 8f, center = Offset(ax + artS / 2f, ay + artS / 2f))
-    // Rotating highlight on the album art.
-    drawArc(Color.White.copy(alpha = 0.28f), -90f + t * 360f, 52f, false, Offset(ax + 18f, ay + 18f), Size(artS - 36f, artS - 36f), style = Stroke(5f, cap = StrokeCap.Round))
-    // Track title and artist.
-    txtC(tm, "Magnetic", 630f, 536f, 42f, Color(0xFFF5F5F7), FontWeight.SemiBold, 0.95f)
-    txtC(tm, "ILLIT · Spotify", 630f, 592f, 26f, Color(0xFF98989F), FontWeight.Medium, 0.92f)
-    // Small AOD badge.
-    rrect(Color(0xFF1C1C1E), 1010f, 60f, 190f, 48f, 24f, 0.9f)
-    txtC(tm, "AOD", 1105f, 69f, 24f, Color(0xFFB0B0B5), FontWeight.SemiBold, 0.9f)
-    // Now-playing mini progress line.
-    val py = 636f
-    if (py < H - 66f) {
-        rrect(Color(0xFF2C2C31), 420f, py, 420f, 6f, 3f)
-        rrect(Color(0xFFFF6B9A), 420f, py, 420f * (0.25f + 0.08f * t), 6f, 3f, 0.9f)
-    }
-    oPillChip(tm, pv(lang, "Обложка и трек на Always-On Display", "Cover art and track on Always-On Display", "Ảnh bìa và bài hát trên Always-On Display", "息屏显示封面与歌曲"), 630f, H - 36f, Color(0xFF1C1C20), OC_GREEN, 0.95f, check = true)
+    // Real OriginOS NightPearl AOD: dim clock + date + compact music row (rounded cover + Track｜Artist).
+    drawRect(Color(0xFF040406), size = Size(W, H))
+    txtC(tm, clock, 630f, 108f, 168f, Color(0xFFE8E8EC), FontWeight.Thin, 0.92f)
+    txtC(tm, pv(lang, "Понедельник, 22 декабря", "Monday, December 22", "Thứ Hai, 22 tháng 12", "12月22日 星期一"), 630f, 294f, 30f, Color(0xFF8E8E93), FontWeight.Medium, 0.9f)
+
+    // Compact horizontal AOD music row below the clock (matches NightPearl ll_aod_music_container).
+    val glow = 0.5f + 0.5f * pwave(t, 0.8f)
+    val rw = 590f
+    val rx = 630f - rw / 2f
+    val ry = 368f
+    val rh = 92f
+    rrect(Color(0xFF121216), rx, ry, rw, rh, 46f, 0.95f)
+    rstroke(Color(0x28FFFFFF), rx, ry, rw, rh, 46f, 2f)
+    // Small colorful rounded album cover replacing the monochrome music note icon.
+    val artS = 60f
+    val ax = rx + 22f
+    val ay = ry + (rh - artS) / 2f
+    rrect(Brush.linearGradient(listOf(Color(0xFFFF375F), Color(0xFFFF9F0A), Color(0xFF7B2FF7)), start = Offset(ax, ay), end = Offset(ax + artS, ay + artS)), ax, ay, artS, artS, 16f)
+    drawCircle(Color.White.copy(alpha = 0.25f + 0.15f * glow), radius = 14f, center = Offset(ax + artS / 2f, ay + artS / 2f))
+    txt(tm, "Magnetic｜ILLIT", ax + artS + 24f, ry + 26f, 32f, Color(0xFFEDEDEF), FontWeight.Medium, 0.95f, maxWidth = rw - 130f)
+
+    // Small AOD badge & dim fingerprint icon below.
+    rrect(Color(0xFF1C1C1E), 1010f, 54f, 190f, 48f, 24f, 0.9f)
+    txtC(tm, "AOD", 1105f, 63f, 24f, Color(0xFFB0B0B5), FontWeight.SemiBold, 0.9f)
+    oFingerprint(630f, H - 126f, 40f, Color(0xFF8E8E93), 0.55f)
+    oPillChip(tm, pv(lang, "Обложка и трек на Always-On Display", "Cover art & track on Always-On Display", "Bìa nhạc & tên bài trên AOD", "息屏显示封面与歌曲"), 630f, H - 40f, Color(0xFF1C1C20), OC_GREEN, 0.95f, check = true)
 }
 
 private fun DrawScope.sceneOIslandGlow(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
@@ -4570,7 +4656,7 @@ private fun DrawScope.sceneOIslandSystemEvents(t: Float, W: Float, H: Float, tm:
             drawCircle(OC_YELLOW.copy(alpha = 0.18f), radius = 42f, center = Offset(iconCx, iconCy))
             drawCircle(OC_YELLOW, radius = 32f, center = Offset(iconCx, iconCy))
             oBolt(iconCx, iconCy, 19f, Color(0xFF1A1A1D))
-            txt(tm, "FlashCharge 120 Вт", iconCx + 54f, iy + 24f, 30f, OC_TEXT, FontWeight.SemiBold, enter, maxWidth = iw - 260f)
+            txt(tm, pv(lang, "FlashCharge 120 Вт", "FlashCharge 120W", "FlashCharge 120W", "FlashCharge 120W"), iconCx + 54f, iy + 24f, 30f, OC_TEXT, FontWeight.SemiBold, enter, maxWidth = iw - 260f)
             txt(tm, pv(lang, "Зарядка · 43%", "Charging · 43%", "Đang sạc · 43%", "充电中 · 43%"), iconCx + 54f, iy + 64f, 23f, OC_YELLOW, FontWeight.Medium, enter)
             val bx = ix + iw - 100f
             rstroke(Color.White.copy(alpha = 0.8f), bx, iy + 38f, 62f, 30f, 9f, 3.5f, 0.9f)
@@ -5138,6 +5224,18 @@ private fun DrawScope.sceneOControlCenter(t: Float, W: Float, H: Float, tm: Text
             }
         }
         txt(tm, label, x + 24f, y + 92f, 24f, if (kind == 0) fg else OC_TEXT, FontWeight.Medium, maxWidth = tileW - 44f)
+        // Freestyle edit-mode indicators: top-left '-' badge + bottom-right resize arc.
+        drawCircle(Color(0xFF555966), radius = 16f, center = Offset(x + 12f, y + 12f))
+        drawLine(Color.White, Offset(x + 4f, y + 12f), Offset(x + 20f, y + 12f), 4f, StrokeCap.Round)
+        drawArc(
+            Color.White.copy(alpha = 0.88f),
+            startAngle = 15f,
+            sweepAngle = 60f,
+            useCenter = false,
+            topLeft = Offset(x + tileW - 58f, y + 142f - 58f),
+            size = Size(50f, 50f),
+            style = Stroke(width = 6f, cap = StrokeCap.Round),
+        )
     }
     val row2 = listOf(
         Triple(pv(lang, "Фокус", "Focus", "Tập trung", "专注模式"), Color(0xFF9B7BFF), pv(lang, "Не беспокоить", "Do not disturb", "Không làm phiền", "勿扰")),
@@ -5154,7 +5252,345 @@ private fun DrawScope.sceneOControlCenter(t: Float, W: Float, H: Float, tm: Text
         txt(tm, label, x + 82f, y + 18f, 23f, OC_TEXT, FontWeight.SemiBold, maxWidth = tileW - 110f)
         txt(tm, sub, x + 24f, y + 64f, 20f, OC_MUTED, FontWeight.Medium, 0.95f, maxWidth = tileW - 44f)
     }
-    oPillChip(tm, pv(lang, "4 колонки · живой редактор плиток", "4-column grid · live tile editor", "Lưới 4 cột · trình sửa ô trực tiếp", "四列网格 · 实时编辑磁贴"), 630f, H - 28f, Color(0xFF222226), OC_GREEN, 0.95f, check = true)
+    oPillChip(tm, pv(lang, "Редактор Freestyle · размер и порядок плиток", "Freestyle editor · resize & rearrange tiles", "Trình sửa Freestyle · đổi cỡ & xếp lại ô", "Freestyle 编辑 · 自由缩放与排序磁贴"), 630f, H - 28f, Color(0xFF222226), OC_GREEN, 0.95f, check = true)
+}
+
+private fun DrawScope.sceneOIos26ControlCenter(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
+    // iOS 26 Control Center: '+' / Running Services / Power header, 2x2 Connectivity card, vertical Volume & Brightness bars, circular tiles.
+    oWallpaper(W, H, dim = 0.62f, topShade = 0.25f)
+    val pulse = 0.5f + 0.5f * pwave(t, 1.4f)
+    // Header: '+' left, running services center, power icon right.
+    drawLine(OC_TEXT, Offset(96f, 44f), Offset(96f, 76f), 5.5f, StrokeCap.Round)
+    drawLine(OC_TEXT, Offset(80f, 60f), Offset(112f, 60f), 5.5f, StrokeCap.Round)
+    rrect(Color(0x33FFFFFF), 444f, 38f, 372f, 44f, 22f)
+    txtC(tm, pv(lang, "1 активная служба", "1 running service", "1 dịch vụ đang chạy", "1 个服务运行中"), 630f, 48f, 22f, OC_TEXT, FontWeight.Medium)
+    drawArc(OC_TEXT, -60f, 280f, false, Offset(1148f, 42f), Size(34f, 34f), style = Stroke(5f, cap = StrokeCap.Round))
+    drawLine(OC_TEXT, Offset(1165f, 40f), Offset(1165f, 54f), 5f, StrokeCap.Round)
+
+    // Left 2x2 Connectivity glass block (Wi-Fi large pill + Cellular + Airplane).
+    val topY = 118f
+    rrect(Color(0x521C1E26), 68f, topY, 536f, 296f, 52f)
+    rstroke(Color(0x33FFFFFF), 68f, topY, 536f, 296f, 52f, 2f)
+    drawCircle(Color(0xFF1A82FF), radius = 58f, center = Offset(164f, topY + 84f))
+    oWifiArc(164f, topY + 98f, 30f, Color.White)
+    txt(tm, "Wi-Fi", 252f, topY + 66f, 34f, OC_TEXT, FontWeight.SemiBold)
+    drawRect(Color(0x22FFFFFF), Offset(104f, topY + 162f), Size(464f, 2f))
+    drawCircle(Color(0xFF2B2E38), radius = 42f, center = Offset(188f, topY + 230f))
+    oSignalBars(172f, topY + 244f, 32f, 26f, OC_MUTED)
+    drawCircle(Color(0xFF2B2E38), radius = 42f, center = Offset(480f, topY + 230f))
+    oPvBluetooth(480f, topY + 230f, 22f, OC_TEXT)
+
+    // Right vertical Volume & Brightness bars (iOS 26 style).
+    val volFrac = 0.34f + 0.30f * pulse
+    val briFrac = 0.56f + 0.22f * (1f - pulse)
+    listOf(Triple(636f, volFrac, Color(0xFF3B82F6)), Triple(926f, briFrac, Color(0xFFF59E0B))).forEachIndexed { idx, (bx, frac, accent) ->
+        val bw = 264f
+        val bh = 296f
+        rrect(Color(0x521C1E26), bx, topY, bw, bh, 52f)
+        rstroke(Color(0x33FFFFFF), bx, topY, bw, bh, 52f, 2f)
+        val fh = (bh * frac).coerceAtLeast(86f)
+        rrect(Color(0xFFE5E7EE), bx, topY + bh - fh, bw, fh, 52f, 0.94f)
+        txtC(tm, if (idx == 0) "🔊" else "☀", bx + bw / 2f, topY + bh - 62f, 36f, accent)
+    }
+
+    // Circular glass quick toggles row below.
+    val rowY = 446f
+    val tileColors = listOf(Color(0xFF23252E), Color(0xFF23252E), Color(0xFFE5E7EE), Color(0xFF23252E))
+    tileColors.forEachIndexed { idx, bg ->
+        val cx = 190f + idx * 292f
+        val cy = rowY + 74f
+        drawCircle(bg, radius = 72f, center = Offset(cx, cy), alpha = 0.92f)
+        drawCircle(Color(0x2EFFFFFF), radius = 72f, center = Offset(cx, cy), style = Stroke(2f))
+        when (idx) {
+            0 -> oPvFlashlight(cx, cy, 24f, Color.White)
+            1 -> oLockShape(cx, cy, 34f, Color.White)
+            2 -> drawCircle(Color(0xFF1A82FF), radius = 22f, center = Offset(cx, cy), style = Stroke(6f))
+            else -> oPvBluetooth(cx, cy, 24f, Color.White)
+        }
+    }
+
+    oPillChip(tm, pv(lang, "Центр управления iOS 26 · сетка 4 колонки", "iOS 26 Control Center · 4-column layout", "Trung tâm điều khiển iOS 26 · lưới 4 cột", "iOS 26 风格控制中心 · 四列布局"), 630f, H - 30f, Color(0xFF222226), OC_GREEN, 0.95f, check = true)
+}
+
+private fun DrawScope.sceneOLockscreenLiquid(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
+    // OriginOS 7 Liquid Glass / Jelly (Q弹) lockscreen wallpaper ripple & bounce preview.
+    oWallpaper(W, H, dim = 0.24f, topShade = 0.25f)
+    oStatusBar(tm, "", t, notifSlots = emptyList(), islandAlpha = 0f)
+    oLockClock(tm, clock, lang, y = 78f, size = 148f)
+
+    // Elastic jelly touch wave & ripple centered on a designated zone on the lockscreen.
+    val wave = sin(t * 2f * PI.toFloat() * 2f).toFloat()
+    val rx = 630f + 54f * sin(t * 2f * PI.toFloat()).toFloat()
+    val ry = 414f + 22f * cos(t * 2f * PI.toFloat()).toFloat()
+    val stretchX = 1f + 0.14f * wave
+    val stretchY = 1f - 0.12f * wave
+
+    // Soft glass refraction rings (water ripple + jelly bounce).
+    for (ring in 1..3) {
+        val phase = ((t * 1.4f + ring * 0.33f) % 1f)
+        val rr = 56f + phase * 190f
+        val a = (1f - phase) * 0.55f
+        drawOval(
+            color = Color(0xFF7CE7FF).copy(alpha = a),
+            topLeft = Offset(rx - rr * stretchX, ry - rr * stretchY),
+            size = Size(rr * 2f * stretchX, rr * 2f * stretchY),
+            style = Stroke(width = 5f * (1f - phase * 0.5f)),
+        )
+    }
+
+    // Translucent elastic jelly bubble distorting the region.
+    val bw = 276f * stretchX
+    val bh = 186f * stretchY
+    drawOval(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0x66A5F3FC), Color(0x337B5BFF), Color(0x00FFFFFF)),
+            center = Offset(rx - bw * 0.14f, ry - bh * 0.16f),
+            radius = bw * 0.72f,
+        ),
+        topLeft = Offset(rx - bw / 2f, ry - bh / 2f),
+        size = Size(bw, bh),
+    )
+    drawOval(
+        color = Color(0x88FFFFFF),
+        topLeft = Offset(rx - bw / 2f, ry - bh / 2f),
+        size = Size(bw, bh),
+        style = Stroke(width = 3f),
+    )
+    // Specular highlight arc.
+    drawArc(
+        color = Color.White.copy(alpha = 0.78f),
+        startAngle = 205f,
+        sweepAngle = 55f,
+        useCenter = false,
+        topLeft = Offset(rx - bw * 0.36f, ry - bh * 0.34f),
+        size = Size(bw * 0.72f, bh * 0.68f),
+        style = Stroke(width = 6f, cap = StrokeCap.Round),
+    )
+
+    // Interactive touch cursor dot.
+    drawCircle(Color.White.copy(alpha = 0.35f), radius = 32f, center = Offset(rx, ry))
+    drawCircle(Color.White, radius = 14f, center = Offset(rx, ry))
+
+    oPillChip(tm, pv(lang, "Эффект желе и волн на экране блокировки", "Elastic jelly & water ripple lockscreen", "Hiệu ứng thạch đàn hồi & gợn sóng (OS 7)", "锁屏果冻弹跳与水波纹特效"), 630f, H - 40f, Color(0xFF222226), OC_GREEN, 0.95f, check = true)
+}
+
+private fun DrawScope.sceneOLowBatteryUnlock(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
+    // Low-Battery Limits Unlock: 5% battery state transitioning from stock Camera exit dialog to unlocked Camera, Flashlight, Workbench & AOD.
+    drawRect(Color(0xFF0A0A0D), size = Size(W, H))
+    oStatusBar(tm, clock, t, notifSlots = emptyList(), battery = 5, charging = false, islandAlpha = 0f)
+    // Highlight the status bar battery pill in vivid red at 5%.
+    rrect(OC_RED, 1108f, 42f, 92f, 44f, 22f)
+    rrect(OC_RED, 1203f, 55f, 5f, 18f, 2.5f, 1f)
+    txtC(tm, "5%", 1154f, 48f, 27f, Color.White, FontWeight.Bold)
+
+    val unlock = easeInOut(pseg(t, 0.36f, 0.54f))
+    val blockedAlpha = 1f - unlock
+    val countdown = when {
+        t < 0.13f -> 3
+        t < 0.25f -> 2
+        else -> 1
+    }
+    val shutterTap = pseg(t, 0.70f, 0.76f) * (1f - pseg(t, 0.76f, 0.86f))
+
+    // Camera viewfinder frame.
+    val vx = 52f
+    val vy = 114f
+    val vw = 1156f
+    val vh = 342f
+    val vr = 42f
+    oWallThumb(vx, vy, vw, vh, vr)
+    rrect(Color.Black, vx, vy, vw, vh, vr, 0.76f * blockedAlpha + 0.22f * unlock)
+    if (shutterTap > 0.01f) {
+        rrect(Color.White, vx, vy, vw, vh, vr, 0.26f * shutterTap)
+    }
+    rstroke(Color(0x2AFFFFFF), vx, vy, vw, vh, vr, 2.5f)
+
+    // Subtle rule-of-thirds viewfinder grid when active.
+    if (unlock > 0.05f) {
+        val gridColor = Color.White.copy(alpha = 0.10f * unlock)
+        drawLine(gridColor, Offset(vx + vw / 3f, vy + 24f), Offset(vx + vw / 3f, vy + vh - 24f), 1.5f)
+        drawLine(gridColor, Offset(vx + vw * 2f / 3f, vy + 24f), Offset(vx + vw * 2f / 3f, vy + vh - 24f), 1.5f)
+        drawLine(gridColor, Offset(vx + 24f, vy + vh / 3f), Offset(vx + vw - 24f, vy + vh / 3f), 1.5f)
+        drawLine(gridColor, Offset(vx + 24f, vy + vh * 2f / 3f), Offset(vx + vw - 24f, vy + vh * 2f / 3f), 1.5f)
+    }
+
+    // Viewfinder top HUD: Flash indicator (left), PHOTO badge (center), Lock/Unlock status pill (right).
+    val flashCx = vx + 52f
+    val flashCy = vy + 39f
+    drawCircle(
+        color = if (unlock > 0.5f) OC_YELLOW.copy(alpha = 0.24f) else Color(0x552C2C2E),
+        radius = 23f,
+        center = Offset(flashCx, flashCy),
+    )
+    oBolt(flashCx, flashCy, 15f, if (unlock > 0.5f) OC_YELLOW else OC_MUTED)
+    if (blockedAlpha > 0.05f) {
+        drawLine(OC_RED, Offset(flashCx - 15f, flashCy - 15f), Offset(flashCx + 15f, flashCy + 15f), 4f, StrokeCap.Round, alpha = blockedAlpha)
+    }
+
+    rrect(Color.Black.copy(alpha = 0.45f), 532f, vy + 18f, 196f, 42f, 21f)
+    txtC(tm, pv(lang, "ФОТО · 1x", "PHOTO · 1x", "ẢNH · 1x", "拍照 · 1x"), 630f, vy + 25f, 23f, OC_TEXT, FontWeight.SemiBold, 0.55f + 0.45f * unlock)
+
+    val badgeX = vx + vw - 240f
+    val badgeY = vy + 18f
+    if (blockedAlpha > 0.02f) {
+        rrect(Color(0xD93A1214), badgeX, badgeY, 216f, 42f, 21f, blockedAlpha)
+        rstroke(OC_RED.copy(alpha = 0.65f), badgeX, badgeY, 216f, 42f, 21f, 2f, blockedAlpha)
+        txtC(tm, pv(lang, "БЛОК < 5%", "LOCKED < 5%", "KHÓA < 5%", "低电受限"), badgeX + 108f, badgeY + 7f, 22f, OC_RED, FontWeight.Bold, blockedAlpha)
+    }
+    if (unlock > 0.02f) {
+        rrect(Color(0xD910331D), badgeX, badgeY, 216f, 42f, 21f, unlock)
+        rstroke(OC_GREEN.copy(alpha = 0.65f), badgeX, badgeY, 216f, 42f, 21f, 2f, unlock)
+        txtC(tm, pv(lang, "АКТИВНА", "UNLOCKED", "ĐÃ MỞ KHÓA", "已解除限制"), badgeX + 108f, badgeY + 7f, 22f, OC_GREEN, FontWeight.Bold, unlock)
+    }
+
+    // Active Camera autofocus brackets & shutter button once unlocked.
+    if (unlock > 0.05f) {
+        val fcx = 590f
+        val fcy = 308f
+        val half = 54f * (1f - 0.05f * sin(t * 2f * PI.toFloat() * 2f).toFloat())
+        val leg = 22f
+        val fc = OC_YELLOW.copy(alpha = 0.92f * unlock)
+        drawLine(fc, Offset(fcx - half, fcy - half), Offset(fcx - half + leg, fcy - half), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx - half, fcy - half), Offset(fcx - half, fcy - half + leg), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx + half, fcy - half), Offset(fcx + half - leg, fcy - half), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx + half, fcy - half), Offset(fcx + half, fcy - half + leg), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx - half, fcy + half), Offset(fcx - half + leg, fcy + half), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx - half, fcy + half), Offset(fcx - half, fcy + half - leg), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx + half, fcy + half), Offset(fcx + half - leg, fcy + half), 4.5f, StrokeCap.Round)
+        drawLine(fc, Offset(fcx + half, fcy + half), Offset(fcx + half, fcy + half - leg), 4.5f, StrokeCap.Round)
+        drawCircle(fc, radius = 4f, center = Offset(fcx, fcy))
+
+        val scx = vx + vw - 98f
+        val scy = 308f
+        drawCircle(Color.White.copy(alpha = 0.95f * unlock), radius = 44f, center = Offset(scx, scy), style = Stroke(5f))
+        drawCircle(Color.White.copy(alpha = 0.96f * unlock), radius = 33f * (1f - 0.14f * shutterTap), center = Offset(scx, scy))
+    }
+
+    // Stock Camera low-battery exit countdown dialog (dismisses cleanly on unlock).
+    if (blockedAlpha > 0.01f) {
+        val scale = 0.88f + 0.12f * blockedAlpha
+        val dw = 650f * scale
+        val dh = 224f * scale
+        val dx = 630f - dw / 2f
+        val dy = 310f - dh / 2f
+        rrect(Color.Black.copy(alpha = 0.42f * blockedAlpha), dx + 4f, dy + 10f, dw, dh, 40f)
+        rrect(Color(0xFF1F2024), dx, dy, dw, dh, 40f, 0.97f * blockedAlpha)
+        rstroke(OC_RED.copy(alpha = 0.50f), dx, dy, dw, dh, 40f, 2.5f, blockedAlpha)
+        // Red low-battery icon inside dialog.
+        val bx = 630f - 26f * scale
+        val by = dy + 22f * scale
+        rstroke(OC_RED, bx, by, 48f * scale, 24f * scale, 6f * scale, 3f, blockedAlpha)
+        rrect(OC_RED, bx + 5f * scale, by + 5f * scale, 10f * scale, 14f * scale, 3f * scale, blockedAlpha)
+        rrect(OC_RED, bx + 50f * scale, by + 7f * scale, 4f * scale, 10f * scale, 2f * scale, blockedAlpha)
+
+        txtC(
+            tm,
+            pv(lang, "Недостаточный заряд батареи", "Battery too low for Camera", "Pin quá yếu, không thể dùng máy ảnh", "电量不足，无法使用相机"),
+            630f,
+            dy + 58f * scale,
+            27f * scale,
+            OC_TEXT,
+            FontWeight.SemiBold,
+            blockedAlpha,
+            maxWidth = dw - 44f,
+        )
+        txtC(
+            tm,
+            pv(lang, "Зарядите телефон как можно скорее", "Charge your phone as soon as possible", "Hãy sạc điện thoại sớm nhất có thể", "请尽快为手机充电"),
+            630f,
+            dy + 96f * scale,
+            21f * scale,
+            OC_MUTED,
+            FontWeight.Normal,
+            blockedAlpha,
+            maxWidth = dw - 44f,
+        )
+        val btnW = 340f * scale
+        val btnH = 52f * scale
+        rrect(OC_RED.copy(alpha = 0.22f), 630f - btnW / 2f, dy + 144f * scale, btnW, btnH, btnH / 2f, blockedAlpha)
+        txtC(
+            tm,
+            pv(lang, "Закрыть камеру ($countdown)", "Close Camera ($countdown)", "Đóng máy ảnh ($countdown)", "关闭相机 ($countdown)"),
+            630f,
+            dy + 154f * scale,
+            24f * scale,
+            OC_RED,
+            FontWeight.Bold,
+            blockedAlpha,
+            maxWidth = btnW - 24f,
+        )
+    }
+
+    // Row of 4 low-battery unlocked capability cards.
+    val rowY = 472f
+    val gap = 18f
+    val tileW = (vw - gap * 3f) / 4f
+    val tileH = 124f
+    val caps = listOf(
+        Triple(pv(lang, "Камера", "Camera", "Máy ảnh", "相机"), "< 5%" to pv(lang, "Фото + Flash", "Photo + Flash", "Ảnh + Flash", "拍照+闪光"), OC_GREEN),
+        Triple(pv(lang, "Фонарик", "Flashlight", "Đèn pin", "手电筒"), "< 20%" to pv(lang, "Работает", "Always on", "Mở bình thường", "正常开启"), OC_YELLOW),
+        Triple("Workbench", "< 20%" to pv(lang, "Без паузы", "Stays open", "Không tạm dừng", "不暂停"), OC_BLUE),
+        Triple(pv(lang, "AOD · Увед.", "AOD · Alert", "AOD · C.báo", "息屏 · 提醒"), "< 10%" to pv(lang, "Без блоков", "No popups", "Không chặn", "不弹窗"), OC_PURPLE),
+    )
+    caps.forEachIndexed { i, (title, subPair, accent) ->
+        val u = easeOut(pseg(t, 0.40f + i * 0.05f, 0.56f + i * 0.05f))
+        val tx = vx + i * (tileW + gap)
+        rrect(OC_CARD, tx, rowY, tileW, tileH, 32f, 0.96f)
+        if (u > 0.02f) {
+            rrect(accent, tx, rowY, tileW, tileH, 32f, 0.11f * u)
+        }
+        rstroke(if (u > 0.5f) accent.copy(alpha = 0.55f * u) else OC_LINE, tx, rowY, tileW, tileH, 32f, 2f)
+
+        val icx = tx + 44f
+        val icy = rowY + tileH / 2f
+        if (i == 0) {
+            pIcon(tm, AppSlot.Camera, icx, icy, 54f, 0.48f + 0.52f * u)
+        } else {
+            val tint = if (u > 0.5f) accent else OC_MUTED
+            drawCircle(tint.copy(alpha = if (u > 0.5f) 0.22f else 0.12f), radius = 28f, center = Offset(icx, icy))
+            when (i) {
+                1 -> oPvFlashlight(icx, icy, 16f, tint)
+                2 -> {
+                    rrect(tint, icx - 16f, icy - 11f, 17f, 22f, 4f, 0.92f)
+                    rrect(tint, icx + 4f, icy - 11f, 12f, 10f, 3f, 0.72f)
+                    rrect(tint, icx + 4f, icy + 2f, 12f, 9f, 3f, 0.72f)
+                }
+                else -> {
+                    drawCircle(tint, radius = 13f, center = Offset(icx, icy), style = Stroke(3.5f))
+                    drawLine(tint, Offset(icx, icy), Offset(icx, icy - 8f), 3.5f, StrokeCap.Round)
+                    drawLine(tint, Offset(icx, icy), Offset(icx + 6f, icy + 3f), 3.5f, StrokeCap.Round)
+                }
+            }
+        }
+
+        val labelX = tx + 84f
+        txt(tm, title, labelX, rowY + 30f, 22f, OC_TEXT, FontWeight.SemiBold, 0.62f + 0.38f * u, maxWidth = tileW - 118f)
+        val subText = if (u > 0.5f) subPair.second else subPair.first
+        val subColor = if (u > 0.5f) accent else OC_RED
+        txt(tm, subText, labelX, rowY + 68f, 20f, subColor, FontWeight.Medium, 0.95f, maxWidth = tileW - 96f)
+
+        // Top-right corner status dot (red X -> green check).
+        val bx = tx + tileW - 24f
+        val by = rowY + 24f
+        drawCircle(if (u > 0.5f) OC_GREEN.copy(alpha = 0.24f) else OC_RED.copy(alpha = 0.22f), radius = 13f, center = Offset(bx, by))
+        if (u > 0.5f) {
+            oCheck(bx, by, 13f, OC_GREEN, stroke = 3.5f, alpha = u)
+        } else {
+            oCross(bx, by, 11f, OC_RED, stroke = 3.5f, alpha = 1f - u)
+        }
+    }
+
+    oPillChip(
+        tm,
+        pv(lang, "Заряд 5% · Камера, фонарик, Workbench и AOD работают", "5% battery · Camera, Flashlight, Workbench & AOD unlocked", "Pin 5% · Camera, Đèn pin, Workbench & AOD vẫn chạy", "5% 电量 · 解锁相机、手电筒、工作台与息屏"),
+        630f,
+        H - 42f,
+        Color(0xFF222226),
+        OC_GREEN,
+        pseg(t, 0.52f, 0.68f) * 0.96f,
+        size = 26f,
+        check = true,
+    )
 }
 
 // NEW_SCENES_END
