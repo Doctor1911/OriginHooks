@@ -5602,9 +5602,9 @@ private fun DrawScope.sceneOVideoDisplayEnhance(t: Float, W: Float, H: Float, tm
 
     val sweep = easeInOut(pseg(t, 0.15f, 0.80f))
     val vx = 52f
-    val vy = 128f
+    val vy = 112f
     val vw = 1156f
-    val vh = 540f
+    val vh = 330f
     val vr = 42f
 
     // Base dimmed SDR side
@@ -5640,9 +5640,9 @@ private fun DrawScope.sceneOVideoDisplayEnhance(t: Float, W: Float, H: Float, tm
     txtC(tm, "HDR · 120fps", vx + vw - 147f, vy + 36f, 24f, OC_GREEN, FontWeight.Bold)
 
     // Feature cards below player
-    val cardY = vy + vh + 36f
+    val cardY = 472f
     val cardW = 368f
-    val cardH = 128f
+    val cardH = 124f
     val labels = listOf(
         Triple("SDR2HDR", pv(lang, "Видео HDR", "Visual Enh.", "Tăng cường", "视效增强"), OC_YELLOW),
         Triple("MEMC", pv(lang, "Плавность Q1", "Q1 Video FPS", "Nội suy Q1", "视频插帧"), OC_GREEN),
@@ -5653,8 +5653,8 @@ private fun DrawScope.sceneOVideoDisplayEnhance(t: Float, W: Float, H: Float, tm
         val u = easeInOut(pseg(t, 0.25f + idx * 0.12f, 0.45f + idx * 0.12f))
         rrect(Color(0xFF1A1A1F), cx, cardY, cardW, cardH, 28f)
         rstroke(accent.copy(alpha = 0.25f + 0.55f * u), cx, cardY, cardW, cardH, 28f, 2.5f)
-        txtC(tm, tag, cx + cardW / 2f, cardY + 24f, 30f, accent, FontWeight.Bold, 0.6f + 0.4f * u)
-        txtC(tm, sub, cx + cardW / 2f, cardY + 72f, 24f, OC_TEXT, FontWeight.Medium, 0.75f + 0.25f * u)
+        txtC(tm, tag, cx + cardW / 2f, cardY + 22f, 30f, accent, FontWeight.Bold, 0.6f + 0.4f * u)
+        txtC(tm, sub, cx + cardW / 2f, cardY + 68f, 24f, OC_TEXT, FontWeight.Medium, 0.75f + 0.25f * u)
     }
 
     oPillChip(

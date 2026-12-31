@@ -186,7 +186,7 @@ fun VideoDisplayEnhanceSettingsScreen(
                         title = strings.vdeIgnoreDanmakuTitle,
                         summary = strings.vdeIgnoreDanmakuDesc,
                         checked = ignoreDanmaku,
-                        enabled = isFeatureEnabled && unlockNovaMemc,
+                        enabled = isFeatureEnabled,
                         onCheckedChange = { checked ->
                             ignoreDanmaku = checked
                             HookPreferences.setVdeIgnoreDanmakuEnabled(context, xposedService, checked)
