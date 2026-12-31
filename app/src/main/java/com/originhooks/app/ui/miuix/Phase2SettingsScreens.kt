@@ -700,6 +700,9 @@ fun IslandAllAppsSettingsScreen(
     var timersEnabled by remember {
         mutableStateOf(HookPreferences.isIslandTimersEnabled(context, service))
     }
+    var timerStyle by remember {
+        mutableStateOf(HookPreferences.getIslandTimerStyle(context, service))
+    }
     var recordingEnabled by remember {
         mutableStateOf(HookPreferences.isIslandRecordingEnabled(context, service))
     }
@@ -1092,6 +1095,69 @@ fun IslandAllAppsSettingsScreen(
                                 HookPreferences.setIslandTimersEnabled(context, service, checked)
                             },
                         )
+                        if (timersEnabled) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                            ) {
+                                Text(
+                                    text = strings.islandTimerStyleTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = strings.islandTimerStyleDesc,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    val timerStyles = listOf(
+                                        HookPreferences.ISLAND_TIMER_STYLE_SMOOTH to strings.islandTimerStyleSmooth,
+                                        HookPreferences.ISLAND_TIMER_STYLE_CLASSIC to strings.islandTimerStyleClassic,
+                                    )
+                                    for ((key, label) in timerStyles) {
+                                        val selected = timerStyle == key
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (selected) {
+                                                        MiuixTheme.colorScheme.primary
+                                                    } else {
+                                                        MiuixTheme.colorScheme.surfaceVariant
+                                                    },
+                                                )
+                                                .clickable {
+                                                    timerStyle = key
+                                                    HookPreferences.setIslandTimerStyle(context, service, key)
+                                                }
+                                                .padding(vertical = 10.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MiuixTheme.textStyles.body2,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (selected) {
+                                                    MiuixTheme.colorScheme.onPrimary
+                                                } else {
+                                                    MiuixTheme.colorScheme.onSurface
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SwitchPreference(
                             title = strings.islandRecordingTitle,

@@ -1548,6 +1548,10 @@ interface AppStrings {
     val islandSysLowBatLevelTitle: String
     val islandContentSwitchAnimTitle: String
     val islandContentSwitchAnimDesc: String
+    val islandTimerStyleTitle: String get() = "Island Timer Style"
+    val islandTimerStyleDesc: String get() = "Smooth animates changed digits with an odometer roll; Classic keeps the old instant tick."
+    val islandTimerStyleSmooth: String get() = "Smooth"
+    val islandTimerStyleClassic: String get() = "Classic (Old)"
     val featKeyguardElasticTitle: String
     val featKeyguardElasticDesc: String
     val featKeyguardElasticLsposedHint: String
@@ -3670,6 +3674,10 @@ object VietnameseStrings : AppStrings {
     override val islandSysLowBatLevelTitle = "Mốc % cảnh báo pin yếu"
     override val islandContentSwitchAnimTitle = "Chuyển cảnh chữ & icon mượt (OS 7)"
     override val islandContentSwitchAnimDesc = "Hiệu ứng trượt & phóng mượt khi Đảo đổi tên bài hát, icon hoặc nội dung mới"
+    override val islandTimerStyleTitle = "Kiểu chuyển số đồng hồ trên Đảo"
+    override val islandTimerStyleDesc = "Mượt: các chữ số đổi cuộn như đồng hồ cơ; Cổ điển: nhảy số tức thì như kiểu cũ."
+    override val islandTimerStyleSmooth = "Mượt"
+    override val islandTimerStyleClassic = "Cổ điển (Cũ)"
     override val featKeyguardElasticTitle = "Đàn hồi bàn phím PIN / Pattern (OS 7)"
     override val featKeyguardElasticDesc = "Hiệu ứng nhấn phím nảy lò xo và bung tầng mượt chuẩn OriginOS 7 cho màn hình khóa PIN & Hình vẽ"
     override val featKeyguardElasticLsposedHint = "Bật phạm vi System UI trong LSPosed để kích hoạt hiệu ứng đàn hồi màn hình khóa."
@@ -5721,6 +5729,10 @@ object EnglishStrings : AppStrings {
     override val islandSysLowBatLevelTitle = "Low-Battery Alert Threshold"
     override val islandContentSwitchAnimTitle = "Smooth Text & Icon Morph (OS 7)"
     override val islandContentSwitchAnimDesc = "OriginOS 7-style smooth slide and pop transition whenever Island text, song title, or icon updates"
+    override val islandTimerStyleTitle = "Island Timer Style"
+    override val islandTimerStyleDesc = "Smooth animates changed digits with an odometer roll; Classic keeps the old instant tick."
+    override val islandTimerStyleSmooth = "Smooth"
+    override val islandTimerStyleClassic = "Classic (Old)"
     override val featKeyguardElasticTitle = "Elastic PIN & Pattern Keypad (OS 7)"
     override val featKeyguardElasticDesc = "OriginOS 7-style tactile spring key press and layered bouncer appear animations for Lockscreen PIN & Pattern"
     override val featKeyguardElasticLsposedHint = "Enable System UI scope in LSPosed to activate Lockscreen elastic animations."
