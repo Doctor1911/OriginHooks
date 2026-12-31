@@ -430,6 +430,7 @@ class IslandMusicWaveRealHook(
         private val barsLock = Any()
         private val density = view.resources.displayMetrics.density
         private val colorEvaluator = ArgbEvaluator()
+        private val wavePath = Path()
         private val choreographer = Choreographer.getInstance()
         private var lastFrameNanos = 0L
         private var lastRequestedFps = -1f
@@ -644,24 +645,31 @@ class IslandMusicWaveRealHook(
                 if (Color.alpha(color) != 0) color else 0xFFFFFFFF.toInt()
             }
             val style = waveStyle
-            if (style == MusicWaveTuning.STYLE_BARS) {
-                paint.style = Paint.Style.STROKE
-                for (i in 0 until count) {
-                    val x = if (count == 1) w / 2f else left + i * pitch
+            val savedStyle = paint.style
+            val savedStrokeWidth = paint.strokeWidth
+            try {
+                if (style == MusicWaveTuning.STYLE_BARS) {
+                    paint.style = Paint.Style.STROKE
+                    for (i in 0 until count) {
+                        val x = if (count == 1) w / 2f else left + i * pitch
+                        // WaveController stores already-scaled half-lengths (pixels), matching stock mWaveValue.
+                        val half = snapshot.getOrElse(i) { 0f }
+                            .coerceIn(0f, maxHalf)
+                            .coerceAtLeast(lineWidth / 2f)
+                        paint.color = colorAt(i)
+                        canvas.drawLine(x, cy - half, x, cy + half, paint)
+                    }
+                } else {
                     // WaveController stores already-scaled half-lengths (pixels), matching stock mWaveValue.
-                    val half = snapshot.getOrElse(i) { 0f }
-                        .coerceIn(0f, maxHalf)
-                        .coerceAtLeast(lineWidth / 2f)
-                    paint.color = colorAt(i)
-                    canvas.drawLine(x, cy - half, x, cy + half, paint)
+                    val levels = FloatArray(count) { i ->
+                        (snapshot.getOrElse(i) { 0f } / maxHalf).coerceIn(0f, 1f)
+                    }
+                    paint.strokeWidth = lineWidth
+                    drawWaveStyle(canvas, paint, levels, colorAt, style, w, h, wavePath)
                 }
-            } else {
-                // WaveController stores already-scaled half-lengths (pixels), matching stock mWaveValue.
-                val levels = FloatArray(count) { i ->
-                    (snapshot.getOrElse(i) { 0f } / maxHalf).coerceIn(0f, 1f)
-                }
-                paint.strokeWidth = lineWidth
-                drawWaveStyle(canvas, paint, levels, colorAt, style)
+            } finally {
+                paint.style = savedStyle
+                paint.strokeWidth = savedStrokeWidth
             }
             return true
         }
@@ -800,6 +808,7 @@ class IslandMusicWaveRealHook(
             strokeCap = Paint.Cap.ROUND
         }
         private val density = context.resources.displayMetrics.density
+        private val wavePath = Path()
         private var bars = FloatArray(MusicWaveCapture.currentBarCount()) { 0.08f }
         private val choreographer = Choreographer.getInstance()
         private var running = false
@@ -938,7 +947,7 @@ class IslandMusicWaveRealHook(
                     val lvl = bars.getOrElse(i) { 0f }.coerceIn(0f, 1f)
                     (0.16f + 0.84f * lvl).coerceIn(0f, 1f)
                 }
-                drawWaveStyle(canvas, paint, levels, colorAt, style)
+                drawWaveStyle(canvas, paint, levels, colorAt, style, w, h, wavePath)
             }
         }
     }
@@ -1038,9 +1047,10 @@ private fun drawWaveStyle(
     levels: FloatArray,
     colorAt: (Int) -> Int,
     style: Int,
+    w: Float,
+    h: Float,
+    linePath: Path,
 ) {
-    val w = canvas.width.toFloat()
-    val h = canvas.height.toFloat()
     if (w <= 0f || h <= 0f) return
     val n = levels.size.coerceAtLeast(1)
     val slot = w / n
@@ -1063,15 +1073,15 @@ private fun drawWaveStyle(
                 val r = (slot * 0.35f).coerceAtLeast(stroke)
                 canvas.drawLine(w / 2f - r, yAt(0), w / 2f + r, yAt(0), paint)
             } else {
-                val path = Path()
-                path.moveTo(xAt(0), yAt(0))
+                linePath.reset()
+                linePath.moveTo(xAt(0), yAt(0))
                 for (i in 1 until n - 1) {
                     val midX = (xAt(i) + xAt(i + 1)) * 0.5f
                     val midY = (yAt(i) + yAt(i + 1)) * 0.5f
-                    path.quadTo(xAt(i), yAt(i), midX, midY)
+                    linePath.quadTo(xAt(i), yAt(i), midX, midY)
                 }
-                path.lineTo(xAt(n - 1), yAt(n - 1))
-                canvas.drawPath(path, paint)
+                linePath.lineTo(xAt(n - 1), yAt(n - 1))
+                canvas.drawPath(linePath, paint)
             }
         }
         MusicWaveTuning.STYLE_CIRCLE -> {
