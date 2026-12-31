@@ -5611,8 +5611,8 @@ private fun DrawScope.sceneOVideoDisplayEnhance(t: Float, W: Float, H: Float, tm
     oWallThumb(vx, vy, vw, vh, vr)
     rrect(Color.Black, vx, vy, vw, vh, vr, 0.48f)
 
-    // Enhanced HDR + Q1 MEMC/AISR side revealed by animated split line
-    val splitX = vx + vw * (0.18f + 0.64f * sweep)
+    // Enhanced HDR + Q1 MEMC/AISR side expands from right to left across the dimmed SDR side
+    val splitX = vx + vw * (0.82f - 0.64f * sweep)
     val clipRight = Path().apply {
         addRoundRect(RoundRect(Rect(vx, vy, vx + vw, vy + vh), CornerRadius(vr, vr)))
     }
