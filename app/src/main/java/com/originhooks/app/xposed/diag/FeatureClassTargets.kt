@@ -223,6 +223,8 @@ object FeatureClassTargets {
             "com.android.server.display.color.displayenhance.DisplayEnhanceController",
             "com.android.server.display.color.displayenhance.DisplayEnhanceNovaWhiteList",
             "com.android.server.display.color.displayenhance.NovaUsecaseControllerV3",
+            "com.android.server.display.color.displayenhance.NovaUsecaseControllerV2",
+            "com.android.server.display.color.displayenhance.NovaUsecaseControllerV1",
         )
         FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT -> listOf(
             "com.android.server.locksettings.LockSettingsStrongAuth",

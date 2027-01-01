@@ -74,7 +74,11 @@ class VideoDisplayEnhanceHook(
             "Installed VideoDisplayEnhanceHook in system_server " +
                 "(sdr2hdr=$sdrCount, nova=$novaCount, danmaku=$dmCount, enabled=$enabled)",
         )
-        applyCurrentStateNow(bypassCooldown = true)
+        // Do not call applyCurrentStateNow() synchronously during cold boot (onSystemServerStarting):
+        // reading static singleton fields too early forces premature <clinit> of DisplayEnhance classes
+        // before FtFeature/LcmFeature/DisplayEnhanceManagerService finish bootstrapping.
+        // Cold boot sync runs naturally via parserAppInfo / loadXmlResource hooks; Hot Reload sync runs
+        // inside restoreState().
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -86,39 +90,27 @@ class VideoDisplayEnhanceHook(
     }
 
     fun exportState(out: MutableMap<String, Any>) {
-        out[STATE_SDR_MAP] = ArrayList(injectedSdr2HdrMapPkgs)
-        out[STATE_SDR_LIST] = ArrayList(injectedSdr2HdrListPkgs)
-        out[STATE_SDR_SWITCH] = ArrayList(injectedSdr2HdrSwitchPkgs)
-        out[STATE_NOVA_MAP] = ArrayList(injectedNovaMapPkgs)
-        out[STATE_NOVA_MEMC_SUP] = ArrayList(injectedNovaMemcSupportPkgs)
-        out[STATE_NOVA_MEMC_SW] = ArrayList(injectedNovaMemcSwitchPkgs)
-        out[STATE_NOVA_AISR_SUP] = ArrayList(injectedNovaAisrSupportPkgs)
-        out[STATE_NOVA_AISR_SW] = ArrayList(injectedNovaAisrSwitchPkgs)
         sdr2HdrControllerRef?.get()?.let { out[STATE_SDR_REF] = it }
         novaWhiteListRef?.get()?.let { out[STATE_NOVA_REF] = it }
     }
 
     fun restoreState(saved: Map<*, *>) {
-        var restoredAny = false
-        if (addStrings(saved[STATE_SDR_MAP], injectedSdr2HdrMapPkgs)) restoredAny = true
-        if (addStrings(saved[STATE_SDR_LIST], injectedSdr2HdrListPkgs)) restoredAny = true
-        if (addStrings(saved[STATE_SDR_SWITCH], injectedSdr2HdrSwitchPkgs)) restoredAny = true
-        if (addStrings(saved[STATE_NOVA_MAP], injectedNovaMapPkgs)) restoredAny = true
-        if (addStrings(saved[STATE_NOVA_MEMC_SUP], injectedNovaMemcSupportPkgs)) restoredAny = true
-        if (addStrings(saved[STATE_NOVA_MEMC_SW], injectedNovaMemcSwitchPkgs)) restoredAny = true
-        if (addStrings(saved[STATE_NOVA_AISR_SUP], injectedNovaAisrSupportPkgs)) restoredAny = true
-        if (addStrings(saved[STATE_NOVA_AISR_SW], injectedNovaAisrSwitchPkgs)) restoredAny = true
+        addStrings(saved[STATE_SDR_MAP], injectedSdr2HdrMapPkgs)
+        addStrings(saved[STATE_SDR_LIST], injectedSdr2HdrListPkgs)
+        addStrings(saved[STATE_SDR_SWITCH], injectedSdr2HdrSwitchPkgs)
+        addStrings(saved[STATE_NOVA_MAP], injectedNovaMapPkgs)
+        addStrings(saved[STATE_NOVA_MEMC_SUP], injectedNovaMemcSupportPkgs)
+        addStrings(saved[STATE_NOVA_MEMC_SW], injectedNovaMemcSwitchPkgs)
+        addStrings(saved[STATE_NOVA_AISR_SUP], injectedNovaAisrSupportPkgs)
+        addStrings(saved[STATE_NOVA_AISR_SW], injectedNovaAisrSwitchPkgs)
         saved[STATE_SDR_REF]?.let {
             sdr2HdrControllerRef = WeakReference(it)
-            restoredAny = true
         }
         saved[STATE_NOVA_REF]?.let {
             novaWhiteListRef = WeakReference(it)
-            restoredAny = true
         }
-        if (restoredAny) {
-            applyCurrentStateNow(bypassCooldown = true)
-        }
+        // Safe to run immediately during Hot Reload because system_server services are already running.
+        applyCurrentStateNow(bypassCooldown = true)
     }
 
     fun cleanupForHotReload() {
@@ -128,15 +120,13 @@ class VideoDisplayEnhanceHook(
         systemClassLoader = null
     }
 
-    private fun addStrings(value: Any?, target: MutableSet<String>): Boolean {
-        val list = value as? Collection<*> ?: return false
-        var added = false
+    private fun addStrings(value: Any?, target: MutableSet<String>) {
+        val list = value as? Collection<*> ?: return
         for (item in list) {
-            if (item is String && target.add(item)) {
-                added = true
+            if (item is String) {
+                target.add(item)
             }
         }
-        return added
     }
 
     private fun reloadConfig() {
@@ -189,7 +179,6 @@ class VideoDisplayEnhanceHook(
         var count = 0
         runCatching {
             val sdrCls = Class.forName(CLS_SDR2HDR_SW, false, classLoader)
-            val baseCls = Class.forName(CLS_BASE_CONTROLLER, false, classLoader)
 
             findMethod(sdrCls, "parserAppInfo")?.let { parserMethod ->
                 module.hook(parserMethod)
@@ -208,7 +197,7 @@ class VideoDisplayEnhanceHook(
                 count++
             }
 
-            findMethod(baseCls, "getSupportAppList")?.let { getListMethod ->
+            findMethod(sdrCls, "getSupportAppList")?.let { getListMethod ->
                 module.hook(getListMethod)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
@@ -377,10 +366,9 @@ class VideoDisplayEnhanceHook(
 
             synchronized(lock) {
                 if (!pkgMap.containsKey(pkg)) {
-                    createPackageSdr2HdrSwInfo(infoCls, controller)?.let { info ->
-                        pkgMap[pkg] = info
-                        injectedSdr2HdrMapPkgs.add(pkg)
-                    }
+                    val info = createPackageSdr2HdrSwInfo(infoCls, controller) ?: return
+                    pkgMap[pkg] = info
+                    injectedSdr2HdrMapPkgs.add(pkg)
                 }
                 if (!pkgList.contains(pkg)) {
                     pkgList.add(pkg)
@@ -436,10 +424,9 @@ class VideoDisplayEnhanceHook(
             synchronized(lock) {
                 for (pkg in candidates) {
                     if (!pkgMap.containsKey(pkg)) {
-                        createPackageSdr2HdrSwInfo(infoCls, controller)?.let { info ->
-                            pkgMap[pkg] = info
-                            injectedSdr2HdrMapPkgs.add(pkg)
-                        }
+                        val info = createPackageSdr2HdrSwInfo(infoCls, controller) ?: continue
+                        pkgMap[pkg] = info
+                        injectedSdr2HdrMapPkgs.add(pkg)
                     }
                     if (!pkgList.contains(pkg)) {
                         pkgList.add(pkg)
@@ -487,6 +474,7 @@ class VideoDisplayEnhanceHook(
             injectedSdr2HdrSwitchPkgs.clear()
             return
         }
+        var restoredOk = false
         runCatching {
             val cls = controller.javaClass
             val mapField = findField(cls, "mPackageSdr2HdrSwMap")
@@ -510,12 +498,15 @@ class VideoDisplayEnhanceHook(
                     injectedSdr2HdrSwitchPkgs.forEach { appSwitch.remove(it) }
                 }
             }
+            restoredOk = true
         }.onFailure { err ->
             module.log(Log.WARN, TAG, "restoreSdr2HdrStock failed: ${err.message}")
         }
-        injectedSdr2HdrMapPkgs.clear()
-        injectedSdr2HdrListPkgs.clear()
-        injectedSdr2HdrSwitchPkgs.clear()
+        if (restoredOk) {
+            injectedSdr2HdrMapPkgs.clear()
+            injectedSdr2HdrListPkgs.clear()
+            injectedSdr2HdrSwitchPkgs.clear()
+        }
     }
 
     private fun loadSeenSet(ctx: Context, featureKey: String, legacyRaw: String?): LinkedHashSet<String> {
@@ -545,22 +536,20 @@ class VideoDisplayEnhanceHook(
             val ctxField = findField(cls, "mContext") ?: return
             val lockField = findField(cls, "mSupportPkgLock") ?: return
             val pkgMapField = findField(cls, "mPackageWhiteListMap") ?: return
-            val supportMemcField = findField(cls, "mSupportMemcPkgList") ?: return
-            val supportAisrField = findField(cls, "mSupportAisrPkgList") ?: return
-            val memcSwitchField = findField(cls, "mMemcAppSwitch") ?: return
-            val aisrSwitchField = findField(cls, "mAisrAppSwitch") ?: return
-            val memcOffField = findField(cls, "mMemcAppSwitchOffList") ?: return
-            val aisrOffField = findField(cls, "mAisrAppSwitchOffList") ?: return
 
             val ctx = ctxField.get(whiteList) as? Context ?: return
             val lock = lockField.get(whiteList) ?: return
             val pkgMap = pkgMapField.get(whiteList) as? MutableMap<String, Any> ?: return
-            val supportMemc = supportMemcField.get(whiteList) as? MutableList<String> ?: return
-            val supportAisr = supportAisrField.get(whiteList) as? MutableList<String> ?: return
-            val memcSwitch = memcSwitchField.get(whiteList) as? MutableMap<String, Int> ?: return
-            val aisrSwitch = aisrSwitchField.get(whiteList) as? MutableMap<String, Int> ?: return
-            val memcOff = memcOffField.get(whiteList) as? MutableList<String> ?: return
-            val aisrOff = aisrOffField.get(whiteList) as? MutableList<String> ?: return
+            val supportMemc = findField(cls, "mSupportMemcPkgList")?.get(whiteList) as? MutableList<String>
+            val memcSwitch = findField(cls, "mMemcAppSwitch")?.get(whiteList) as? MutableMap<String, Int>
+            val memcOff = findField(cls, "mMemcAppSwitchOffList")?.get(whiteList) as? MutableList<String>
+            val supportAisr = findField(cls, "mSupportAisrPkgList")?.get(whiteList) as? MutableList<String>
+            val aisrSwitch = findField(cls, "mAisrAppSwitch")?.get(whiteList) as? MutableMap<String, Int>
+            val aisrOff = findField(cls, "mAisrAppSwitchOffList")?.get(whiteList) as? MutableList<String>
+
+            val canMemc = unlockNovaMemc && supportMemc != null && memcSwitch != null && memcOff != null
+            val canAisr = unlockNovaAisr && supportAisr != null && aisrSwitch != null && aisrOff != null
+            if (!canMemc && !canAisr) return
 
             val memcSeen: LinkedHashSet<String>
             val aisrSeen: LinkedHashSet<String>
@@ -586,13 +575,24 @@ class VideoDisplayEnhanceHook(
             var aisrSeenSnapshot: String? = null
 
             synchronized(lock) {
+                val existingSample = pkgMap.values.firstOrNull()
+                val canInsertNestedMap = existingSample == null || existingSample is Map<*, *>
+                if (!canInsertNestedMap) {
+                    module.log(
+                        Log.WARN,
+                        TAG,
+                        "Skip Nova sync: unexpected mPackageWhiteListMap value type ${existingSample?.javaClass?.name}",
+                    )
+                    return
+                }
+
                 for (pkg in candidates) {
                     if (!pkgMap.containsKey(pkg)) {
                         pkgMap[pkg] = HashMap<String, Any>()
                         injectedNovaMapPkgs.add(pkg)
                     }
 
-                    if (unlockNovaMemc) {
+                    if (unlockNovaMemc && supportMemc != null && memcSwitch != null && memcOff != null) {
                         val isNewMemc = !memcSeen.contains(pkg)
                         if (!supportMemc.contains(pkg)) {
                             supportMemc.add(pkg)
@@ -613,7 +613,7 @@ class VideoDisplayEnhanceHook(
                         }
                     }
 
-                    if (unlockNovaAisr) {
+                    if (unlockNovaAisr && supportAisr != null && aisrSwitch != null && aisrOff != null) {
                         val isNewAisr = !aisrSeen.contains(pkg)
                         if (!supportAisr.contains(pkg)) {
                             supportAisr.add(pkg)
@@ -634,9 +634,9 @@ class VideoDisplayEnhanceHook(
                     }
                 }
 
-                if (memcOffChanged) memcOffSnapshot = ArrayList(memcOff)
-                if (aisrOffChanged) aisrOffSnapshot = ArrayList(aisrOff)
-                if (memcSupportChanged) supportMemcSnapshot = ArrayList(supportMemc)
+                if (memcOffChanged && memcOff != null) memcOffSnapshot = ArrayList(memcOff)
+                if (aisrOffChanged && aisrOff != null) aisrOffSnapshot = ArrayList(aisrOff)
+                if (memcSupportChanged && supportMemc != null) supportMemcSnapshot = ArrayList(supportMemc)
                 if (memcSeenChanged) memcSeenSnapshot = memcSeen.joinToString(",")
                 if (aisrSeenChanged) aisrSeenSnapshot = aisrSeen.joinToString(",")
             }
@@ -652,20 +652,27 @@ class VideoDisplayEnhanceHook(
 
             val writeToken = Binder.clearCallingIdentity()
             try {
-                val putSwitch = findMethod(
-                    cls,
-                    "putAppSwitchSetting",
-                    Int::class.javaPrimitiveType!!,
-                    List::class.java,
-                )
+                val putSwitch = findPutAppSwitchMethod(cls)
+                var memcOffPersisted = memcOffSnapshot == null
+                var aisrOffPersisted = aisrOffSnapshot == null
                 memcOffSnapshot?.let { snapshot ->
-                    if (putSwitch != null) putSwitch.invoke(whiteList, TYPE_MEMC, snapshot)
+                    if (putSwitch != null) {
+                        memcOffPersisted = runCatching {
+                            putSwitch.invoke(whiteList, TYPE_MEMC, snapshot)
+                            true
+                        }.getOrDefault(false)
+                    }
                 }
                 aisrOffSnapshot?.let { snapshot ->
-                    if (putSwitch != null) putSwitch.invoke(whiteList, TYPE_AISR, snapshot)
+                    if (putSwitch != null) {
+                        aisrOffPersisted = runCatching {
+                            putSwitch.invoke(whiteList, TYPE_AISR, snapshot)
+                            true
+                        }.getOrDefault(false)
+                    }
                 }
                 supportMemcSnapshot?.let { snapshot ->
-                    val putSupport = findMethod(cls, "putAppSupportList", List::class.java, String::class.java)
+                    val putSupport = findPutSupportListMethod(cls)
                     if (putSupport != null) {
                         putSupport.invoke(whiteList, snapshot, KEY_MEMC_SUPPORT)
                     } else {
@@ -676,11 +683,17 @@ class VideoDisplayEnhanceHook(
                         )
                     }
                 }
-                memcSeenSnapshot?.let {
-                    Settings.System.putString(ctx.contentResolver, KEY_NOVA_SEEN_MEMC, it)
+                // Only record newly-seen packages after their default-OFF switch state actually persisted
+                // so a missing/incompatible putAppSwitchSetting never causes apps to silently flip ON.
+                if (memcOffPersisted) {
+                    memcSeenSnapshot?.let {
+                        Settings.System.putString(ctx.contentResolver, KEY_NOVA_SEEN_MEMC, it)
+                    }
                 }
-                aisrSeenSnapshot?.let {
-                    Settings.System.putString(ctx.contentResolver, KEY_NOVA_SEEN_AISR, it)
+                if (aisrOffPersisted) {
+                    aisrSeenSnapshot?.let {
+                        Settings.System.putString(ctx.contentResolver, KEY_NOVA_SEEN_AISR, it)
+                    }
                 }
             } finally {
                 Binder.restoreCallingIdentity(writeToken)
@@ -716,6 +729,7 @@ class VideoDisplayEnhanceHook(
         var ctxRef: Context? = null
         val cls = whiteList.javaClass
 
+        var restoredOk = false
         runCatching {
             val ctxField = findField(cls, "mContext")
             val lockField = findField(cls, "mSupportPkgLock") ?: return
@@ -767,6 +781,7 @@ class VideoDisplayEnhanceHook(
                     }
                 }
             }
+            restoredOk = true
         }.onFailure { err ->
             module.log(Log.WARN, TAG, "restoreNovaStock failed: ${err.message}")
         }
@@ -777,7 +792,7 @@ class VideoDisplayEnhanceHook(
             runCatching {
                 val writeToken = Binder.clearCallingIdentity()
                 try {
-                    val putSupport = findMethod(cls, "putAppSupportList", List::class.java, String::class.java)
+                    val putSupport = findPutSupportListMethod(cls)
                     if (putSupport != null) {
                         putSupport.invoke(whiteList, snapshot, KEY_MEMC_SUPPORT)
                     } else {
@@ -795,23 +810,25 @@ class VideoDisplayEnhanceHook(
             }
         }
 
-        if (restoreMemc) {
-            injectedNovaMemcSupportPkgs.clear()
-            injectedNovaMemcSwitchPkgs.clear()
-        }
-        if (restoreAisr) {
-            injectedNovaAisrSupportPkgs.clear()
-            injectedNovaAisrSwitchPkgs.clear()
-        }
-        if (restoreMemc && restoreAisr) {
-            injectedNovaMapPkgs.clear()
-        } else {
-            val keep = HashSet<String>()
-            keep.addAll(injectedNovaMemcSupportPkgs)
-            keep.addAll(injectedNovaMemcSwitchPkgs)
-            keep.addAll(injectedNovaAisrSupportPkgs)
-            keep.addAll(injectedNovaAisrSwitchPkgs)
-            injectedNovaMapPkgs.retainAll(keep)
+        if (restoredOk) {
+            if (restoreMemc) {
+                injectedNovaMemcSupportPkgs.clear()
+                injectedNovaMemcSwitchPkgs.clear()
+            }
+            if (restoreAisr) {
+                injectedNovaAisrSupportPkgs.clear()
+                injectedNovaAisrSwitchPkgs.clear()
+            }
+            if (restoreMemc && restoreAisr) {
+                injectedNovaMapPkgs.clear()
+            } else {
+                val keep = HashSet<String>()
+                keep.addAll(injectedNovaMemcSupportPkgs)
+                keep.addAll(injectedNovaMemcSwitchPkgs)
+                keep.addAll(injectedNovaAisrSupportPkgs)
+                keep.addAll(injectedNovaAisrSwitchPkgs)
+                injectedNovaMapPkgs.retainAll(keep)
+            }
         }
     }
 
@@ -837,21 +854,55 @@ class VideoDisplayEnhanceHook(
     }
 
     private fun createPackageSdr2HdrSwInfo(infoCls: Class<*>, controller: Any): Any? {
-        return runCatching {
-            val instance = infoCls.declaredConstructors.firstNotNullOfOrNull { ctor: Constructor<*> ->
+        val instance = infoCls.declaredConstructors.firstNotNullOfOrNull { ctor: Constructor<*> ->
+            runCatching {
                 ctor.isAccessible = true
                 val params = ctor.parameterTypes
                 when {
+                    params.isEmpty() -> ctor.newInstance()
                     params.size == 1 && params[0].isInstance(controller) -> ctor.newInstance(controller)
-                    params.size == 2 && params[0].isInstance(controller) -> ctor.newInstance(controller, null)
+                    params.size == 2 && params[0].isInstance(controller) && !params[1].isPrimitive ->
+                        ctor.newInstance(controller, null)
                     else -> null
                 }
-            } ?: return null
+            }.getOrNull()
+        } ?: return null
 
+        return runCatching {
             findField(infoCls, "colorMode")?.setInt(instance, DEFAULT_VIDEO_COLOR_MODE)
             findField(infoCls, "colorModeConfig")?.setBoolean(instance, true)
             instance
         }.getOrNull()
+    }
+
+    private fun findPutAppSwitchMethod(cls: Class<*>): Method? {
+        var cur: Class<*>? = cls
+        while (cur != null && cur != Any::class.java) {
+            val match = cur.declaredMethods.firstOrNull { m ->
+                m.name == "putAppSwitchSetting" &&
+                    m.parameterCount == 2 &&
+                    m.parameterTypes[0] == Int::class.javaPrimitiveType &&
+                    m.parameterTypes[1].isAssignableFrom(ArrayList::class.java)
+            }
+            if (match != null) return match.apply { isAccessible = true }
+            cur = cur.superclass
+        }
+        return null
+    }
+
+    private fun findPutSupportListMethod(cls: Class<*>): Method? {
+        var cur: Class<*>? = cls
+        while (cur != null && cur != Any::class.java) {
+            val match = cur.declaredMethods.firstOrNull { m ->
+                m.name == "putAppSupportList" &&
+                    m.parameterCount == 2 &&
+                    m.parameterTypes[0].isAssignableFrom(ArrayList::class.java) &&
+                    m.parameterTypes[1] == String::class.java
+            }
+            if (match != null) return match.apply { isAccessible = true }
+            cur = cur.superclass
+        }
+        return null
     }
 
     private fun findField(cls: Class<*>, name: String): Field? {
@@ -882,12 +933,11 @@ class VideoDisplayEnhanceHook(
         private const val TAG = "OriginHooks/VideoDisplayEnhance"
         private const val CLS_SDR2HDR_SW =
             "com.android.server.display.color.displayenhance.Sdr2HdrSwDisplayEnhanceController"
-        private const val CLS_BASE_CONTROLLER =
-            "com.android.server.display.color.displayenhance.DisplayEnhanceController"
         private const val CLS_NOVA_WHITELIST =
             "com.android.server.display.color.displayenhance.DisplayEnhanceNovaWhiteList"
         private val NOVA_CONTROLLER_CLASSES = arrayOf(
             "com.android.server.display.color.displayenhance.NovaUsecaseControllerV3",
+            "com.android.server.display.color.displayenhance.NovaUsecaseControllerV2",
             "com.android.server.display.color.displayenhance.NovaUsecaseControllerV1",
         )
 
