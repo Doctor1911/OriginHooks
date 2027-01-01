@@ -40,6 +40,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.data.VivoBatteryPowerHelper
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
 import java.io.BufferedReader
@@ -132,6 +133,9 @@ class RogRealtimeHudHook(
         override fun clearTile(itemView: View) {
             GameCubeSidebarInjector.clearDefaultTileListeners(itemView)
         }
+        override fun customizeTitle(ctx: Context): String = "ROG Info"
+        override fun createCustomizeIcon(ctx: Context): Drawable =
+            RogTileIconDrawable(Color.WHITE, false, resolveAccentColor())
     }
 
     private var savedPortraitX: Int = Int.MIN_VALUE
@@ -162,7 +166,9 @@ class RogRealtimeHudHook(
     @Volatile private var batLevel: Int = -1
     @Volatile private var batTempC: Float = 0f
     @Volatile private var batVoltageMv: Int = 0
+    @Volatile private var batStatus: Int = -1
     @Volatile private var batCharging: Boolean = false
+    @Volatile private var chargingSignPositive: Boolean? = null
 
     private var gameModeObserverRegistered: Boolean = false
     private val gameModeObserver = object : ContentObserver(mainHandler) {
@@ -287,7 +293,14 @@ class RogRealtimeHudHook(
             key == enabledKey ||
             key.startsWith("rog_hud_")
         ) {
+            if (key != null && key.startsWith("rog_hud_")) {
+                clearLocalOverride(key)
+            }
             reloadConfig()
+            appContext?.let { applyLocalOverrides(it) }
+            if (key == HookPreferences.KEY_ROG_HUD_SIDEBAR_BTN && showSidebarBtn) {
+                GameCubeSidebarInjector.unhideInCustomize(rogTileProvider.id)
+            }
             if (key == HookPreferences.KEY_ROG_HUD_STYLE) {
                 persistStyle(hudStyle)
             }
@@ -325,7 +338,7 @@ class RogRealtimeHudHook(
         }.getOrNull().orEmpty().ifEmpty { HookPreferences.ROG_THEME_RED }
         hudRgbSpeed = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_RGB_SPEED, 5) }.getOrDefault(5).coerceIn(1, 10)
         hudOpacity = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_OPACITY, 78) }.getOrDefault(78).coerceIn(20, 95)
-        hudScale = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_SCALE, 100) }.getOrDefault(100).coerceIn(60, 130)
+        hudScale = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_SCALE, 100) }.getOrDefault(100).coerceIn(30, 130)
         refreshMs = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_REFRESH_MS, 1000) }.getOrDefault(1000).coerceIn(500, 3000)
         touchThrough = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_TOUCH_THROUGH, false) }.getOrDefault(false)
         powerUnit = runCatching {
@@ -534,7 +547,7 @@ class RogRealtimeHudHook(
                 }
             }
         }.onFailure { err ->
-            module.log(Log.WARN, TAG, "FpsManager hook skipped: ${err.message}")
+            module.log(Log.INFO, TAG, "FpsManager not present (expected on OS 7): ${err.message}")
         }
     }
 
@@ -595,6 +608,10 @@ class RogRealtimeHudHook(
             iconView = allImages.firstOrNull { it.visibility == View.VISIBLE } ?: allImages.firstOrNull()
         }
 
+        val onTileTap = View.OnClickListener {
+            openRogCustomizationPanel(itemView)
+        }
+
         iconView?.apply {
             visibility = View.VISIBLE
             alpha = 1.0f
@@ -605,36 +622,339 @@ class RogRealtimeHudHook(
             }
             val iconColor = if (active) Color.parseColor("#181A20") else Color.WHITE
             setImageDrawable(RogTileIconDrawable(iconColor, active, resolveAccentColor()))
-            setOnClickListener { toggleHudFromSidebar() }
-            setOnLongClickListener {
-                cycleHudStyle()
-                Toast.makeText(ctx, "ROG Info: ${readableStyleName()}", Toast.LENGTH_SHORT).show()
-                true
-            }
+            setOnClickListener(onTileTap)
+            setOnLongClickListener(null)
+            isLongClickable = false
         }
 
         labelTv?.apply {
             text = if (active) "ROG Info\n(${shortStyleTag()})" else "ROG Info"
+            setTextColor(if (active) Color.WHITE else 0xCCFFFFFF.toInt())
             visibility = View.VISIBLE
-            setOnClickListener { toggleHudFromSidebar() }
-            setOnLongClickListener {
-                cycleHudStyle()
-                Toast.makeText(ctx, "ROG Info: ${readableStyleName()}", Toast.LENGTH_SHORT).show()
-                true
-            }
+            setOnClickListener(onTileTap)
+            setOnLongClickListener(null)
+            isLongClickable = false
         }
     }
+
+    private fun openRogCustomizationPanel(anchorView: View) {
+        val opened = GameCubePanelHost.openSubPanel(
+            panelId = rogTileProvider.id,
+            anchorView = anchorView,
+            title = "ROG Info",
+        ) { panelCtx, _ ->
+            buildRogSubPanel(panelCtx)
+        }
+        if (!opened) {
+            toggleHudFromSidebar()
+        }
+    }
+
+    private fun buildRogSubPanel(ctx: Context): View {
+        val (scroll, content) = GameCubePanelHost.createScrollBody(ctx)
+
+        // Master display toggle right at the top
+        val (masterRow, _) = GameCubePanelHost.createSwitchRow(
+            ctx = ctx,
+            title = tr("Hiển thị ROG Info", "Show ROG Info", "显示 ROG Info", "Показать ROG Info"),
+            subtitle = tr("Bật/tắt bảng thông số nổi theo thời gian thực", "Toggle floating real-time HUD overlay", "开关游戏内实时悬浮监控条", "Вкл/выкл плавающую панель HUD"),
+            initialChecked = hudUserVisible,
+        ) { checked ->
+            setHudVisibleFromPanel(checked)
+        }
+        content.addView(masterRow)
+
+        content.addView(
+            GameCubePanelHost.createSwitchRow(
+                ctx = ctx,
+                title = tr("Tự động hiện khi vào game", "Auto-show in game", "进入游戏自动显示", "Автопоказ в игре"),
+                initialChecked = autoShowInGame,
+            ) { checked ->
+                autoShowInGame = checked
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_AUTO_SHOW, checked)
+            }.first,
+        )
+
+        content.addView(
+            GameCubePanelHost.createSwitchRow(
+                ctx = ctx,
+                title = tr("Xuyên chạm (Touch-through)", "Touch-through", "穿透点击", "Сквозные касания"),
+                subtitle = tr("Tắt để kéo thả vị trí HUD trực tiếp", "Turn off to drag HUD position freely", "关闭后可直接拖动悬浮条位置", "Выключите, чтобы двигать HUD"),
+                initialChecked = touchThrough,
+            ) { checked ->
+                touchThrough = checked
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_TOUCH_THROUGH, checked)
+                applyConfigToHud()
+            }.first,
+        )
+
+        content.addView(GameCubePanelHost.createDivider(ctx))
+        content.addView(
+            GameCubePanelHost.createSectionLabel(
+                ctx,
+                tr("Giao diện & Bố cục", "Appearance & Layout", "外观与布局", "Внешний вид"),
+            ),
+        )
+
+        content.addView(
+            GameCubePanelHost.createSegmentedRow(
+                ctx = ctx,
+                title = tr("Kiểu hiển thị", "Layout style", "显示样式", "Стиль панели"),
+                options = listOf(
+                    HookPreferences.ROG_STYLE_COMPACT to tr("1D Ngang", "1D Bar", "单行", "1D Бар"),
+                    HookPreferences.ROG_STYLE_DETAILED to tr("2C Chi tiết", "2C Detail", "详细", "2C Детали"),
+                    HookPreferences.ROG_STYLE_GRAPH to tr("Biểu đồ FPS", "FPS Graph", "曲线图", "График FPS"),
+                ),
+                initial = hudStyle,
+                stacked = true,
+            ) { selected ->
+                hudStyle = selected
+                persistStyle(selected)
+                persistLocalString(HookPreferences.KEY_ROG_HUD_STYLE, selected)
+                applyConfigToHud()
+                updateSidebarToggleUi()
+            },
+        )
+
+        val rgbSpeedRow = GameCubePanelHost.createSliderRow(
+            ctx = ctx,
+            title = tr("Tốc độ hiệu ứng RGB", "RGB animation speed", "RGB 流动速度", "Скорость RGB"),
+            minVal = 1,
+            maxVal = 10,
+            step = 1,
+            initialVal = hudRgbSpeed,
+            formatValue = { "$it/10" },
+        ) { next ->
+            hudRgbSpeed = next
+            persistLocalInt(HookPreferences.KEY_ROG_HUD_RGB_SPEED, next)
+            applyConfigToHud()
+        }.apply {
+            visibility = if (hudTheme == HookPreferences.ROG_THEME_RGB) View.VISIBLE else View.GONE
+        }
+
+        content.addView(
+            GameCubePanelHost.createColorThemeRow(
+                ctx = ctx,
+                title = tr("Chủ đề màu", "Color theme", "主题配色", "Цветовая тема"),
+                themes = listOf(
+                    Triple(HookPreferences.ROG_THEME_RED, tr("Đỏ", "Red", "红", "Красн."), Color.parseColor("#FF2E4D")),
+                    Triple(HookPreferences.ROG_THEME_GREEN, tr("Xanh", "Green", "绿", "Зелён."), Color.parseColor("#00E676")),
+                    Triple(HookPreferences.ROG_THEME_BLUE, tr("Lam", "Blue", "蓝", "Синий"), Color.parseColor("#38BDF8")),
+                    Triple(HookPreferences.ROG_THEME_MINIMAL, tr("Trắng", "Clean", "极简", "Белый"), Color.parseColor("#E5E7EB")),
+                    Triple(HookPreferences.ROG_THEME_RGB, "RGB", Color.parseColor("#A855F7")),
+                ),
+                initial = hudTheme,
+                rgbKey = HookPreferences.ROG_THEME_RGB,
+            ) { selected ->
+                hudTheme = selected
+                persistLocalString(HookPreferences.KEY_ROG_HUD_THEME, selected)
+                rgbSpeedRow.visibility = if (selected == HookPreferences.ROG_THEME_RGB) View.VISIBLE else View.GONE
+                applyConfigToHud()
+                updateSidebarToggleUi()
+            },
+        )
+        content.addView(rgbSpeedRow)
+
+        content.addView(
+            GameCubePanelHost.createSliderRow(
+                ctx = ctx,
+                title = tr("Độ mờ nền", "Background opacity", "背景不透明度", "Прозрачность"),
+                minVal = 20,
+                maxVal = 95,
+                step = 5,
+                initialVal = hudOpacity,
+                formatValue = { "$it%" },
+            ) { next ->
+                hudOpacity = next
+                persistLocalInt(HookPreferences.KEY_ROG_HUD_OPACITY, next)
+                applyConfigToHud()
+            },
+        )
+
+        content.addView(
+            GameCubePanelHost.createSliderRow(
+                ctx = ctx,
+                title = tr("Kích thước HUD", "HUD scale", "界面缩放", "Масштаб HUD"),
+                minVal = 30,
+                maxVal = 130,
+                step = 5,
+                initialVal = hudScale,
+                formatValue = { "$it%" },
+            ) { next ->
+                hudScale = next
+                persistLocalInt(HookPreferences.KEY_ROG_HUD_SCALE, next)
+                applyConfigToHud()
+            },
+        )
+
+        content.addView(
+            GameCubePanelHost.createSegmentedRow(
+                ctx = ctx,
+                title = tr("Tốc độ cập nhật", "Refresh interval", "刷新间隔", "Интервал"),
+                options = listOf(
+                    500 to "0.5s",
+                    1000 to "1.0s",
+                    1500 to "1.5s",
+                    2000 to "2.0s",
+                ),
+                initial = when {
+                    refreshMs <= 750 -> 500
+                    refreshMs <= 1250 -> 1000
+                    refreshMs <= 1750 -> 1500
+                    else -> 2000
+                },
+                stacked = true,
+            ) { selectedMs ->
+                refreshMs = selectedMs
+                persistLocalInt(HookPreferences.KEY_ROG_HUD_REFRESH_MS, selectedMs)
+            },
+        )
+
+        content.addView(
+            GameCubePanelHost.createSegmentedRow(
+                ctx = ctx,
+                title = tr("Đơn vị công suất", "Power unit", "功耗单位", "Мощность"),
+                options = listOf(
+                    HookPreferences.ROG_POWER_UNIT_W to "W",
+                    HookPreferences.ROG_POWER_UNIT_MA to "mA",
+                ),
+                initial = powerUnit,
+                stacked = false,
+            ) { selected ->
+                powerUnit = selected
+                persistLocalString(HookPreferences.KEY_ROG_HUD_POWER_UNIT, selected)
+                applyConfigToHud()
+            },
+        )
+
+        content.addView(GameCubePanelHost.createDivider(ctx))
+        content.addView(
+            GameCubePanelHost.createSectionLabel(
+                ctx,
+                tr("Chỉ số hiển thị", "Telemetry Metrics", "显示参数", "Показатели"),
+            ),
+        )
+
+        val metricItems = listOf(
+            GameCubePanelHost.ChipToggleItem(tr("Giờ", "Time", "时间", "Время"), showTime) {
+                showTime = it
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_SHOW_TIME, it)
+                applyConfigToHud()
+            },
+            GameCubePanelHost.ChipToggleItem("FPS", showFps) {
+                showFps = it
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_SHOW_FPS, it)
+                applyConfigToHud()
+            },
+            GameCubePanelHost.ChipToggleItem("CPU %", showCpu) {
+                showCpu = it
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_SHOW_CPU, it)
+                applyConfigToHud()
+            },
+            GameCubePanelHost.ChipToggleItem("CPU GHz", showCpuFreq) {
+                showCpuFreq = it
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_SHOW_CPU_FREQ, it)
+                applyConfigToHud()
+            },
+            GameCubePanelHost.ChipToggleItem("GPU %", showGpu) {
+                showGpu = it
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_SHOW_GPU, it)
+                applyConfigToHud()
+            },
+            GameCubePanelHost.ChipToggleItem("GPU MHz", showGpuFreq) {
+                showGpuFreq = it
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_SHOW_GPU_FREQ, it)
+                applyConfigToHud()
+            },
+            GameCubePanelHost.ChipToggleItem(tr("Nhiệt pin", "Bat °C", "电池温度", "Бат. °C"), showTemp) {
+                showTemp = it
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_SHOW_TEMP, it)
+                applyConfigToHud()
+            },
+            GameCubePanelHost.ChipToggleItem(tr("Nhiệt CPU", "CPU °C", "CPU温度", "CPU °C"), showCpuTemp) {
+                showCpuTemp = it
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_SHOW_CPU_TEMP, it)
+                applyConfigToHud()
+            },
+            GameCubePanelHost.ChipToggleItem(tr("Pin %", "Bat %", "电量", "Заряд"), showBattery) {
+                showBattery = it
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_SHOW_BATTERY, it)
+                applyConfigToHud()
+            },
+            GameCubePanelHost.ChipToggleItem(tr("Công suất", "Power", "功耗", "Ватты"), showPower) {
+                showPower = it
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_SHOW_POWER, it)
+                applyConfigToHud()
+            },
+            GameCubePanelHost.ChipToggleItem("RAM", showRam) {
+                showRam = it
+                persistLocalBool(HookPreferences.KEY_ROG_HUD_SHOW_RAM, it)
+                applyConfigToHud()
+            },
+        )
+        content.addView(GameCubePanelHost.createChipGrid(ctx, metricItems, columns = 3))
+
+        content.addView(
+            GameCubePanelHost.createSecondaryActionButton(
+                ctx,
+                tr("Đặt lại vị trí HUD mặc định", "Reset HUD Position", "重置悬浮条位置", "Сбросить позицию HUD"),
+            ) {
+                resetHudPosition()
+                Toast.makeText(
+                    ctx,
+                    tr("Đã đặt lại vị trí ROG Info", "ROG Info position reset", "已重置 ROG Info 位置", "Позиция ROG Info сброшена"),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            },
+        )
+
+        return scroll
+    }
+
+    private fun setHudVisibleFromPanel(visible: Boolean) {
+        userExplicitlyToggled = true
+        hudUserVisible = visible
+        persistUserVisible(visible)
+        if (visible) {
+            inGameSession = true
+            showHudOverlay()
+        } else {
+            removeHudOverlay()
+        }
+        updateSidebarToggleUi()
+    }
+
+    private fun resetHudPosition() {
+        savedPortraitX = Int.MIN_VALUE
+        savedPortraitY = Int.MIN_VALUE
+        savedLandscapeX = Int.MIN_VALUE
+        savedLandscapeY = Int.MIN_VALUE
+        appContext?.let { ctx ->
+            runCatching {
+                ctx.getSharedPreferences(LOCAL_STATE_PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .remove("pos_portrait_x")
+                    .remove("pos_portrait_y")
+                    .remove("pos_landscape_x")
+                    .remove("pos_landscape_y")
+                    .apply()
+            }
+        }
+        repositionHudForCurrentOrientation()
+    }
+
+    private fun tr(vi: String, en: String, zh: String, ru: String): String =
+        when (Locale.getDefault().language.lowercase(Locale.ROOT)) {
+            "vi" -> vi
+            "zh" -> zh
+            "ru" -> ru
+            else -> en
+        }
 
     private fun shortStyleTag(): String = when (hudStyle) {
         HookPreferences.ROG_STYLE_DETAILED -> "2C"
         HookPreferences.ROG_STYLE_GRAPH -> "FPS~"
         else -> "1D"
-    }
-
-    private fun readableStyleName(): String = when (hudStyle) {
-        HookPreferences.ROG_STYLE_DETAILED -> "Chi tiết (2C)"
-        HookPreferences.ROG_STYLE_GRAPH -> "Biểu đồ FPS"
-        else -> "Thanh ngang (1D)"
     }
 
     private fun updateSidebarToggleUi() {
@@ -766,6 +1086,7 @@ class RogRealtimeHudHook(
             else -> HookPreferences.ROG_STYLE_COMPACT
         }
         persistStyle(hudStyle)
+        persistLocalString(HookPreferences.KEY_ROG_HUD_STYLE, hudStyle)
         applyConfigToHud()
         updateSidebarToggleUi()
     }
@@ -794,7 +1115,121 @@ class RogRealtimeHudHook(
             if (!savedStyle.isNullOrEmpty()) {
                 hudStyle = savedStyle
             }
+            applyLocalOverrides(ctx)
             localStateRestored = true
+        }
+    }
+
+    private fun applyLocalOverrides(ctx: Context) {
+        val sp = runCatching {
+            ctx.getSharedPreferences(LOCAL_STATE_PREFS, Context.MODE_PRIVATE)
+        }.getOrNull() ?: return
+        fun ov(k: String) = "ov_$k"
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_AUTO_SHOW))) {
+            autoShowInGame = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_AUTO_SHOW), autoShowInGame)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_TOUCH_THROUGH))) {
+            touchThrough = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_TOUCH_THROUGH), touchThrough)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_STYLE))) {
+            sp.getString(ov(HookPreferences.KEY_ROG_HUD_STYLE), null)?.takeIf { it.isNotEmpty() }?.let {
+                hudStyle = it
+            }
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_THEME))) {
+            sp.getString(ov(HookPreferences.KEY_ROG_HUD_THEME), null)?.takeIf { it.isNotEmpty() }?.let {
+                hudTheme = it
+            }
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_RGB_SPEED))) {
+            hudRgbSpeed = sp.getInt(ov(HookPreferences.KEY_ROG_HUD_RGB_SPEED), hudRgbSpeed).coerceIn(1, 10)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_OPACITY))) {
+            hudOpacity = sp.getInt(ov(HookPreferences.KEY_ROG_HUD_OPACITY), hudOpacity).coerceIn(20, 95)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SCALE))) {
+            hudScale = sp.getInt(ov(HookPreferences.KEY_ROG_HUD_SCALE), hudScale).coerceIn(30, 130)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_REFRESH_MS))) {
+            refreshMs = sp.getInt(ov(HookPreferences.KEY_ROG_HUD_REFRESH_MS), refreshMs).coerceIn(500, 3000)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_POWER_UNIT))) {
+            sp.getString(ov(HookPreferences.KEY_ROG_HUD_POWER_UNIT), null)?.takeIf { it.isNotEmpty() }?.let {
+                powerUnit = it
+            }
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SHOW_TIME))) {
+            showTime = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_SHOW_TIME), showTime)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SHOW_FPS))) {
+            showFps = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_SHOW_FPS), showFps)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SHOW_CPU))) {
+            showCpu = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_SHOW_CPU), showCpu)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SHOW_CPU_FREQ))) {
+            showCpuFreq = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_SHOW_CPU_FREQ), showCpuFreq)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SHOW_GPU))) {
+            showGpu = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_SHOW_GPU), showGpu)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SHOW_GPU_FREQ))) {
+            showGpuFreq = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_SHOW_GPU_FREQ), showGpuFreq)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SHOW_TEMP))) {
+            showTemp = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_SHOW_TEMP), showTemp)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SHOW_CPU_TEMP))) {
+            showCpuTemp = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_SHOW_CPU_TEMP), showCpuTemp)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SHOW_BATTERY))) {
+            showBattery = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_SHOW_BATTERY), showBattery)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SHOW_POWER))) {
+            showPower = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_SHOW_POWER), showPower)
+        }
+        if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SHOW_RAM))) {
+            showRam = sp.getBoolean(ov(HookPreferences.KEY_ROG_HUD_SHOW_RAM), showRam)
+        }
+    }
+
+    private fun persistLocalBool(key: String, value: Boolean) {
+        val ctx = appContext ?: return
+        runCatching {
+            ctx.getSharedPreferences(LOCAL_STATE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("ov_$key", value)
+                .apply()
+        }
+    }
+
+    private fun persistLocalInt(key: String, value: Int) {
+        val ctx = appContext ?: return
+        runCatching {
+            ctx.getSharedPreferences(LOCAL_STATE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putInt("ov_$key", value)
+                .apply()
+        }
+    }
+
+    private fun persistLocalString(key: String, value: String) {
+        val ctx = appContext ?: return
+        runCatching {
+            ctx.getSharedPreferences(LOCAL_STATE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString("ov_$key", value)
+                .apply()
+        }
+    }
+
+    private fun clearLocalOverride(key: String) {
+        val ctx = appContext ?: return
+        runCatching {
+            ctx.getSharedPreferences(LOCAL_STATE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .remove("ov_$key")
+                .apply()
         }
     }
 
@@ -1100,6 +1535,9 @@ class RogRealtimeHudHook(
         enabled = false
         hudUserVisible = false
         inGameSession = false
+        localStateRestored = false
+        batStatus = -1
+        chargingSignPositive = null
         GameCubeSidebarInjector.unregister(rogTileProvider.id)
         mainHandler.removeCallbacksAndMessages(null)
         workerHandler?.removeCallbacksAndMessages(null)
@@ -1177,6 +1615,7 @@ class RogRealtimeHudHook(
         }
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+        batStatus = status
         batFull = status == BatteryManager.BATTERY_STATUS_FULL
         batPlugged = plugged != 0
         batCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || (batFull && batPlugged)
@@ -1720,11 +2159,36 @@ class RogRealtimeHudHook(
         val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return (0f to 0)
         val rawNow = runCatching { bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) }.getOrDefault(0)
         if (rawNow == 0 || rawNow == Int.MIN_VALUE) return (0f to 0)
-        val absMa = if (abs(rawNow) > 25_000) abs(rawNow) / 1000 else abs(rawNow)
+        // Android Health HAL / BatteryManager.BATTERY_PROPERTY_CURRENT_NOW always reports in µA
+        // on API 29+ (OriginOS 5 & 6). Never skip /1000 for small values like -7000 µA (-7 mA)
+        // during bypass charging or trickle charging.
+        val absMaDouble = abs(rawNow.toLong()) / 1000.0
+        val absMa = absMaDouble.roundToInt()
+        if (absMa == 0) return (0f to 0)
         if (batFull && batPlugged && absMa < 5) return (0f to 0)
-        val signedMa = if (batCharging) absMa else -absMa
-        val voltV = if (batVoltageMv > 0) batVoltageMv / 1000f else 3.85f
-        val watts = (signedMa / 1000f) * voltV
+        // Auto-calibrate kernel current sign polarity ONLY when genuinely unplugged and
+        // discharging. Never calibrate from plugged+CHARGING because hardware bypass charge
+        // (disable_charge=1) reports status=CHARGING while discharging under load.
+        // Default follows AOSP Health HAL spec: positive = charging, negative = discharging.
+        if (!batPlugged && batStatus == BatteryManager.BATTERY_STATUS_DISCHARGING && absMa >= 50) {
+            chargingSignPositive = rawNow < 0
+        }
+        val posMeansCharging = chargingSignPositive ?: true
+        val isReceivingCharge = when {
+            !batPlugged -> false
+            batStatus == BatteryManager.BATTERY_STATUS_DISCHARGING ||
+                batStatus == BatteryManager.BATTERY_STATUS_NOT_CHARGING -> false
+            else -> if (posMeansCharging) rawNow > 0 else rawNow < 0
+        }
+        val signedMa = if (isReceivingCharge) absMa else -absMa
+        val (effectiveVoltageMv, _) = VivoBatteryPowerHelper.resolveEffectiveVoltage(
+            context = ctx,
+            rawIntentVoltageMv = batVoltageMv,
+            batteryLevelPct = batLevel,
+        )
+        val voltV = if (effectiveVoltageMv > 0) effectiveVoltageMv / 1000f else 3.85f
+        val signedMaPrecise = if (isReceivingCharge) absMaDouble.toFloat() else -absMaDouble.toFloat()
+        val watts = (signedMaPrecise / 1000f) * voltV
         return watts to signedMa
     }
 
@@ -1914,7 +2378,7 @@ class RogRealtimeHudHook(
             this.theme = theme
             this.rgbSpeed = rgbSpeed.coerceIn(1, 10)
             this.opacityPercent = opacityPercent.coerceIn(20, 95)
-            this.scalePercent = scalePercent.coerceIn(60, 130)
+            this.scalePercent = scalePercent.coerceIn(30, 130)
             this.powerUnit = powerUnit
             this.showTime = showTime
             this.showFps = showFps
@@ -2054,8 +2518,9 @@ class RogRealtimeHudHook(
             if (showPower) {
                 val pwr = formatPower()
                 val txt = if (pwr.isNotEmpty()) pwr else "0"
-                val bolt = if (data.batteryCharging && pwr.isNotEmpty()) "⚡" else ""
-                items.add(Triple("PWR", "$bolt$txt", if (data.batteryCharging) Color.parseColor("#00E676") else Color.WHITE))
+                val pwrCharging = data.currentMa > 0
+                val bolt = if (pwrCharging && pwr.isNotEmpty()) "⚡" else ""
+                items.add(Triple("PWR", "$bolt$txt", if (pwrCharging) Color.parseColor("#00E676") else Color.WHITE))
             }
             if (showRam) {
                 items.add(Triple("RAM", "${data.ramPercent}%", Color.WHITE))
@@ -2299,13 +2764,14 @@ class RogRealtimeHudHook(
                 )
             }
             if (showPower) {
-                val bolt = if (data.batteryCharging) "⚡" else ""
                 val pwr = formatPower()
+                val pwrCharging = data.currentMa > 0
+                val bolt = if (pwrCharging && pwr.isNotEmpty()) "⚡" else ""
                 drawRow(
                     "POWER",
                     if (pwr.isNotEmpty()) "$bolt$pwr" else "0",
                     "",
-                    if (data.batteryCharging) Color.parseColor("#00E676") else Color.WHITE,
+                    if (pwrCharging) Color.parseColor("#00E676") else Color.WHITE,
                     null,
                     accentColor(),
                 )
@@ -2403,7 +2869,8 @@ class RogRealtimeHudHook(
             if (showBattery) parts.add("${data.batteryPercent}%" to if (data.batteryCharging) Color.parseColor("#00E676") else Color.parseColor("#E5E7EB"))
             if (showPower) {
                 val pwr = formatPower()
-                if (pwr.isNotEmpty()) parts.add(pwr to if (data.batteryCharging) Color.parseColor("#00E676") else Color.parseColor("#E5E7EB"))
+                val pwrCharging = data.currentMa > 0
+                if (pwr.isNotEmpty()) parts.add(pwr to if (pwrCharging) Color.parseColor("#00E676") else Color.parseColor("#E5E7EB"))
             }
             if (showRam) parts.add("R:${data.ramPercent}%" to Color.parseColor("#CBD5E1"))
 

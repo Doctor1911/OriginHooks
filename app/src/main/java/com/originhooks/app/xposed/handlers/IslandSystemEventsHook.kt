@@ -3,6 +3,7 @@ package com.originhooks.app.xposed.handlers
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
 import android.app.Application
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -17,6 +18,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.drawable.Icon
 import android.hardware.camera2.CameraManager
 import android.os.BatteryManager
@@ -24,6 +27,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.content.SharedPreferences
 import android.util.Log
@@ -64,6 +68,11 @@ class IslandSystemEventsHook(
     @Volatile private var bluetoothEnabled: Boolean = true
     @Volatile private var flashlightEnabled: Boolean = true
     @Volatile private var privacyEnabled: Boolean = true
+    @Volatile private var batteryStyle: String = HookPreferences.ISLAND_SYS_BATTERY_CIRCLE
+    @Volatile private var lowBatteryEnabled: Boolean = false
+    @Volatile private var lowBatteryLevel: Int = 20
+    @Volatile private var lowBatteryAlertedForCycle: Boolean = false
+    @Volatile private var lastPreviewTs: Long = 0L
 
     @Volatile private var context: Context? = null
     @Volatile private var notifManager: NotificationManager? = null
@@ -75,6 +84,9 @@ class IslandSystemEventsHook(
     @Volatile private var lastBtShownKey: String? = null
     @Volatile private var lastBtShownMs: Long = 0L
     @Volatile private var lastPluggedState: Int = -1
+    @Volatile private var unlockGraceUntil: Long = 0L
+    @Volatile private var camSuppressedUntilInactive: Boolean = false
+    @Volatile private var privacyState: Int = 0
 
     private var registeredReceiver: BroadcastReceiver? = null
     private var privacyListener: AppOpsManager.OnOpActiveChangedListener? = null
@@ -87,6 +99,10 @@ class IslandSystemEventsHook(
     private val cancelBluetoothRunnable = Runnable {
         cancelSysNotif(NOTIF_ID_BLUETOOTH)
     }
+    private val cancelLowBatteryRunnable = Runnable {
+        cancelSysNotif(NOTIF_ID_LOW_BATTERY)
+    }
+    private val privacyRefreshRunnable = Runnable { refreshPrivacyIsland() }
     private var pendingChargingIntent: Intent? = null
     private val delayedChargingRunnable = Runnable {
         val ctx = ensureContext() ?: return@Runnable
@@ -129,17 +145,35 @@ class IslandSystemEventsHook(
             key != HookPreferences.KEY_ISLAND_SYS_CHARGING &&
             key != HookPreferences.KEY_ISLAND_SYS_BLUETOOTH &&
             key != HookPreferences.KEY_ISLAND_SYS_FLASHLIGHT &&
-            key != HookPreferences.KEY_ISLAND_SYS_PRIVACY
+            key != HookPreferences.KEY_ISLAND_SYS_PRIVACY &&
+            key != HookPreferences.KEY_ISLAND_SYS_BATTERY_STYLE &&
+            key != HookPreferences.KEY_ISLAND_SYS_LOW_BATTERY &&
+            key != HookPreferences.KEY_ISLAND_SYS_LOW_BATTERY_LEVEL &&
+            key != HookPreferences.KEY_ISLAND_SYS_BATTERY_PREVIEW_TS
         ) {
             return
         }
         val wasChargingActive = enabled && chargingEnabled
+        val prevLowLevel = lowBatteryLevel
+        val prevPreviewTs = lastPreviewTs
         reloadConfig()
+        if (lowBatteryLevel != prevLowLevel) {
+            lowBatteryAlertedForCycle = false
+        }
         if (!enabled || !flashlightEnabled) hideFlashlightIsland()
-        if (!enabled || !privacyEnabled) hidePrivacyIsland()
-        if (!wasChargingActive && enabled && chargingEnabled) {
-            val ctx = ensureContext()
-            if (ctx != null) {
+        refreshPrivacyIsland()
+        if (!enabled || !lowBatteryEnabled) cancelSysNotif(NOTIF_ID_LOW_BATTERY)
+
+        val ctx = ensureContext()
+        if (ctx != null && registeredReceiver != null) {
+            if (enabled &&
+                (key == HookPreferences.KEY_ISLAND_SYS_BATTERY_PREVIEW_TS || key == null) &&
+                lastPreviewTs > 0L && lastPreviewTs != prevPreviewTs
+            ) {
+                showBatteryPreviewIsland(ctx)
+                return
+            }
+            if (!wasChargingActive && enabled && chargingEnabled) {
                 val sticky = runCatching {
                     ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                 }.getOrNull()
@@ -153,8 +187,12 @@ class IslandSystemEventsHook(
 
     fun cleanupForHotReload() {
         enabled = false
+        lowBatteryAlertedForCycle = false
         pendingChargingIntent = null
+        unlockGraceUntil = 0L
+        camSuppressedUntilInactive = false
         mainHandler.removeCallbacksAndMessages(null)
+        hidePrivacyIsland()
         val ctx = context
         registeredReceiver?.let { r ->
             runCatching { ctx?.unregisterReceiver(r) }
@@ -194,6 +232,24 @@ class IslandSystemEventsHook(
         bluetoothEnabled = runCatching { prefs.getBoolean(HookPreferences.KEY_ISLAND_SYS_BLUETOOTH, true) }.getOrDefault(true)
         flashlightEnabled = runCatching { prefs.getBoolean(HookPreferences.KEY_ISLAND_SYS_FLASHLIGHT, true) }.getOrDefault(true)
         privacyEnabled = runCatching { prefs.getBoolean(HookPreferences.KEY_ISLAND_SYS_PRIVACY, true) }.getOrDefault(true)
+        batteryStyle = runCatching {
+            prefs.getString(HookPreferences.KEY_ISLAND_SYS_BATTERY_STYLE, HookPreferences.ISLAND_SYS_BATTERY_CIRCLE)
+        }.getOrNull().let {
+            when (it) {
+                HookPreferences.ISLAND_SYS_BATTERY_HORIZONTAL,
+                HookPreferences.ISLAND_SYS_BATTERY_VERTICAL -> it
+                else -> HookPreferences.ISLAND_SYS_BATTERY_CIRCLE
+            }
+        }
+        lowBatteryEnabled = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_ISLAND_SYS_LOW_BATTERY, false)
+        }.getOrDefault(false)
+        lowBatteryLevel = runCatching {
+            prefs.getInt(HookPreferences.KEY_ISLAND_SYS_LOW_BATTERY_LEVEL, 20)
+        }.getOrDefault(20).coerceIn(5, 50)
+        lastPreviewTs = runCatching {
+            prefs.getLong(HookPreferences.KEY_ISLAND_SYS_BATTERY_PREVIEW_TS, 0L)
+        }.getOrDefault(0L)
     }
 
     private fun hookApplicationOnCreate() {
@@ -222,7 +278,7 @@ class IslandSystemEventsHook(
                 val ch = NotificationChannel(
                     CHANNEL_ID,
                     "OriginHooks Island Events",
-                    NotificationManager.IMPORTANCE_LOW,
+                    NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     enableVibration(false)
                     setSound(null, null)
@@ -264,6 +320,9 @@ class IslandSystemEventsHook(
                     }
                     Intent.ACTION_BATTERY_CHANGED -> {
                         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+                        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                        val pct = if (level >= 0) ((level * 100) / scale).coerceIn(0, 100) else -1
                         if (plugged == 0 && lastPluggedState > 0) {
                             pendingChargingIntent = null
                             mainHandler.removeCallbacks(delayedChargingRunnable)
@@ -271,6 +330,16 @@ class IslandSystemEventsHook(
                             cancelSysNotif(NOTIF_ID_CHARGING)
                         } else if (plugged > 0 && lastPluggedState == 0 && chargingEnabled) {
                             scheduleChargingIsland(intent)
+                        }
+                        if (plugged > 0) {
+                            lowBatteryAlertedForCycle = false
+                            mainHandler.removeCallbacks(cancelLowBatteryRunnable)
+                            cancelSysNotif(NOTIF_ID_LOW_BATTERY)
+                        } else if (pct > lowBatteryLevel + 2) {
+                            lowBatteryAlertedForCycle = false
+                        } else if (lowBatteryEnabled && pct in 1..lowBatteryLevel && !lowBatteryAlertedForCycle) {
+                            lowBatteryAlertedForCycle = true
+                            showLowBatteryIsland(appCtx, pct)
                         }
                         lastPluggedState = plugged
                     }
@@ -288,6 +357,15 @@ class IslandSystemEventsHook(
                         if (isConnected) {
                             showBluetoothIslandFromIntent(intent, isBatteryUpdate)
                         }
+                    }
+                    Intent.ACTION_SCREEN_OFF -> {
+                        unlockGraceUntil = 0L
+                        refreshPrivacyIsland()
+                    }
+                    Intent.ACTION_SCREEN_ON -> refreshPrivacyIsland()
+                    Intent.ACTION_USER_PRESENT -> {
+                        unlockGraceUntil = SystemClock.uptimeMillis() + UNLOCK_CAMERA_GRACE_MS
+                        refreshPrivacyIsland()
                     }
                 }
             }
@@ -307,6 +385,9 @@ class IslandSystemEventsHook(
             addAction("android.bluetooth.headset.profile.action.CONNECTION_STATE_CHANGED")
             addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
             addAction(ACTION_TOGGLE_FLASHLIGHT)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -339,17 +420,7 @@ class IslandSystemEventsHook(
                 "android:camera",
                 "android:phone_call_camera" -> camActive = active
             }
-            mainHandler.post {
-                if (!enabled || !privacyEnabled) {
-                    hidePrivacyIsland()
-                    return@post
-                }
-                if (!micActive && !camActive) {
-                    hidePrivacyIsland()
-                } else {
-                    showPrivacyIsland(micActive, camActive)
-                }
-            }
+            mainHandler.post { refreshPrivacyIsland() }
         }
         val ops = arrayOf(
             "android:record_audio",
@@ -409,7 +480,7 @@ class IslandSystemEventsHook(
     private fun handlePrivacyControllerUpdate(controller: Any) {
         ensureContext()
         if (!enabled || !privacyEnabled) {
-            hidePrivacyIsland()
+            refreshPrivacyIsland()
             return
         }
         runCatching {
@@ -432,13 +503,7 @@ class IslandSystemEventsHook(
             if (hasMic != micActive || hasCam != camActive) {
                 micActive = hasMic
                 camActive = hasCam
-                mainHandler.post {
-                    if (!enabled || !privacyEnabled || (!micActive && !camActive)) {
-                        hidePrivacyIsland()
-                    } else {
-                        showPrivacyIsland(micActive, camActive)
-                    }
-                }
+                mainHandler.post { refreshPrivacyIsland() }
             }
         }
     }
@@ -662,9 +727,9 @@ class IslandSystemEventsHook(
             putBoolean("island.superx.forceShow", true)
             putInt("island.superx.showTime", 5)
             putInt("island.superx.priority", 2)
-            putInt("island.superx.islandType", 0)
+            putInt("island.superx.islandType", 1)
             putInt("island.superx.islandShowType", 2)
-            putString("island.superx.business", "BUSINESS_SYSTEM_ICON")
+            putString("island.superx.business", "ORIGINHOOKS_BT")
         }
 
         val notif = Notification.Builder(ctx, CHANNEL_ID)
@@ -697,35 +762,46 @@ class IslandSystemEventsHook(
             BatteryManager.BATTERY_PLUGGED_WIRELESS -> "${localizedWireless()} $pct%" to Color.parseColor("#7C4DFF")
             else -> "${localizedCharging()} $pct%" to Color.parseColor("#00E676")
         }
-        val icon = createColorCircleIcon(color, "⚡")
+        val icon = createBatteryStyleIcon(pct, color, charging = true, style = batteryStyle)
         val leftInfo = Bundle().apply {
             if (icon != null) putParcelable("island.superx.leftInfo.icon", icon)
             putInt("island.superx.leftInfo.generatingStatus", 0)
         }
-        val rightInfo = Bundle().apply {
-            putInt("island.superx.rightInfo.progressValue", pct)
-            putString("island.superx.rightInfo.progressContent", "$pct%")
-            putInt("island.superx.rightInfo.progressColor", color)
-            putInt("island.superx.rightInfo.progressBgColor", 0x33FFFFFF)
-            putInt("island.superx.rightInfo.progressState", 1)
+        val useProgressRight = batteryStyle == HookPreferences.ISLAND_SYS_BATTERY_CIRCLE
+        val rightInfo = if (useProgressRight) {
+            Bundle().apply {
+                putInt("island.superx.rightInfo.progressValue", pct)
+                putString("island.superx.rightInfo.progressContent", "$pct%")
+                putInt("island.superx.rightInfo.progressColor", color)
+                putInt("island.superx.rightInfo.progressBgColor", 0x33FFFFFF)
+                putInt("island.superx.rightInfo.progressState", 1)
+            }
+        } else {
+            Bundle().apply {
+                putCharSequence("island.superx.rightInfo.content", title)
+                putInt("island.superx.rightInfo.color", color)
+            }
         }
         val islandBundle = Bundle().apply {
             putInt("island.superx.leftTemplate", 1)
-            putInt("island.superx.rightTemplate", 2)
+            putInt("island.superx.rightTemplate", if (useProgressRight) 2 else 4)
             putParcelable("island.superx.leftInfo", leftInfo)
             putParcelable("island.superx.rightInfo", rightInfo)
             putBoolean("island.superx.permanent", false)
             putBoolean("island.superx.forceShow", true)
-            putInt("island.superx.showTime", 5)
+            putInt("island.superx.showTime", 6)
+            // In Vivo SuperX, lower priority number wins: priority=2 + islandType=1 (ACTIVE_SUGGESTION)
+            // beats Music (priority=4) and moves Music cleanly to mSideIsland until showTime expires.
             putInt("island.superx.priority", 2)
-            putInt("island.superx.islandType", 0)
+            putInt("island.superx.islandType", 1)
             putInt("island.superx.islandShowType", 2)
-            putString("island.superx.business", "BUSINESS_SYSTEM_ICON")
+            putString("island.superx.business", "ORIGINHOOKS_BATTERY")
         }
         val notif = Notification.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
             .setContentTitle(title)
             .setContentText("$pct%")
+            .setWhen(System.currentTimeMillis())
             .setAutoCancel(true)
             .build().apply {
                 extras.putInt("notification.superx.operation", 0)
@@ -735,9 +811,93 @@ class IslandSystemEventsHook(
                 extras.putInt("notification.superx.newNode", nodeSeq.incrementAndGet())
                 extras.putBoolean("originhooks.synthetic.island", true)
             }
+        cancelSysNotif(NOTIF_ID_CHARGING)
         runCatching { nm.notify(NOTIF_TAG, NOTIF_ID_CHARGING, notif) }
+            .onSuccess {
+                module.log(Log.INFO, TAG, "Posted Charging Island (style=$batteryStyle pct=$pct%)")
+            }
+            .onFailure { err ->
+                module.log(Log.WARN, TAG, "Failed posting Charging Island: ${err.message}")
+            }
         mainHandler.removeCallbacks(cancelChargingRunnable)
-        mainHandler.postDelayed(cancelChargingRunnable, 5500L)
+        mainHandler.postDelayed(cancelChargingRunnable, 6500L)
+    }
+
+    private fun showLowBatteryIsland(ctx: Context, pct: Int) {
+        ensureContext()
+        val nm = notifManager ?: return
+        val accent = if (pct <= 10) Color.parseColor("#FF3B30") else Color.parseColor("#FF9500")
+        val label = "${localizedLowBattery()} $pct%"
+        val icon = createBatteryStyleIcon(pct, accent, charging = false, style = batteryStyle)
+        val leftInfo = Bundle().apply {
+            if (icon != null) putParcelable("island.superx.leftInfo.icon", icon)
+            putInt("island.superx.leftInfo.generatingStatus", 0)
+        }
+        val rightInfo = Bundle().apply {
+            putCharSequence("island.superx.rightInfo.content", label)
+            putInt("island.superx.rightInfo.color", accent)
+        }
+        val islandBundle = Bundle().apply {
+            putInt("island.superx.leftTemplate", 1)
+            putInt("island.superx.rightTemplate", 4)
+            putParcelable("island.superx.leftInfo", leftInfo)
+            putParcelable("island.superx.rightInfo", rightInfo)
+            putBoolean("island.superx.permanent", false)
+            putBoolean("island.superx.forceShow", true)
+            putInt("island.superx.showTime", 6)
+            // In Vivo SuperX, lower priority number wins: priority=2 + islandType=1 (ACTIVE_SUGGESTION)
+            // beats Music (priority=4) and moves Music cleanly to mSideIsland until showTime expires.
+            putInt("island.superx.priority", 2)
+            putInt("island.superx.islandType", 1)
+            putInt("island.superx.islandShowType", 2)
+            putString("island.superx.business", "ORIGINHOOKS_BATTERY")
+        }
+        val notif = Notification.Builder(ctx, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setContentTitle(label)
+            .setContentText("$pct%")
+            .setWhen(System.currentTimeMillis())
+            .setAutoCancel(true)
+            .build().apply {
+                extras.putInt("notification.superx.operation", 0)
+                extras.putBoolean("notification.superx.islandNotify", true)
+                extras.putParcelable("notification.superx.island", islandBundle)
+                extras.putInt("notification.superx.displays", 272)
+                extras.putInt("notification.superx.newNode", nodeSeq.incrementAndGet())
+                extras.putBoolean("originhooks.synthetic.island", true)
+            }
+        cancelSysNotif(NOTIF_ID_LOW_BATTERY)
+        runCatching { nm.notify(NOTIF_TAG, NOTIF_ID_LOW_BATTERY, notif) }
+            .onSuccess {
+                module.log(Log.INFO, TAG, "Posted Low Battery Island (style=$batteryStyle pct=$pct%)")
+            }
+        mainHandler.removeCallbacks(cancelLowBatteryRunnable)
+        mainHandler.postDelayed(cancelLowBatteryRunnable, 6500L)
+    }
+
+    private fun showBatteryPreviewIsland(ctx: Context) {
+        val sticky = runCatching {
+            ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
+        val plugged = sticky?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        if (plugged > 0 && sticky != null) {
+            showChargingIsland(ctx, sticky)
+        } else {
+            val level = sticky?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = (sticky?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100).coerceAtLeast(1)
+            val pct = if (level >= 0) ((level * 100) / scale).coerceIn(1, 100) else lowBatteryLevel
+            if (lowBatteryEnabled && pct <= lowBatteryLevel) {
+                showLowBatteryIsland(ctx, pct)
+            } else {
+                // Show crisp preview using current battery percentage & selected OS 7 icon style
+                val synthetic = Intent(Intent.ACTION_BATTERY_CHANGED).apply {
+                    putExtra(BatteryManager.EXTRA_LEVEL, pct)
+                    putExtra(BatteryManager.EXTRA_SCALE, 100)
+                    putExtra(BatteryManager.EXTRA_PLUGGED, BatteryManager.BATTERY_PLUGGED_AC)
+                }
+                showChargingIsland(ctx, synthetic)
+            }
+        }
     }
 
     private fun showFlashlightIsland() {
@@ -813,6 +973,51 @@ class IslandSystemEventsHook(
         hideFlashlightIsland()
     }
 
+    private fun refreshPrivacyIsland() {
+        mainHandler.removeCallbacks(privacyRefreshRunnable)
+        if (!enabled || !privacyEnabled) {
+            hidePrivacyIsland()
+            return
+        }
+        if (!camActive) {
+            camSuppressedUntilInactive = false
+        } else if (cameraLockedNow()) {
+            camSuppressedUntilInactive = true
+        }
+        val camSuppressed = camActive && (camSuppressedUntilInactive || cameraLockedOrGraceNow())
+        if (camSuppressed && !isKeyguardLockedNow()) {
+            val remaining = unlockGraceUntil - SystemClock.uptimeMillis()
+            if (remaining > 0L) {
+                mainHandler.postDelayed(privacyRefreshRunnable, remaining + 50L)
+            }
+        }
+        val showMic = micActive
+        val showCam = camActive && !camSuppressed
+        val state = (if (showMic) 1 else 0) or (if (showCam) 2 else 0)
+        if (state == 0) {
+            if (privacyState != 0) hidePrivacyIsland()
+        } else if (state != privacyState) {
+            showPrivacyIsland(showMic, showCam)
+        }
+    }
+
+    private fun isKeyguardLockedNow(): Boolean = runCatching {
+        (context ?: ensureContext())?.getSystemService(KeyguardManager::class.java)
+            ?.isKeyguardLocked == true
+    }.getOrDefault(false)
+
+    private fun cameraLockedNow(): Boolean {
+        if (isKeyguardLockedNow()) return true
+        val ctx = context ?: ensureContext()
+        val interactive = runCatching {
+            ctx?.getSystemService(PowerManager::class.java)?.isInteractive ?: true
+        }.getOrDefault(true)
+        return !interactive
+    }
+
+    private fun cameraLockedOrGraceNow(): Boolean =
+        cameraLockedNow() || SystemClock.uptimeMillis() < unlockGraceUntil
+
     private fun showPrivacyIsland(mic: Boolean, cam: Boolean) {
         val ctx = ensureContext() ?: return
         val nm = notifManager ?: return
@@ -852,9 +1057,14 @@ class IslandSystemEventsHook(
                 extras.putBoolean("originhooks.synthetic.island", true)
             }
         runCatching { nm.notify(NOTIF_TAG, NOTIF_ID_PRIVACY, notif) }
+            .onSuccess {
+                privacyState = (if (mic) 1 else 0) or (if (cam) 2 else 0)
+            }
+            .onFailure { err -> module.log(Log.WARN, TAG, "Failed posting privacy island: ${err.message}") }
     }
 
     private fun hidePrivacyIsland() {
+        privacyState = 0
         cancelSysNotif(NOTIF_ID_PRIVACY)
     }
 
@@ -863,6 +1073,143 @@ class IslandSystemEventsHook(
         runCatching { nm.cancel("VIVO_SUPERX_TAG", id) }
         runCatching { nm.cancel(NOTIF_TAG, id) }
         runCatching { nm.cancel(id) }
+    }
+
+    private fun createBatteryStyleIcon(
+        pct: Int,
+        accentColor: Int,
+        charging: Boolean,
+        style: String,
+    ): Icon? = runCatching {
+        val size = 96
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val clampedPct = pct.coerceIn(0, 100)
+        val trackColor = Color.argb(66, 255, 255, 255)
+
+        when (style) {
+            HookPreferences.ISLAND_SYS_BATTERY_HORIZONTAL -> {
+                // OriginOS 7 IslandHorBatteryIconView geometry (aspect ~25.3 : 14.4)
+                val bodyW = 72f
+                val bodyH = 44f
+                val left = 8f
+                val top = (size - bodyH) * 0.5f
+                val corner = 11f
+                val bodyRect = RectF(left, top, left + bodyW, top + bodyH)
+                val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = trackColor
+                    this.style = Paint.Style.FILL
+                }
+                canvas.drawRoundRect(bodyRect, corner, corner, bgPaint)
+
+                // Positive terminal cap on right
+                val capRect = RectF(left + bodyW + 3f, top + 12f, left + bodyW + 9f, top + bodyH - 12f)
+                val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = if (clampedPct >= 100) accentColor else Color.argb(145, 255, 255, 255)
+                }
+                canvas.drawRoundRect(capRect, 3f, 3f, capPaint)
+
+                // Filled level clipped to rounded body
+                val fillW = (bodyW * clampedPct / 100f).coerceAtLeast(if (clampedPct > 0) 6f else 0f)
+                if (fillW > 0f) {
+                    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = accentColor
+                        this.style = Paint.Style.FILL
+                    }
+                    canvas.save()
+                    canvas.clipRect(bodyRect.left, bodyRect.top, bodyRect.left + fillW, bodyRect.bottom)
+                    canvas.drawRoundRect(bodyRect, corner, corner, fillPaint)
+                    canvas.restore()
+                }
+                drawBatteryGlyph(canvas, bodyRect.centerX(), bodyRect.centerY(), 26f, charging)
+            }
+
+            HookPreferences.ISLAND_SYS_BATTERY_VERTICAL -> {
+                // OriginOS 7 IslandVerBatteryIconView geometry (aspect ~13.75 : 22.0)
+                val bodyW = 48f
+                val bodyH = 74f
+                val left = (size - bodyW) * 0.5f
+                val top = 16f
+                val corner = 11f
+                val bodyRect = RectF(left, top, left + bodyW, top + bodyH)
+
+                // Positive terminal cap on top
+                val capRect = RectF(left + 13f, top - 8f, left + bodyW - 13f, top - 2f)
+                val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = if (clampedPct >= 100) accentColor else Color.argb(145, 255, 255, 255)
+                }
+                canvas.drawRoundRect(capRect, 3f, 3f, capPaint)
+
+                val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = trackColor
+                    this.style = Paint.Style.FILL
+                }
+                canvas.drawRoundRect(bodyRect, corner, corner, bgPaint)
+
+                // Filled level from bottom upward
+                val fillH = (bodyH * clampedPct / 100f).coerceAtLeast(if (clampedPct > 0) 6f else 0f)
+                if (fillH > 0f) {
+                    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = accentColor
+                        this.style = Paint.Style.FILL
+                    }
+                    canvas.save()
+                    canvas.clipRect(bodyRect.left, bodyRect.bottom - fillH, bodyRect.right, bodyRect.bottom)
+                    canvas.drawRoundRect(bodyRect, corner, corner, fillPaint)
+                    canvas.restore()
+                }
+                drawBatteryGlyph(canvas, bodyRect.centerX(), bodyRect.centerY(), 28f, charging)
+            }
+
+            else -> {
+                // OriginOS 7 IslandCirBatteryIconView geometry (circular progress ring)
+                val strokeW = 12f
+                val pad = strokeW * 0.5f + 6f
+                val arcRect = RectF(pad, pad, size - pad, size - pad)
+                val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = strokeW
+                    strokeCap = Paint.Cap.ROUND
+                    color = trackColor
+                }
+                canvas.drawCircle(size * 0.5f, size * 0.5f, (size - pad * 2f) * 0.5f, ringPaint)
+
+                ringPaint.color = accentColor
+                val sweep = (clampedPct * 360f / 100f).coerceAtLeast(if (clampedPct > 0) 10f else 0f)
+                canvas.drawArc(arcRect, -90f, sweep, false, ringPaint)
+
+                drawBatteryGlyph(canvas, size * 0.5f, size * 0.5f, 32f, charging)
+            }
+        }
+        Icon.createWithBitmap(bmp)
+    }.getOrNull()
+
+    private fun drawBatteryGlyph(canvas: Canvas, cx: Float, cy: Float, glyphSize: Float, charging: Boolean) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+            setShadowLayer(4f, 0f, 1f, Color.argb(120, 0, 0, 0))
+        }
+        if (charging) {
+            // Crisp vector lightning bolt centered at (cx, cy)
+            val s = glyphSize * 0.5f
+            val bolt = Path().apply {
+                moveTo(cx + s * 0.14f, cy - s * 0.95f)
+                lineTo(cx - s * 0.62f, cy + s * 0.10f)
+                lineTo(cx - s * 0.04f, cy + s * 0.10f)
+                lineTo(cx - s * 0.18f, cy + s * 0.95f)
+                lineTo(cx + s * 0.62f, cy - s * 0.12f)
+                lineTo(cx + s * 0.04f, cy - s * 0.12f)
+                close()
+            }
+            canvas.drawPath(bolt, paint)
+        } else {
+            // Exclamation indicator for low battery
+            val barW = glyphSize * 0.18f
+            val barRect = RectF(cx - barW * 0.5f, cy - glyphSize * 0.38f, cx + barW * 0.5f, cy + glyphSize * 0.08f)
+            canvas.drawRoundRect(barRect, barW * 0.5f, barW * 0.5f, paint)
+            canvas.drawCircle(cx, cy + glyphSize * 0.28f, barW * 0.62f, paint)
+        }
     }
 
     private fun createColorCircleIcon(bgColor: Int, glyph: String): Icon? = runCatching {
@@ -895,6 +1242,7 @@ class IslandSystemEventsHook(
     private fun localizedConnected(): String = if (isVi()) "Đã kết nối" else "Connected"
     private fun localizedCharging(): String = if (isVi()) "Đang sạc" else "Charging"
     private fun localizedWireless(): String = if (isVi()) "Sạc không dây" else "Wireless"
+    private fun localizedLowBattery(): String = if (isVi()) "Pin yếu" else "Low battery"
     private fun localizedFlashlightPill(): String = if (isVi()) "Đèn pin • Tắt" else "Flashlight • Off"
     private fun localizedFlashlightTapOff(): String = if (isVi()) "Chạm để tắt đèn pin" else "Tap to turn off"
     private fun localizedFlashlightOffToast(): String = if (isVi()) "Đã tắt đèn pin" else "Flashlight turned off"
@@ -906,12 +1254,14 @@ class IslandSystemEventsHook(
 
     companion object {
         private const val TAG = "OriginHooks/IslandSysEvents"
-        private const val CHANNEL_ID = "originhooks_island_sys_events"
+        private const val CHANNEL_ID = "originhooks_island_sys_events_v2"
         private const val NOTIF_TAG = "originhooks_sys_island"
         private const val NOTIF_ID_FLASHLIGHT = 9801
         private const val NOTIF_ID_CHARGING = 9802
         private const val NOTIF_ID_BLUETOOTH = 9803
         private const val NOTIF_ID_PRIVACY = 9805
+        private const val NOTIF_ID_LOW_BATTERY = 9806
+        private const val UNLOCK_CAMERA_GRACE_MS = 1500L
         const val ACTION_TOGGLE_FLASHLIGHT = "com.originhooks.action.ISLAND_TOGGLE_FLASHLIGHT"
 
         private val FLASHLIGHT_CLASSES = arrayOf(

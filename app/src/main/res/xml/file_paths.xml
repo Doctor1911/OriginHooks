@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="diag_reports" path="diagnostics/" />
+    <cache-path name="apk_updates" path="updates/" />
+    <cache-path name="setup_cards" path="setup_cards/" />
+    <cache-path name="perf_reports" path="perf_reports/" />
 </paths>

@@ -60,7 +60,19 @@ object DiagnosticsEngine {
         val liveSnapshots = runLiveProbe(service, env.grantedScopes, inspectFeatureIds)
         val cachedCheckins = if (service != null) DiagCheckinStore.loadValidCheckins(context) else emptyList()
         val liveKeys = liveSnapshots.map { "${it.packageName}|${it.processName}" }.toSet()
-        val processSnapshots = (liveSnapshots + cachedCheckins.filter { "${it.packageName}|${it.processName}" !in liveKeys })
+        val liveFeatureIdsByPkg = liveSnapshots
+            .groupBy { it.packageName }
+            .mapValues { (_, snaps) -> snaps.flatMap { it.features.keys }.toSet() }
+        val filteredCached = cachedCheckins.filter { cached ->
+            val key = "${cached.packageName}|${cached.processName}"
+            if (key in liveKeys) return@filter false
+            val liveFeaturesForPkg = liveFeatureIdsByPkg[cached.packageName]
+            if (liveFeaturesForPkg != null && cached.features.keys.all { it in liveFeaturesForPkg }) {
+                return@filter false
+            }
+            true
+        }
+        val processSnapshots = (liveSnapshots + filteredCached)
             .sortedWith(
                 compareByDescending<ProcessDiagSnapshot> { it.isSystemServer }
                     .thenBy { it.fromCacheAtMs != null }
@@ -438,10 +450,13 @@ object DiagnosticsEngine {
 
         for (feature in FeatureRegistry.features) {
             val key = HookPreferences.featureEnabledKey(feature.id)
-            val savedEnabled = when {
-                remotePrefs != null && remotePrefs.contains(key) -> remotePrefs.getBoolean(key, feature.defaultEnabled)
-                else -> localPrefs.getBoolean(key, feature.defaultEnabled)
-            }
+            val savedEnabled = HookPreferences.readFeatureSavedEnabled(
+                feature.id,
+                feature.defaultEnabled,
+                key,
+                remotePrefs,
+                localPrefs,
+            )
             val spec = FeatureScopeCatalog.specFor(feature.id, feature.targetPackage)
             items += evaluateSingleFeature(
                 context = context,
@@ -453,6 +468,8 @@ object DiagnosticsEngine {
                 snapshots = snapshots,
                 rootLogs = rootLogs,
                 strings = strings,
+                anyRequiredScopeSufficient =
+                    feature.id == FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC,
             )
         }
 
@@ -513,11 +530,28 @@ object DiagnosticsEngine {
         }
         val missingOptional = spec.optionalScopes.filterNot { FeatureScopeCatalog.isScopeGranted(it, env.grantedScopes) }
 
+        // Freestyle Control Center and iOS 26 Control Center share a single FreestyleControlCenterHook
+        // instance; whichever installs second inherits the already-attached hooks cleanly.
+        val sharedHookFallbackId = when (featureId) {
+            FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER -> FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER
+            FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER -> FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER
+            else -> null
+        }
         val matchingSnaps = snapshots.filter { snap ->
             allScopes.any { scope -> FeatureScopeCatalog.matchesSnapshot(scope, snap) } ||
-                snap.features.containsKey(featureId)
+                snap.features.containsKey(featureId) ||
+                (sharedHookFallbackId != null && snap.features.containsKey(sharedHookFallbackId))
         }
-        val featureRecs = matchingSnaps.mapNotNull { it.features[featureId] }
+        val featureRecs = matchingSnaps.mapNotNull { snap ->
+            val direct = snap.features[featureId]
+            if (direct != null && direct.hooksInstalled > 0) {
+                direct
+            } else if (sharedHookFallbackId != null) {
+                snap.features[sharedHookFallbackId] ?: direct
+            } else {
+                direct
+            }
+        }
         val hooksInstalled = featureRecs.sumOf { it.hooksInstalled }
         val mergedHookHits = LinkedHashMap<String, Int>()
         for (rec in featureRecs) {
@@ -529,7 +563,11 @@ object DiagnosticsEngine {
         }
         val totalHits = featureRecs.sumOf { it.totalHits }
         val classInspections = mergeClassInspections(
-            matchingSnaps.flatMap { it.inspections[featureId].orEmpty() },
+            matchingSnaps.flatMap { snap ->
+                snap.inspections[featureId].orEmpty().ifEmpty {
+                    if (sharedHookFallbackId != null) snap.inspections[sharedHookFallbackId].orEmpty() else emptyList()
+                }
+            },
         )
         val warnings = mutableListOf<String>()
         val errors = mutableListOf<String>()
@@ -1015,6 +1053,27 @@ object DiagnosticsEngine {
             }
         }
         return relevant.mapValues { (_, byClass) -> byClass.values.toList() }
+    }
+
+    private const val DIAG_CACHE_TTL_MS = 60L * 60L * 1000L
+
+    fun cleanupStaleCachedReports(context: Context) {
+        val dir = File(context.cacheDir, "diagnostics")
+        if (!dir.isDirectory) return
+        val now = System.currentTimeMillis()
+        dir.listFiles()?.forEach { file ->
+            if (
+                file.isFile &&
+                file.name.startsWith("OriginHooks_diag_") &&
+                now - file.lastModified() > DIAG_CACHE_TTL_MS
+            ) {
+                try {
+                    file.delete()
+                } catch (_: Throwable) {
+                    // Best-effort cache cleanup.
+                }
+            }
+        }
     }
 
     fun writeShareableReportUri(context: Context, report: DiagnosticsReport): Result<Uri> = runCatching {

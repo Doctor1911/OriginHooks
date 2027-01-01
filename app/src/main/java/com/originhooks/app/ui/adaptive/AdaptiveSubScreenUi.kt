@@ -361,7 +361,7 @@ fun SwitchPreference(
     insideMargin: PaddingValues? = null,
 ) {
     if (LocalUiStyle.current == AppUiStyle.MATERIAL) {
-        val pad = insideMargin ?: PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+        val pad = insideMargin ?: PaddingValues(horizontal = 16.dp, vertical = 14.dp)
         val alpha = if (enabled) 1f else 0.45f
         Row(
             modifier = modifier

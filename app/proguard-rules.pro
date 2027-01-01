@@ -1,6 +1,7 @@
 # Keep Modern Xposed (libxposed API 101) module, service, handlers, and TouchDot engine
 -keep class com.originhooks.app.xposed.** { *; }
 -keep class com.originhooks.app.touchdot.** { *; }
+-keep class com.originhooks.app.fingerprinticon.** { *; }
 -keep class io.github.libxposed.** { *; }
 -keep class org.luckypray.dexkit.** { *; }
 -keep class com.originhooks.app.model.FeatureRegistry { *; }

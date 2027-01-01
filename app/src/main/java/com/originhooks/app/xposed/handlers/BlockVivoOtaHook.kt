@@ -4,7 +4,9 @@ import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.impact.ImpactMetric
 import com.originhooks.app.model.FeatureRegistry
+import com.originhooks.app.xposed.diag.HookImpactReporter
 import io.github.libxposed.api.XposedInterface
 
 import java.util.Collections
@@ -32,6 +34,12 @@ class BlockVivoOtaHook(
     )
     private val loggedSpoofKeys: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap())
+    @Volatile private var cleanedUp = false
+
+    fun cleanupForHotReload() {
+        cleanedUp = true
+        loggedSpoofKeys.clear()
+    }
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     fun install() {
@@ -87,7 +95,7 @@ class BlockVivoOtaHook(
         key: String?,
         originalProvider: () -> String?,
     ): String? {
-        if (key == null || !isEnabled()) return null
+        if (cleanedUp || key == null || !isEnabled()) return null
 
         if (key in OTA_VERSION_PROPS && packageName == FeatureRegistry.PKG_BBK_UPDATER) {
             val realVal = originalProvider().orEmpty()
@@ -100,6 +108,11 @@ class BlockVivoOtaHook(
                 if (loggedSpoofKeys.add(key)) {
                     module.log(Log.INFO, TAG, "Spoofed $key: $realVal -> $forged")
                 }
+                HookImpactReporter.record(
+                    metricKey = ImpactMetric.OTA_BLOCKED.key,
+                    cooldownMs = 30_000L,
+                    cooldownKey = "ota_spoof_$packageName",
+                )
                 return forged
             }
             return realVal
@@ -107,6 +120,11 @@ class BlockVivoOtaHook(
 
         if (shouldSuppressSeedNotif(key)) {
             module.log(Log.INFO, TAG, "Suppressed $key -> 0 in $packageName")
+            HookImpactReporter.record(
+                metricKey = ImpactMetric.OTA_BLOCKED.key,
+                cooldownMs = 30_000L,
+                cooldownKey = "ota_seed_$key",
+            )
             return "0"
         }
 

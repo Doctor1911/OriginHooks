@@ -37,9 +37,12 @@ class PowerMenuHook(
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_POWER_MENU_PLUS)
     private val hookedClasses = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Class<*>, Boolean>()))
+    @Volatile private var cleanedUp = false
 
     private fun isEnabled(): Boolean = runCatching {
-        prefsProvider()?.getBoolean(enabledKey, false) == true
+        val prefs = prefsProvider()
+        HookPreferences.isPowerMenuFeatureEnabled(prefs) &&
+            HookPreferences.resolvePowerMenuStyle(prefs) == HookPreferences.POWER_MENU_STYLE_PLUS
     }.getOrDefault(false)
 
     private fun isSliderEnabled(): Boolean = runCatching {
@@ -76,6 +79,23 @@ class PowerMenuHook(
         hookShutdownDialog(dialogCls)
     }
 
+    fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
+        if (key == null ||
+            key == enabledKey ||
+            key == HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_AOSP_POWER_MENU) ||
+            key == HookPreferences.KEY_POWER_AOSP_MENU_ENABLED ||
+            key == HookPreferences.KEY_POWER_MENU_STYLE
+        ) {
+            module.log(Log.INFO, TAG, "Power menu config updated (enabled=${isEnabled()})")
+        }
+    }
+
+    fun cleanupForHotReload() {
+        cleanedUp = true
+        hookedClasses.clear()
+    }
+
     private fun hookShutdownDialog(cls: Class<*>) {
         if (!hookedClasses.add(cls)) return
         var hooked = 0
@@ -86,14 +106,20 @@ class PowerMenuHook(
             module.hook(mEnter)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
-                    if (isEnabled()) {
-                        val dialog = chain.thisObject
-                        val sliderOn = isSliderEnabled()
+                    if (cleanedUp) return@intercept chain.proceed()
+                    val active = isEnabled()
+                    val dialog = chain.thisObject
+                    val sliderOn = if (active) isSliderEnabled() else false
+                    if (active) {
                         hideSosIfAsked(dialog)
                         hideBottomTexts(dialog, getObjField(dialog, "mRootView") as? View)
                         setBoolField(dialog, "mShowUpdate", sliderOn)
                     }
-                    chain.proceed()
+                    val res = chain.proceed()
+                    if (active && sliderOn && dialog != null) {
+                        schedulePostEnterTextGuard(dialog)
+                    }
+                    res
                 }
             hooked++
         }
@@ -105,7 +131,7 @@ class PowerMenuHook(
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
                     val res = chain.proceed()
-                    if (isEnabled()) {
+                    if (!cleanedUp && isEnabled()) {
                         applyDialogCustomizations(chain.thisObject)
                     }
                     res
@@ -119,7 +145,7 @@ class PowerMenuHook(
             module.hook(mUpdate)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
-                    if (isEnabled() && isSliderEnabled()) {
+                    if (!cleanedUp && isEnabled() && isSliderEnabled()) {
                         val dialog = chain.thisObject as? Dialog
                         val ctx = dialog?.context
                         runCatching { dialog?.dismiss() }
@@ -151,13 +177,15 @@ class PowerMenuHook(
 
         if (!sliderOn) {
             (getObjField(dialogObj, "mUpdateRoot") as? View)?.visibility = View.GONE
-            (getObjField(dialogObj, "mUpdateDesc") as? View)?.visibility = View.GONE
+            resolveUpdateDesc(dialogObj, rootView)?.visibility = View.GONE
         } else {
-            val updateDesc = getObjField(dialogObj, "mUpdateDesc") as? TextView
+            val updateDesc = resolveUpdateDesc(dialogObj, rootView)
+            val rebootDesc = resolveRebootDesc(dialogObj, rootView)
             updateDesc?.text = sliderText
-            val updateIcon = getObjField(dialogObj, "mUpdateImageView") as? ImageView
-            @Suppress("DEPRECATION")
-            updateIcon?.setColorFilter(SOFT_REBOOT_TINT, PorterDuff.Mode.SRC_ATOP)
+            // OriginOS 7 adds VivoSweepLightTextView (mAboutToUpdateView) inside mUpdateRoot,
+            // shown while sliding right; replace its "About to update and power off" text too.
+            resolveAboutToUpdateView(dialogObj, rootView)?.text = sliderText
+            tintUpdateIcon(getObjField(dialogObj, "mUpdateImageView"))
 
             val updateRoot = getObjField(dialogObj, "mUpdateRoot") as? View
             val shutdownRoot = getObjField(dialogObj, "mShutdownRoot") as? View
@@ -174,6 +202,7 @@ class PowerMenuHook(
                             return
                         }
                         val gap = rebootRoot.top - shutdownRoot.bottom
+                        val descInsideRoot = updateDesc != null && isDescendantOf(updateDesc, updateRoot)
                         if (belowReboot) {
                             val effectiveGap = if (sosRoot == null || sosRoot.visibility != View.VISIBLE || sosRoot.height <= 0) {
                                 gap
@@ -184,13 +213,20 @@ class PowerMenuHook(
                             }
                             val ty = ((rebootRoot.bottom + effectiveGap) - updateRoot.top).toFloat()
                             updateRoot.translationY = ty
-                            updateDesc?.translationY = ty
+                            if (updateDesc != null && !descInsideRoot) {
+                                updateDesc.translationY = ty
+                            }
                         } else if (spacingOn) {
                             val ty = ((shutdownRoot.top - updateRoot.bottom) - gap).toFloat()
                             if (ty > 0f) {
                                 updateRoot.translationY = ty
-                                updateDesc?.translationY = ty
+                                if (updateDesc != null && !descInsideRoot) {
+                                    updateDesc.translationY = ty
+                                }
                             }
+                        }
+                        if (updateDesc != null && !descInsideRoot) {
+                            ensureDescAboveRoot(updateDesc, updateRoot, rebootDesc)
                         }
                         if (sosRoot != null && sosRoot.visibility == View.VISIBLE && updateRoot.visibility == View.VISIBLE) {
                             val pushY = ((gap / 4f) + (updateRoot.translationY + updateRoot.bottom)) - sosRoot.top
@@ -208,6 +244,98 @@ class PowerMenuHook(
                 true
             }
         }
+    }
+
+    private fun resolveUpdateDesc(dialogObj: Any?, rootView: View?): TextView? =
+        (getObjField(dialogObj, "mUpdateDesc") as? TextView)
+            ?: (findByName(rootView, "vivo_update_view_description") as? TextView)
+
+    private fun resolveRebootDesc(dialogObj: Any?, rootView: View?): TextView? =
+        (getObjField(dialogObj, "mRebootDesc") as? TextView)
+            ?: (findByName(rootView, "vivo_reboot_view_description") as? TextView)
+
+    private fun resolveAboutToUpdateView(dialogObj: Any?, rootView: View?): TextView? =
+        (getObjField(dialogObj, "mAboutToUpdateView") as? TextView)
+            ?: (findByName(rootView, "vivo_about_to_update_view") as? TextView)
+
+    private fun tintUpdateIcon(updateIconObj: Any?) {
+        if (updateIconObj == null) return
+        @Suppress("DEPRECATION")
+        when (updateIconObj) {
+            // OriginOS 5 & 6: mUpdateImageView is a direct ImageView
+            is ImageView -> updateIconObj.setColorFilter(SOFT_REBOOT_TINT, PorterDuff.Mode.SRC_ATOP)
+            // OriginOS 7: mUpdateImageView is VivoSlideAnimFrameLayout containing CircleBgView + LottieAnimationView
+            is ViewGroup -> {
+                val lottie = getObjField(updateIconObj, "mLottieAnimationView") as? ImageView
+                    ?: findFirstImageView(updateIconObj)
+                lottie?.setColorFilter(SOFT_REBOOT_TINT, PorterDuff.Mode.SRC_ATOP)
+            }
+        }
+    }
+
+    private fun findFirstImageView(group: ViewGroup): ImageView? {
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
+            if (child is ImageView) return child
+            if (child is ViewGroup) findFirstImageView(child)?.let { return it }
+        }
+        return null
+    }
+
+    private fun isDescendantOf(child: View, ancestor: View): Boolean {
+        var cur = child.parent
+        while (cur is View) {
+            if (cur === ancestor) return true
+            cur = cur.parent
+        }
+        return false
+    }
+
+    private fun ensureDescAboveRoot(desc: TextView, root: View, rebootDesc: TextView?) {
+        val targetZ = maxOf(root.z, rebootDesc?.z ?: 0f)
+        if (desc.z <= root.z && Build.VERSION.SDK_INT >= 36) {
+            // Keep sibling description text strictly in front of OS 7 Liquid Glass material
+            // without exceeding the exclude-area dim overlay when sliding other pills.
+            desc.translationZ = (targetZ - desc.elevation) + 0.5f
+        }
+    }
+
+    private fun schedulePostEnterTextGuard(dialogObj: Any) {
+        val rootView = getObjField(dialogObj, "mRootView") as? View ?: return
+        val sliderText = getSliderText()
+        val checkTask = Runnable {
+            if (!rootView.isAttachedToWindow) return@Runnable
+            val updateRoot = getObjField(dialogObj, "mUpdateRoot") as? View ?: return@Runnable
+            val updateDesc = resolveUpdateDesc(dialogObj, rootView) ?: return@Runnable
+            val rebootDesc = resolveRebootDesc(dialogObj, rootView)
+            if (updateRoot.visibility != View.VISIBLE) return@Runnable
+
+            if (updateDesc.text?.toString() != sliderText) {
+                updateDesc.text = sliderText
+            }
+            resolveAboutToUpdateView(dialogObj, rootView)?.let { about ->
+                if (about.text?.toString() != sliderText) about.text = sliderText
+            }
+            if (updateDesc.visibility != View.VISIBLE) {
+                updateDesc.visibility = View.VISIBLE
+            }
+            if (rebootDesc != null) {
+                if (updateDesc.currentTextColor != rebootDesc.currentTextColor) {
+                    updateDesc.setTextColor(rebootDesc.currentTextColor)
+                }
+                if (updateDesc.alpha < 0.5f && rebootDesc.alpha >= 0.8f) {
+                    updateDesc.alpha = rebootDesc.alpha
+                }
+            } else if (updateDesc.alpha < 0.1f) {
+                updateDesc.alpha = 1.0f
+            }
+            if (!isDescendantOf(updateDesc, updateRoot)) {
+                ensureDescAboveRoot(updateDesc, updateRoot, rebootDesc)
+            }
+        }
+        // OS 7 enter animation: 250ms translateX + 167ms delay + 250ms alpha fade = 667ms
+        rootView.postDelayed(checkTask, 520L)
+        rootView.postDelayed(checkTask, 900L)
     }
 
     private fun hideSosIfAsked(dialogObj: Any?) {
@@ -329,15 +457,19 @@ class SoftRebootFrameworkHook(
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_POWER_MENU_PLUS)
     @Volatile
+    private var cleanedUp: Boolean = false
+    @Volatile
     private var registeredContext: Context? = null
     @Volatile
     private var receiver: BroadcastReceiver? = null
 
     private fun isEnabled(): Boolean = runCatching {
-        prefsProvider()?.getBoolean(enabledKey, false) == true
+        // Active for BOTH Power Menu+ and AOSP Power Menu (which also replaces Emergency with Soft Reboot).
+        HookPreferences.isPowerMenuFeatureEnabled(prefsProvider())
     }.getOrDefault(false)
 
     fun install(classLoader: ClassLoader) {
+        if (cleanedUp) return
         tryRegister(resolveFrameworkContext())
         var hooked = 0
 
@@ -354,7 +486,7 @@ class SoftRebootFrameworkHook(
                                 val f = ams.getDeclaredField("mContext").apply { isAccessible = true }
                                 f.get(chain.thisObject) as? Context
                             }.getOrNull()
-                            tryRegister(ctx)
+                            if (!cleanedUp) tryRegister(ctx)
                             res
                         }
                     hooked++
@@ -371,7 +503,7 @@ class SoftRebootFrameworkHook(
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
                             val res = chain.proceed()
-                            tryRegister(chain.getArg(0) as? Context)
+                            if (!cleanedUp) tryRegister(chain.getArg(0) as? Context)
                             res
                         }
                     hooked++
@@ -386,9 +518,10 @@ class SoftRebootFrameworkHook(
 
     @Synchronized
     private fun tryRegister(context: Context?) {
-        if (receiver != null || context == null) return
+        if (cleanedUp || receiver != null || context == null) return
         val rx = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (cleanedUp) return
                 if (intent?.action != PowerMenuHook.ACTION_SOFT_REBOOT) return
                 if (!isEnabled()) return
                 module.log(Log.INFO, TAG, "Received ACTION_SOFT_REBOOT in system_server, restarting userspace...")
@@ -422,8 +555,21 @@ class SoftRebootFrameworkHook(
         }
     }
 
+    fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
+        if (key == null ||
+            key == enabledKey ||
+            key == HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_AOSP_POWER_MENU) ||
+            key == HookPreferences.KEY_POWER_AOSP_MENU_ENABLED ||
+            key == HookPreferences.KEY_POWER_MENU_STYLE
+        ) {
+            tryRegister(resolveFrameworkContext())
+        }
+    }
+
     @Synchronized
     fun cleanupForHotReload() {
+        cleanedUp = true
         val ctx = registeredContext
         val rx = receiver
         registeredContext = null

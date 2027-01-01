@@ -158,7 +158,8 @@ fun IslandGlowSettingsScreen(
     val warnAmber = Color(0xFFD97706)
     val isClassicEdgeStyle = style == HookPreferences.ISLAND_GLOW_STYLE_BREATHING ||
         style == HookPreferences.ISLAND_GLOW_STYLE_FLOWING ||
-        style == HookPreferences.ISLAND_GLOW_STYLE_STATIC
+        style == HookPreferences.ISLAND_GLOW_STYLE_STATIC ||
+        style == HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS
 
     BackHandler(onBack = onBack)
 
@@ -238,6 +239,7 @@ fun IslandGlowSettingsScreen(
                             HookPreferences.ISLAND_GLOW_STYLE_MUSIC_BEAT to strings.islandEdgeStyleMusicBeat,
                             HookPreferences.ISLAND_GLOW_STYLE_DUAL_COMETS to strings.islandEdgeStyleDualComets,
                             HookPreferences.ISLAND_GLOW_STYLE_PRISM_CRYSTAL to strings.islandEdgeStylePrismCrystal,
+                            HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS to strings.islandEdgeStyleGyroGlass,
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

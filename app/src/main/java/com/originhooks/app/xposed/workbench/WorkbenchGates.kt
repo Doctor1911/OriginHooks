@@ -3,6 +3,7 @@ package com.originhooks.app.xposed.workbench
 import android.content.ContentResolver
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
@@ -61,12 +62,17 @@ internal object WorkbenchGates {
             processName.contains("recents")
     }
 
+    /** Origin Workbench relies on OriginOS 6+ framework classes (Android 16 / API 36+). */
+    fun isSupported(): Boolean = Build.VERSION.SDK_INT >= 36
+
     fun isEnabled(prefsProvider: () -> SharedPreferences?): Boolean {
+        if (!isSupported()) return false
         val key = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_ATOM_WORKBENCH)
         return prefsProvider()?.getBoolean(key, false) == true
     }
 
     fun isLayoutActive(prefsProvider: () -> SharedPreferences?): Boolean {
+        if (!isSupported()) return false
         return sessionUnlocked || isEnabled(prefsProvider)
     }
 
@@ -84,7 +90,7 @@ internal object WorkbenchGates {
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
-        if (!isEnabled(prefsProvider)) return
+        if (!isSupported() || !isEnabled(prefsProvider)) return
         sessionUnlocked = true
         installFeatureFlagHook(module, classLoader, prefsProvider)
         WorkbenchFlagForcer.forceIfLoaded(
@@ -157,7 +163,7 @@ internal object WorkbenchGates {
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
-        if (!isEnabled(prefsProvider)) return
+        if (!isSupported() || !isEnabled(prefsProvider)) return
         sessionUnlocked = true
         installCore(module, classLoader, prefsProvider)
         WorkbenchFlagForcer.forceIfLoaded(
@@ -256,6 +262,7 @@ internal object WorkbenchGates {
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
+        if (!isSupported()) return
         if (isEnabled(prefsProvider)) {
             sessionUnlocked = true
         }
@@ -450,19 +457,72 @@ internal object WorkbenchGates {
         classLoader: ClassLoader,
         prefsProvider: () -> SharedPreferences?,
     ) {
-        if (!isEnabled(prefsProvider)) return
-        runCatching {
-            val cls = Class.forName("com.vivo.settings.utils.DeviceUtils", false, classLoader)
-            val method = cls.declaredMethods.firstOrNull { it.name == "isFoldable" && it.parameterCount == 0 }
-                ?: return@runCatching
-            method.isAccessible = true
-            module.hook(method).intercept { chain ->
-                if (isEnabled(prefsProvider)) true else chain.proceed()
+        if (!isSupported() || !isEnabled(prefsProvider)) return
+        val candidates = listOf(
+            "com.vivo.settings.utils.DeviceUtils" to "isFoldable", // OriginOS 5 / 6
+            "com.originui.core.utils.VDeviceUtils" to "isFold",    // OriginOS 7
+        )
+        var hookedAny = false
+        for ((className, methodName) in candidates) {
+            runCatching {
+                val cls = Class.forName(className, false, classLoader)
+                val method = cls.declaredMethods.firstOrNull {
+                    it.name == methodName && it.parameterCount == 0
+                } ?: return@runCatching
+                method.isAccessible = true
+                module.hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (isEnabled(prefsProvider) && isWorkbenchSettingsCaller()) {
+                            true
+                        } else {
+                            chain.proceed()
+                        }
+                    }
+                hookedAny = true
+                module.log(
+                    Log.INFO,
+                    TAG,
+                    "Hooked ${cls.simpleName}.$methodName() (scoped to Workbench Settings only)",
+                )
             }
-            module.log(Log.INFO, TAG, "Hooked DeviceUtils.isFoldable() -> true")
-        }.onFailure { err ->
-            module.log(Log.WARN, TAG, "DeviceUtils.isFoldable hook skipped: ${err.message}")
         }
+        if (!hookedAny) {
+            module.log(
+                Log.WARN,
+                TAG,
+                "DeviceUtils.isFoldable / VDeviceUtils.isFold hook skipped: neither class found",
+            )
+        }
+    }
+
+    /**
+     * Restricts `DeviceUtils.isFoldable() -> true` strictly to Atom Workbench / Shortcuts &
+     * Accessibility / Search Index callers inside `com.android.settings`.
+     * Returning `true` globally breaks bar-phone layouts in About Phone
+     * (`ThemeDeviceFragmentRom15`, `OriginDeviceSettingsActivity`), Display Settings,
+     * ActivityEmbedding, etc.
+     */
+    private fun isWorkbenchSettingsCaller(): Boolean {
+        val trace = Thread.currentThread().stackTrace
+        val limit = minOf(trace.size, 22)
+        for (i in 3 until limit) {
+            val cls = trace[i].className
+            if (cls.startsWith("com.vivo.settings.foldscreenarea.") ||
+                cls.startsWith("com.vivo.settings.ShortcutsAccessibilitySettings") ||
+                cls.startsWith("com.vivo.settings.vcindex.VFoldScreenAreaSettings") ||
+                cls.startsWith("com.android.settings.search.SearchIndexableResources") ||
+                cls.contains("WorkBench", ignoreCase = true) ||
+                cls.contains("MultiTask", ignoreCase = true)
+            ) {
+                return true
+            }
+            // Fast short-circuit for About Phone / DeviceInfo screens
+            if (cls.startsWith("com.vivo.settings.deviceinfo.")) {
+                return false
+            }
+        }
+        return false
     }
 
     private fun hookReturnTrue(

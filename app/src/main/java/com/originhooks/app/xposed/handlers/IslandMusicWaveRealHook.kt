@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.media.audiofx.Visualizer
 import android.os.Handler
 import android.os.Looper
@@ -22,9 +23,11 @@ import java.util.Collections
 import java.util.Locale
 import java.util.WeakHashMap
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -51,7 +54,14 @@ class IslandMusicWaveRealHook(
     private val barCountKey = HookPreferences.KEY_MUSIC_WAVE_BAR_COUNT
     private val freqsKey = HookPreferences.KEY_MUSIC_WAVE_BAR_FREQS
     private val colorKey = HookPreferences.KEY_MUSIC_WAVE_BAR_COLOR
+    private val exactModeKey = HookPreferences.KEY_MUSIC_WAVE_EXACT_MODE
+    private val bandwidthKey = HookPreferences.KEY_MUSIC_WAVE_BANDWIDTH_PCT
+    private val sensitivityKey = HookPreferences.KEY_MUSIC_WAVE_SENSITIVITY_PCT
+    private val styleKey = HookPreferences.KEY_MUSIC_WAVE_STYLE
+    private val delayKey = HookPreferences.KEY_MUSIC_WAVE_DELAY_MS
     @Volatile private var enabled: Boolean = false
+    @Volatile private var sensitivity: Float = 1f
+    @Volatile private var waveStyle: Int = MusicWaveTuning.STYLE_BARS
     @Volatile private var manualBarColor: Int? = null
     @Volatile private var loader: ClassLoader? = null
     @Volatile private var pluginLoader: ClassLoader? = null
@@ -83,7 +93,12 @@ class IslandMusicWaveRealHook(
     }
 
     fun onRemotePrefsChanged(key: String?) {
-        if (key != null && key != enabledKey && key != barCountKey && key != freqsKey && key != colorKey) return
+        if (key != null && key != enabledKey && key != barCountKey && key != freqsKey &&
+            key != colorKey && key != exactModeKey && key != bandwidthKey &&
+            key != sensitivityKey && key != styleKey && key != delayKey
+        ) {
+            return
+        }
         val was = enabled
         reloadConfig()
         if (enabled && !was) {
@@ -114,24 +129,46 @@ class IslandMusicWaveRealHook(
         )
         val rawFreqs = runCatching { prefs?.getString(freqsKey, "") }.getOrNull()
         val freqs = MusicWaveTuning.parseFrequencies(rawFreqs, count)
+        val exactMode = runCatching {
+            prefs?.getBoolean(exactModeKey, false) == true
+        }.getOrDefault(false)
+        val bandwidth = runCatching {
+            prefs?.getInt(bandwidthKey, 8) ?: 8
+        }.getOrDefault(8).coerceIn(0, 50)
+        val delayMs = MusicWaveTuning.sanitizeDelayMs(
+            runCatching {
+                prefs?.getInt(delayKey, MusicWaveTuning.DEFAULT_DELAY_MS)
+                    ?: MusicWaveTuning.DEFAULT_DELAY_MS
+            }.getOrDefault(MusicWaveTuning.DEFAULT_DELAY_MS),
+        )
         val rawColor = runCatching { prefs?.getString(colorKey, "") }.getOrNull()
         val cleanColor = HookPreferences.normalizeColorHex(rawColor.orEmpty())
         manualBarColor = if (cleanColor.isEmpty()) null else {
             runCatching { Color.parseColor(cleanColor) }.getOrNull()
         }
-        MusicWaveCapture.configure(count, freqs)
+        sensitivity = MusicWaveTuning.sanitizeSensitivity(
+            runCatching { prefs?.getInt(sensitivityKey, 100) ?: 100 }.getOrDefault(100),
+        ) / 100f
+        waveStyle = MusicWaveTuning.sanitizeStyle(
+            runCatching { prefs?.getInt(styleKey, MusicWaveTuning.STYLE_BARS) ?: MusicWaveTuning.STYLE_BARS }
+                .getOrDefault(MusicWaveTuning.STYLE_BARS),
+        )
+        MusicWaveCapture.configure(count, freqs, exactMode, bandwidth, delayMs)
         if (enabled) {
             module.log(
                 Log.INFO,
                 TAG,
                 "config bars=$count freqs=" + freqs.joinToString(",") +
-                    " color=" + (manualBarColor?.let { String.format(Locale.US, "#%08X", it) } ?: "auto"),
+                    " color=" + (manualBarColor?.let { String.format(Locale.US, "#%08X", it) } ?: "auto") +
+                    " style=$waveStyle sensitivity=${(sensitivity * 100).roundToInt()}%" +
+                    " exact=$exactMode bandwidth=$bandwidth% delay=${delayMs}ms",
             )
         }
     }
 
     private fun usesCustomCollapsedDraw(): Boolean =
-        MusicWaveCapture.currentBarCount() != MusicWaveTuning.DEFAULT_BARS || manualBarColor != null
+        MusicWaveCapture.currentBarCount() != MusicWaveTuning.DEFAULT_BARS ||
+            manualBarColor != null || waveStyle != MusicWaveTuning.STYLE_BARS
 
     private fun installHooks(cl: ClassLoader) {
         val waveCls = runCatching {
@@ -185,7 +222,7 @@ class IslandMusicWaveRealHook(
         val evaluator = ArgbEvaluator()
         runCatching {
             m.isAccessible = true
-            module.hook(m).intercept { chain ->
+            module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val res = chain.proceed()
                 if (enabled) {
                     runCatching {
@@ -249,7 +286,7 @@ class IslandMusicWaveRealHook(
 
         runCatching {
             startMethod.isAccessible = true
-            module.hook(startMethod).intercept { chain ->
+            module.hook(startMethod).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val view = chain.thisObject as? View
                 val wantStart = runCatching { chain.getArg(0) as? Boolean ?: false }.getOrDefault(false)
                 if (!enabled || view == null || waveField == null) return@intercept chain.proceed()
@@ -299,7 +336,7 @@ class IslandMusicWaveRealHook(
         if (onDrawMethod != null) {
             runCatching {
                 onDrawMethod.isAccessible = true
-                module.hook(onDrawMethod).intercept { chain ->
+                module.hook(onDrawMethod).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                     val view = chain.thisObject as? View
                     val canvas = runCatching { chain.getArg(0) as? Canvas }.getOrNull()
                     if (enabled && view != null && canvas != null && usesCustomCollapsedDraw()) {
@@ -317,7 +354,7 @@ class IslandMusicWaveRealHook(
         cls.declaredMethods.firstOrNull { it.name == "prepareColors" && it.parameterTypes.size == 1 }?.let { m ->
             runCatching {
                 m.isAccessible = true
-                module.hook(m).intercept { chain ->
+                module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                     val res = chain.proceed()
                     val view = chain.thisObject as? View
                     val colors = runCatching { chain.getArg(0) as? IntArray }.getOrNull()
@@ -333,7 +370,7 @@ class IslandMusicWaveRealHook(
         cls.declaredMethods.firstOrNull { it.name == "setColors" && it.parameterTypes.size == 1 }?.let { m ->
             runCatching {
                 m.isAccessible = true
-                module.hook(m).intercept { chain ->
+                module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                     val res = chain.proceed()
                     if (enabled) {
                         val colors = runCatching { chain.getArg(0) as? IntArray }.getOrNull()
@@ -401,6 +438,7 @@ class IslandMusicWaveRealHook(
         private val barsLock = Any()
         private val density = view.resources.displayMetrics.density
         private val colorEvaluator = ArgbEvaluator()
+        private val wavePath = Path()
         private val choreographer = Choreographer.getInstance()
         private var lastFrameNanos = 0L
         private var lastRequestedFps = -1f
@@ -542,7 +580,7 @@ class IslandMusicWaveRealHook(
                 if (bars.size != count) bars = FloatArray(count)
                 for (i in 0 until count) {
                     val level = if (lv != null && lv.size == count) {
-                        lv[i].coerceIn(0f, 1f)
+                        (lv[i] * sensitivity).coerceIn(0f, 1f)
                     } else {
                         // No real data: small quiet breathing (not the stock fake sequence).
                         (0.07f + 0.07f * sin((t * Math.PI * 2.0).toFloat() + i * 0.7f))
@@ -595,12 +633,7 @@ class IslandMusicWaveRealHook(
             val cy = h / 2f
             val maxHalf = (cy * 0.74f).coerceAtLeast(3f)
             val manual = manualBarColor
-            for (i in 0 until count) {
-                val x = if (count == 1) w / 2f else left + i * pitch
-                // WaveController stores already-scaled half-lengths (pixels), matching stock mWaveValue.
-                val half = snapshot.getOrElse(i) { 0f }
-                    .coerceIn(0f, maxHalf)
-                    .coerceAtLeast(lineWidth / 2f)
+            val colorAt: (Int) -> Int = { i ->
                 val color = if (manual != null) {
                     manual
                 } else {
@@ -617,8 +650,34 @@ class IslandMusicWaveRealHook(
                         colorEvaluator.evaluate(transition, fromColor, targetColor) as Int
                     }
                 }
-                paint.color = if (Color.alpha(color) != 0) color else 0xFFFFFFFF.toInt()
-                canvas.drawLine(x, cy - half, x, cy + half, paint)
+                if (Color.alpha(color) != 0) color else 0xFFFFFFFF.toInt()
+            }
+            val style = waveStyle
+            val savedStyle = paint.style
+            val savedStrokeWidth = paint.strokeWidth
+            try {
+                if (style == MusicWaveTuning.STYLE_BARS) {
+                    paint.style = Paint.Style.STROKE
+                    for (i in 0 until count) {
+                        val x = if (count == 1) w / 2f else left + i * pitch
+                        // WaveController stores already-scaled half-lengths (pixels), matching stock mWaveValue.
+                        val half = snapshot.getOrElse(i) { 0f }
+                            .coerceIn(0f, maxHalf)
+                            .coerceAtLeast(lineWidth / 2f)
+                        paint.color = colorAt(i)
+                        canvas.drawLine(x, cy - half, x, cy + half, paint)
+                    }
+                } else {
+                    // WaveController stores already-scaled half-lengths (pixels), matching stock mWaveValue.
+                    val levels = FloatArray(count) { i ->
+                        (snapshot.getOrElse(i) { 0f } / maxHalf).coerceIn(0f, 1f)
+                    }
+                    paint.strokeWidth = lineWidth
+                    drawWaveStyle(canvas, paint, levels, colorAt, style, w, h, wavePath)
+                }
+            } finally {
+                paint.style = savedStyle
+                paint.strokeWidth = savedStrokeWidth
             }
             return true
         }
@@ -635,7 +694,7 @@ class IslandMusicWaveRealHook(
         }
         runCatching {
             m.isAccessible = true
-            module.hook(m).intercept { chain ->
+            module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val res = chain.proceed()
                 if (enabled) runCatching { (res as? ViewGroup)?.let { attachExpanded(it) } }
                 res
@@ -661,10 +720,16 @@ class IslandMusicWaveRealHook(
             }
         }
         if (existing == null) {
-            val vizView = IslandVisualizerView(ctx, feed) {
-                val manual = manualBarColor
-                if (manual != null) IntArray(5) { manual } else WaveColorBus.get()
-            }
+            val vizView = IslandVisualizerView(
+                ctx,
+                feed,
+                {
+                    val manual = manualBarColor
+                    if (manual != null) IntArray(5) { manual } else WaveColorBus.get()
+                },
+                { sensitivity },
+                { waveStyle },
+            )
             vizView.layoutParams = RelativeLayout.LayoutParams(px(EXP_W_DP), px(EXP_H_DP))
             widget.addView(vizView)
             module.log(Log.INFO, TAG, "expanded visualizer attached to " + widget.javaClass.simpleName)
@@ -728,7 +793,7 @@ class IslandMusicWaveRealHook(
         runCatching {
             val m = wcls.getDeclaredMethod("reLayoutView")
             m.isAccessible = true
-            module.hook(m).intercept { chain ->
+            module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val res = chain.proceed()
                 val w = chain.thisObject as? ViewGroup
                 if (enabled && w != null) runCatching { applyExpandedOverrides(w) }
@@ -742,6 +807,8 @@ class IslandMusicWaveRealHook(
         context: Context,
         private val feed: WaveFeed,
         private val colorProvider: () -> IntArray,
+        private val sensitivityProvider: () -> Float,
+        private val styleProvider: () -> Int,
     ) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFFFFF.toInt()
@@ -749,6 +816,7 @@ class IslandMusicWaveRealHook(
             strokeCap = Paint.Cap.ROUND
         }
         private val density = context.resources.displayMetrics.density
+        private val wavePath = Path()
         private var bars = FloatArray(MusicWaveCapture.currentBarCount()) { 0.08f }
         private val choreographer = Choreographer.getInstance()
         private var running = false
@@ -840,7 +908,7 @@ class IslandMusicWaveRealHook(
             val blend = (1f - exp(-dtSec / SMOOTH_TAU_SEC)).coerceIn(0f, 1f)
             for (i in 0 until count) {
                 val level = if (lv != null && lv.size == count) {
-                    lv[i].coerceIn(0f, 1f)
+                    (lv[i] * sensitivityProvider()).coerceIn(0f, 1f)
                 } else {
                     (0.07f + 0.07f * sin((t * Math.PI * 2.0).toFloat() + i * 0.7f)).coerceAtLeast(0.02f)
                 }
@@ -861,10 +929,7 @@ class IslandMusicWaveRealHook(
             paint.strokeWidth = stroke
             val cy = h / 2f
             val maxHalf = (h * 0.47f).coerceAtLeast(stroke)
-            for (i in 0 until n) {
-                val x = slot * (i + 0.5f)
-                val lvl = bars.getOrElse(i) { 0f }.coerceIn(0f, 1f)
-                val half = (maxHalf * (0.16f + 0.84f * lvl)).coerceAtLeast(stroke / 2f)
+            val colorAt: (Int) -> Int = { i ->
                 val c = if (colors.isEmpty()) 0 else {
                     val idx = if (colors.size <= 1) 0 else {
                         ((i.toFloat() / max(1, n - 1)) * (colors.size - 1))
@@ -873,8 +938,24 @@ class IslandMusicWaveRealHook(
                     }
                     colors[idx]
                 }
-                paint.color = if (c != 0 && Color.alpha(c) != 0) c else 0xFFFFFFFF.toInt()
-                canvas.drawLine(x, cy - half, x, cy + half, paint)
+                if (c != 0 && Color.alpha(c) != 0) c else 0xFFFFFFFF.toInt()
+            }
+            val style = styleProvider()
+            if (style == MusicWaveTuning.STYLE_BARS) {
+                paint.style = Paint.Style.STROKE
+                for (i in 0 until n) {
+                    val x = slot * (i + 0.5f)
+                    val lvl = bars.getOrElse(i) { 0f }.coerceIn(0f, 1f)
+                    val half = (maxHalf * (0.16f + 0.84f * lvl)).coerceAtLeast(stroke / 2f)
+                    paint.color = colorAt(i)
+                    canvas.drawLine(x, cy - half, x, cy + half, paint)
+                }
+            } else {
+                val levels = FloatArray(n) { i ->
+                    val lvl = bars.getOrElse(i) { 0f }.coerceIn(0f, 1f)
+                    (0.16f + 0.84f * lvl).coerceIn(0f, 1f)
+                }
+                drawWaveStyle(canvas, paint, levels, colorAt, style, w, h, wavePath)
             }
         }
     }
@@ -964,6 +1045,90 @@ private fun applySoftFrameRate(target: View?, enable: Boolean, fps: Float, tag: 
     }.getOrElse { it.javaClass.simpleName + ": " + it.message }
 }
 
+/**
+ * Draws one visualizer frame in the selected style. [levels] are normalized 0..1 values,
+ * [colorAt] resolves the gradient color for a bar index.
+ */
+private fun drawWaveStyle(
+    canvas: Canvas,
+    paint: Paint,
+    levels: FloatArray,
+    colorAt: (Int) -> Int,
+    style: Int,
+    w: Float,
+    h: Float,
+    linePath: Path,
+) {
+    if (w <= 0f || h <= 0f) return
+    val n = levels.size.coerceAtLeast(1)
+    val slot = w / n
+    val cy = h / 2f
+    val stroke = paint.strokeWidth.coerceAtLeast(1f)
+    val maxHalf = (h * 0.44f).coerceAtLeast(stroke)
+    val maxAmp = (h * 0.40f).coerceAtLeast(stroke)
+    fun levelAt(i: Int): Float = levels.getOrElse(i) { 0f }.coerceIn(0f, 1f)
+    fun halfAt(i: Int): Float =
+        (maxHalf * levelAt(i)).coerceAtLeast(stroke * 0.5f)
+    fun xAt(i: Int): Float = slot * (i + 0.5f)
+    // Single-row styles grow upward from the horizontal center line.
+    fun yAt(i: Int): Float = cy - maxAmp * levelAt(i)
+
+    when (style) {
+        MusicWaveTuning.STYLE_LINE -> {
+            paint.style = Paint.Style.STROKE
+            paint.color = colorAt(0)
+            if (n == 1) {
+                val r = (slot * 0.35f).coerceAtLeast(stroke)
+                canvas.drawLine(w / 2f - r, yAt(0), w / 2f + r, yAt(0), paint)
+            } else {
+                linePath.reset()
+                linePath.moveTo(xAt(0), yAt(0))
+                for (i in 1 until n - 1) {
+                    val midX = (xAt(i) + xAt(i + 1)) * 0.5f
+                    val midY = (yAt(i) + yAt(i + 1)) * 0.5f
+                    linePath.quadTo(xAt(i), yAt(i), midX, midY)
+                }
+                linePath.lineTo(xAt(n - 1), yAt(n - 1))
+                canvas.drawPath(linePath, paint)
+            }
+        }
+        MusicWaveTuning.STYLE_CIRCLE -> {
+            paint.style = Paint.Style.STROKE
+            val cx = w / 2f
+            val base = min(w, h) * 0.16f
+            val maxR = min(w, h) * 0.46f
+            for (i in 0 until n) {
+                val angle = -Math.PI / 2.0 + 2.0 * Math.PI * i / n
+                val r1 = base + (maxR - base) * levelAt(i)
+                paint.color = colorAt(i)
+                canvas.drawLine(
+                    cx + (base * cos(angle)).toFloat(),
+                    cy + (base * sin(angle)).toFloat(),
+                    cx + (r1 * cos(angle)).toFloat(),
+                    cy + (r1 * sin(angle)).toFloat(),
+                    paint,
+                )
+            }
+        }
+        MusicWaveTuning.STYLE_DOTS -> {
+            paint.style = Paint.Style.FILL
+            val radius = (stroke * 1.05f).coerceAtMost(slot * 0.36f).coerceAtLeast(1f)
+            for (i in 0 until n) {
+                paint.color = colorAt(i)
+                canvas.drawCircle(xAt(i), yAt(i), radius, paint)
+            }
+        }
+        else -> {
+            paint.style = Paint.Style.STROKE
+            for (i in 0 until n) {
+                val x = xAt(i)
+                paint.color = colorAt(i)
+                canvas.drawLine(x, cy - halfAt(i), x, cy + halfAt(i), paint)
+            }
+        }
+    }
+}
+
 private class WaveFeed {
     @Volatile private var levels: FloatArray = FloatArray(MusicWaveTuning.DEFAULT_BARS)
     @Volatile private var at: Long = 0L
@@ -1011,57 +1176,97 @@ private object MusicWaveCapture {
     private var lastReopenAt = 0L
     private var appContext: android.content.Context? = null
     private var watchdogStarted = false
+    private const val AGC_INITIAL = 14f
+    private const val AGC_MIN = 4.5f
+    private const val AGC_DECAY = 0.978f
+    private const val NOISE_FLOOR = 0.8f
+    private const val SILENCE_THRESHOLD = 0.6f
+    private const val EXACT_BAND_POINTS = 5
+    private const val SILENCE_DECAY = 0.55f
+    private const val MAX_FRAME_DT_MS = 100L
+
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val agcHolder = floatArrayOf(24f)
+    private val agcHolder = floatArrayOf(AGC_INITIAL)
 
     private data class CaptureConfig(
         val count: Int,
         val frequencies: IntArray,
+        val exactMode: Boolean,
+        val bandwidthPercent: Int,
+        val delayMs: Int,
         val edges: Array<FloatArray>,
     )
 
     @Volatile private var config: CaptureConfig = createConfig(
         MusicWaveTuning.DEFAULT_BARS,
         MusicWaveTuning.defaultFrequencies(MusicWaveTuning.DEFAULT_BARS),
+        false,
+        8,
     )
     private var bands = FloatArray(MusicWaveTuning.DEFAULT_BARS)
+    private var lastPublishAt = 0L
     private val mags = FloatArray(512)
     private val scratch = FloatArray(MusicWaveTuning.MAX_BARS)
+    private val hannCache = mutableMapOf<Int, FloatArray>()
 
     fun feed(): WaveFeed = feed
 
     fun currentBarCount(): Int = config.count
 
-    fun configure(count: Int, frequencies: IntArray) {
+    fun configure(
+        count: Int,
+        frequencies: IntArray,
+        exactMode: Boolean,
+        bandwidthPercent: Int,
+        delayMs: Int,
+    ) {
         val safeCount = MusicWaveTuning.sanitizeBarCount(count)
         val safeFreqs = MusicWaveTuning.parseFrequencies(
             MusicWaveTuning.encodeFrequencies(frequencies),
             safeCount,
         )
+        val safeBandwidth = bandwidthPercent.coerceIn(0, 50)
+        val safeDelayMs = MusicWaveTuning.sanitizeDelayMs(delayMs)
         synchronized(this) {
             val old = config
-            if (old.count == safeCount && old.frequencies.contentEquals(safeFreqs)) return
-            config = createConfig(safeCount, safeFreqs)
+            if (old.count == safeCount && old.frequencies.contentEquals(safeFreqs) &&
+                old.exactMode == exactMode && old.bandwidthPercent == safeBandwidth &&
+                old.delayMs == safeDelayMs
+            ) {
+                return
+            }
+            config = createConfig(safeCount, safeFreqs, exactMode, safeBandwidth, safeDelayMs)
             bands = FloatArray(safeCount)
-            agcHolder[0] = 24f
+            lastPublishAt = 0L
+            agcHolder[0] = AGC_INITIAL
             feed.clear(safeCount)
         }
     }
 
-    private fun createConfig(count: Int, frequencies: IntArray): CaptureConfig {
+    private fun createConfig(
+        count: Int,
+        frequencies: IntArray,
+        exactMode: Boolean,
+        bandwidthPercent: Int,
+        delayMs: Int = MusicWaveTuning.DEFAULT_DELAY_MS,
+    ): CaptureConfig {
         val safeCount = MusicWaveTuning.sanitizeBarCount(count)
         val safeFreqs = MusicWaveTuning.parseFrequencies(
             MusicWaveTuning.encodeFrequencies(frequencies),
             safeCount,
         )
-        val edges = if (MusicWaveTuning.isDefaultFrequencies(safeFreqs)) {
-            MusicWaveTuning.defaultBandEdges(safeCount)
-        } else {
-            MusicWaveTuning.bandEdges(safeFreqs)
+        val edges = when {
+            exactMode -> MusicWaveTuning.narrowBandEdges(safeFreqs, bandwidthPercent)
+            MusicWaveTuning.isDefaultFrequencies(safeFreqs) ->
+                MusicWaveTuning.defaultBandEdges(safeCount)
+            else -> MusicWaveTuning.bandEdges(safeFreqs)
         }
         return CaptureConfig(
             count = safeCount,
             frequencies = safeFreqs,
+            exactMode = exactMode,
+            bandwidthPercent = bandwidthPercent,
+            delayMs = MusicWaveTuning.sanitizeDelayMs(delayMs),
             edges = edges,
         )
     }
@@ -1095,6 +1300,7 @@ private object MusicWaveCapture {
             viz = null
             session = -1
             sessionCursor = 0
+            agcHolder[0] = AGC_INITIAL
             feed.clear(config.count)
             frames = 0L
             lastCallbackAt = 0L
@@ -1190,19 +1396,21 @@ private object MusicWaveCapture {
         }
         runCatching { v.captureSize = Visualizer.getCaptureSizeRange()[1] }
         runCatching {
-            // SCALING_MODE_NORMALIZED (API 31+)
-            v.javaClass.getMethod("setScalingMode", Int::class.javaPrimitiveType).invoke(v, 1)
+            // SCALING_MODE_NORMALIZED (0) normalizes capture independently of playback volume;
+            // passing 1 was SCALING_MODE_AS_PLAYED, which crushed FFT amplitude at low volume.
+            v.scalingMode = Visualizer.SCALING_MODE_NORMALIZED
         }
         val res = runCatching {
             v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                 override fun onWaveFormDataCapture(visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int) {
-                    // Unused: waveform capture is disabled; only FFT data is consumed.
+                    // Feeds exact-mode bars via the Goertzel path; ignored otherwise.
+                    if (waveform != null && waveform.size >= 16) onWaveform(waveform, samplingRate)
                 }
 
                 override fun onFftDataCapture(visualizer: Visualizer?, fft: ByteArray?, samplingRate: Int) {
                     if (fft != null && fft.size >= 16) onFft(fft, samplingRate)
                 }
-            }, Visualizer.getMaxCaptureRate(), false, true)
+            }, Visualizer.getMaxCaptureRate(), true, true)
         }
         if (res.isFailure || res.getOrNull() != 0) {
             runCatching { v.release() }
@@ -1222,8 +1430,9 @@ private object MusicWaveCapture {
         lastCallbackAt = now
         lastSoundAt = 0L
         backoff = 400L
-        agcHolder[0] = 24f
-        logSink?.invoke("visualizer opened session=$s size=${v.captureSize}")
+        agcHolder[0] = AGC_INITIAL
+        val scaling = runCatching { v.scalingMode }.getOrDefault(-1)
+        logSink?.invoke("visualizer opened session=$s size=${v.captureSize} scaling=$scaling")
     }
 
     private fun onOpenFailed(s: Int, e: Throwable) {
@@ -1251,6 +1460,8 @@ private object MusicWaveCapture {
         val bins = n / 2
         if (mags.size < bins) return
         val cfg = config
+        // Exact bars are fed by the waveform Goertzel path below, not by FFT bins.
+        if (cfg.exactMode) return
         val count = cfg.count
         val sr = if (samplingRateMilliHz > 0) samplingRateMilliHz / 1000f else 44100f
         val binHz = sr / n
@@ -1261,7 +1472,6 @@ private object MusicWaveCapture {
             val im = fft[k * 2 + 1].toFloat()
             mags[k] = sqrt(re * re + im * im)
         }
-        var frameMax = 0f
         for (j in 0 until count) {
             val edge = cfg.edges.getOrNull(j)
             val f0 = (edge?.getOrNull(0) ?: MusicWaveTuning.DEFAULT_MIN_HZ)
@@ -1273,9 +1483,9 @@ private object MusicWaveCapture {
             val s = max(1, Math.ceil(b0.toDouble()).toInt())
             val e = min(bins - 1, Math.floor(b1.toDouble()).toInt())
             val gain = MusicWaveTuning.tilt(j, count)
-            if (e < s) {
+            val rawMag = if (e < s) {
                 val mid = max(1, min(bins - 1, ((b0 + b1) / 2f).toInt()))
-                scratch[j] = mags[mid] * gain
+                mags[mid]
             } else {
                 var sum = 0f
                 var cnt = 0
@@ -1285,30 +1495,151 @@ private object MusicWaveCapture {
                     cnt++
                     k++
                 }
-                scratch[j] = (if (cnt > 0) sum / cnt else 0f) * gain
+                if (cnt > 0) sum / cnt else 0f
             }
+            // Subtract ~1-LSB FFT quantization floor before tilt so low-volume AGC boost
+            // does not lift silent high-frequency bands into a flat wall.
+            val eff = max(0f, rawMag - NOISE_FLOOR) * gain
+            scratch[j] = eff
+        }
+        publishScratch(count)
+    }
+
+    // Exact mode: measure each configured frequency directly on the waveform with a
+    // Hann-windowed Goertzel filter. The platform FFT uses a rectangular window, so a
+    // strong tone leaks across the whole spectrum (sidelobes only ~-13 dB) and single
+    // FFT bins react to frequencies far from their own. The windowed Goertzel at the
+    // exact center frequency only picks up energy at that frequency (Hann sidelobes
+    // fall off steeply), so a bar stays silent for tones at other frequencies.
+    private fun onWaveform(waveform: ByteArray, samplingRateMilliHz: Int) {
+        val cfg = config
+        if (!cfg.exactMode) return
+        val count = cfg.count
+        if (count <= 0) return
+        val sr = if (samplingRateMilliHz > 0) samplingRateMilliHz / 1000f else 44100f
+        if (sr <= 0f) return
+        val window = hannWindow(waveform.size)
+        for (j in 0 until count) {
+            val edge = cfg.edges.getOrNull(j)
+            val f0 = edge?.getOrNull(0) ?: cfg.frequencies[j].toFloat()
+            val f1 = edge?.getOrNull(1) ?: f0
+            val mag = exactBandMagnitude(waveform, window, sr, f0, f1)
+            val gain = MusicWaveTuning.tilt(j, count)
+            scratch[j] = max(0f, mag - NOISE_FLOOR) * gain
+        }
+        publishScratch(count)
+    }
+
+    // Average Goertzel magnitude over the bar's exact band (a single frequency when the
+    // configured bandwidth is 0%). Returns an amplitude in waveform sample units.
+    private fun exactBandMagnitude(
+        waveform: ByteArray,
+        window: FloatArray,
+        sampleRate: Float,
+        f0: Float,
+        f1: Float,
+    ): Float {
+        val low = min(f0, f1).coerceIn(0f, sampleRate / 2f)
+        val high = max(f0, f1).coerceIn(low, sampleRate / 2f)
+        if (high <= low) {
+            return goertzelMagnitude(waveform, window, sampleRate, low)
+        }
+        var sum = 0f
+        for (p in 0 until EXACT_BAND_POINTS) {
+            val freq = low + (high - low) * p / (EXACT_BAND_POINTS - 1f)
+            sum += goertzelMagnitude(waveform, window, sampleRate, freq)
+        }
+        return sum / EXACT_BAND_POINTS
+    }
+
+    private fun goertzelMagnitude(
+        waveform: ByteArray,
+        window: FloatArray,
+        sampleRate: Float,
+        frequency: Float,
+    ): Float {
+        if (frequency <= 0f || frequency >= sampleRate / 2f) return 0f
+        val omega = 2.0 * PI * frequency.toDouble() / sampleRate.toDouble()
+        val coeff = 2.0 * cos(omega)
+        var sPrev = 0.0
+        var sPrev2 = 0.0
+        var windowSum = 0.0
+        for (i in waveform.indices) {
+            val w = window[i].toDouble()
+            // Waveform samples are unsigned 8-bit with 128 as the silence center.
+            val x = ((waveform[i].toInt() and 0xFF) - 128).toDouble() * w
+            windowSum += w
+            val s = x + coeff * sPrev - sPrev2
+            sPrev2 = sPrev
+            sPrev = s
+        }
+        if (windowSum <= 0.0) return 0f
+        val power = sPrev * sPrev + sPrev2 * sPrev2 - coeff * sPrev * sPrev2
+        val magnitude = sqrt(max(0.0, power))
+        // For a sine of amplitude A at this frequency, magnitude ~= A * windowSum / 2.
+        return (2.0 * magnitude / windowSum).toFloat()
+    }
+
+    private fun hannWindow(size: Int): FloatArray {
+        synchronized(hannCache) {
+            hannCache[size]?.let { return it }
+            val window = FloatArray(size) { i ->
+                (0.5 - 0.5 * cos(2.0 * PI * i / (size - 1f))).toFloat()
+            }
+            hannCache[size] = window
+            return window
+        }
+    }
+
+    private fun publishScratch(count: Int) {
+        var frameMax = 0f
+        for (j in 0 until count) {
             if (scratch[j] > frameMax) frameMax = scratch[j]
         }
         val now = System.currentTimeMillis()
         lastCallbackAt = now
         frames++
-        if (frameMax < 1.5f) {
+        // Response delay: exponential smoothing of both attack and release. A delay of
+        // 0 keeps the legacy instant behaviour; dt is clamped so a long pause does not
+        // suddenly snap the bars on the next frame.
+        val delayMs = config.delayMs
+        val dtMs = synchronized(this) {
+            val dt = if (lastPublishAt > 0L) {
+                (now - lastPublishAt).coerceIn(0L, MAX_FRAME_DT_MS)
+            } else {
+                0L
+            }
+            lastPublishAt = now
+            dt
+        }
+        if (frameMax < SILENCE_THRESHOLD) {
             synchronized(this) {
                 if (bands.size != count) bands = FloatArray(count)
-                for (j in 0 until count) bands[j] *= 0.55f
+                if (delayMs <= 0) {
+                    for (j in 0 until count) bands[j] *= SILENCE_DECAY
+                } else {
+                    val keep = exp(-dtMs.toDouble() / delayMs).toFloat()
+                    for (j in 0 until count) bands[j] *= keep
+                }
                 feed.set(bands)
             }
             return
         }
         lastSoundAt = now
-        val agc = max(frameMax, agcHolder[0] * 0.985f)
+        val agc = max(frameMax, agcHolder[0] * AGC_DECAY)
         agcHolder[0] = agc
-        val norm = max(agc, 24f)
+        val norm = max(agc, AGC_MIN)
         synchronized(this) {
             if (bands.size != count) bands = FloatArray(count)
+            val alpha = if (delayMs <= 0 || dtMs <= 0L) {
+                1f
+            } else {
+                (1.0 - exp(-dtMs.toDouble() / delayMs)).toFloat()
+            }
             for (j in 0 until count) {
                 val x = min(1f, scratch[j] / norm)
-                bands[j] = Math.pow(x.toDouble(), 0.75).toFloat()
+                val target = Math.pow(x.toDouble(), 0.72).toFloat()
+                bands[j] += alpha * (target - bands[j])
             }
             feed.set(bands)
         }

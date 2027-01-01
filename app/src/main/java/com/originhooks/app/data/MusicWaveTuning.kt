@@ -19,6 +19,31 @@ object MusicWaveTuning {
     const val MIN_FREQ_HZ = 40
     const val MAX_FREQ_HZ = 16000
 
+    // Visualizer shape styles (persisted as an int preference).
+    const val STYLE_BARS = 0
+    const val STYLE_LINE = 1
+    const val STYLE_CIRCLE = 2
+    const val STYLE_DOTS = 3
+    const val STYLE_COUNT = 4
+
+    fun sanitizeStyle(style: Int): Int = style.coerceIn(0, STYLE_COUNT - 1)
+
+    // Sensitivity is stored as a percentage and scales the displayed levels.
+    const val MIN_SENSITIVITY_PCT = 10
+    const val MAX_SENSITIVITY_PCT = 300
+    const val DEFAULT_SENSITIVITY_PCT = 100
+
+    fun sanitizeSensitivity(percent: Int): Int =
+        percent.coerceIn(MIN_SENSITIVITY_PCT, MAX_SENSITIVITY_PCT)
+
+    // Bar response delay in ms: 0 = bars follow the sound instantly (both attack and
+    // release), larger values smooth both with an exponential time constant of that size.
+    const val MIN_DELAY_MS = 0
+    const val MAX_DELAY_MS = 1000
+    const val DEFAULT_DELAY_MS = 0
+
+    fun sanitizeDelayMs(ms: Int): Int = ms.coerceIn(MIN_DELAY_MS, MAX_DELAY_MS)
+
     /** Default spectrum bounds (same as the original 5-band visualizer). */
     const val DEFAULT_MIN_HZ = 45f
     const val DEFAULT_MAX_HZ = 14000f
@@ -81,6 +106,28 @@ object MusicWaveTuning {
             out[index][1] = high.coerceAtMost(20000f)
         }
         return out
+    }
+
+    /**
+     * Narrow band around every configured center frequency: each bar reacts only to
+     * [halfWidthPercent]% around its own Hz value instead of the wide spectrum slice between
+     * neighboring bars. 0% collapses the band to the single closest FFT bin.
+     */
+    fun narrowBandEdges(frequencies: IntArray, halfWidthPercent: Int): Array<FloatArray> {
+        val n = frequencies.size
+        if (n == 0) return emptyArray()
+        val ratio = halfWidthPercent.coerceIn(0, 50) / 100f
+        return Array(n) { i ->
+            val center = sanitizeFrequency(frequencies[i]).toFloat()
+            if (ratio <= 0f) {
+                floatArrayOf(center, center)
+            } else {
+                floatArrayOf(
+                    (center * (1f - ratio)).coerceAtLeast(20f),
+                    (center * (1f + ratio)).coerceAtMost(20000f),
+                )
+            }
+        }
     }
 
     /**

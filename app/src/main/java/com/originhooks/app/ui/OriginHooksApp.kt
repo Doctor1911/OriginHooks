@@ -41,6 +41,7 @@ import com.originhooks.app.model.FeatureRuntimeState
 import com.originhooks.app.model.HomeCardSticker
 import com.originhooks.app.model.ThemeColorSpecOption
 import com.originhooks.app.model.ThemeMode
+import com.originhooks.app.model.UpdateChannel
 import com.originhooks.app.model.ThemePaletteStyleOption
 import com.originhooks.app.theme.ThemeMediaStorage
 import com.originhooks.app.theme.ThemePackageResult
@@ -73,6 +74,8 @@ data class OriginHooksUiState(
     val updateAvailable: ReleaseInfo?,
     val isCheckingUpdate: Boolean,
     val updateStatusMessage: String?,
+    val updateDownloadProgress: Int? = null,
+    val hasDownloadedUpdateApk: Boolean = false,
     val autoEnableShowTouchesOnBoot: Boolean,
     val otaBlockSpaceNotif: Boolean,
     val otaBlockDeviceNotif: Boolean,
@@ -101,10 +104,13 @@ data class OriginHooksUiState(
     val disableSecureBlockDetect: Boolean,
     val silentRebootBlockInactivity: Boolean,
     val crtEffectStyle: String,
-    val crtEffectSpeed: Int,
+    val crtEffectSpeedOff: Int,
+    val crtEffectSpeedOn: Int,
+    val crtChromaStrength: Int,
     val frameworkBanner: String,
     val features: List<FeatureRuntimeState>,
     val seenBadgeFeatureIds: Set<String>,
+    val pendingApplyFeatureIds: Set<String> = emptySet(),
     val pendingRestorePreview: BackupPreview?,
 )
 
@@ -144,15 +150,21 @@ data class OriginHooksActions(
     val onToggleDisableSecureBlockDetect: (Boolean) -> Unit,
     val onToggleSilentRebootBlockInactivity: (Boolean) -> Unit,
     val onChangeCrtEffectStyle: (String) -> Unit,
-    val onChangeCrtEffectSpeed: (Int) -> Unit,
+    val onChangeCrtEffectSpeedOff: (Int) -> Unit,
+    val onChangeCrtEffectSpeedOn: (Int) -> Unit,
+    val onChangeCrtChromaStrength: (Int) -> Unit,
     val onLaunchWorkbenchNow: () -> Unit,
     val onPinWorkbenchShortcut: () -> Unit,
     val onForceStopPackages: (List<String>) -> Unit,
+    val onApplyPendingPackages: (List<String>, Set<String>) -> Unit = { _, _ -> },
+    val onDismissPendingApply: () -> Unit = {},
     val onChangeThemeMode: (ThemeMode) -> Unit,
     val onChangeUseMonet: (Boolean) -> Unit,
     val onChangeLanguage: (AppLanguage) -> Unit,
     val onChangeUiScalePercent: (Int) -> Unit,
     val onChangeAutoCheckUpdate: (Boolean) -> Unit,
+    val onChangeUpdateChannel: (UpdateChannel) -> Unit = {},
+    val onChangeUseGhProxy: (Boolean) -> Unit = {},
     val onUpdateUiSettings: (AppUiSettings) -> Unit,
     val onPickStaticBg: () -> Unit,
     val onPickDynamicBg: () -> Unit,
@@ -166,11 +178,13 @@ data class OriginHooksActions(
     val onImportThemePackage: () -> Unit,
     val onResetTheme: () -> Unit,
     val onCheckUpdates: () -> Unit,
+    val onDownloadAndInstallUpdate: (ReleaseInfo) -> Unit = {},
     val onOpenUrl: (String) -> Unit,
     val onRequestBackupExport: () -> Unit,
     val onRequestBackupImport: () -> Unit,
     val onConfirmBackupRestore: () -> Unit,
     val onDismissBackupRestore: () -> Unit,
+    val onReplayWelcome: () -> Unit = {},
 )
 
 @Composable
@@ -180,13 +194,20 @@ fun OriginHooksApp() {
     val coroutineScope = rememberCoroutineScope()
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var openFeatureSettingsId by rememberSaveable { mutableStateOf<String?>(null) }
+    var featureSettingsStackRaw by rememberSaveable { mutableStateOf("") }
+    val openFeatureSettingsId = featureSettingsStackRaw
+        .substringAfterLast('\n')
+        .ifEmpty { null }
     var updateAvailable by remember { mutableStateOf<ReleaseInfo?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateStatusMessage by remember { mutableStateOf<String?>(null) }
+    var updateDownloadProgress by remember { mutableStateOf<Int?>(null) }
+    var downloadedUpdateTag by remember { mutableStateOf<String?>(null) }
+    var downloadedUpdateFile by remember { mutableStateOf<java.io.File?>(null) }
     var pendingRestorePreview by remember { mutableStateOf<BackupPreview?>(null) }
     var settings by remember { mutableStateOf(HookPreferences.loadUiSettings(context)) }
     var seenBadgeFeatureIds by remember { mutableStateOf(HookPreferences.loadSeenBadgeFeatureIds(context)) }
+    var pendingApplyFeatureIds by remember { mutableStateOf(HookPreferences.getPendingApplyFeatureIds(context)) }
     var xposedService by remember { mutableStateOf(OriginHooksApplication.currentService) }
     var features by remember { mutableStateOf(HookPreferences.loadFeatureStates(context, xposedService)) }
     var autoEnableOnBoot by remember {
@@ -273,13 +294,20 @@ fun OriginHooksApp() {
     var crtEffectStyle by remember {
         mutableStateOf(HookPreferences.getCrtEffectStyle(context, xposedService))
     }
-    var crtEffectSpeed by remember {
-        mutableIntStateOf(HookPreferences.getCrtEffectSpeed(context, xposedService))
+    var crtEffectSpeedOff by remember {
+        mutableIntStateOf(HookPreferences.getCrtEffectSpeedOff(context, xposedService))
+    }
+    var crtEffectSpeedOn by remember {
+        mutableIntStateOf(HookPreferences.getCrtEffectSpeedOn(context, xposedService))
+    }
+    var crtChromaStrength by remember {
+        mutableIntStateOf(HookPreferences.getCrtChromaStrength(context, xposedService))
     }
 
     fun refreshState(svc: XposedService? = xposedService) {
         xposedService = svc
         features = HookPreferences.loadFeatureStates(context, svc)
+        pendingApplyFeatureIds = HookPreferences.getPendingApplyFeatureIds(context)
         autoEnableOnBoot = HookPreferences.isAutoEnableShowTouchesOnBoot(context, svc)
         otaBlockSpaceNotif = HookPreferences.isOtaBlockSpaceNotif(context, svc)
         otaBlockDeviceNotif = HookPreferences.isOtaBlockDeviceNotif(context, svc)
@@ -308,7 +336,9 @@ fun OriginHooksApp() {
         disableSecureBlockDetect = HookPreferences.isDisableSecureBlockDetect(context, svc)
         silentRebootBlockInactivity = HookPreferences.isSilentRebootBlockInactivity(context, svc)
         crtEffectStyle = HookPreferences.getCrtEffectStyle(context, svc)
-        crtEffectSpeed = HookPreferences.getCrtEffectSpeed(context, svc)
+        crtEffectSpeedOff = HookPreferences.getCrtEffectSpeedOff(context, svc)
+        crtEffectSpeedOn = HookPreferences.getCrtEffectSpeedOn(context, svc)
+        crtChromaStrength = HookPreferences.getCrtChromaStrength(context, svc)
     }
 
     DisposableEffect(Unit) {
@@ -700,12 +730,16 @@ fun OriginHooksApp() {
         }
     }
 
-    fun runUpdateCheck(manual: Boolean) {
+    fun runUpdateCheck(
+        manual: Boolean,
+        channelOverride: UpdateChannel = settings.updateChannel,
+        proxyOverride: Boolean = settings.useGhProxy,
+    ) {
         if (isCheckingUpdate) return
         isCheckingUpdate = true
         if (manual) updateStatusMessage = strings.updateChecking
         coroutineScope.launch {
-            when (val res = UpdateChecker.checkForUpdates()) {
+            when (val res = UpdateChecker.checkForUpdates(channel = channelOverride, useGhProxy = proxyOverride)) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     updateAvailable = res.release
                     updateStatusMessage = "${strings.updateAvailablePrefix} ${res.release.tagName}"
@@ -760,6 +794,10 @@ fun OriginHooksApp() {
         updateAvailable = updateAvailable,
         isCheckingUpdate = isCheckingUpdate,
         updateStatusMessage = updateStatusMessage,
+        updateDownloadProgress = updateDownloadProgress,
+        hasDownloadedUpdateApk = updateAvailable != null &&
+            downloadedUpdateTag == updateAvailable?.tagName &&
+            downloadedUpdateFile?.isFile == true,
         autoEnableShowTouchesOnBoot = autoEnableOnBoot,
         otaBlockSpaceNotif = otaBlockSpaceNotif,
         otaBlockDeviceNotif = otaBlockDeviceNotif,
@@ -788,29 +826,55 @@ fun OriginHooksApp() {
         disableSecureBlockDetect = disableSecureBlockDetect,
         silentRebootBlockInactivity = silentRebootBlockInactivity,
         crtEffectStyle = crtEffectStyle,
-        crtEffectSpeed = crtEffectSpeed,
+        crtEffectSpeedOff = crtEffectSpeedOff,
+        crtEffectSpeedOn = crtEffectSpeedOn,
+        crtChromaStrength = crtChromaStrength,
         frameworkBanner = frameworkBanner,
         features = features,
         seenBadgeFeatureIds = seenBadgeFeatureIds,
+        pendingApplyFeatureIds = pendingApplyFeatureIds,
         pendingRestorePreview = pendingRestorePreview,
     )
 
     val actions = OriginHooksActions(
-        onSelectTab = { selectedTab = it },
+        onSelectTab = {
+            selectedTab = it
+            featureSettingsStackRaw = ""
+        },
         onOpenFeatureSettings = { featureId ->
             val feature = FeatureRegistry.findById(featureId)
-            if (feature != null && feature.badge != FeatureBadge.NONE && featureId !in seenBadgeFeatureIds) {
+            if (feature != null &&
+                (feature.badge == FeatureBadge.NEW || feature.badge == FeatureBadge.FIX) &&
+                featureId !in seenBadgeFeatureIds
+            ) {
                 seenBadgeFeatureIds = HookPreferences.markBadgeSeen(context, featureId)
             }
-            openFeatureSettingsId = featureId
+            val cur = featureSettingsStackRaw
+            val top = cur.substringAfterLast('\n')
+            if (top != featureId) {
+                featureSettingsStackRaw = if (cur.isEmpty()) featureId else "$cur\n$featureId"
+            }
         },
-        onCloseFeatureSettings = { openFeatureSettingsId = null },
+        onCloseFeatureSettings = {
+            val cur = featureSettingsStackRaw
+            val sep = cur.lastIndexOf('\n')
+            featureSettingsStackRaw = if (sep > 0) cur.substring(0, sep) else ""
+        },
         onRefresh = { refreshState(OriginHooksApplication.currentService) },
         onToggleFeature = { featureId, enabled ->
             val feature = FeatureRegistry.findById(featureId)
             val svc = xposedService
-            if (feature != null && HookPreferences.isFeatureHookReady(svc, feature)) {
+            if (feature != null &&
+                HookPreferences.isFeatureHookReady(svc, feature) &&
+                HookPreferences.isFeatureSupportedOnCurrentOs(feature)
+            ) {
                 HookPreferences.setFeatureEnabled(context, svc, featureId, enabled)
+                com.originhooks.app.ui.home.CompanionEventBus.emitFeatureToggle(
+                    featureId = feature.id,
+                    featureTitle = feature.titleProvider(strings),
+                    category = feature.category,
+                    enabled = enabled,
+                )
             }
             refreshState(svc)
         },
@@ -946,9 +1010,17 @@ fun OriginHooksApp() {
             HookPreferences.setCrtEffectStyle(context, xposedService, style)
             crtEffectStyle = style
         },
-        onChangeCrtEffectSpeed = { speed ->
-            HookPreferences.setCrtEffectSpeed(context, xposedService, speed)
-            crtEffectSpeed = speed
+        onChangeCrtEffectSpeedOff = { speed ->
+            HookPreferences.setCrtEffectSpeedOff(context, xposedService, speed)
+            crtEffectSpeedOff = speed
+        },
+        onChangeCrtEffectSpeedOn = { speed ->
+            HookPreferences.setCrtEffectSpeedOn(context, xposedService, speed)
+            crtEffectSpeedOn = speed
+        },
+        onChangeCrtChromaStrength = { strength ->
+            HookPreferences.setCrtChromaStrength(context, xposedService, strength)
+            crtChromaStrength = strength
         },
         onLaunchWorkbenchNow = {
             val ok = HookPreferences.isSystemScopeGranted(xposedService) &&
@@ -975,24 +1047,78 @@ fun OriginHooksApp() {
             }
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         },
+        onApplyPendingPackages = { packages, featureIds ->
+            val clean = packages.filter { it.isNotBlank() }.distinct()
+            if (clean.isNotEmpty()) {
+                val sysUiCooldown = if (FeatureRegistry.PKG_SYSTEMUI in clean) {
+                    HookPreferences.remainingSystemUiRestartCooldownSec()
+                } else {
+                    0
+                }
+                if (sysUiCooldown > 0) {
+                    Toast.makeText(
+                        context,
+                        strings.sysUiRestartCooldownFmt.format(sysUiCooldown),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } else {
+                    val dispatched = HookPreferences.requestForceStop(xposedService, clean)
+                    if (dispatched) {
+                        HookPreferences.clearPendingApplyFeatureIds(context, featureIds)
+                        pendingApplyFeatureIds = HookPreferences.getPendingApplyFeatureIds(context)
+                        Toast.makeText(
+                            context,
+                            "${strings.actionForceStopSentPrefix} ${clean.joinToString(", ")}",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        Toast.makeText(context, strings.actionForceStopFallbackToast, Toast.LENGTH_LONG).show()
+                        runCatching {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", clean.first(), null)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        }
+                    }
+                }
+            }
+        },
+        onDismissPendingApply = {
+            HookPreferences.clearAllPendingApplyFeatureIds(context)
+            pendingApplyFeatureIds = emptySet()
+        },
         onForceStopPackages = { packages ->
             val clean = packages.filter { it.isNotBlank() }.distinct()
             if (clean.isNotEmpty()) {
-                val dispatched = HookPreferences.requestForceStop(xposedService, clean)
-                if (dispatched) {
+                val sysUiCooldown = if (FeatureRegistry.PKG_SYSTEMUI in clean) {
+                    HookPreferences.remainingSystemUiRestartCooldownSec()
+                } else {
+                    0
+                }
+                if (sysUiCooldown > 0) {
                     Toast.makeText(
                         context,
-                        "${strings.actionForceStopSentPrefix} ${clean.joinToString(", ")}",
-                        Toast.LENGTH_SHORT,
+                        strings.sysUiRestartCooldownFmt.format(sysUiCooldown),
+                        Toast.LENGTH_LONG,
                     ).show()
                 } else {
-                    Toast.makeText(context, strings.actionForceStopFallbackToast, Toast.LENGTH_LONG).show()
-                    runCatching {
-                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                            data = Uri.fromParts("package", clean.first(), null)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val dispatched = HookPreferences.requestForceStop(xposedService, clean)
+                    if (dispatched) {
+                        Toast.makeText(
+                            context,
+                            "${strings.actionForceStopSentPrefix} ${clean.joinToString(", ")}",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        Toast.makeText(context, strings.actionForceStopFallbackToast, Toast.LENGTH_LONG).show()
+                        runCatching {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", clean.first(), null)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
                         }
-                        context.startActivity(intent)
                     }
                 }
             }
@@ -1025,6 +1151,27 @@ fun OriginHooksApp() {
         onChangeAutoCheckUpdate = { enabled ->
             HookPreferences.saveAutoCheckUpdate(context, enabled)
             settings = settings.copy(autoCheckUpdate = enabled)
+        },
+        onChangeUpdateChannel = { channel ->
+            HookPreferences.saveUpdateChannel(context, channel)
+            settings = settings.copy(updateChannel = channel)
+            updateAvailable = null
+            updateStatusMessage = null
+            downloadedUpdateTag = null
+            downloadedUpdateFile = null
+        },
+        onChangeUseGhProxy = { enabled ->
+            HookPreferences.saveUseGhProxy(context, enabled)
+            settings = settings.copy(useGhProxy = enabled)
+            updateAvailable?.let { rel ->
+                val direct = rel.directApkDownloadUrl
+                if (direct != null) {
+                    updateAvailable = rel.copy(
+                        apkDownloadUrl = if (enabled) UpdateChecker.proxifyUrl(direct) else direct,
+                        viaProxy = enabled,
+                    )
+                }
+            }
         },
         onUpdateUiSettings = { next ->
             applyAndPersistUiSettings(next)
@@ -1133,6 +1280,8 @@ fun OriginHooksApp() {
                 useMonet = false,
                 language = settings.language,
                 autoCheckUpdate = settings.autoCheckUpdate,
+                updateChannel = settings.updateChannel,
+                useGhProxy = settings.useGhProxy,
                 keyColorHex = "",
                 customTextColorHex = "",
                 pureBlack = false,
@@ -1150,6 +1299,56 @@ fun OriginHooksApp() {
             Toast.makeText(context, strings.themeStudioResetDoneToast, Toast.LENGTH_SHORT).show()
         },
         onCheckUpdates = { runUpdateCheck(manual = true) },
+        onDownloadAndInstallUpdate = { rel ->
+            if (updateDownloadProgress != null) {
+                // Already downloading
+            } else if (downloadedUpdateTag == rel.tagName && downloadedUpdateFile?.isFile == true) {
+                val launched = runCatching {
+                    UpdateChecker.launchApkInstaller(context, downloadedUpdateFile!!)
+                }.getOrDefault(false)
+                if (!launched) {
+                    Toast.makeText(context, strings.updateGrantInstallPermToast, Toast.LENGTH_LONG).show()
+                }
+            } else if (rel.apkDownloadUrl == null && rel.directApkDownloadUrl == null) {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rel.htmlUrl)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                }
+            } else {
+                updateDownloadProgress = 0
+                coroutineScope.launch {
+                    val result = UpdateChecker.downloadApkToCache(
+                        context = context,
+                        release = rel,
+                        preferGhProxy = settings.useGhProxy,
+                        onProgress = { pct ->
+                            coroutineScope.launch { updateDownloadProgress = pct }
+                        },
+                    )
+                    updateDownloadProgress = null
+                    if (result.isSuccess) {
+                        val file = result.getOrThrow()
+                        downloadedUpdateTag = rel.tagName
+                        downloadedUpdateFile = file
+                        val launched = runCatching {
+                            UpdateChecker.launchApkInstaller(context, file)
+                        }.getOrDefault(false)
+                        if (!launched) {
+                            Toast.makeText(context, strings.updateGrantInstallPermToast, Toast.LENGTH_LONG).show()
+                        }
+                    } else {
+                        val reason = result.exceptionOrNull()?.message ?: "unknown"
+                        Toast.makeText(
+                            context,
+                            "${strings.updateDownloadFailedToast}: $reason",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }
+        },
         onOpenUrl = { url ->
             runCatching {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {

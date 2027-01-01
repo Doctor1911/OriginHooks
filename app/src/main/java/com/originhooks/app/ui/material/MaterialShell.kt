@@ -1,6 +1,7 @@
 package com.originhooks.app.ui.material
 
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -77,6 +79,8 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -107,6 +111,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.originhooks.app.BuildConfig
 import com.originhooks.app.OriginHooksApplication
+import com.originhooks.app.data.DevTestFilter
+import com.originhooks.app.data.DevTestRecord
+import com.originhooks.app.data.DevTestStore
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.data.ReleaseInfo
 import com.originhooks.app.data.UpdateChecker
@@ -116,15 +123,30 @@ import com.originhooks.app.model.FeatureBadge
 import com.originhooks.app.model.FeatureCategory
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.model.FeatureRuntimeState
+import com.originhooks.app.model.FeatureUnavailableReason
 import com.originhooks.app.model.ThemeMode
+import com.originhooks.app.model.UpdateChannel
 import com.originhooks.app.ui.AppIcons
+import com.originhooks.app.ui.DevTestItemActionStrip
+import com.originhooks.app.ui.DevTestNoteDialog
+import com.originhooks.app.ui.DevTestSummaryBar
 import com.originhooks.app.ui.LocalAppStrings
 import com.originhooks.app.ui.OriginHooksActions
 import com.originhooks.app.ui.OriginHooksUiState
+import com.originhooks.app.ui.filterDevTestItems
+import com.originhooks.app.ui.home.COMPANION_ALREADY_FULL_WINDOW_MS
+import com.originhooks.app.ui.home.CompanionEventBus
+import com.originhooks.app.ui.home.HomeLiveDashboardCard
+import com.originhooks.app.ui.home.rememberImpactSnapshot
+import com.originhooks.app.ui.home.rememberLiveDeviceTelemetry
 import com.originhooks.app.ui.miuix.EXTRA_CATALOG_ITEMS
 import com.originhooks.app.ui.miuix.EXTRA_HOOK_KSU_HIDE_JAILBREAK
 import com.originhooks.app.ui.miuix.ExtraCatalogItem
 import com.originhooks.app.ui.miuix.ExtraKind
+import com.originhooks.app.ui.miuix.FeaturePreviewInline
+import com.originhooks.app.ui.miuix.HomeQuickFeaturesGrid
+import com.originhooks.app.ui.miuix.PendingApplyCard
+import com.originhooks.app.ui.miuix.QuickForceStopDialog
 import com.originhooks.app.ui.miuix.StrongAuthWarningDialog
 import com.originhooks.app.ui.miuix.categoryAccent
 import com.originhooks.app.ui.miuix.categoryIcon
@@ -443,6 +465,8 @@ fun MaterialMainShell(
     val titles = listOf(strings.tabHome, strings.tabFeatures, strings.tabExtras, strings.tabSettings)
     val icons = listOf(AppIcons.Home, AppIcons.Extension, AppIcons.CubeBox, AppIcons.Settings)
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    var showFeatureSearch by remember { mutableStateOf(false) }
+    var showQuickForceStop by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.selectedTab, activeCategory, state.settings.featuresGridLayout) {
         scrollBehavior.state.heightOffset = 0f
@@ -494,7 +518,35 @@ fun MaterialMainShell(
                     }
                 },
                 actions = {
+                    if (state.selectedTab == 0 || state.selectedTab == 1) {
+                        FilledTonalIconButton(
+                            onClick = { showQuickForceStop = true },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.PowerStop,
+                                contentDescription = strings.qfsCardTitle,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                    }
                     if (state.selectedTab == 1 && activeCategory == null) {
+                        FilledTonalIconButton(
+                            onClick = { showFeatureSearch = true },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Search,
+                                contentDescription = strings.featureSearchBtnDesc,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         val isGrid = state.settings.featuresGridLayout
                         FilledTonalIconButton(
                             onClick = {
@@ -620,6 +672,24 @@ fun MaterialMainShell(
                 modifier = listModifier,
             )
         }
+    }
+    if (showFeatureSearch) {
+        MaterialFeatureSearchDialog(
+            features = state.features,
+            onOpenSettings = { id ->
+                showFeatureSearch = false
+                actions.onOpenFeatureSettings(id)
+            },
+            onToggleFeature = actions.onToggleFeature,
+            onDismiss = { showFeatureSearch = false },
+        )
+    }
+    if (showQuickForceStop) {
+        QuickForceStopDialog(
+            state = state,
+            onForceStop = actions.onForceStopPackages,
+            onDismiss = { showQuickForceStop = false },
+        )
     }
 }
 
@@ -783,6 +853,11 @@ private fun MaterialHomeTab(
     val totalCount = state.features.size
     val isHealthy = state.isLsposedActive && hookedCount > 0
     val hasHeroMedia = state.settings.hasHeroBackground
+    val isBypassEnabled = remember(state.features) {
+        state.features.firstOrNull { it.feature.id == FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE }?.isEnabled == true
+    }
+    val liveTelemetry = rememberLiveDeviceTelemetry(isAutoBypassEnabled = isBypassEnabled)
+    val impactSnapshot = rememberImpactSnapshot()
     val hasGlobalBg = state.settings.hasGlobalBackground
     val cardAlpha = LocalCardAlpha.current
     val isDark = LocalIsDarkTheme.current
@@ -995,11 +1070,14 @@ private fun MaterialHomeTab(
         val newRelease = state.updateAvailable
         if (newRelease != null) {
             item(key = "m3_home_update") {
+                val dlPct = state.updateDownloadProgress
                 NovaTonalCard(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = { actions.onOpenUrl(newRelease.htmlUrl) },
+                    onClick = {
+                        if (dlPct == null) actions.onDownloadAndInstallUpdate(newRelease)
+                    },
                 ) {
                     Row(
                         modifier = Modifier
@@ -1030,7 +1108,11 @@ private fun MaterialHomeTab(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = strings.updateBannerTapHint,
+                                text = when {
+                                    dlPct != null -> "${strings.updateDownloadingPrefix}... $dlPct%"
+                                    state.hasDownloadedUpdateApk -> strings.updateInstallNowBtn
+                                    else -> strings.updateBannerTapHint
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
                             )
@@ -1043,6 +1125,39 @@ private fun MaterialHomeTab(
                     }
                 }
             }
+        }
+
+        // 2b. Quick Features (FinaSU-style single 2-tile row: Refresh Rate + Quick Features)
+        item(key = "m3_home_quick_features") {
+            HomeQuickFeaturesGrid(
+                state = state,
+                actions = actions,
+                isMaterial = true,
+            )
+        }
+
+        // 2b-2. Pending feature changes waiting for a restart
+        if (state.pendingApplyFeatureIds.isNotEmpty()) {
+            item(key = "m3_home_pending_apply") {
+                PendingApplyCard(
+                    features = state.features,
+                    pendingIds = state.pendingApplyFeatureIds,
+                    grantedScopes = state.grantedScopes,
+                    onForceStopPackages = actions.onApplyPendingPackages,
+                    onDismiss = actions.onDismissPendingApply,
+                )
+            }
+        }
+
+        // 2c. Live Power/Thermal Monitor + Hook Impact Summary + Setup Card entry
+        item(key = "m3_home_live_dashboard") {
+            HomeLiveDashboardCard(
+                state = state,
+                actions = actions,
+                telemetry = liveTelemetry,
+                impact = impactSnapshot,
+                isMaterial = true,
+            )
         }
 
         // 3. Segmented Device & System Info Stack (24dp outer / 6dp inner)
@@ -1200,9 +1315,13 @@ private fun MaterialFeaturesTab(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
     var infoDialogFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
     var pendingStrongAuthEnable by remember { mutableStateOf(false) }
+    var devTestRecords by remember { mutableStateOf(DevTestStore.loadAll(context)) }
+    var devTestFilter by remember { mutableStateOf(DevTestFilter.ALL) }
+    var noteDialogFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
 
     val groupedFeatures = remember(state.features) {
         FeatureCategory.entries.mapNotNull { cat ->
@@ -1228,7 +1347,8 @@ private fun MaterialFeaturesTab(
                 val isCollapsed = category in collapsedCategories
                 val catEnabledCount = items.count { it.isEnabled }
                 val hasUnseen = state.settings.showNewFixBadges && items.any {
-                    it.feature.badge != FeatureBadge.NONE && it.feature.id !in state.seenBadgeFeatureIds
+                    (it.feature.badge == FeatureBadge.NEW || it.feature.badge == FeatureBadge.FIX) &&
+                        it.feature.id !in state.seenBadgeFeatureIds
                 }
                 val accent = categoryAccent(category)
                 item(key = "m3_cat_list_${category.name}") {
@@ -1314,8 +1434,50 @@ private fun MaterialFeaturesTab(
                         }
 
                         if (!isCollapsed) {
-                            items.forEachIndexed { idx, item ->
-                                val rowShape = if (idx == items.lastIndex) {
+                            val isDevTestCat = category == FeatureCategory.DEV_TEST
+                            val visibleItems = if (isDevTestCat) {
+                                filterDevTestItems(items, devTestRecords, devTestFilter)
+                            } else {
+                                items
+                            }
+                            if (isDevTestCat) {
+                                val summaryShape = if (visibleItems.isEmpty()) {
+                                    RoundedCornerShape(
+                                        topStart = SegmentedInnerRadius,
+                                        topEnd = SegmentedInnerRadius,
+                                        bottomStart = SegmentedOuterRadius,
+                                        bottomEnd = SegmentedOuterRadius,
+                                    )
+                                } else {
+                                    RoundedCornerShape(SegmentedInnerRadius)
+                                }
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = summaryShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                ) {
+                                    Column {
+                                        DevTestSummaryBar(
+                                            allDevItems = items,
+                                            records = devTestRecords,
+                                            selectedFilter = devTestFilter,
+                                            onSelectFilter = { devTestFilter = it },
+                                            subTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            accentColor = accent,
+                                        )
+                                        if (visibleItems.isEmpty()) {
+                                            Text(
+                                                text = strings.featureNoMatch,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            visibleItems.forEachIndexed { idx, item ->
+                                val rowShape = if (idx == visibleItems.lastIndex) {
                                     RoundedCornerShape(
                                         topStart = SegmentedInnerRadius,
                                         topEnd = SegmentedInnerRadius,
@@ -1330,25 +1492,44 @@ private fun MaterialFeaturesTab(
                                     shape = rowShape,
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                 ) {
-                                    MaterialSplitFeatureRow(
-                                        item = item,
-                                        showBadge = state.settings.showNewFixBadges &&
-                                            item.feature.badge != FeatureBadge.NONE &&
-                                            item.feature.id !in state.seenBadgeFeatureIds,
-                                        onOpenSettings = {
-                                            if (item.feature.hasSettings) {
-                                                actions.onOpenFeatureSettings(item.feature.id)
-                                            }
-                                        },
-                                        onOpenInfo = { infoDialogFeature = item },
-                                        onToggle = { checked ->
-                                            if (checked && item.feature.id == FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT) {
-                                                pendingStrongAuthEnable = true
-                                            } else {
-                                                actions.onToggleFeature(item.feature.id, checked)
-                                            }
-                                        },
-                                    )
+                                    Column {
+                                        MaterialSplitFeatureRow(
+                                            item = item,
+                                            showBadge = item.feature.badge == FeatureBadge.UNSTABLE ||
+                                                (state.settings.showNewFixBadges &&
+                                                    item.feature.badge != FeatureBadge.NONE &&
+                                                    item.feature.id !in state.seenBadgeFeatureIds),
+                                            onOpenSettings = {
+                                                if (item.feature.hasSettings && item.unavailableReason == null) {
+                                                    actions.onOpenFeatureSettings(item.feature.id)
+                                                }
+                                            },
+                                            onOpenInfo = { infoDialogFeature = item },
+                                            onToggle = { checked ->
+                                                if (checked && item.feature.id == FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT) {
+                                                    pendingStrongAuthEnable = true
+                                                } else {
+                                                    actions.onToggleFeature(item.feature.id, checked)
+                                                }
+                                            },
+                                        )
+                                        if (isDevTestCat) {
+                                            DevTestItemActionStrip(
+                                                record = devTestRecords[item.feature.id] ?: DevTestRecord(),
+                                                subTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                onSetStatus = { newStatus ->
+                                                    devTestRecords = DevTestStore.updateStatus(
+                                                        context,
+                                                        devTestRecords,
+                                                        item.feature.id,
+                                                        newStatus,
+                                                        strings,
+                                                    )
+                                                },
+                                                onOpenNote = { noteDialogFeature = item },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1377,7 +1558,8 @@ private fun MaterialFeaturesTab(
             groupedFeatures.forEach { (category, items) ->
                 val catEnabledCount = items.count { it.isEnabled }
                 val hasUnseen = state.settings.showNewFixBadges && items.any {
-                    it.feature.badge != FeatureBadge.NONE && it.feature.id !in state.seenBadgeFeatureIds
+                    (it.feature.badge == FeatureBadge.NEW || it.feature.badge == FeatureBadge.FIX) &&
+                        it.feature.id !in state.seenBadgeFeatureIds
                 }
                 val accent = categoryAccent(category)
                 item(key = "m3_grid_${category.name}") {
@@ -1492,7 +1674,16 @@ private fun MaterialFeaturesTab(
         val detailListState = remember(selectedCategory) {
             categoryListStates.getOrPut(selectedCategory) { LazyListState() }
         }
-        BackHandler(enabled = infoDialogFeature == null && !pendingStrongAuthEnable, onBack = onBackToCategories)
+        BackHandler(
+            enabled = infoDialogFeature == null && noteDialogFeature == null && !pendingStrongAuthEnable,
+            onBack = onBackToCategories,
+        )
+        val isDevTestDetail = selectedCategory == FeatureCategory.DEV_TEST
+        val detailVisibleItems = if (isDevTestDetail) {
+            filterDevTestItems(categoryItems, devTestRecords, devTestFilter)
+        } else {
+            categoryItems
+        }
         LazyColumn(
             state = detailListState,
             modifier = modifier,
@@ -1504,28 +1695,77 @@ private fun MaterialFeaturesTab(
             ),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            categoryItems.forEachIndexed { idx, item ->
+            if (isDevTestDetail) {
+                item(key = "m3_dev_test_summary") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        shape = RoundedCornerShape(SegmentedOuterRadius),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        Column {
+                            DevTestSummaryBar(
+                                allDevItems = categoryItems,
+                                records = devTestRecords,
+                                selectedFilter = devTestFilter,
+                                onSelectFilter = { devTestFilter = it },
+                                subTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                accentColor = categoryAccent(FeatureCategory.DEV_TEST),
+                            )
+                            if (detailVisibleItems.isEmpty()) {
+                                Text(
+                                    text = strings.featureNoMatch,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            detailVisibleItems.forEachIndexed { idx, item ->
                 item(key = "m3_cat_item_${item.feature.id}") {
-                    NovaSegmentedSurface(index = idx, count = categoryItems.size) {
-                        MaterialSplitFeatureRow(
-                            item = item,
-                            showBadge = state.settings.showNewFixBadges &&
-                                item.feature.badge != FeatureBadge.NONE &&
-                                item.feature.id !in state.seenBadgeFeatureIds,
-                            onOpenSettings = {
-                                if (item.feature.hasSettings) {
-                                    actions.onOpenFeatureSettings(item.feature.id)
-                                }
-                            },
-                            onOpenInfo = { infoDialogFeature = item },
-                            onToggle = { checked ->
-                                if (checked && item.feature.id == FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT) {
-                                    pendingStrongAuthEnable = true
-                                } else {
-                                    actions.onToggleFeature(item.feature.id, checked)
-                                }
-                            },
-                        )
+                    NovaSegmentedSurface(index = idx, count = detailVisibleItems.size) {
+                        Column {
+                            MaterialSplitFeatureRow(
+                                item = item,
+                                showBadge = item.feature.badge == FeatureBadge.UNSTABLE ||
+                                    (state.settings.showNewFixBadges &&
+                                        item.feature.badge != FeatureBadge.NONE &&
+                                        item.feature.id !in state.seenBadgeFeatureIds),
+                                onOpenSettings = {
+                                    if (item.feature.hasSettings && item.unavailableReason == null) {
+                                        actions.onOpenFeatureSettings(item.feature.id)
+                                    }
+                                },
+                                onOpenInfo = { infoDialogFeature = item },
+                                onToggle = { checked ->
+                                    if (checked && item.feature.id == FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT) {
+                                        pendingStrongAuthEnable = true
+                                    } else {
+                                        actions.onToggleFeature(item.feature.id, checked)
+                                    }
+                                },
+                            )
+                            if (isDevTestDetail) {
+                                DevTestItemActionStrip(
+                                    record = devTestRecords[item.feature.id] ?: DevTestRecord(),
+                                    subTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    onSetStatus = { newStatus ->
+                                        devTestRecords = DevTestStore.updateStatus(
+                                            context,
+                                            devTestRecords,
+                                            item.feature.id,
+                                            newStatus,
+                                            strings,
+                                        )
+                                    },
+                                    onOpenNote = { noteDialogFeature = item },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1540,13 +1780,18 @@ private fun MaterialFeaturesTab(
     if (activeInfo != null) {
         val confirmedGreen = Color(0xFF2E9E5B)
         val warnAmber = Color(0xFFD97706)
+        val targetLabel = if (activeInfo.feature.id == FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC) {
+            "${FeatureRegistry.PKG_VIVO_NIGHTPEARL} + ${FeatureRegistry.PKG_SYSTEMUI} + ${FeatureRegistry.PKG_VIVO_SPS}"
+        } else {
+            activeInfo.feature.targetPackage
+        }
         val hookStatusLine = when {
             activeInfo.isHookConfirmed ->
-                "${strings.hookStatusConfirmedPrefix} • ${activeInfo.feature.targetPackage}"
+                "${strings.hookStatusConfirmedPrefix} • $targetLabel"
             !state.isLsposedActive ->
                 strings.hookStatusNeedLsposed
             else ->
-                "${strings.hookStatusMissingScopePrefix} ${activeInfo.feature.targetPackage}"
+                "${strings.hookStatusMissingScopePrefix} $targetLabel"
         }
         AlertDialog(
             onDismissRequest = { infoDialogFeature = null },
@@ -1564,8 +1809,14 @@ private fun MaterialFeaturesTab(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (activeInfo.feature.requiresLsposed) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (activeInfo.feature.requiresLsposed && activeInfo.unavailableReason == null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -1595,6 +1846,16 @@ private fun MaterialFeaturesTab(
                         text = activeInfo.feature.descriptionProvider(strings),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    if (activeInfo.unavailableReason != null) {
+                        Text(
+                            text = when (activeInfo.unavailableReason) {
+                                FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                                FeatureUnavailableReason.ORIGIN_OS7_NATIVE -> strings.featOs7NativeRestriction
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = warnAmber,
+                        )
+                    }
                     if (activeInfo.feature.requiresLsposed) {
                         Text(
                             text = activeInfo.feature.lsposedInstructionProvider(strings),
@@ -1602,6 +1863,9 @@ private fun MaterialFeaturesTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    FeaturePreviewInline(
+                        featureId = activeInfo.feature.id,
+                    )
                 }
             },
             confirmButton = {
@@ -1609,6 +1873,25 @@ private fun MaterialFeaturesTab(
                     Text(strings.done)
                 }
             },
+        )
+    }
+
+    val activeNoteFeature = noteDialogFeature
+    if (activeNoteFeature != null) {
+        DevTestNoteDialog(
+            featureTitle = activeNoteFeature.feature.titleProvider(strings),
+            initialNote = devTestRecords[activeNoteFeature.feature.id]?.note.orEmpty(),
+            onSave = { noteText ->
+                devTestRecords = DevTestStore.updateNote(
+                    context,
+                    devTestRecords,
+                    activeNoteFeature.feature.id,
+                    noteText,
+                    strings,
+                )
+                noteDialogFeature = null
+            },
+            onDismiss = { noteDialogFeature = null },
         )
     }
 
@@ -1632,7 +1915,7 @@ private fun MaterialSplitFeatureRow(
 ) {
     val strings = LocalAppStrings.current
     val warnAmber = Color(0xFFD97706)
-    val needsAttention = item.feature.requiresLsposed && !item.isHookConfirmed
+    val needsAttention = item.feature.requiresLsposed && !item.isHookConfirmed && item.unavailableReason == null
 
     Row(
         modifier = Modifier
@@ -1653,36 +1936,53 @@ private fun MaterialSplitFeatureRow(
                 .padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = item.feature.titleProvider(strings),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (showBadge) {
-                Spacer(Modifier.width(8.dp))
-                val isNew = item.feature.badge == FeatureBadge.NEW
-                val badgeBg = if (isNew) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    Color(0xFFD97706).copy(alpha = 0.16f)
-                }
-                val badgeFg = if (isNew) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    Color(0xFFD97706)
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = badgeBg,
-                ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (isNew) strings.badgeNew else strings.badgeFix,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeFg,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        text = item.feature.titleProvider(strings),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (showBadge) {
+                        Spacer(Modifier.width(8.dp))
+                        val (badgeLabel, badgeBg, badgeFg) = when (item.feature.badge) {
+                            FeatureBadge.UNSTABLE -> Triple(
+                                strings.badgeUnstable,
+                                Color(0xFFEA580C).copy(alpha = 0.16f),
+                                Color(0xFFEA580C),
+                            )
+                            FeatureBadge.NEW -> Triple(
+                                strings.badgeNew,
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            else -> Triple(strings.badgeFix, Color(0xFFD97706).copy(alpha = 0.16f), Color(0xFFD97706))
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = badgeBg,
+                        ) {
+                            Text(
+                                text = badgeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeFg,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+                if (item.unavailableReason != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = when (item.unavailableReason) {
+                            FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                            FeatureUnavailableReason.ORIGIN_OS7_NATIVE -> strings.featOs7NativeRestriction
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = warnAmber,
                     )
                 }
             }
@@ -1712,9 +2012,9 @@ private fun MaterialSplitFeatureRow(
             NovaExpressiveSwitch(
                 checked = item.isEnabled,
                 onCheckedChange = { checked ->
-                    if (item.isHookConfirmed) onToggle(checked)
+                    if (item.isHookConfirmed && item.unavailableReason == null) onToggle(checked)
                 },
-                enabled = item.isHookConfirmed,
+                enabled = item.isHookConfirmed && item.unavailableReason == null,
             )
         }
     }
@@ -1964,9 +2264,15 @@ private fun MaterialSettingsTab(
     onOpenThemeStudio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val strings = LocalAppStrings.current
     var showUpdateDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var authorTapCount by remember { mutableIntStateOf(0) }
+    var authorLastTapMs by remember { mutableLongStateOf(0L) }
+    var secretFeedUnlocked by remember { mutableStateOf(false) }
+    var secretFeedCount by remember(context) { mutableIntStateOf(HookPreferences.getCompanionFeedCount(context)) }
 
     val themeOptions = listOf(strings.themeSystem, strings.themeLight, strings.themeDark)
     val languageEntries = listOf(
@@ -2138,14 +2444,65 @@ private fun MaterialSettingsTab(
 
         // 5. Author
         item(key = "m3_set_author") {
+            val authorRowCount = if (secretFeedUnlocked) 4 else 3
             Column {
                 NovaSectionHeader(text = strings.authorSection)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    MaterialSettingsInfoRow(index = 0, count = 3, label = strings.authorLabel, value = "Đoctor")
-                    MaterialSettingsInfoRow(index = 1, count = 3, label = strings.telegramLabel, value = "@The_Doctor_N")
+                    MaterialSettingsInfoRow(
+                        index = 0,
+                        count = authorRowCount,
+                        label = strings.authorLabel,
+                        value = "Đoctor",
+                        onClick = {
+                            val now = SystemClock.elapsedRealtime()
+                            val nextTaps = if (now - authorLastTapMs <= 2_500L) authorTapCount + 1 else 1
+                            authorLastTapMs = now
+                            authorTapCount = nextTaps
+                            if (!secretFeedUnlocked) {
+                                haptic.performHapticFeedback(
+                                    if (nextTaps >= 5) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
+                                )
+                                if (nextTaps in 3..4) {
+                                    CompanionEventBus.emitSecretKnock(nextTaps)
+                                } else if (nextTaps >= 5) {
+                                    secretFeedUnlocked = true
+                                    CompanionEventBus.emitSecretKnock(5)
+                                }
+                            }
+                        },
+                    )
+                    if (secretFeedUnlocked) {
+                        val feedSummary = if (secretFeedCount > 0) {
+                            "${strings.settingsSecretFeedDesc} · ${String.format(strings.settingsSecretFeedCountFmt, secretFeedCount)}"
+                        } else {
+                            strings.settingsSecretFeedDesc
+                        }
+                        MaterialSettingsEntryRow(
+                            index = 1,
+                            count = authorRowCount,
+                            title = strings.settingsSecretFeedTitle,
+                            summary = feedSummary,
+                            valueText = strings.settingsSecretFeedBtn,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val nowWall = System.currentTimeMillis()
+                                val prevFed = HookPreferences.getCompanionLastFedMs(context)
+                                val alreadyFull = prevFed > 0L && (nowWall - prevFed) < COMPANION_ALREADY_FULL_WINDOW_MS
+                                val newCount = HookPreferences.recordCompanionFed(context, nowWall)
+                                secretFeedCount = newCount
+                                CompanionEventBus.emitFed(feedCount = newCount, alreadyFull = alreadyFull)
+                            },
+                        )
+                    }
+                    MaterialSettingsInfoRow(
+                        index = if (secretFeedUnlocked) 2 else 1,
+                        count = authorRowCount,
+                        label = strings.telegramLabel,
+                        value = "@The_Doctor_N",
+                    )
                     MaterialSettingsEntryRow(
-                        index = 2,
-                        count = 3,
+                        index = if (secretFeedUnlocked) 3 else 2,
+                        count = authorRowCount,
                         title = strings.githubRepoLabel,
                         summary = UpdateChecker.REPO_URL,
                         valueText = "GitHub",
@@ -2159,24 +2516,64 @@ private fun MaterialSettingsTab(
         item(key = "m3_set_about") {
             Column {
                 NovaSectionHeader(text = strings.aboutSection)
+                val versionDisplay = if (BuildConfig.IS_NIGHTLY_BUILD) {
+                    "${BuildConfig.VERSION_NAME}-nightly · ${BuildConfig.GIT_SHA} (${BuildConfig.VERSION_CODE})"
+                } else {
+                    "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     MaterialSettingsInfoRow(
                         index = 0,
-                        count = 4,
+                        count = 7,
                         label = strings.versionTitle,
-                        value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        value = versionDisplay,
                     )
                     MaterialSettingsSwitchRow(
                         index = 1,
-                        count = 4,
+                        count = 7,
                         title = strings.autoUpdateCheckTitle,
                         summary = strings.autoUpdateCheckDesc,
                         checked = state.settings.autoCheckUpdate,
                         onCheckedChange = actions.onChangeAutoCheckUpdate,
                     )
+                    NovaSegmentedSurface(index = 2, count = 7) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = strings.updateChannelTitle,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = strings.updateChannelDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            NovaSegmentedChoices(
+                                options = listOf(strings.updateChannelStable, strings.updateChannelNightly),
+                                selectedIndex = if (state.settings.updateChannel == UpdateChannel.NIGHTLY) 1 else 0,
+                                onSelect = { idx ->
+                                    val next = if (idx == 1) UpdateChannel.NIGHTLY else UpdateChannel.STABLE
+                                    actions.onChangeUpdateChannel(next)
+                                },
+                            )
+                        }
+                    }
+                    MaterialSettingsSwitchRow(
+                        index = 3,
+                        count = 7,
+                        title = strings.updateGhProxyTitle,
+                        summary = strings.updateGhProxyDesc,
+                        checked = state.settings.useGhProxy,
+                        onCheckedChange = actions.onChangeUseGhProxy,
+                    )
                     MaterialSettingsEntryRow(
-                        index = 2,
-                        count = 4,
+                        index = 4,
+                        count = 7,
                         title = strings.updateCheckTitle,
                         summary = state.updateStatusMessage ?: strings.updateCheckDesc,
                         valueText = when {
@@ -2192,7 +2589,15 @@ private fun MaterialSettingsTab(
                             }
                         },
                     )
-                    NovaSegmentedSurface(index = 3, count = 4) {
+                    MaterialSettingsEntryRow(
+                        index = 5,
+                        count = 7,
+                        title = strings.welcomeReplayTitle,
+                        summary = strings.welcomeReplayDesc,
+                        valueText = strings.welcomeReplayBtn,
+                        onClick = actions.onReplayWelcome,
+                    )
+                    NovaSegmentedSurface(index = 6, count = 7) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2298,8 +2703,10 @@ private fun MaterialSettingsTab(
 
     val rel = state.updateAvailable
     if (showUpdateDialog && rel != null) {
+        val dlPct = state.updateDownloadProgress
+        val isDownloading = dlPct != null
         AlertDialog(
-            onDismissRequest = { showUpdateDialog = false },
+            onDismissRequest = { if (!isDownloading) showUpdateDialog = false },
             shape = RoundedCornerShape(28.dp),
             containerColor = if (LocalCustomTextColor.current != null) {
                 MaterialTheme.colorScheme.background.copy(alpha = 1f)
@@ -2326,21 +2733,46 @@ private fun MaterialSettingsTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (dlPct != null) {
+                        Text(
+                            text = "${strings.updateDownloadingPrefix}... $dlPct%",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { (dlPct / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showUpdateDialog = false }) {
-                    Text(strings.cancel)
+                TextButton(
+                    onClick = {
+                        if (isDownloading) {
+                            showUpdateDialog = false
+                            actions.onOpenUrl(rel.apkDownloadUrl ?: rel.htmlUrl)
+                        } else {
+                            showUpdateDialog = false
+                        }
+                    },
+                ) {
+                    Text(if (isDownloading) strings.updateOpenBrowserBtn else strings.cancel)
                 }
             },
             confirmButton = {
                 Button(
-                    onClick = {
-                        showUpdateDialog = false
-                        actions.onOpenUrl(rel.apkDownloadUrl ?: rel.htmlUrl)
-                    },
+                    enabled = !isDownloading,
+                    onClick = { actions.onDownloadAndInstallUpdate(rel) },
                 ) {
-                    Text(strings.updateDownloadBtn)
+                    Text(
+                        when {
+                            dlPct != null -> "$dlPct%"
+                            state.hasDownloadedUpdateApk -> strings.updateInstallNowBtn
+                            rel.viaProxy -> strings.updateDownloadProxyBtn
+                            else -> strings.updateDownloadBtn
+                        },
+                    )
                 }
             },
         )
@@ -2495,12 +2927,25 @@ private fun MaterialSettingsInfoRow(
     count: Int,
     label: String,
     value: String,
+    onClick: (() -> Unit)? = null,
 ) {
     NovaSegmentedSurface(index = index, count = count) {
-        Row(
-            modifier = Modifier
+        val rowMod = if (onClick != null) {
+            Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        }
+        Row(
+            modifier = rowMod,
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {

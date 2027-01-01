@@ -12,7 +12,9 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.impact.ImpactMetric
 import com.originhooks.app.model.FeatureRegistry
+import com.originhooks.app.xposed.diag.HookImpactReporter
 import io.github.libxposed.api.XposedInterface
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
@@ -228,6 +230,11 @@ class KeepAccessibilityHook(
                 TAG,
                 "Restored ${toRestore.size} accessibility service(s) lost while unrooted: ${toRestore.map { it.flattenToShortString() }}",
             )
+            HookImpactReporter.record(
+                metricKey = ImpactMetric.ACCESSIBILITY_SAVED.key,
+                delta = toRestore.size.toLong(),
+                urgent = true,
+            )
         } catch (err: Throwable) {
             module.log(Log.WARN, TAG, "Boot accessibility restore skipped: ${err.message}")
         } finally {
@@ -332,6 +339,13 @@ class KeepAccessibilityHook(
                                 Log.INFO,
                                 TAG,
                                 "Preserved accessibility permission on force-stop for ${enabledCompsToRebind.map { it.packageName }.distinct()}",
+                            )
+                            HookImpactReporter.record(
+                                metricKey = ImpactMetric.ACCESSIBILITY_SAVED.key,
+                                delta = enabledCompsToRebind.size.toLong(),
+                                cooldownMs = 3_000L,
+                                cooldownKey = "a11y_fs",
+                                urgent = true,
                             )
                             if (autoRebind && ams != null) {
                                 scheduleRebind(ams, userState, enabledCompsToRebind)

@@ -67,11 +67,34 @@ class ExtinguishUiHook(
 
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != ExtinguishSystemHook.ACTION_STATE) return
-            val active = intent.getBooleanExtra(ExtinguishSystemHook.EXTRA_ACTIVE, false)
-            mainHandler.post {
-                isExtinguished = active
-                syncOverlays()
+            when (intent?.action) {
+                ExtinguishSystemHook.ACTION_STATE -> {
+                    val active = intent.getBooleanExtra(ExtinguishSystemHook.EXTRA_ACTIVE, false)
+                    mainHandler.post {
+                        isExtinguished = active
+                        syncOverlays()
+                    }
+                }
+                ExtinguishSystemHook.ACTION_CONTROL -> {
+                    var changed = false
+                    if (intent.hasExtra(ExtinguishSystemHook.EXTRA_TOUCH_LOCK)) {
+                        touchLockEnabled = intent.getBooleanExtra(
+                            ExtinguishSystemHook.EXTRA_TOUCH_LOCK,
+                            touchLockEnabled,
+                        )
+                        changed = true
+                    }
+                    if (intent.hasExtra(ExtinguishSystemHook.EXTRA_FLOATING_BTN)) {
+                        floatingBtnEnabled = intent.getBooleanExtra(
+                            ExtinguishSystemHook.EXTRA_FLOATING_BTN,
+                            floatingBtnEnabled,
+                        )
+                        changed = true
+                    }
+                    if (changed) {
+                        mainHandler.post { syncOverlays() }
+                    }
+                }
             }
         }
     }
@@ -158,7 +181,10 @@ class ExtinguishUiHook(
         hostContext = ctx
         windowManager = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
         if (receiverRegistered.compareAndSet(false, true)) {
-            val filter = IntentFilter(ExtinguishSystemHook.ACTION_STATE)
+            val filter = IntentFilter().apply {
+                addAction(ExtinguishSystemHook.ACTION_STATE)
+                addAction(ExtinguishSystemHook.ACTION_CONTROL)
+            }
             runCatching {
                 if (Build.VERSION.SDK_INT >= 33) {
                     ctx.registerReceiver(stateReceiver, filter, Context.RECEIVER_EXPORTED)

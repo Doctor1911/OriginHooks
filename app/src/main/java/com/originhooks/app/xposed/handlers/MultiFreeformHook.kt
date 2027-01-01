@@ -40,17 +40,19 @@ class MultiFreeformHook(
     @Volatile private var maxWindows: Int = 2
     @Volatile private var padBoundsEnabled: Boolean = false
     @Volatile private var miniGridEnabled: Boolean = false
+    @Volatile private var cleanedUp: Boolean = false
 
-    // Keep-Pos tracking for Auto 3-Col Mini Grid (taskId -> slot index / exact rect / short-term reservation)
+    // Keep-Pos tracking for Auto 3-Col Mini Grid (taskId -> grid slot / short-term reservation)
     private val taskSlotMap = ConcurrentHashMap<Int, Int>()
-    private val taskMiniRectMap = ConcurrentHashMap<Int, Rect>()
     private val recentAssignedMap = ConcurrentHashMap<Int, Pair<Rect, Long>>()
+    private val activeMoveToMiniTaskId = ThreadLocal<Int>()
     @Volatile private var lastBoundsHelperRef: WeakReference<Any>? = null
     @Volatile private var lastControllerRef: WeakReference<Any>? = null
     @Volatile private var wmClassLoader: ClassLoader? = null
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     fun install(classLoader: ClassLoader) {
+        cleanedUp = false
         wmClassLoader = classLoader
         reloadConfig()
         val utilsCls = runCatching { Class.forName(CLS_UTILS, false, classLoader) }.getOrNull()
@@ -79,9 +81,97 @@ class MultiFreeformHook(
         if (gestureListenerCls != null) {
             hookRelativeMiniBounds(gestureListenerCls)
         }
+        val miniGestureHelperCls = runCatching { Class.forName(CLS_MINI_GESTURE_HELPER, false, classLoader) }.getOrNull()
+        if (miniGestureHelperCls != null) {
+            hookMoveToMiniDefaultPosition(miniGestureHelperCls)
+        }
+    }
+
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    fun installSystemUi(classLoader: ClassLoader) {
+        cleanedUp = false
+        reloadConfig()
+        val modelCls = runCatching { Class.forName(CLS_MINIMIZE_MODEL, false, classLoader) }.getOrNull() ?: return
+        var count = 0
+        for (m in modelCls.declaredMethods) {
+            if (m.name != "moveTaskToFront" || m.parameterCount != 3) continue
+            if (!List::class.java.isAssignableFrom(m.parameterTypes[2])) continue
+            runCatching {
+                module.hook(m)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (!cleanedUp && enabled) {
+                            val visibleList = chain.args.getOrNull(2) as? List<*>
+                            val limit = maxWindows
+                            if (visibleList != null && visibleList.size < limit) {
+                                // Stock WM Shell freezes AppIconFoldView for 5s when visibleList.size == 1
+                                // (or 2 on fold/pad), expecting system_server to auto-minimize the visible
+                                // task. With MultiFreeform enabled and visibleList.size < limit, no task
+                                // will be evicted (unless both are games), so freezing leaves the right-edge
+                                // FreeFormMinimizeView bubble stuck on screen after un-minimizing.
+                                val self = chain.thisObject
+                                val bean = chain.args.getOrNull(0)
+                                if (!isTwoGameSwapConflict(self, bean, visibleList)) {
+                                    return@intercept chain.proceed(arrayOf(bean, chain.args.getOrNull(1), null))
+                                }
+                            }
+                        }
+                        chain.proceed()
+                    }
+                count++
+            }
+        }
+        if (count > 0) {
+            module.log(Log.INFO, TAG, "Hooked SystemUI MinimizeModel.moveTaskToFront ($count) for multi-freeform bubble dismiss")
+        }
+    }
+
+    private fun isTwoGameSwapConflict(model: Any?, bean: Any?, visibleList: List<*>): Boolean {
+        if (model == null || bean == null || visibleList.isEmpty()) return false
+        return runCatching {
+            val taskWrapper = readField(bean, "mVivoFreeformTaskInfo") ?: return@runCatching false
+            val incomingPkg = (invokeMethodAny(taskWrapper, "getPackageName") as? String)
+                ?.takeIf { it.isNotEmpty() } ?: return@runCatching false
+            val proxy = readField(model, "mSystemServicesProxy")
+            val specialCls = runCatching {
+                Class.forName(CLS_SPECIAL_LIST_UTILS, false, model.javaClass.classLoader)
+            }.getOrNull()
+            val isGameMethod = specialCls?.declaredMethods?.firstOrNull {
+                it.name == "isGameApp" && it.parameterCount == 1 && it.parameterTypes[0] == String::class.java
+            }?.apply { isAccessible = true }
+
+            for (item in visibleList) {
+                if (item == null) continue
+                val baseComp = readField(item, "baseActivity") as? android.content.ComponentName
+                val topComp = readField(item, "topActivity") as? android.content.ComponentName
+                val visPkg = baseComp?.packageName ?: topComp?.packageName ?: continue
+                if (visPkg == incomingPkg) continue
+                if (proxy != null) {
+                    val allGames = invokeMethodAny(proxy, "isAllGameApps", listOf(incomingPkg, visPkg)) as? Boolean
+                    if (allGames == true) return@runCatching true
+                }
+                if (isGameMethod != null) {
+                    val g1 = runCatching { isGameMethod.invoke(null, incomingPkg) as? Boolean }.getOrNull() == true
+                    val g2 = runCatching { isGameMethod.invoke(null, visPkg) as? Boolean }.getOrNull() == true
+                    if (g1 && g2) return@runCatching true
+                }
+            }
+            false
+        }.getOrDefault(false)
+    }
+
+    fun cleanupForHotReload() {
+        cleanedUp = true
+        taskSlotMap.clear()
+        recentAssignedMap.clear()
+        activeMoveToMiniTaskId.remove()
+        lastBoundsHelperRef = null
+        lastControllerRef = null
+        wmClassLoader = null
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key == null ||
             key == enabledKey ||
             key == HookPreferences.KEY_MULTI_FREEFORM_LIMIT ||
@@ -121,7 +211,7 @@ class MultiFreeformHook(
                 module.hook(m)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
-                        if (enabled) return@intercept false
+                        if (!cleanedUp && enabled) return@intercept false
                         chain.proceed()
                     }
                 count++
@@ -146,6 +236,7 @@ class MultiFreeformHook(
                     module.hook(m)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
+                            if (cleanedUp) return@intercept chain.proceed()
                             chain.thisObject?.let { lastControllerRef = WeakReference(it) }
                             val limit = maxWindows
                             if (enabled && limit > 2 && chain.getArg(0) == 0 && chain.getArg(1) != null) {
@@ -180,6 +271,7 @@ class MultiFreeformHook(
                 module.hook(m)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
+                        if (cleanedUp) return@intercept chain.proceed()
                         val controller = chain.thisObject
                         if (controller != null) lastControllerRef = WeakReference(controller)
                         if (!enabled) return@intercept chain.proceed()
@@ -251,6 +343,7 @@ class MultiFreeformHook(
                 module.hook(m)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
+                        if (cleanedUp) return@intercept chain.proceed()
                         val self = chain.thisObject
                         if (self != null) lastBoundsHelperRef = WeakReference(self)
                         if (!enabled) return@intercept chain.proceed()
@@ -307,38 +400,68 @@ class MultiFreeformHook(
     private fun hookMiniBoundsTracking(controllerCls: Class<*>) {
         var count = 0
         for (m in controllerCls.declaredMethods) {
-            if (m.name == "setMiniFreeformBounds" || m.name == "setFreeformBoundsWhenMiniToMinimized") {
+            if (m.name == "updateVivoFreeformTaskInfo" &&
+                m.parameterCount == 2 &&
+                m.parameterTypes[1].name == CLS_VIVO_FREEFORM_TASK_INFO
+            ) {
                 runCatching {
                     module.hook(m)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
+                            if (cleanedUp) return@intercept chain.proceed()
                             chain.thisObject?.let { lastControllerRef = WeakReference(it) }
                             val res = chain.proceed()
                             if (enabled && miniGridEnabled) {
                                 val task = chain.args.getOrNull(0)
-                                val rect = chain.args.getOrNull(1) as? Rect
+                                val info = chain.args.getOrNull(1)
                                 val taskId = extractTaskId(task)
-                                if (taskId > 0 && rect != null && !rect.isEmpty) {
-                                    // User dragged or system committed a mini position -> remember exact spot
-                                    // and clear old grid slot preference so custom drag spot wins.
-                                    rememberMiniPosition(taskId, rect, clearSlot = true)
+                                if (task != null && info != null && taskId > 0 && activeMoveToMiniTaskId.get() != taskId) {
+                                    val extra = readField(info, "mExtra") as? Bundle
+                                    val isUserMiniDragEnd = extra?.getBoolean("resetFocus", false) == true
+                                    val isMini = invokeMethodAny(task, "isVivoFreeformMiniWindowMode") == true
+                                    val movingDefault = invokeMethodAny(task, "isMovingToDefaultMiniFreeformRect") == true
+                                    if (isUserMiniDragEnd && isMini && !movingDefault) {
+                                        val rect = readField(info, "mDisplayBounds") as? Rect
+                                        if (rect != null && !rect.isEmpty) {
+                                            val displayId = (invokeMethodAny(task, "getDisplayId") as? Int) ?: 0
+                                            snapRememberedSlotIfAligned(taskId, rect, displayId)
+                                        }
+                                    }
                                 }
                             }
                             res
                         }
                     count++
                 }
-            } else if (m.name == "removeVivoFreeformTask" && m.parameterCount >= 1) {
+            } else if (m.name == "minimizeViewMoveToFrontMergeToOpen" &&
+                m.parameterCount == 1 &&
+                m.returnType == Boolean::class.javaPrimitiveType
+            ) {
                 runCatching {
                     module.hook(m)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
+                            val orig = chain.proceed() as? Boolean ?: false
+                            if (orig || cleanedUp || !enabled || maxWindows <= 2) return@intercept orig
+                            val self = chain.thisObject ?: return@intercept false
+                            val task = chain.args.firstOrNull() ?: return@intercept false
+                            return@intercept checkMergeToOpenWithLimit(self, task, maxWindows)
+                        }
+                    count++
+                }
+            } else if ((m.name == "removeVivoFreeformRootTask" || m.name == "removeVivoFreeformTask") &&
+                m.parameterCount >= 1
+            ) {
+                runCatching {
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (cleanedUp) return@intercept chain.proceed()
                             chain.thisObject?.let { lastControllerRef = WeakReference(it) }
                             if (enabled && miniGridEnabled) {
                                 val taskId = extractTaskId(chain.args.getOrNull(0))
                                 if (taskId > 0) {
                                     taskSlotMap.remove(taskId)
-                                    taskMiniRectMap.remove(taskId)
                                     recentAssignedMap.remove(taskId)
                                 }
                             }
@@ -361,13 +484,14 @@ class MultiFreeformHook(
                     module.hook(m)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
-                            if (enabled && miniGridEnabled) {
+                            if (!cleanedUp && enabled && miniGridEnabled) {
                                 val task = chain.args.firstOrNull()
                                 val taskId = extractTaskId(task)
                                 if (task != null && taskId > 0) {
                                     val curBounds = getTaskDisplayBounds(task)
                                     if (curBounds != null && !curBounds.isEmpty) {
-                                        rememberMiniPosition(taskId, curBounds)
+                                        val displayId = (invokeMethodAny(task, "getDisplayId") as? Int) ?: 0
+                                        snapRememberedSlotIfAligned(taskId, curBounds, displayId)
                                     }
                                     recentAssignedMap.remove(taskId)
                                 }
@@ -381,40 +505,60 @@ class MultiFreeformHook(
                     module.hook(m)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
-                            if (enabled && miniGridEnabled) {
+                            if (!cleanedUp && enabled && miniGridEnabled) {
                                 val task = chain.args.getOrNull(0)
                                 val originBounds = chain.args.getOrNull(1) as? Rect
                                 val way = chain.args.getOrNull(2) as? String
                                 val taskId = extractTaskId(task)
 
                                 // 1. Preserve our assigned 3-col grid position when shrinking regular -> mini
-                                //    (prevents VivoMiniFreeformGestureHelper from forcing endX back to right corner)
+                                //    (prevents VivoMiniFreeformGestureHelper from forcing endX back to right corner
+                                //    when user corner-drags to a width slightly wider than defaultBounds.width())
                                 if (way == "regularToMini" && taskId > 0 && originBounds != null && !originBounds.isEmpty) {
                                     val recent = recentAssignedMap[taskId]
                                     if (recent != null && (SystemClock.elapsedRealtime() - recent.second) <= REGULAR_TO_MINI_LOCK_MS) {
                                         val assigned = recent.first
                                         val w = originBounds.width()
                                         val h = originBounds.height()
-                                        return@intercept Rect(assigned.left, assigned.top, assigned.left + w, assigned.top + h)
+                                        val slot = taskSlotMap[taskId]
+                                        var left = when {
+                                            w == assigned.width() -> assigned.left
+                                            slot != null && slot % MINI_GRID_COLS == 0 -> assigned.right - w
+                                            slot != null && slot % MINI_GRID_COLS == 1 -> assigned.centerX() - (w / 2)
+                                            else -> assigned.left
+                                        }
+                                        var top = assigned.top
+                                        val helper = lastBoundsHelperRef?.get()
+                                        val wmService = readField(helper, "mWMService")
+                                        val displayId = (task?.let { invokeMethodAny(it, "getDisplayId") } as? Int) ?: 0
+                                        if (helper != null && wmService != null) {
+                                            val rot = getDisplayRotation(wmService, displayId)
+                                            val screenRect = getScreenBounds(helper, wmService, rot, displayId)
+                                            if (screenRect != null && !screenRect.isEmpty) {
+                                                left = left.coerceIn(screenRect.left, (screenRect.right - w).coerceAtLeast(screenRect.left))
+                                                top = top.coerceIn(screenRect.top, (screenRect.bottom - h).coerceAtLeast(screenRect.top))
+                                            }
+                                        }
+                                        val finalRect = Rect(left, top, left + w, top + h)
+                                        recentAssignedMap[taskId] = Rect(finalRect) to SystemClock.elapsedRealtime()
+                                        return@intercept finalRect
                                     }
                                 }
 
-                                // 2. Un-minimizing back into mini mode: keep saved spot if free, else pick grid slot
+                                // 2. Un-minimizing back into mini mode: snap to remembered/free 3-col grid slot
                                 if (task != null && originBounds != null && !originBounds.isEmpty &&
                                     way == "unMinimize" && isMiniFreeformTask(task)
                                 ) {
                                     val helper = lastBoundsHelperRef?.get()
                                     val displayId = (invokeMethodAny(task, "getDisplayId") as? Int) ?: 0
                                     if (helper != null) {
-                                        val occupied = collectOccupiedMiniRects(helper, displayId, taskId)
-                                        if (!isRectOccupied(originBounds, occupied)) {
-                                            if (taskId > 0) {
-                                                rememberMiniPosition(taskId, originBounds)
-                                                recentAssignedMap[taskId] = Rect(originBounds) to SystemClock.elapsedRealtime()
-                                            }
-                                            return@intercept Rect(originBounds)
-                                        }
-                                        return@intercept resolveMiniGridBounds(helper, originBounds, taskId, displayId)
+                                        return@intercept resolveMiniGridBounds(
+                                            boundsHelper = helper,
+                                            baseRect = originBounds,
+                                            skipTaskId = taskId,
+                                            displayId = displayId,
+                                            allowLiveKeep = false,
+                                        )
                                     }
                                 }
                             }
@@ -442,7 +586,7 @@ class MultiFreeformHook(
                     module.hook(m)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
-                            if (enabled && miniGridEnabled) {
+                            if (!cleanedUp && enabled && miniGridEnabled) {
                                 val self = chain.thisObject
                                 val miniTask = chain.args.getOrNull(0)
                                 if (self != null && miniTask != null) {
@@ -456,17 +600,168 @@ class MultiFreeformHook(
                         }
                     count++
                 }
+            } else if (m.name == "isNeedSkipMoveToMini" &&
+                m.parameterCount == 2 &&
+                m.returnType == Boolean::class.javaPrimitiveType
+            ) {
+                runCatching {
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            if (!cleanedUp && enabled && miniGridEnabled) {
+                                val self = chain.thisObject
+                                val task = chain.args.getOrNull(0)
+                                val opType = (chain.args.getOrNull(1) as? Int) ?: -1
+                                if (self != null && task != null && (opType == 22 || opType == 23 || opType == 40)) {
+                                    val alreadyMini = invokeMethodAny(task, "isVivoFreeformMiniWindowMode") == true
+                                    val movingDefault = invokeMethodAny(task, "isMovingToDefaultMiniFreeformRect") == true
+                                    if (alreadyMini && !movingDefault) {
+                                        val isMiniSized = invokeMethodAny(self, "isLessThanFreeformMiniWindowCritical", task) == true
+                                        if (isMiniSized) {
+                                            return@intercept true
+                                        }
+                                    }
+                                }
+                            }
+                            chain.proceed()
+                        }
+                    count++
+                }
             }
         }
         if (count > 0) {
-            module.log(Log.INFO, TAG, "Hooked VivoFreeformGesturesPointerEventListener relative mini bounds ($count)")
+            module.log(Log.INFO, TAG, "Hooked VivoFreeformGesturesPointerEventListener mini hooks ($count)")
+        }
+    }
+
+    private fun hookMoveToMiniDefaultPosition(miniGestureHelperCls: Class<*>) {
+        var count = 0
+        for (m in miniGestureHelperCls.declaredMethods) {
+            if (m.name != "moveToMiniFreeformDefaultPosition") continue
+            runCatching {
+                module.hook(m)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (cleanedUp || !enabled || !miniGridEnabled) return@intercept chain.proceed()
+                        val taskId = extractTaskId(chain.args.getOrNull(0))
+                        if (taskId <= 0) return@intercept chain.proceed()
+                        val prev = activeMoveToMiniTaskId.get()
+                        activeMoveToMiniTaskId.set(taskId)
+                        try {
+                            chain.proceed()
+                        } finally {
+                            if (prev == null) {
+                                activeMoveToMiniTaskId.remove()
+                            } else {
+                                activeMoveToMiniTaskId.set(prev)
+                            }
+                        }
+                    }
+                count++
+            }
+        }
+        if (count > 0) {
+            module.log(Log.INFO, TAG, "Hooked VivoMiniFreeformGestureHelper.moveToMiniFreeformDefaultPosition ($count)")
+        }
+    }
+
+    private data class MiniGridLayout(
+        val screenRect: Rect,
+        val w: Int,
+        val h: Int,
+        val outerGapX: Int,
+        val top0: Int,
+        val betweenGapY: Int,
+        val maxLeft: Int,
+        val maxTop: Int,
+    ) {
+        fun slotRect(slot: Int): Rect {
+            val col = slot % MINI_GRID_COLS // 0 = Right, 1 = Center, 2 = Left
+            val row = slot / MINI_GRID_COLS
+            val screenW = screenRect.width()
+            val rawLeft = when (col) {
+                0 -> screenRect.right - outerGapX - w
+                1 -> screenRect.left + (screenW - w) / 2
+                else -> screenRect.left + outerGapX
+            }
+            val left = rawLeft.coerceIn(screenRect.left, maxLeft)
+            val stepY = (h + betweenGapY).coerceAtLeast(1)
+            val maxRows = ((screenRect.bottom - top0 + betweenGapY) / stepY).coerceAtLeast(1)
+            val effRow = row % maxRows
+            val wrapNudge = (row / maxRows) * betweenGapY.coerceAtLeast(20)
+            val top = (top0 + effRow * stepY + wrapNudge).coerceIn(top0, maxTop)
+            return Rect(left, top, left + w, top + h)
+        }
+    }
+
+    private fun buildMiniGridLayout(boundsHelper: Any, w: Int, h: Int, displayId: Int): MiniGridLayout? {
+        val wmService = readField(boundsHelper, "mWMService") ?: return null
+        val gesturesHelper = readField(boundsHelper, "mHelper")
+        val rotation = getDisplayRotation(wmService, displayId)
+        val isLandscape = rotation == 1 || rotation == 3
+        val screenRect = getScreenBounds(boundsHelper, wmService, rotation, displayId) ?: return null
+
+        val edgeGapX = readIntField(gesturesHelper, "mMiniFreeformDefaultGapWidth", 24).coerceAtLeast(12)
+        val topGapY = readIntField(gesturesHelper, "mMiniFreeformDefaultGapHeight", 24).coerceAtLeast(12)
+        val betweenGapY = readIntField(gesturesHelper, "mMiniFreeformDefaultGapHeightBetween", 28).coerceAtLeast(16)
+        val statusBarH = readIntField(gesturesHelper, "mStatusBarHeight", 0).coerceAtLeast(0)
+
+        val top0 = maxOf(screenRect.top + topGapY, statusBarH + (topGapY / 3))
+        val maxLeft = (screenRect.right - w).coerceAtLeast(screenRect.left)
+        val maxTop = (screenRect.bottom - h).coerceAtLeast(top0)
+        val screenW = screenRect.width()
+
+        // Respect Vivo MiniFreeFormPositionHelper's exact outer safe margin (mMiniFreeformDefaultGapWidth,
+        // e.g. 60px on 1080p) whenever 3 columns fit comfortably so touching a slot 0/2 mini window never
+        // triggers a WM Shell edge rebound!
+        val outerGapX = when {
+            !isLandscape && screenW >= 3 * w + 2 * edgeGapX + 16 -> edgeGapX
+            !isLandscape && screenW >= 3 * w + 16 -> ((screenW - 3 * w) / 4).coerceIn(8, edgeGapX)
+            !isLandscape && screenW > 3 * w -> ((screenW - 3 * w) / 2).coerceAtLeast(4)
+            else -> edgeGapX
+        }
+        return MiniGridLayout(screenRect, w, h, outerGapX, top0, betweenGapY, maxLeft, maxTop)
+    }
+
+    private fun snapRememberedSlotIfAligned(taskId: Int, rect: Rect, displayId: Int) {
+        if (taskId <= 0 || rect.isEmpty) return
+        val helper = lastBoundsHelperRef?.get() ?: return
+        val layout = buildMiniGridLayout(helper, rect.width(), rect.height(), displayId) ?: return
+        val sr = layout.screenRect
+        // Ignore off-screen edge-minimize drags and bottom delete-zone drags (y near bottom trash circle)
+        val deleteZoneTop = sr.bottom - maxOf(rect.height() / 2, (sr.height() * 0.22f).toInt())
+        if (rect.left < sr.left - (rect.width() / 4) ||
+            rect.right > sr.right + (rect.width() / 4) ||
+            rect.centerY() >= deleteZoneTop
+        ) {
+            return
+        }
+        var bestSlot = -1
+        var bestDist = Int.MAX_VALUE
+        val maxDx = (rect.width() * 0.38f).toInt().coerceAtLeast(36)
+        val maxDy = (rect.height() * 0.38f).toInt().coerceAtLeast(36)
+        for (slot in 0 until MINI_GRID_MAX_SLOTS) {
+            val srSlot = layout.slotRect(slot)
+            val dx = abs(rect.centerX() - srSlot.centerX())
+            val dy = abs(rect.centerY() - srSlot.centerY())
+            if (dx <= maxDx && dy <= maxDy) {
+                val dist = dx + dy
+                if (dist < bestDist) {
+                    bestDist = dist
+                    bestSlot = slot
+                }
+            }
+        }
+        if (bestSlot >= 0) {
+            rememberSlot(taskId, bestSlot)
+            module.log(Log.INFO, TAG, "MiniGrid remembered slot=$bestSlot task=$taskId from dragged $rect")
         }
     }
 
     /**
      * Auto 3-Col Mini Grid & Keep Pos:
      * Places mini freeform windows neatly in 3 columns ordered Right -> Center -> Left across rows,
-     * restores a task to its exact saved position/slot when unoccupied, and NEVER teleports a task
+     * restores a task to its remembered grid slot when unoccupied, and NEVER teleports a task
      * that is already visible in mini mode (prevents jumping during user drag/interaction).
      */
     private fun resolveMiniGridBounds(
@@ -474,6 +769,7 @@ class MultiFreeformHook(
         baseRect: Rect,
         skipTaskId: Int,
         displayId: Int,
+        allowLiveKeep: Boolean = true,
     ): Rect {
         return runCatching {
             val w = baseRect.width()
@@ -494,84 +790,33 @@ class MultiFreeformHook(
                 }
             }
 
-            val wmService = readField(boundsHelper, "mWMService") ?: return@runCatching baseRect
-            val gesturesHelper = readField(boundsHelper, "mHelper")
-
-            val rotation = getDisplayRotation(wmService, displayId)
-            val isLandscape = rotation == 1 || rotation == 3
-            val screenRect = getScreenBounds(boundsHelper, wmService, rotation, displayId)
-                ?: return@runCatching baseRect
-
-            val edgeGapX = readIntField(gesturesHelper, "mMiniFreeformDefaultGapWidth", 24).coerceAtLeast(12)
-            val topGapY = readIntField(gesturesHelper, "mMiniFreeformDefaultGapHeight", 24).coerceAtLeast(12)
-            val betweenGapY = readIntField(gesturesHelper, "mMiniFreeformDefaultGapHeightBetween", 28).coerceAtLeast(16)
-            val statusBarH = readIntField(gesturesHelper, "mStatusBarHeight", 0).coerceAtLeast(0)
-
-            val top0 = maxOf(screenRect.top + topGapY, statusBarH + (topGapY / 3))
-            val maxLeft = (screenRect.right - w).coerceAtLeast(screenRect.left)
-            val maxTop = (screenRect.bottom - h).coerceAtLeast(top0)
+            val layout = buildMiniGridLayout(boundsHelper, w, h, displayId) ?: return@runCatching baseRect
 
             // 0b. CRITICAL ANTI-JUMP GUARD: If this task is ALREADY visible in mini mode on screen
-            //     (e.g. user is dragging/tapping it and isNeedSkipMoveToMini / WM Shell queries default bounds),
-            //     preserve its current on-screen position instead of jumping it to another slot!
-            if (skipTaskId > 0) {
-                val liveMiniRect = findCurrentVisibleMiniBounds(boundsHelper, displayId, skipTaskId)
+            //     and NOT actively transitioning via moveToMiniFreeformDefaultPosition()
+            //     (note: on OS 6/7 VivoWOCImpl.onMiniFreeFormChangeStart sets isVivoFreeformMiniWindowMode(true)
+            //     BEFORE calling moveToMiniFreeformDefaultPosition!), preserve its current on-screen mini position.
+            val inMoveToMini = skipTaskId > 0 && activeMoveToMiniTaskId.get() == skipTaskId
+            if (allowLiveKeep && skipTaskId > 0 && !inMoveToMini) {
+                val liveMiniRect = findCurrentVisibleMiniBounds(boundsHelper, displayId, skipTaskId, w, h)
                 if (liveMiniRect != null && !liveMiniRect.isEmpty) {
-                    val keepL = liveMiniRect.left.coerceIn(screenRect.left, maxLeft)
-                    val keepT = liveMiniRect.top.coerceIn(top0, maxTop)
+                    val keepL = liveMiniRect.left.coerceIn(layout.screenRect.left, layout.maxLeft)
+                    val keepT = liveMiniRect.top.coerceIn(layout.top0, layout.maxTop)
                     return@runCatching Rect(keepL, keepT, keepL + w, keepT + h)
                 }
             }
 
-            val screenW = screenRect.width()
-            // Evenly distribute 3 columns across any phone/tablet width without forcing artificial overlap
-            val gapX = when {
-                !isLandscape && screenW >= 3 * w + 16 -> ((screenW - 3 * w) / 4).coerceIn(8, edgeGapX.coerceAtLeast(24))
-                !isLandscape && screenW > 3 * w -> ((screenW - 3 * w) / 2).coerceAtLeast(4)
-                else -> edgeGapX
-            }
-
-            fun slotRect(slot: Int): Rect {
-                val col = slot % MINI_GRID_COLS // 0 = Right, 1 = Center, 2 = Left
-                val row = slot / MINI_GRID_COLS
-                val rawLeft = when (col) {
-                    0 -> screenRect.right - gapX - w
-                    1 -> screenRect.left + (screenW - w) / 2
-                    else -> screenRect.left + gapX
-                }
-                val left = rawLeft.coerceIn(screenRect.left, maxLeft)
-
-                val stepY = (h + betweenGapY).coerceAtLeast(1)
-                val maxRows = ((screenRect.bottom - top0 + betweenGapY) / stepY).coerceAtLeast(1)
-                val effRow = row % maxRows
-                val wrapNudge = (row / maxRows) * betweenGapY.coerceAtLeast(20)
-                val top = (top0 + effRow * stepY + wrapNudge).coerceIn(top0, maxTop)
-                return Rect(left, top, left + w, top + h)
-            }
-
             val occupied = collectOccupiedMiniRects(boundsHelper, displayId, skipTaskId)
 
-            // 1. Keep Pos: restore exact remembered rect/slot for this task if unoccupied
+            // 1. Keep Slot: restore remembered 3-col grid slot for this task if unoccupied
             if (skipTaskId > 0) {
-                val savedRect = taskMiniRectMap[skipTaskId]
-                if (savedRect != null &&
-                    abs(savedRect.width() - w) <= w / 3 &&
-                    abs(savedRect.height() - h) <= h / 3
-                ) {
-                    val left = savedRect.left.coerceIn(screenRect.left, maxLeft)
-                    val top = savedRect.top.coerceIn(top0, maxTop)
-                    val candidate = Rect(left, top, left + w, top + h)
-                    if (!isRectOccupied(candidate, occupied)) {
-                        recentAssignedMap[skipTaskId] = Rect(candidate) to now
-                        return@runCatching candidate
-                    }
-                }
                 val savedSlot = taskSlotMap[skipTaskId]
                 if (savedSlot != null) {
-                    val candidate = slotRect(savedSlot)
+                    val candidate = layout.slotRect(savedSlot)
                     if (!isRectOccupied(candidate, occupied)) {
-                        rememberMiniPosition(skipTaskId, candidate, explicitSlot = savedSlot)
+                        rememberSlot(skipTaskId, savedSlot)
                         recentAssignedMap[skipTaskId] = Rect(candidate) to now
+                        module.log(Log.INFO, TAG, "MiniGrid restore slot=$savedSlot task=$skipTaskId -> $candidate (occ=${occupied.size})")
                         return@runCatching candidate
                     }
                 }
@@ -579,23 +824,25 @@ class MultiFreeformHook(
 
             // 2. Auto 3-Col Mini Grid: find first unoccupied slot (Right -> Center -> Left, row by row)
             for (slot in 0 until MINI_GRID_MAX_SLOTS) {
-                val candidate = slotRect(slot)
+                val candidate = layout.slotRect(slot)
                 if (!isRectOccupied(candidate, occupied)) {
                     if (skipTaskId > 0) {
-                        rememberMiniPosition(skipTaskId, candidate, explicitSlot = slot)
+                        rememberSlot(skipTaskId, slot)
                         recentAssignedMap[skipTaskId] = Rect(candidate) to now
                     }
+                    module.log(Log.INFO, TAG, "MiniGrid assign slot=$slot task=$skipTaskId -> $candidate (occ=${occupied.size}, inMove=$inMoveToMini)")
                     return@runCatching candidate
                 }
             }
 
             // 3. Overflow fallback
             val fallbackSlot = occupied.size % MINI_GRID_MAX_SLOTS
-            val fallback = slotRect(fallbackSlot)
+            val fallback = layout.slotRect(fallbackSlot)
             if (skipTaskId > 0) {
-                rememberMiniPosition(skipTaskId, fallback, explicitSlot = fallbackSlot)
+                rememberSlot(skipTaskId, fallbackSlot)
                 recentAssignedMap[skipTaskId] = Rect(fallback) to now
             }
+            module.log(Log.INFO, TAG, "MiniGrid overflow slot=$fallbackSlot task=$skipTaskId -> $fallback (occ=${occupied.size})")
             fallback
         }.getOrDefault(baseRect)
     }
@@ -658,15 +905,29 @@ class MultiFreeformHook(
         return list.filterNotNull()
     }
 
-    private fun findCurrentVisibleMiniBounds(boundsHelper: Any, displayId: Int, taskId: Int): Rect? {
+    private fun findCurrentVisibleMiniBounds(
+        boundsHelper: Any,
+        displayId: Int,
+        taskId: Int,
+        expectedMiniW: Int,
+        expectedMiniH: Int,
+    ): Rect? {
         val visibleTasks = findVisibleFreeformTasks(boundsHelper, displayId)
         for (task in visibleTasks) {
             if (extractTaskId(task) != taskId) continue
-            // Only treat as already-in-mini if it's genuinely in mini mode (not mid-transition from regular)
+            // Only treat as already-in-mini if it's genuinely in mini mode AND already mini-sized
+            // (not a regular window mid-transition whose flag was just flipped to true).
             val alreadyMini = invokeMethodAny(task, "isVivoFreeformMiniWindowMode") == true
             val movingToDefault = invokeMethodAny(task, "isMovingToDefaultMiniFreeformRect") == true
             if (alreadyMini && !movingToDefault) {
-                return getTaskDisplayBounds(task)
+                val rect = getTaskDisplayBounds(task)
+                if (rect != null &&
+                    !rect.isEmpty &&
+                    rect.width() <= (expectedMiniW * 1.35f).toInt() &&
+                    rect.height() <= (expectedMiniH * 1.35f).toInt()
+                ) {
+                    return rect
+                }
             }
         }
         return null
@@ -717,23 +978,12 @@ class MultiFreeformHook(
         return false
     }
 
-    private fun rememberMiniPosition(
-        taskId: Int,
-        rect: Rect,
-        explicitSlot: Int? = null,
-        clearSlot: Boolean = false,
-    ) {
-        if (taskId <= 0 || rect.isEmpty) return
-        if (taskMiniRectMap.size > MAX_REMEMBERED_TASKS) {
-            taskMiniRectMap.clear()
+    private fun rememberSlot(taskId: Int, slot: Int) {
+        if (taskId <= 0 || slot < 0) return
+        if (taskSlotMap.size > MAX_REMEMBERED_TASKS) {
             taskSlotMap.clear()
         }
-        taskMiniRectMap[taskId] = Rect(rect)
-        if (clearSlot) {
-            taskSlotMap.remove(taskId)
-        } else if (explicitSlot != null) {
-            taskSlotMap[taskId] = explicitSlot
-        }
+        taskSlotMap[taskId] = slot
     }
 
     private fun isMiniFreeformTask(task: Any): Boolean {
@@ -752,6 +1002,25 @@ class MultiFreeformHook(
         val tda = invokeMethodAny(task, "getDisplayArea") ?: return null
         val r = invokeMethodAny(tda, "getVivoFreeformTaskDisplayBounds", task) as? Rect
         return r?.takeIf { !it.isEmpty }?.let { Rect(it) }
+    }
+
+    private fun checkMergeToOpenWithLimit(controller: Any, task: Any, limit: Int): Boolean {
+        return runCatching {
+            val attached = invokeMethodAny(task, "isAttached") == true
+            val minimized = invokeMethodAny(task, "isFreeformAndMinimized") == true
+            if (!attached || !minimized) return@runCatching false
+            val tc = readField(task, "mTransitionController") ?: return@runCatching false
+            val collectingType = (invokeMethodAny(tc, "getCollectingTransitionType") as? Int) ?: -1
+            val isCollecting = invokeMethodAny(tc, "isCollecting", task) == true
+            if (collectingType != 1 || !isCollecting) return@runCatching false
+            val inject = invokeMethodAny(task, "getVivoInjectInstance") ?: return@runCatching false
+            val startInfo = invokeMethodAny(inject, "getVivoFreeformStartInfo") as? Bundle ?: return@runCatching false
+            if (startInfo.getString("entrance_way") != "minimizeView") return@runCatching false
+            val displayId = (invokeMethodAny(task, "getDisplayId") as? Int) ?: 0
+            val visibleTasks = invokeMethodAny(controller, "getVisibleFreeformTasks", displayId) as? List<*>
+                ?: return@runCatching false
+            visibleTasks.size < limit
+        }.getOrDefault(false)
     }
 
     private fun extractTaskId(task: Any?): Int {
@@ -777,6 +1046,18 @@ class MultiFreeformHook(
     }
 
     private fun invokeMethodAny(obj: Any, name: String, vararg args: Any?): Any? {
+        // 1. Check public methods first — Class.getMethods() includes interface default methods
+        //    such as IVivoTask.IVivoTaskExport.isVivoFreeformMiniWindowMode() /
+        //    isMovingToDefaultMiniFreeformRect() which Class.getDeclaredMethods() never returns.
+        for (m in obj.javaClass.methods) {
+            if (m.name != name || m.parameterCount != args.size) continue
+            if (!paramsMatch(m.parameterTypes, args)) continue
+            return runCatching {
+                m.isAccessible = true
+                m.invoke(obj, *args)
+            }.getOrNull()
+        }
+        // 2. Fallback to non-public declared methods up the superclass chain
         var c: Class<*>? = obj.javaClass
         while (c != null) {
             for (m in c.declaredMethods) {
@@ -822,7 +1103,11 @@ class MultiFreeformHook(
         private const val CLS_BOUNDS_HELPER = "com.android.server.wm.VivoFreeformTaskBoundsHelper"
         private const val CLS_BOUNDS_UTILS = "com.android.server.wm.VivoFreeformTaskBoundsUtils"
         private const val CLS_GESTURE_LISTENER = "com.android.server.wm.VivoFreeformGesturesPointerEventListener"
+        private const val CLS_MINI_GESTURE_HELPER = "com.android.server.wm.VivoMiniFreeformGestureHelper"
+        private const val CLS_VIVO_FREEFORM_TASK_INFO = "vivo.app.vivofreeform.VivoFreeformTaskInfo"
         private const val CLS_DISPLAY_AREA = "com.android.server.wm.TaskDisplayArea"
+        private const val CLS_MINIMIZE_MODEL = "com.android.wm.shell.vivofreeform.minimize.model.MinimizeModel"
+        private const val CLS_SPECIAL_LIST_UTILS = "com.android.wm.shell.vivofreeform.utils.VivoFreeformSpecialListUtils"
         private const val MINI_GRID_COLS = 3
         private const val MINI_GRID_MAX_SLOTS = 12
         private const val DEDUP_WINDOW_MS = 450L

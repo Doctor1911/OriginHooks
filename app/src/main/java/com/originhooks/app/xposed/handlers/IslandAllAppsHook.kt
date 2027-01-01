@@ -38,6 +38,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Chronometer
 import android.widget.FrameLayout
+import android.widget.RemoteViews
 import android.widget.TextView
 import android.widget.Toast
 import com.originhooks.app.data.HookPreferences
@@ -77,6 +78,10 @@ class IslandAllAppsHook(
     private val prefsProvider: () -> SharedPreferences?,
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_ISLAND_ALL_APPS)
+    private val yandexEnabledKey =
+        HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_YANDEX_MAPS_ISLAND)
+
+    @Volatile private var yandexEnabled: Boolean = false
 
     @Volatile private var enabled: Boolean = false
     @Volatile private var allAppsMode: Boolean = false
@@ -98,6 +103,7 @@ class IslandAllAppsHook(
     @Volatile private var durationSec: Int = 6
     @Volatile private var swipeSensitivityPct: Int = 100
     @Volatile private var swipeSwitchEnabled: Boolean = true
+    @Volatile private var tapSideSwitchEnabled: Boolean = false
     @Volatile private var pluginContext: Context? = null
     @Volatile private var pluginClassLoader: ClassLoader? = null
     @Volatile private var registeredOtpReceiver: BroadcastReceiver? = null
@@ -119,6 +125,8 @@ class IslandAllAppsHook(
     private val trackedMediaCallbacks: ConcurrentHashMap<MediaController, MediaController.Callback> = ConcurrentHashMap()
     private val islandQueueLock = Any()
     private val islandQueue = ArrayList<String>()
+    private val demotedUrgentIds = HashSet<String>()
+    @Volatile private var islandUsesHigherIntPriority: Boolean? = null
     private val mediaQueueLock = Any()
     private val mediaQueue = ArrayList<String>()
     private val mediaPausedAtMs: ConcurrentHashMap<String, Long> = ConcurrentHashMap()
@@ -144,6 +152,8 @@ class IslandAllAppsHook(
     private val hookedSwipeHelperClasses: MutableSet<Class<*>> =
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     private val hookedAnimatorClasses: MutableSet<Class<*>> =
+        Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val hookedSuperXPolicyClasses: MutableSet<Class<*>> =
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     private val stockSwipeSlopsByHelper: MutableMap<Any, IntArray> =
         Collections.synchronizedMap(WeakHashMap())
@@ -176,6 +186,7 @@ class IslandAllAppsHook(
     fun installPlugin(classLoader: ClassLoader) {
         reloadConfig()
         tryHookClassesIn(classLoader)
+        hookLiveSuperXNotificationPolicy(classLoader)
         installMediaDedupeHook(classLoader)
         installNotificationListenerWithPluginsHook(classLoader)
         runCatching {
@@ -215,6 +226,7 @@ class IslandAllAppsHook(
     fun onRemotePrefsChanged(key: String?) {
         if (key == null ||
             key == enabledKey ||
+            key == yandexEnabledKey ||
             key == HookPreferences.KEY_ISLAND_ALL_MODE ||
             key == HookPreferences.KEY_ISLAND_SYSTEM_APPS ||
             key == HookPreferences.KEY_ISLAND_APP_LIST ||
@@ -233,9 +245,19 @@ class IslandAllAppsHook(
             key == HookPreferences.KEY_ISLAND_EXPAND_ALL_APPS ||
             key == HookPreferences.KEY_ISLAND_EXPAND_APPS ||
             key == HookPreferences.KEY_ISLAND_SWIPE_SENSITIVITY ||
-            key == HookPreferences.KEY_ISLAND_SWIPE_SWITCH
+            key == HookPreferences.KEY_ISLAND_SWIPE_SWITCH ||
+            key == HookPreferences.KEY_ISLAND_TAP_SIDE_SWITCH
         ) {
             reloadConfig()
+            if (!enabled || (!swipeSwitchEnabled && !tapSideSwitchEnabled)) {
+                synchronized(islandQueueLock) {
+                    islandQueue.clear()
+                    demotedUrgentIds.clear()
+                }
+            }
+            if (!enabled) {
+                restoreAllStockSwipeSlops()
+            }
             mainHandler.post {
                 invalidateMediaFilter("originhooks_prefs_changed")
                 mediaSwapCtx?.let { refreshDualMediaState(it) }
@@ -245,6 +267,8 @@ class IslandAllAppsHook(
 
     fun cleanupForHotReload() {
         enabled = false
+        yandexEnabled = false
+        tapSideSwitchEnabled = false
         activeDownloadKeyByPkg.clear()
         recordingStartByKey.clear()
         activeMediaNotifKeys.clear()
@@ -286,7 +310,11 @@ class IslandAllAppsHook(
             runCatching { mc.unregisterCallback(cb) }
         }
         trackedMediaCallbacks.clear()
-        synchronized(islandQueueLock) { islandQueue.clear() }
+        synchronized(islandQueueLock) {
+            islandQueue.clear()
+            demotedUrgentIds.clear()
+        }
+        islandUsesHigherIntPriority = null
         synchronized(mediaQueueLock) { mediaQueue.clear() }
         restoreAllStockSwipeSlops()
         stockSwipeSlopsByHelper.clear()
@@ -633,9 +661,11 @@ class IslandAllAppsHook(
         val prefs = prefsProvider()
         if (prefs == null) {
             enabled = false
+            yandexEnabled = false
             return
         }
         enabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
+        yandexEnabled = runCatching { prefs.getBoolean(yandexEnabledKey, false) }.getOrDefault(false)
         allAppsMode = runCatching {
             prefs.getBoolean(HookPreferences.KEY_ISLAND_ALL_MODE, false)
         }.getOrDefault(false)
@@ -693,6 +723,9 @@ class IslandAllAppsHook(
         swipeSwitchEnabled = runCatching {
             prefs.getBoolean(HookPreferences.KEY_ISLAND_SWIPE_SWITCH, true)
         }.getOrDefault(true)
+        tapSideSwitchEnabled = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_ISLAND_TAP_SIDE_SWITCH, false)
+        }.getOrDefault(false)
     }
 
     private fun tryHookClassesIn(cl: ClassLoader) {
@@ -720,6 +753,87 @@ class IslandAllAppsHook(
             val animCls = Class.forName(CLASS_CONTAINER_ANIMATOR_COMMON, false, cl)
             hookContainerAnimatorSwipeFeel(animCls)
         }
+        runCatching {
+            val policyCls = Class.forName(CLASS_SUPERX_NOTIFICATION_POLICY, false, cl)
+            hookSuperXNotificationPolicy(policyCls)
+        }
+    }
+
+    /**
+     * Also discovers the live `VivoSuperXNotificationPolicy` instance attached to
+     * `NotifCollection.mVivoNotificationPolicy` inside `com.android.systemui` (OS 5, 6 & 7)
+     * so Hot Reload always attaches the `shouldFilterOut` guard even if the plugin ClassLoader
+     * was already loaded prior to module activation.
+     */
+    @SuppressLint("PrivateApi")
+    private fun hookLiveSuperXNotificationPolicy(cl: ClassLoader) {
+        val notifCollectionCls = runCatching {
+            Class.forName(CLASS_NOTIF_COLLECTION, false, cl)
+        }.getOrNull() ?: return
+        val policy = runCatching {
+            notifCollectionCls.getDeclaredField("mVivoNotificationPolicy")
+                .apply { isAccessible = true }
+                .get(null)
+        }.getOrNull() ?: return
+        hookSuperXNotificationPolicy(policy.javaClass)
+    }
+
+    /**
+     * Prevents Vivo's `VivoSuperXNotificationPolicy.shouldFilterOut(StatusBarNotification)`
+     * (identical across OriginOS 5, 6 & 7) from hiding real third-party app notifications from
+     * the Status Bar and Notification Shade when `applyExpandableCardExtras()` sets
+     * `notification.superx.islandNotify = true` + `notification.superx.operation = 0` for
+     * expandable Atomic Island Big Cards.
+     *
+     * Native Vivo Island-only notifications (e.g. LowPowerIsland, MediaProjection) and our own
+     * synthetic Island-only pills (e.g. secondary media side bubble, Flashlight/Charging events)
+     * do NOT match `shouldKeepSyntheticNotifInShade`, so they remain cleanly hidden from shade.
+     */
+    @SuppressLint("PrivateApi")
+    private fun hookSuperXNotificationPolicy(policyCls: Class<*>) {
+        if (!hookedSuperXPolicyClasses.add(policyCls)) return
+        var hooked = 0
+        for (m in policyCls.declaredMethods) {
+            if (m.name == "shouldFilterOut" &&
+                m.parameterCount == 1 &&
+                StatusBarNotification::class.java.isAssignableFrom(m.parameterTypes[0]) &&
+                m.returnType == Boolean::class.javaPrimitiveType
+            ) {
+                runCatching {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val sbn = chain.getArg(0) as? StatusBarNotification
+                            if (shouldKeepSyntheticNotifInShade(sbn)) {
+                                return@intercept false
+                            }
+                            chain.proceed()
+                        }
+                    hooked++
+                }
+            }
+        }
+        if (hooked > 0) {
+            module.log(
+                Log.INFO,
+                TAG,
+                "Hooked VivoSuperXNotificationPolicy.shouldFilterOut ($hooked) to keep expandable Island notifs in StatusBar/Shade",
+            )
+        }
+    }
+
+    private fun shouldKeepSyntheticNotifInShade(sbn: StatusBarNotification?): Boolean {
+        val extras = sbn?.notification?.extras ?: return false
+        if (extras.getBoolean(KEY_KEEP_IN_SHADE, false)) return true
+        // Also protect real app notifications that already received synthetic island extras
+        // before Hot Reload (excluding our synthetic Island-only secondary media bubble).
+        val pkg = sbn.packageName
+        val isSecondaryMedia = (pkg == FeatureRegistry.PKG_SYSTEMUI || pkg == FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN) &&
+            sbn.id == NOTIF_ID_SECONDARY_MEDIA
+        return extras.getBoolean(KEY_SYNTHETIC_ISLAND, false) &&
+            !isSecondaryMedia &&
+            !isSecondaryMediaIslandId(sbn.key)
     }
 
     /**
@@ -960,7 +1074,7 @@ class IslandAllAppsHook(
                         module.hook(m)
                             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                             .intercept { chain ->
-                                if (enabled) {
+                                if (enabled || yandexEnabled) {
                                     val sbn = chain.getArg(0) as? StatusBarNotification
                                     if (sbn != null) {
                                         handleNotificationPosted(sbn, pluginClassLoader)
@@ -1033,7 +1147,7 @@ class IslandAllAppsHook(
                     module.hook(method)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
-                            if (enabled) {
+                            if (enabled || yandexEnabled) {
                                 val sbn = chain.getArg(0) as? StatusBarNotification
                                 if (sbn != null) {
                                     handleNotificationPosted(sbn, listenerCls.classLoader)
@@ -1090,7 +1204,7 @@ class IslandAllAppsHook(
                                     (f.get(chain.thisObject) as? Context)?.let { pluginContext = it }
                                 }
                             }
-                            if (enabled) {
+                            if (enabled || yandexEnabled) {
                                 val sbn = chain.getArg(0) as? StatusBarNotification
                                 if (sbn != null) {
                                     handleNotificationPosted(sbn, capsuleCls.classLoader)
@@ -1276,7 +1390,7 @@ class IslandAllAppsHook(
                     .intercept { chain ->
                         val res = chain.proceed()
                         val self = chain.thisObject
-                        if (self != null) {
+                        if (enabled && self != null) {
                             runCatching {
                                 @Suppress("UNCHECKED_CAST")
                                 val sorted = sortedField?.get(self) as? MutableList<Any>
@@ -1309,7 +1423,7 @@ class IslandAllAppsHook(
                     .intercept { chain ->
                         val clickType = chain.getArg(0) as? Int ?: -1
                         val self = chain.thisObject
-                        if (enabled && clickType == 5 && self != null) {
+                        if (enabled && tapSideSwitchEnabled && clickType == 5 && self != null) {
                             val swapped = runCatching {
                                 val displayCls = Class.forName(CLASS_ISLAND_DISPLAY_CONTROLLER, false, cl)
                                 val displayInst = displayCls.getMethod("getInstance").invoke(null)
@@ -1321,10 +1435,18 @@ class IslandAllAppsHook(
                                     ?: return@runCatching false
                                 val mainId = mainBean.javaClass.getMethod("getId").invoke(mainBean) as? String
                                 if (isSecondaryMediaIslandId(sideId)) return@runCatching false
+                                if (isNonDemotableSystemIslandBean(mainBean)) return@runCatching false
                                 // Round-robin rotate: promote tapped Side Island to index 0 (Main Pill)
                                 // and move previous Main Island to the BACK of the queue so 3+ events
                                 // cycle cleanly (A -> B -> C -> A) without ever losing App 1!
+                                // Also demote Main Island if it was a transient urgent notification
+                                // (e.g. AntiGem / Telegram marquee with priority <= 2) so our tap swap
+                                // is not immediately overwritten back by isUrgentIslandBean().
                                 synchronized(islandQueueLock) {
+                                    demotedUrgentIds.remove(sideId)
+                                    if (mainId != null && mainId != sideId) {
+                                        demotedUrgentIds.add(mainId)
+                                    }
                                     islandQueue.remove(sideId)
                                     if (mainId != null && mainId != sideId) {
                                         islandQueue.remove(mainId)
@@ -1557,11 +1679,20 @@ class IslandAllAppsHook(
             }
 
             // Case 2: Multi-Event (e.g. Screen Recording + Music + Stopwatch) -> rotate islandQueue
+            if (isNonDemotableSystemIslandBean(mainBean)) return@runCatching false
             synchronized(islandQueueLock) {
                 if (!forward && islandQueue.size >= 3) {
                     val lastId = islandQueue.removeAt(islandQueue.lastIndex)
+                    demotedUrgentIds.remove(lastId)
+                    if (mainId != null && mainId != lastId) {
+                        demotedUrgentIds.add(mainId)
+                    }
                     islandQueue.add(0, lastId)
                 } else {
+                    demotedUrgentIds.remove(sideId)
+                    if (mainId != null && mainId != sideId) {
+                        demotedUrgentIds.add(mainId)
+                    }
                     islandQueue.remove(sideId)
                     if (mainId != null && mainId != sideId) {
                         islandQueue.remove(mainId)
@@ -1596,27 +1727,95 @@ class IslandAllAppsHook(
             id.contains("|com.vivo.systemuiplugin|$NOTIF_ID_SECONDARY_MEDIA|")
     }
 
+    /**
+     * Detects whether this ROM's `AtomIslandsBean` uses OriginOS 5's descending priority scale
+     * (`PRIORITY_TRANSPORT=6`, `PRIORITY_SYSTEM_ICON=5`, `PRIORITY_SUGGESTION_ACTIVE=4`,
+     * `PRIORITY_SUGGESTION_PASSIVE=3`, `PRIORITY_SUPER_X=2`, `PRIORITY_WALKMAN=1`; higher int =
+     * higher priority, no `getTempPriority()`) vs OriginOS 6/7's ascending scale
+     * (`PRIORITY_LEVEL_ONE=1` .. `PRIORITY_LEVEL_FIVE=5` + `getTempPriority()`; lower int =
+     * higher priority).
+     */
+    private fun usesHigherIntPriority(beanClass: Class<*>): Boolean {
+        islandUsesHigherIntPriority?.let { return it }
+        val detected = runCatching {
+            val hasTempPriority = runCatching { beanClass.getMethod("getTempPriority") }.isSuccess
+            if (hasTempPriority) {
+                false
+            } else {
+                val sysIconPrio = runCatching {
+                    beanClass.getField("PRIORITY_SYSTEM_ICON").getInt(null)
+                }.getOrNull()
+                val superXPrio = runCatching {
+                    beanClass.getField("PRIORITY_SUPER_X").getInt(null)
+                }.getOrNull()
+                if (sysIconPrio != null && superXPrio != null) {
+                    sysIconPrio > superXPrio
+                } else {
+                    Build.VERSION.SDK_INT <= 35
+                }
+            }
+        }.getOrDefault(Build.VERSION.SDK_INT <= 35)
+        islandUsesHigherIntPriority = detected
+        return detected
+    }
+
+    /**
+     * Exclusive single-capsule and system-icon islands (`atomIslandsType == 1`, e.g.
+     * `battery_charging`, `battery_low`, `mute`, `ringing`, `vibrate`, `BUSINESS_SYSTEM_ICON`,
+     * `BUSINESS_TRANSPORT`, `BUSINESS_EMERGENCY_EVENT`) MUST stay ahead of regular capsules in
+     * stock comparator order and MUST NEVER be demoted to index 1 (Side Bubble). On OriginOS 5,
+     * `AtomIslandsInfo` only checks `mMainIsland.getAtomIslandsType() == 1`, so placing a type-1
+     * bean at index 1 renders a broken secondary black circle beside the active capsule.
+     */
+    private fun isNonDemotableSystemIslandBean(bean: Any): Boolean {
+        val cls = bean.javaClass
+        val islandType = runCatching {
+            cls.getMethod("getAtomIslandsType").invoke(bean) as? Int
+        }.getOrDefault(2)
+        if (islandType == 1) return true
+        val biz = runCatching { cls.getMethod("getBusinessKey").invoke(bean) as? String }.getOrNull()
+        return biz == "BUSINESS_SYSTEM_ICON" ||
+            biz == "BUSINESS_TRANSPORT" ||
+            biz == "BUSINESS_EMERGENCY_EVENT"
+    }
+
     private fun isUrgentIslandBean(bean: Any): Boolean {
-        val scene = runCatching { bean.javaClass.getMethod("getScene").invoke(bean) as? String }.getOrNull()
+        if (isNonDemotableSystemIslandBean(bean)) return true
+        val cls = bean.javaClass
+        val scene = runCatching { cls.getMethod("getScene").invoke(bean) as? String }.getOrNull()
         val forceCard = runCatching {
-            (bean.javaClass.getMethod("forceShowCard").invoke(bean) as? Boolean) == true
+            (cls.getMethod("forceShowCard").invoke(bean) as? Boolean) == true
         }.getOrDefault(false)
         if (forceCard || scene == "INCALLING" || scene == "CONTACTS" || scene == "MMS") return true
-        val priority = runCatching {
-            bean.javaClass.getMethod("getPriority").invoke(bean) as? Int
-        }.getOrDefault(4)
         val permanent = runCatching {
-            (bean.javaClass.getMethod("isPermanent").invoke(bean) as? Boolean) == true
+            (cls.getMethod("isPermanent").invoke(bean) as? Boolean) == true
         }.getOrDefault(false)
+        if (permanent) return false
+        val priority = runCatching {
+            cls.getMethod("getPriority").invoke(bean) as? Int
+        }.getOrNull() ?: return false
         // Transient short alerts (e.g. 1-tap OTP, Charging flash, Bluetooth connect) temporarily
         // surface at index 0 and auto-return to App 1 once they expire.
-        return !permanent && priority != null && priority <= 2
+        return if (usesHigherIntPriority(cls)) {
+            // OriginOS 5: 6=TRANSPORT, 5=SYSTEM_ICON, 4=SUGGESTION_ACTIVE, 3=PASSIVE, 2=SUPER_X, 1=WALKMAN
+            priority >= 4
+        } else {
+            // OriginOS 6/7: 1=highest .. 5=lowest (respect getTempPriority() when != -1)
+            val tempPriority = runCatching {
+                cls.getMethod("getTempPriority").invoke(bean) as? Int
+            }.getOrNull()
+            val effPriority = if (tempPriority != null && tempPriority != -1) tempPriority else priority
+            effPriority <= 2
+        }
     }
 
     private fun fixDualMediaOrderingInList(list: MutableList<Any>?, isSortedList: Boolean) {
         if (list.isNullOrEmpty()) {
             if (isSortedList) {
-                synchronized(islandQueueLock) { islandQueue.clear() }
+                synchronized(islandQueueLock) {
+                    islandQueue.clear()
+                    demotedUrgentIds.clear()
+                }
             }
             return
         }
@@ -1638,30 +1837,66 @@ class IslandAllAppsHook(
             }
         }
 
-        // Sync round-robin queue of non-urgent real islands:
+        // When both Swipe-to-Switch and Tap-Side-to-Switch are OFF, keep real islands in 100%
+        // stock AtomIslandsComparator order and only guard synthetic `oh_media_side` placement.
+        if (!swipeSwitchEnabled && !tapSideSwitchEnabled) {
+            if (isSortedList) {
+                synchronized(islandQueueLock) {
+                    islandQueue.clear()
+                    demotedUrgentIds.clear()
+                }
+            }
+            if (sideBean == null) return
+            val rebuilt = ArrayList<Any>(realBeans.size + 1)
+            rebuilt.addAll(realBeans)
+            val hasExclusive = realBeans.any { isNonDemotableSystemIslandBean(it) }
+            if (hasWalkman && realBeans.size == 1 && !hasExclusive) {
+                rebuilt.add(sideBean)
+            }
+            list.clear()
+            list.addAll(rebuilt)
+            return
+        }
+
+        // Sync round-robin queue of non-urgent (or user-demoted urgent) real islands:
         // App 1 stays at queue[0] (Main Pill); App 2, App 3... append to the back so opening
         // new events never overwrites App 1 unless the user taps the Side Circle to rotate!
-        val orderedIds: List<String> = synchronized(islandQueueLock) {
+        val orderedIds: List<String>
+        val demotedSnapshot: Set<String>
+        synchronized(islandQueueLock) {
             if (isSortedList) {
                 val presentSet = realIds.filterTo(HashSet()) { it.isNotEmpty() }
                 islandQueue.retainAll(presentSet)
+                demotedUrgentIds.retainAll(presentSet)
                 for (i in realBeans.indices) {
+                    val bean = realBeans[i]
                     val id = realIds[i]
-                    if (id.isNotEmpty() && id !in islandQueue && !isUrgentIslandBean(realBeans[i])) {
+                    val nonDemotable = isNonDemotableSystemIslandBean(bean)
+                    if (nonDemotable && id.isNotEmpty()) {
+                        demotedUrgentIds.remove(id)
+                        islandQueue.remove(id)
+                        continue
+                    }
+                    val treatAsUrgent = isUrgentIslandBean(bean) && id !in demotedUrgentIds
+                    if (id.isNotEmpty() && id !in islandQueue && !treatAsUrgent) {
                         islandQueue.add(id)
                     }
                 }
             }
-            ArrayList(islandQueue)
+            orderedIds = ArrayList(islandQueue)
+            demotedSnapshot = HashSet(demotedUrgentIds)
         }
 
+        val exclusiveBeans = ArrayList<Any>()
         val urgentBeans = ArrayList<Any>()
         val queuedById = HashMap<String, Any>()
         val unqueuedBeans = ArrayList<Any>()
         for (i in realBeans.indices) {
             val bean = realBeans[i]
             val id = realIds[i]
-            if (isUrgentIslandBean(bean)) {
+            if (isNonDemotableSystemIslandBean(bean)) {
+                exclusiveBeans.add(bean)
+            } else if (isUrgentIslandBean(bean) && id !in demotedSnapshot) {
                 urgentBeans.add(bean)
             } else if (id.isNotEmpty()) {
                 queuedById[id] = bean
@@ -1671,6 +1906,7 @@ class IslandAllAppsHook(
         }
 
         val rebuilt = ArrayList<Any>(list.size)
+        rebuilt.addAll(exclusiveBeans)
         rebuilt.addAll(urgentBeans)
         for (qid in orderedIds) {
             queuedById.remove(qid)?.let { rebuilt.add(it) }
@@ -1679,9 +1915,9 @@ class IslandAllAppsHook(
         rebuilt.addAll(unqueuedBeans)
 
         // Include our synthetic 2nd-media Side Bubble ONLY when Music is the sole real island
-        // (realBeans.size == 1 && hasWalkman). When >=2 real islands exist (e.g. Recording + Music),
-        // those real islands occupy Main + Side cleanly without 3-island flicker!
-        if (sideBean != null && hasWalkman && realBeans.size == 1) {
+        // (realBeans.size == 1 && hasWalkman && exclusiveBeans.isEmpty()). When >=2 real islands
+        // exist (e.g. Recording + Music), those real islands occupy Main + Side cleanly without flicker!
+        if (sideBean != null && hasWalkman && realBeans.size == 1 && exclusiveBeans.isEmpty()) {
             rebuilt.add(sideBean)
         }
 
@@ -1727,6 +1963,15 @@ class IslandAllAppsHook(
         }
 
         val key = sbn.key
+
+        // Yandex Maps / Navigator turn-by-turn hints (dedicated feature, independent of Island All Apps)
+        if (yandexEnabled && pkg in YANDEX_NAV_PACKAGES) {
+            if (handleYandexNavigation(sbn, notif, extras, key)) {
+                extras.putBoolean(KEY_SYNTHETIC_PROCESSED, true)
+                return
+            }
+        }
+        if (!enabled) return
 
         // Never clash with native Music Atomic Island (handled by MusicIslandHook in com.vivo.musicwidgetmix),
         // but kick off our dual-media Side-Bubble tracker so 2 simultaneous players show a tappable
@@ -1873,6 +2118,317 @@ class IslandAllAppsHook(
         extras.putBoolean(KEY_SYNTHETIC_ISLAND, true)
         extras.putBoolean(KEY_SYNTHETIC_PROCESSED, true)
         if (key != null) syntheticKeys.add(key)
+    }
+
+    private fun handleYandexNavigation(
+        sbn: StatusBarNotification,
+        notif: Notification,
+        extras: Bundle,
+        key: String?,
+    ): Boolean {
+        val pkg = sbn.packageName ?: return false
+        // Navigation hints are ongoing/foreground notifications; skip transient Yandex promos.
+        if ((notif.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE)) == 0) {
+            return false
+        }
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+        val ctx = resolveContext(pluginClassLoader)
+        val rv = extractYandexNavRemoteViews(ctx, pkg, notif)
+
+        val extrasManeuver = text.ifEmpty { bigText }
+        val extrasPrimary = title
+        // Yandex custom nav view fields: titleView = distance to maneuver ("200 м"),
+        // descriptionView = maneuver action ("Направо"); standard notification extras carry the same pair.
+        val maneuver = extrasManeuver.takeIf { it.isNotEmpty() && !isNavDistance(it) }
+            ?: rv.description.takeIf { it.isNotEmpty() && !isNavDistance(it) }
+            ?: rv.title.takeIf { it.isNotEmpty() && !isNavDistance(it) }
+            ?: extrasPrimary
+        val distanceToTurn = listOf(rv.title, rv.top, extrasPrimary, extrasManeuver)
+            .firstOrNull {
+                it.isNotEmpty() && isNavDistance(it) &&
+                    !it.equals(maneuver, ignoreCase = true) &&
+                    !it.equals(rv.remainingDistance, ignoreCase = true)
+            }
+            ?: extrasPrimary.takeIf {
+                it.isNotEmpty() && !it.equals(maneuver, ignoreCase = true) &&
+                    !it.equals(rv.remainingDistance, ignoreCase = true)
+            }.orEmpty()
+        val road = listOf(rv.description, rv.title, rv.top, extrasManeuver)
+            .firstOrNull {
+                it.isNotEmpty() && !isNavDistance(it) &&
+                    !it.equals(maneuver, ignoreCase = true) &&
+                    !it.equals(distanceToTurn, ignoreCase = true) &&
+                    !it.equals(extrasPrimary, ignoreCase = true)
+            }.orEmpty()
+        val etaFallback = subText.takeIf {
+            it.isNotEmpty() && !it.equals(maneuver, ignoreCase = true) && !it.equals(road, ignoreCase = true)
+        }.orEmpty()
+        val remainingDistance = rv.remainingDistance
+        val remainingTime = rv.remainingTime
+        val arrivalTime = rv.arrivalTime
+        val trafficLight = rv.trafficLight
+        val warning = rv.locationWarning
+
+        val extraHints = LinkedHashSet<String>()
+        for (k in extras.keySet()) {
+            val lk = k.lowercase(Locale.ROOT)
+            if (!lk.contains("lane") && !lk.contains("traffic") && !lk.contains("light") && !lk.contains("signal")) continue
+            val v = extras.get(k)?.toString()?.trim().orEmpty()
+            if (v.isNotEmpty() && v.length <= 24 && v != maneuver && v != road && v != etaFallback) extraHints.add(v)
+        }
+        if (maneuver.isEmpty() && road.isEmpty() && etaFallback.isEmpty() && distanceToTurn.isEmpty() &&
+            remainingDistance.isEmpty() && remainingTime.isEmpty() && arrivalTime.isEmpty() &&
+            trafficLight.isEmpty() && warning.isEmpty() && extraHints.isEmpty()
+        ) return false
+
+        Log.d(TAG, "Yandex RV fields: top='${rv.top}', title='${rv.title}', desc='${rv.description}', " +
+            "remainDist='${rv.remainingDistance}', arrival='${rv.arrivalTime}', remainTime='${rv.remainingTime}', " +
+            "traffic='${rv.trafficLight}', warning='${rv.locationWarning}', icon=${rv.icon != null}, raw=${rv.debug}")
+
+        // Compact pill (one-line marquee): maneuver · distance · remaining time · road.
+        val summaryParts = ArrayList<String>()
+        fun addSummaryPart(raw: String, maxLen: Int = 20) {
+            val part = raw.trim()
+            if (part.isEmpty() || part.length > 80) return
+            if (summaryParts.any { it.equals(part, ignoreCase = true) }) return
+            val capped = if (part.length > maxLen) part.take((maxLen - 1).coerceAtLeast(1)) + "…" else part
+            if (summaryParts.none { it.equals(capped, ignoreCase = true) }) summaryParts.add(capped)
+        }
+        addSummaryPart(maneuver, 18)
+        addSummaryPart(distanceToTurn, 10)
+        addSummaryPart(remainingTime, 10)
+        addSummaryPart(road, 20)
+        addSummaryPart(remainingDistance, 10)
+        addSummaryPart(trafficLight, 14)
+        addSummaryPart(etaFallback, 18)
+        if (summaryParts.isEmpty() && extraHints.isNotEmpty()) addSummaryPart(extraHints.first(), 24)
+        var summary = summaryParts.joinToString(" · ")
+        if (summary.length > 48) summary = summary.take(47) + "…"
+
+        val icon = rv.icon?.takeIf { !it.isRecycled }?.let { Icon.createWithBitmap(it) }
+            ?: resolveNotificationIcon(ctx, pkg, notif, extras) ?: return false
+        val clickPi = notif.contentIntent ?: buildLaunchPendingIntent(ctx, pkg)
+        val expand = shouldExpandCard(pkg)
+
+        val leftInfo = Bundle().apply {
+            putParcelable("island.superx.leftInfo.icon", icon) // Yandex maneuver arrow when available
+        }
+        val rightInfo = Bundle().apply {
+            putCharSequence("island.superx.rightInfo.content", summary)
+        }
+        val islandBundle = Bundle().apply {
+            // Universal cross-version templates: left 1(icon)->3, right 4(text)->7 on OS5 (and 101/102 on OS6 per hook notes).
+            putInt("island.superx.leftTemplate", 1)
+            putInt("island.superx.rightTemplate", 4)
+            putParcelable("island.superx.leftInfo", leftInfo)
+            putParcelable("island.superx.rightInfo", rightInfo)
+            if (expand) {
+                val cardTitle = buildString {
+                    val main = maneuver.ifEmpty { road.ifEmpty { distanceToTurn.ifEmpty { etaFallback.ifEmpty { resolveAppLabel(ctx, pkg) ?: "" } } } }
+                    append(main)
+                    if (distanceToTurn.isNotEmpty() && !distanceToTurn.equals(main, ignoreCase = true) &&
+                        !distanceToTurn.equals(maneuver, ignoreCase = true)
+                    ) {
+                        append(" · ").append(distanceToTurn)
+                    }
+                }
+                val cardBodyParts = ArrayList<String>()
+                fun addBodyPart(raw: String, maxLen: Int = 28) {
+                    val part = raw.trim()
+                    if (part.isEmpty() || part.length > 90) return
+                    if (part.equals(cardTitle, ignoreCase = true)) return
+                    if (cardBodyParts.any { it.equals(part, ignoreCase = true) }) return
+                    val capped = if (part.length > maxLen) part.take((maxLen - 1).coerceAtLeast(1)) + "…" else part
+                    cardBodyParts.add(capped)
+                }
+                addBodyPart(road, 34)
+                addBodyPart(remainingDistance, 12)
+                addBodyPart(remainingTime, 12)
+                if (arrivalTime.isNotEmpty()) {
+                    val arrivalLabel = if (Locale.getDefault().language.lowercase(Locale.ROOT) == "ru") {
+                        "прибытие $arrivalTime"
+                    } else {
+                        "ETA $arrivalTime"
+                    }
+                    addBodyPart(arrivalLabel, 20)
+                }
+                addBodyPart(trafficLight, 20)
+                addBodyPart(warning, 28)
+                for (hint in extraHints) addBodyPart(hint, 24)
+                if (cardBodyParts.isEmpty()) addBodyPart(etaFallback, 36)
+                if (cardBodyParts.isEmpty()) addBodyPart(summary, 48)
+                val cardBody = cardBodyParts.joinToString(" · ").ifEmpty { summary }
+                Log.d(TAG, "Yandex island: compact='$summary' card='$cardTitle' / '$cardBody'")
+                val baseInfos = buildCardBaseInfos(icon, cardTitle.ifEmpty { summary }, cardBody, notif)
+                applyExpandableCardExtras(extras, this, baseInfos, clickPi, scene = "NAVIGATION", priority = 3)
+            } else if (clickPi != null) {
+                putParcelable("island.superx.clickResp", clickPi)
+                putInt("island.superx.islandClick", 1)
+            }
+            // Keep the navigation hint visible while the notification is ongoing.
+            putBoolean("island.superx.permanent", true)
+            putBoolean("island.superx.forceShow", true)
+            putInt("island.superx.showTime", 30)
+            // Type 1 (ACTIVE_SUGGESTION) + showType 2: coexists with music/live side bubble.
+            putInt("island.superx.islandType", 1)
+            putInt("island.superx.islandShowType", 2)
+            putString("island.superx.business", "ORIGINHOOKS_YANDEX_NAV")
+            putString("island.superx.scene", "NAVIGATION") // triggerScene for controller
+        }
+
+        extras.putParcelable(KEY_SUPERX_ISLAND, islandBundle)
+        extras.putInt(KEY_SUPERX_DISPLAYS, DISPLAYS_ISLAND_AND_STATUSBAR)
+        extras.putString("notification.superx.scene", "NAVIGATION")
+        extras.putInt("notification.superx.newNode", nodeSeq.incrementAndGet())
+        extras.putBoolean(KEY_SYNTHETIC_ISLAND, true)
+        if (key != null) {
+            ongoingLiveTrackers.add(key)
+            syntheticKeys.add(key)
+        }
+        return true
+    }
+
+    private data class YandexNavRemoteViews(
+        val top: String = "",
+        val title: String = "",
+        val description: String = "",
+        val remainingDistance: String = "",
+        val arrivalTime: String = "",
+        val remainingTime: String = "",
+        val trafficLight: String = "",
+        val locationWarning: String = "",
+        val icon: Bitmap? = null,
+        val debug: String = "",
+    )
+
+    private fun isNavDistance(value: String): Boolean {
+        val s = value.trim().lowercase(Locale.ROOT)
+        if (s.isEmpty()) return false
+        if (s.startsWith("через ") || s.startsWith("in ")) return true
+        return Regex("^\\d+(?:[.,]\\d+)?\\s*(?:м|км|m|km|mi|ft|yd)\\b.*").matches(s)
+    }
+
+    private fun rvField(obj: Any, vararg names: String): Any? {
+        var cls: Class<*>? = obj.javaClass
+        while (cls != null) {
+            for (name in names) {
+                val field = runCatching { cls!!.getDeclaredField(name) }.getOrNull() ?: continue
+                runCatching { field.isAccessible = true }.onFailure {
+                    Log.w(TAG, "RV field access failed: ${field.name}: $it")
+                }
+                return runCatching { field.get(obj) }.getOrNull()
+            }
+            cls = cls.superclass
+        }
+        return null
+    }
+
+    /**
+     * Yandex Maps navigation notification exposes only distance/maneuver via standard extras;
+     * the road, remaining route time/distance and arrival time live in its custom bigContentView
+     * RemoteViews (layout redesign_bg_guidance_notification_flat). Read the RemoteViews action list
+     * directly (no inflation) so the island can mirror those fields.
+     */
+    private fun extractYandexNavRemoteViews(ctx: Context?, pkg: String, notif: Notification): YandexNavRemoteViews {
+        val rv: RemoteViews = notif.bigContentView ?: notif.contentView ?: return YandexNavRemoteViews()
+        val actions = rvField(rv, "mActions", "actions") as? List<*> ?: return YandexNavRemoteViews()
+        val texts = LinkedHashMap<Int, String>()
+        val hidden = HashSet<Int>()
+        val bitmaps = HashMap<Int, Bitmap>()
+        val debug = ArrayList<String>()
+        for (a in actions) {
+            if (a == null) continue
+            val cls = a.javaClass.simpleName
+            val viewId = (rvField(a, "mViewId", "viewId", "mBitmapId", "bitmapId") as? Int) ?: -1
+            val method = rvField(a, "mMethodName", "methodName") as? String
+            if (viewId > 0 && method != null) debug.add("$cls:${Integer.toHexString(viewId)}:$method")
+            when {
+                method == "setVisibility" -> {
+                    val v = rvField(a, "mValue", "value") as? Int
+                    if (viewId > 0 && v != null) {
+                        if (v == View.VISIBLE) hidden.remove(viewId) else hidden.add(viewId)
+                    }
+                }
+                method == "setText" -> {
+                    val v = rvField(a, "mValue", "value")
+                    val s = (v as? CharSequence)?.toString()?.trim().orEmpty()
+                    if (viewId > 0 && s.isNotEmpty()) texts[viewId] = s
+                }
+                method != null && method.startsWith("setImage") -> {
+                    val bmp = (rvField(a, "mBitmap", "bitmap") as? Bitmap) ?: (rvField(a, "mValue", "value") as? Bitmap)
+                    if (viewId > 0 && bmp != null && !bmp.isRecycled) {
+                        bitmaps[viewId] = bmp
+                    } else if (viewId > 0 && method == "setImageResource") {
+                        val resId = rvField(a, "mValue", "value") as? Int
+                        if (resId != null && resId != 0 && ctx != null) {
+                            runCatching {
+                                val res = ctx.packageManager.getResourcesForApplication(pkg)
+                                val d = res.getDrawable(resId, null) ?: return@runCatching
+                                bitmaps[viewId] = drawableToSquareBitmap(d, ICON_BITMAP_SIZE_PX)
+                            }
+                        }
+                    } else if (viewId > 0 && method == "setImageIcon" && ctx != null) {
+                        val icon = rvField(a, "mValue", "value") as? Icon
+                        if (icon != null) {
+                            runCatching {
+                                val d = icon.loadDrawable(ctx) ?: return@runCatching
+                                bitmaps[viewId] = drawableToSquareBitmap(d, ICON_BITMAP_SIZE_PX)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val visibleTexts = texts.filterKeys { it !in hidden }
+        // Resolve Yandex Maps notification view IDs by entry name first so APK updates that
+        // renumber resources keep working; legacy hardcoded IDs remain as fallbacks.
+        val res = ctx?.let { runCatching { it.packageManager.getResourcesForApplication(pkg) }.getOrNull() }
+        val idByName = HashMap<String, Int>()
+        fun registerId(id: Int) {
+            if (id <= 0 || res == null || idByName.size > 64) return
+            val name = runCatching { res.getResourceEntryName(id) }.getOrNull() ?: return
+            idByName.putIfAbsent(name, id)
+        }
+        (visibleTexts.keys + bitmaps.keys).forEach { registerId(it) }
+        listOf(
+            0x7f0b2088, 0x7f0b203e, 0x7f0b07cb, 0x7f0b192f, 0x7f0b201b, 0x7f0b1930,
+            0x7f0b20c4, 0x7f0b20ca, 0x7f0b0f8e, 0x7f0b1801, 0x7f0b1802, 0x7f0b1bf2, 0x7f0b1bf3,
+        ).forEach { registerId(it) }
+        fun textValue(name: String, fallbackId: Int): String =
+            idByName[name]?.let { visibleTexts[it] }?.takeIf { it.isNotEmpty() }
+                ?: visibleTexts[fallbackId].orEmpty()
+        fun bitmapValue(name: String, fallbackId: Int): Bitmap? =
+            idByName[name]?.let { bitmaps[it] } ?: bitmaps[fallbackId]
+        val top = textValue("topDescriptionView", 0x7f0b2088)
+        val title = textValue("titleView", 0x7f0b203e)
+        val description = textValue("descriptionView", 0x7f0b07cb)
+        val remainingDistance = textValue("remainingDistanceView", 0x7f0b192f)
+        val arrivalTime = textValue("timeOfArrivalView", 0x7f0b201b)
+        val remainingTime = textValue("remainingTimeView", 0x7f0b1930)
+        val trafficLight = textValue("traffic_light_data", 0x7f0b20c4)
+            .ifEmpty { textValue("traffic_light_data_expanded", 0x7f0b20ca) }
+        val locationWarning = textValue("location_quality_warning", 0x7f0b0f8e)
+        val icon = bitmapValue("primaryIcon", 0x7f0b1801)
+            ?: bitmapValue("primaryIconTinted", 0x7f0b1802)
+            ?: bitmapValue("secondaryIcon", 0x7f0b1bf2)
+            ?: bitmapValue("secondaryIconTinted", 0x7f0b1bf3)
+        val textDebug = visibleTexts.entries.joinToString(",") { "${Integer.toHexString(it.key)}=${it.value}" }
+        val bmpDebug = bitmaps.keys.joinToString(",") { Integer.toHexString(it) }
+        return YandexNavRemoteViews(
+            top = top,
+            title = title,
+            description = description,
+            remainingDistance = remainingDistance,
+            arrivalTime = arrivalTime,
+            remainingTime = remainingTime,
+            trafficLight = trafficLight,
+            locationWarning = locationWarning,
+            icon = icon,
+            debug = "texts={$textDebug} bitmaps={$bmpDebug} actions={${debug.take(30).joinToString(",")}}",
+        )
     }
 
     private fun handleOtp(
@@ -2448,6 +3004,7 @@ class IslandAllAppsHook(
         }
         extras.putInt("notification.superx.operation", 0)
         extras.putBoolean("notification.superx.islandNotify", true)
+        extras.putBoolean(KEY_KEEP_IN_SHADE, true)
     }
 
     private fun createCardActionIcon(actionLabel: String): Icon {
@@ -3505,8 +4062,10 @@ class IslandAllAppsHook(
             putInt("island.superx.islandClick", 1)
             // priority = 5 (PRIORITY_LEVEL_FIVE): strictly below BUSINESS_WALKMAN (4) so the primary
             // player stays on Main Island while this 2nd player sits cleanly in the circular Side Bubble!
+            // On OriginOS 5 (API <= 35), `islandType = 1` forces BUSINESS_SUGGESTION -> ATOM_ISLAND_SINGLE (1),
+            // so pass 0 (`BUSINESS_NEW_SUPER_X` -> ATOM_ISLAND_COMBINATION = 2) on OS 5.
             putInt("island.superx.priority", 5)
-            putInt("island.superx.islandType", 1)
+            putInt("island.superx.islandType", if (Build.VERSION.SDK_INT <= 35) 0 else 1)
             putInt("island.superx.islandShowType", 2)
             putBoolean("island.superx.permanent", false)
             putBoolean("island.superx.forceShow", false)
@@ -3921,12 +4480,17 @@ class IslandAllAppsHook(
             "com.vivo.island.view.CapsuleSwipeHelper"
         private const val CLASS_CONTAINER_ANIMATOR_COMMON =
             "com.vivo.island.animation.ContainerAnimatorCommon"
+        private const val CLASS_SUPERX_NOTIFICATION_POLICY =
+            "com.vivo.systemuiplugin.notification.superx.policy.VivoSuperXNotificationPolicy"
+        private const val CLASS_NOTIF_COLLECTION =
+            "com.android.systemui.statusbar.notification.collection.NotifCollection"
         private const val PAUSED_TIMER_SHOW_SEC = 15
         private const val PAUSED_TIMER_COLLAPSE_GRACE_MS = 8_000L
         private const val PAUSED_MEDIA_GRACE_MS = 8_000L
         private const val KEY_SUPERX_ISLAND = "notification.superx.island"
         private const val KEY_SUPERX_DISPLAYS = "notification.superx.displays"
         private const val KEY_SYNTHETIC_ISLAND = "originhooks.synthetic.island"
+        private const val KEY_KEEP_IN_SHADE = "originhooks.keep_in_shade"
         private const val KEY_SYNTHETIC_PROCESSED = "originhooks.synthetic.processed"
         private const val ACTION_COPY_OTP = "com.originhooks.action.COPY_OTP"
         private const val ACTION_SWAP_PINNED_MEDIA = "com.originhooks.action.SWAP_PINNED_MEDIA"
@@ -4076,6 +4640,13 @@ class IslandAllAppsHook(
             "com.google.android.dialer",
             "com.android.incallui",
             "com.android.server.telecom",
+        )
+
+        private val YANDEX_NAV_PACKAGES = setOf(
+            "ru.yandex.yandexmaps",
+            "ru.yandex.yandexnavi",
+            "com.yandex.maps",
+            "com.yandex.navigator",
         )
 
         private val TAXI_PACKAGES = setOf(

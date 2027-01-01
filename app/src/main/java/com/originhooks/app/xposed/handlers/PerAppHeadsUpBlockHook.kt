@@ -6,10 +6,13 @@ import android.content.SharedPreferences
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.impact.ImpactMetric
 import com.originhooks.app.model.FeatureRegistry
+import com.originhooks.app.xposed.diag.HookImpactReporter
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
+import java.lang.reflect.Modifier
 
 /**
  * Feature #23 (com.android.systemui): OS 7-inspired Per-App Heads-Up Banner Blocker.
@@ -58,6 +61,9 @@ class PerAppHeadsUpBlockHook(
             )
             for (m in provCls.declaredMethods) {
                 if ((m.name == "checkHeadsUp" || m.name == "shouldHeadsUp" || m.name == "checkHeadsUpCommon") &&
+                    !Modifier.isAbstract(m.modifiers) &&
+                    !m.isBridge &&
+                    !m.isSynthetic &&
                     m.returnType == Boolean::class.javaPrimitiveType &&
                     m.parameterCount >= 1 &&
                     m.parameterTypes[0].isAssignableFrom(entryCls)
@@ -97,6 +103,9 @@ class PerAppHeadsUpBlockHook(
 
             for (m in vidpCls.declaredMethods) {
                 if ((m.name == "makeAndLogHeadsUpDecision" || m.name == "makeUnloggedHeadsUpDecision") &&
+                    !Modifier.isAbstract(m.modifiers) &&
+                    !m.isBridge &&
+                    !m.isSynthetic &&
                     m.parameterCount >= 1 &&
                     m.parameterTypes[0].isAssignableFrom(entryCls)
                 ) {
@@ -119,17 +128,22 @@ class PerAppHeadsUpBlockHook(
             }
         }
 
-        // Layer 3: HeadsUpManagerImpl (OS 6) & HeadsUpManagerPhone (OS 5) safety net
+        // Layer 3: HeadsUpManagerImpl (OS 6/7) & BaseHeadsUpManager / HeadsUpManagerPhone (OS 5) safety net
         val hunCandidates = arrayOf(
             "com.android.systemui.statusbar.notification.headsup.HeadsUpManagerImpl",
+            "com.android.systemui.statusbar.policy.BaseHeadsUpManager",
             "com.android.systemui.statusbar.phone.HeadsUpManagerPhone",
             "com.android.systemui.statusbar.policy.HeadsUpManager",
         )
         for (clsName in hunCandidates) {
             runCatching {
                 val hunCls = Class.forName(clsName, false, classLoader)
+                if (hunCls.isInterface) return@runCatching
                 for (m in hunCls.declaredMethods) {
                     if (m.name == "showNotification" &&
+                        !Modifier.isAbstract(m.modifiers) &&
+                        !m.isBridge &&
+                        !m.isSynthetic &&
                         m.parameterCount >= 1 &&
                         m.parameterTypes[0].isAssignableFrom(entryCls)
                     ) {
@@ -197,7 +211,20 @@ class PerAppHeadsUpBlockHook(
                 }
             }
         }
+        val dedupeKey = "hu_${sbn.key ?: pkg}"
+        HookImpactReporter.record(
+            metricKey = ImpactMetric.HEADSUP_BLOCKED.key,
+            cooldownMs = 2_000L,
+            cooldownKey = dedupeKey,
+        )
         return true
+    }
+
+    fun cleanupForHotReload() {
+        enabled = false
+        blockedPackages = emptySet()
+        entrySbnField = null
+        decisionImplCtor = null
     }
 
     private fun extractSbn(entry: Any): StatusBarNotification? = runCatching {

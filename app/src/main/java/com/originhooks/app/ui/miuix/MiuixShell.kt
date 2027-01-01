@@ -2,12 +2,17 @@ package com.originhooks.app.ui.miuix
 
 import android.annotation.SuppressLint
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,9 +43,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,14 +64,21 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.originhooks.app.BuildConfig
+import com.originhooks.app.data.DevTestFilter
+import com.originhooks.app.data.DevTestRecord
+import com.originhooks.app.data.DevTestStore
+import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.data.ReleaseInfo
 import com.originhooks.app.data.UpdateChecker
 import com.originhooks.app.model.AppLanguage
@@ -71,12 +87,32 @@ import com.originhooks.app.model.FeatureBadge
 import com.originhooks.app.model.FeatureCategory
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.model.FeatureRuntimeState
+import com.originhooks.app.model.FeatureUnavailableReason
 import com.originhooks.app.model.ThemeMode
+import com.originhooks.app.model.UpdateChannel
 import com.originhooks.app.ui.AppIcons
+import com.originhooks.app.ui.DevTestItemActionStrip
+import com.originhooks.app.ui.DevTestNoteDialog
+import com.originhooks.app.ui.DevTestSummaryBar
 import com.originhooks.app.ui.LocalAppStrings
 import com.originhooks.app.ui.OriginHooksActions
 import com.originhooks.app.ui.OriginHooksUiState
+import com.originhooks.app.ui.VietnameseStrings
+import com.originhooks.app.ui.WelcomeOnboardingScreen
+import com.originhooks.app.ui.filterDevTestItems
+import com.originhooks.app.ui.games.MiniGamesHubScreen
+import com.originhooks.app.ui.home.COMPANION_ALREADY_FULL_WINDOW_MS
+import com.originhooks.app.ui.home.CompanionEventBus
+import com.originhooks.app.ui.home.FloatingCompanionPetOverlay
+import com.originhooks.app.ui.home.HOME_IMPACT_STATS_ROUTE
+import com.originhooks.app.ui.home.HOME_SETUP_CARD_ROUTE
+import com.originhooks.app.ui.home.HomeLiveDashboardCard
+import com.originhooks.app.ui.home.ImpactStatsScreen
+import com.originhooks.app.ui.home.SetupCardScreen
+import com.originhooks.app.ui.home.rememberImpactSnapshot
+import com.originhooks.app.ui.home.rememberLiveDeviceTelemetry
 import com.originhooks.app.ui.material.MaterialMainShell
+import com.originhooks.app.ui.perf.PerfBenchmarkSettingsScreen
 import com.originhooks.app.ui.theme.AppBackgroundLayer
 import com.originhooks.app.ui.theme.AppThemeWrapper
 import com.originhooks.app.ui.theme.HomeCardStickerLayer
@@ -118,6 +154,7 @@ fun MiuixShell(
     actions: OriginHooksActions,
 ) {
     val strings = LocalAppStrings.current
+    val context = LocalContext.current
 
     // Hoisted scroll & filter states so returning from any feature detail screen preserves exact position!
     val homeListState = rememberLazyListState()
@@ -126,9 +163,19 @@ fun MiuixShell(
     val categoryListStates = remember { mutableMapOf<FeatureCategory, LazyListState>() }
     val extrasListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
+    var showWelcome by rememberSaveable { mutableStateOf(HookPreferences.shouldShowWelcome(context)) }
+    var isWelcomeReplay by rememberSaveable { mutableStateOf(false) }
     var openExtraItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var openDiagnosticsScreen by rememberSaveable { mutableStateOf(false) }
     var openThemeStudio by rememberSaveable { mutableStateOf(false) }
+    val effectiveActions = remember(actions) {
+        actions.copy(
+            onReplayWelcome = {
+                isWelcomeReplay = true
+                showWelcome = true
+            },
+        )
+    }
     var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var collapsedCategoryNamesCsv by rememberSaveable {
         mutableStateOf(FeatureCategory.entries.joinToString(",") { it.name })
@@ -143,63 +190,125 @@ fun MiuixShell(
     }
 
     AppThemeWrapper(settings = state.settings) {
-        if (openThemeStudio) {
-            ThemeStudioScreen(
-                settings = state.settings,
-                isLsposedActive = state.isLsposedActive,
-                enabledFeatureCount = state.features.count { it.isEnabled },
-                totalFeatureCount = state.features.size,
-                onUpdateSettings = actions.onUpdateUiSettings,
-                onPickStaticBg = actions.onPickStaticBg,
-                onPickDynamicBg = actions.onPickDynamicBg,
-                onClearGlobalBg = actions.onClearGlobalBg,
-                onPickHeroBanner = actions.onPickHeroBanner,
-                onPickHeroDynamic = actions.onPickHeroDynamic,
-                onClearHeroBg = actions.onClearHeroBg,
-                onAddSticker = actions.onAddSticker,
-                onDeleteSticker = actions.onDeleteSticker,
-                onExportThemePackage = actions.onExportThemePackage,
-                onImportThemePackage = actions.onImportThemePackage,
-                onResetTheme = actions.onResetTheme,
-                onBack = { openThemeStudio = false },
-            )
-            return@AppThemeWrapper
-        }
-
         Box(modifier = Modifier.fillMaxSize()) {
-            AppBackgroundLayer(
-                settings = state.settings,
-                modifier = Modifier.matchParentSize(),
-            )
-            MiuixShellContent(
-                state = state,
-                actions = actions,
-                homeListState = homeListState,
-                featuresListState = featuresListState,
-                featuresGridState = featuresGridState,
-                categoryListStates = categoryListStates,
-                collapsedCategories = collapsedCategories,
-                onToggleCategoryCollapse = { cat ->
-                    val next = if (cat in collapsedCategories) {
-                        collapsedCategories - cat
-                    } else {
-                        collapsedCategories + cat
+            Crossfade(
+                targetState = showWelcome,
+                animationSpec = tween(320),
+                label = "welcome_root_crossfade",
+            ) { showingWelcome ->
+                if (showingWelcome) {
+                    WelcomeOnboardingScreen(
+                        state = state,
+                        actions = effectiveActions,
+                        isReplay = isWelcomeReplay,
+                        onFinish = {
+                            HookPreferences.markWelcomeSeen(context)
+                            showWelcome = false
+                            isWelcomeReplay = false
+                        },
+                        onOpenThemeStudio = {
+                            HookPreferences.markWelcomeSeen(context)
+                            showWelcome = false
+                            isWelcomeReplay = false
+                            openThemeStudio = true
+                        },
+                        onOpenFeature = { featureId ->
+                            HookPreferences.markWelcomeSeen(context)
+                            showWelcome = false
+                            isWelcomeReplay = false
+                            effectiveActions.onSelectTab(1)
+                            effectiveActions.onOpenFeatureSettings(featureId)
+                        },
+                    )
+                } else if (openThemeStudio) {
+                    ThemeStudioScreen(
+                        settings = state.settings,
+                        isLsposedActive = state.isLsposedActive,
+                        enabledFeatureCount = state.features.count { it.isEnabled },
+                        totalFeatureCount = state.features.size,
+                        onUpdateSettings = effectiveActions.onUpdateUiSettings,
+                        onPickStaticBg = effectiveActions.onPickStaticBg,
+                        onPickDynamicBg = effectiveActions.onPickDynamicBg,
+                        onClearGlobalBg = effectiveActions.onClearGlobalBg,
+                        onPickHeroBanner = effectiveActions.onPickHeroBanner,
+                        onPickHeroDynamic = effectiveActions.onPickHeroDynamic,
+                        onClearHeroBg = effectiveActions.onClearHeroBg,
+                        onAddSticker = effectiveActions.onAddSticker,
+                        onDeleteSticker = effectiveActions.onDeleteSticker,
+                        onExportThemePackage = effectiveActions.onExportThemePackage,
+                        onImportThemePackage = effectiveActions.onImportThemePackage,
+                        onResetTheme = effectiveActions.onResetTheme,
+                        onBack = { openThemeStudio = false },
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AppBackgroundLayer(
+                            settings = state.settings,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        MiuixShellContent(
+                            state = state,
+                            actions = effectiveActions,
+                            homeListState = homeListState,
+                            featuresListState = featuresListState,
+                            featuresGridState = featuresGridState,
+                            categoryListStates = categoryListStates,
+                            collapsedCategories = collapsedCategories,
+                            onToggleCategoryCollapse = { cat ->
+                                val next = if (cat in collapsedCategories) {
+                                    collapsedCategories - cat
+                                } else {
+                                    collapsedCategories + cat
+                                }
+                                collapsedCategoryNamesCsv = next.joinToString(",") { it.name }
+                            },
+                            selectedCategory = selectedCategory,
+                            onSelectCategory = { selectedCategoryName = it.name },
+                            onClearCategory = {
+                                selectedCategory?.let { categoryListStates.remove(it) }
+                                selectedCategoryName = null
+                            },
+                            extrasListState = extrasListState,
+                            settingsListState = settingsListState,
+                            openExtraItemId = openExtraItemId,
+                            onOpenExtraItem = { openExtraItemId = it },
+                            openDiagnosticsScreen = openDiagnosticsScreen,
+                            onOpenDiagnosticsScreen = { openDiagnosticsScreen = it },
+                            onOpenThemeStudio = { openThemeStudio = true },
+                        )
                     }
-                    collapsedCategoryNamesCsv = next.joinToString(",") { it.name }
+                }
+            }
+
+            // Always-on Ellen Joe floating companion across Welcome Onboarding, Theme Studio,
+            // Main Shell, Settings, and all Mini-Games (cannot be disabled).
+            val initialPetPos = remember(context) { HookPreferences.getCompanionPosition(context) }
+            val isAutoBypassOn = remember(state.features) {
+                state.features.firstOrNull {
+                    it.feature.id == FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE
+                }?.isEnabled == true
+            }
+            val petEnabledCount = remember(state.features) {
+                state.features.count { it.isEnabled }
+            }
+            FloatingCompanionPetOverlay(
+                style = state.settings.heroMascotStyle,
+                sizePct = state.settings.heroMascotSizePct,
+                flingSensitivityPct = state.settings.heroMascotFlingSensitivityPct,
+                isWelcomeOnboarding = showWelcome,
+                isLsposedActive = state.isLsposedActive,
+                isAutoBypassEnabled = isAutoBypassOn,
+                enabledCount = petEnabledCount,
+                isDark = LocalIsDarkTheme.current,
+                hasGlobalBg = state.settings.hasGlobalBackground && !showWelcome && !openThemeStudio,
+                isVietnamese = strings === VietnameseStrings,
+                strings = strings,
+                initialPosX = initialPetPos.first,
+                initialPosY = initialPetPos.second,
+                onSavePosition = { nx, ny ->
+                    HookPreferences.setCompanionPosition(context, nx, ny)
                 },
-                selectedCategory = selectedCategory,
-                onSelectCategory = { selectedCategoryName = it.name },
-                onClearCategory = {
-                    selectedCategory?.let { categoryListStates.remove(it) }
-                    selectedCategoryName = null
-                },
-                extrasListState = extrasListState,
-                settingsListState = settingsListState,
-                openExtraItemId = openExtraItemId,
-                onOpenExtraItem = { openExtraItemId = it },
-                openDiagnosticsScreen = openDiagnosticsScreen,
-                onOpenDiagnosticsScreen = { openDiagnosticsScreen = it },
-                onOpenThemeStudio = { openThemeStudio = true },
+                modifier = Modifier.matchParentSize(),
             )
         }
     }
@@ -261,6 +370,24 @@ private fun MiuixShellContent(
 
             FeatureRegistry.FEATURE_TOUCHDOT_CUSTOM_POINTER -> {
                 TouchDotSettingsScreen(onBack = actions.onCloseFeatureSettings)
+                return
+            }
+
+            FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_CUSTOM_FINGERPRINT_ICON }
+                    ?.isEnabled == true
+                FingerprintIconSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isFingerprintUiScopeGranted = state.grantedScopes.contains(
+                        FeatureRegistry.PKG_VIVO_FINGERPRINTUI,
+                    ),
+                    isSystemUiScopeGranted = state.grantedScopes.contains(
+                        FeatureRegistry.PKG_SYSTEMUI,
+                    ),
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
                 return
             }
 
@@ -576,22 +703,6 @@ private fun MiuixShellContent(
                 return
             }
 
-            FeatureRegistry.FEATURE_CHAT_BUBBLES -> {
-                val isEnabled = state.features
-                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_CHAT_BUBBLES }
-                    ?.isEnabled == true
-                ChatBubblesSettingsScreen(
-                    isFeatureEnabled = isEnabled,
-                    isSystemScopeGranted = state.isSystemScopeGranted,
-                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
-                    onToggleFeature = { checked ->
-                        actions.onToggleFeature(FeatureRegistry.FEATURE_CHAT_BUBBLES, checked)
-                    },
-                    onBack = actions.onCloseFeatureSettings,
-                )
-                return
-            }
-
             FeatureRegistry.FEATURE_HIDE_DEVICE_ADMINS -> {
                 val isEnabled = state.features
                     .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_HIDE_DEVICE_ADMINS }
@@ -704,6 +815,18 @@ private fun MiuixShellContent(
                 return
             }
 
+            FeatureRegistry.FEATURE_KEYGUARD_ELASTIC_BOUNCER -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_KEYGUARD_ELASTIC_BOUNCER }
+                    ?.isEnabled == true
+                KeyguardBouncerElasticSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
             FeatureRegistry.FEATURE_STATUS_BAR_DOUBLE_TAP -> {
                 val isEnabled = state.features
                     .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_STATUS_BAR_DOUBLE_TAP }
@@ -744,9 +867,13 @@ private fun MiuixShellContent(
             FeatureRegistry.FEATURE_CRT_SCREEN_OFF -> {
                 CrtSettingsScreen(
                     effectStyle = state.crtEffectStyle,
-                    effectSpeed = state.crtEffectSpeed,
+                    effectSpeedOff = state.crtEffectSpeedOff,
+                    effectSpeedOn = state.crtEffectSpeedOn,
+                    chromaStrength = state.crtChromaStrength,
                     onChangeEffectStyle = actions.onChangeCrtEffectStyle,
-                    onChangeEffectSpeed = actions.onChangeCrtEffectSpeed,
+                    onChangeEffectSpeedOff = actions.onChangeCrtEffectSpeedOff,
+                    onChangeEffectSpeedOn = actions.onChangeCrtEffectSpeedOn,
+                    onChangeChromaStrength = actions.onChangeCrtChromaStrength,
                     onBack = actions.onCloseFeatureSettings,
                 )
                 return
@@ -762,6 +889,173 @@ private fun MiuixShellContent(
                         actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_GENIE_ANIM, checked)
                     },
                     onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LAUNCHER_ICON_SIZE -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LAUNCHER_ICON_SIZE }
+                    ?.isEnabled == true
+                LauncherIconSizeSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_ICON_SIZE, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL }
+                    ?.isEnabled == true
+                LauncherHideHomePillSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS }
+                    ?.isEnabled == true
+                LauncherShakePhysicsSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_SHAKE_PHYSICS, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME }
+                    ?.isEnabled == true
+                LauncherPixelHomeSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK }
+                    ?.isEnabled == true
+                CenteredNotifClockSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS }
+                    ?.isEnabled == true
+                MaterialNotificationsSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_AOSP_VOLUME_BAR -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_AOSP_VOLUME_BAR }
+                    ?.isEnabled == true
+                VolumeDialogStyleSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_AOSP_VOLUME_BAR, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_POP_OUT_BUTTONS }
+                    ?.isEnabled == true
+                PopOutButtonsSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_POP_OUT_BUTTONS, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER }
+                    ?.isEnabled == true
+                FreestyleControlCenterSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER }
+                    ?.isEnabled == true
+                Ios26ControlCenterSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_CC_MEDIA_ART_FILL -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_CC_MEDIA_ART_FILL }
+                    ?.isEnabled == true
+                ControlCenterMediaArtFillSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_CC_MEDIA_ART_FILL, checked)
+                    },
                     onBack = actions.onCloseFeatureSettings,
                 )
                 return
@@ -806,6 +1100,9 @@ private fun MiuixShellContent(
                     isSystemScopeGranted = state.isSystemScopeGranted,
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
                     isSystemUiPluginScopeGranted = state.isSystemUiPluginScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_POWER_MENU_PLUS, checked)
+                    },
                     onBack = actions.onCloseFeatureSettings,
                 )
                 return
@@ -864,6 +1161,22 @@ private fun MiuixShellContent(
                 return
             }
 
+            FeatureRegistry.FEATURE_ISLAND_LOCK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_ISLAND_LOCK }
+                    ?.isEnabled == true
+                LockIslandSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    isSystemUiPluginScopeGranted = state.isSystemUiPluginScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_ISLAND_LOCK, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
             FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP -> {
                 val isEnabled = state.features
                     .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP }
@@ -871,6 +1184,237 @@ private fun MiuixShellContent(
                 IslandLyricSettingsScreen(
                     isFeatureEnabled = isEnabled,
                     isSystemUiScopeGranted = state.isSystemUiScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_ISLAND_LYRIC_STRIP, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS }
+                    ?.isEnabled == true
+                WindowStyleSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_WINDOW_STYLE_EFFECTS, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_SETTINGS_CASK_SCROLL -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_SETTINGS_CASK_SCROLL }
+                    ?.isEnabled == true
+                SettingsCaskSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_SETTINGS_CASK_SCROLL, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LAUNCHER_CYLINDER_FX -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LAUNCHER_CYLINDER_FX }
+                    ?.isEnabled == true
+                LauncherCylinderSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LAUNCHER_CYLINDER_FX, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LOCKSCREEN_LIQUID_THEME -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LOCKSCREEN_LIQUID_THEME }
+                    ?.isEnabled == true
+                LockscreenLiquidSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LOCKSCREEN_LIQUID_THEME, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_GAMECUBE_UNLOCK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_GAMECUBE_UNLOCK }
+                    ?.isEnabled == true
+                GameCubeUnlockSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_GAMECUBE_UNLOCK, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK }
+                    ?.isEnabled == true
+                LowBatteryUnlockSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_VIDEO_DISPLAY_ENHANCE -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_VIDEO_DISPLAY_ENHANCE }
+                    ?.isEnabled == true
+                VideoDisplayEnhanceSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_VIDEO_DISPLAY_ENHANCE, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_GOOGLE_FEED -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_GOOGLE_FEED }
+                    ?.isEnabled == true
+                GoogleFeedSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_GOOGLE_FEED, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_REFRESH_RATE_LOCK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_REFRESH_RATE_LOCK }
+                    ?.isEnabled == true
+                RefreshRateLockSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    isSystemScopeGranted = state.isSystemScopeGranted,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_REFRESH_RATE_LOCK, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_NO_STORAGE_RESTRICT -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_NO_STORAGE_RESTRICT }
+                    ?.isEnabled == true
+                NoStorageRestrictSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    grantedScopes = state.grantedScopes,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_NO_STORAGE_RESTRICT, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_LOCKSCREEN_CLOCK_TEMPLATES -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_LOCKSCREEN_CLOCK_TEMPLATES }
+                    ?.isEnabled == true
+                LockscreenClockTemplatesSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    grantedScopes = state.grantedScopes,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_LOCKSCREEN_CLOCK_TEMPLATES, checked)
+                    },
+                    onForceStop = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_PERF_BENCHMARK -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_PERF_BENCHMARK }
+                    ?.isEnabled == true
+                PerfBenchmarkSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_PERF_BENCHMARK, checked)
+                    },
+                    onForceStopGameCube = actions.onForceStopPackages,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            FeatureRegistry.FEATURE_RECENTS_RAM_INFO -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_RECENTS_RAM_INFO }
+                    ?.isEnabled == true
+                RecentsRamInfoSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_RECENTS_RAM_INFO, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            HOME_QUICK_FEATURES_ROUTE -> {
+                HomeQuickFeaturesScreen(
+                    state = state,
+                    actions = actions,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            HOME_MINI_GAMES_ROUTE -> {
+                MiniGamesHubScreen(
+                    hasGlobalBg = state.settings.hasGlobalBackground,
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            HOME_IMPACT_STATS_ROUTE -> {
+                ImpactStatsScreen(
+                    state = state,
+                    onOpenSetupCard = { actions.onOpenFeatureSettings(HOME_SETUP_CARD_ROUTE) },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
+            HOME_SETUP_CARD_ROUTE -> {
+                SetupCardScreen(
+                    state = state,
                     onBack = actions.onCloseFeatureSettings,
                 )
                 return
@@ -879,6 +1423,8 @@ private fun MiuixShellContent(
 
         val activeCategory = if (state.selectedTab == 1 && state.settings.featuresGridLayout) selectedCategory else null
         val exitCategory = onClearCategory
+        var showFeatureSearch by remember { mutableStateOf(false) }
+        var showQuickForceStop by remember { mutableStateOf(false) }
 
         if (state.settings.uiStyle == AppUiStyle.MATERIAL) {
             MaterialMainShell(
@@ -942,7 +1488,23 @@ private fun MiuixShellContent(
                         }
                     },
                     actions = {
+                        if (state.selectedTab == 0 || state.selectedTab == 1) {
+                            IconButton(onClick = { showQuickForceStop = true }) {
+                                Icon(
+                                    imageVector = AppIcons.PowerStop,
+                                    contentDescription = strings.qfsCardTitle,
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                         if (state.selectedTab == 1 && activeCategory == null) {
+                            IconButton(onClick = { showFeatureSearch = true }) {
+                                Icon(
+                                    imageVector = AppIcons.Search,
+                                    contentDescription = strings.featureSearchBtnDesc,
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
                             val isGrid = state.settings.featuresGridLayout
                             IconButton(
                                 onClick = {
@@ -1087,6 +1649,24 @@ private fun MiuixShellContent(
                     modifier = listModifier,
                 )
             }
+            if (showFeatureSearch) {
+                MiuixFeatureSearchDialog(
+                    features = state.features,
+                    onOpenSettings = { id ->
+                        showFeatureSearch = false
+                        actions.onOpenFeatureSettings(id)
+                    },
+                    onToggleFeature = actions.onToggleFeature,
+                    onDismiss = { showFeatureSearch = false },
+                )
+            }
+            if (showQuickForceStop) {
+                QuickForceStopDialog(
+                    state = state,
+                    onForceStop = actions.onForceStopPackages,
+                    onDismiss = { showQuickForceStop = false },
+                )
+            }
         }
 }
 
@@ -1106,6 +1686,11 @@ private fun MiuixHomeTab(
     val enabledCount = state.features.count { it.isEnabled }
     val totalCount = state.features.size
     val isHealthy = state.isLsposedActive && hookedCount > 0
+    val isBypassEnabled = remember(state.features) {
+        state.features.firstOrNull { it.feature.id == FeatureRegistry.FEATURE_AUTO_BYPASS_CHARGE }?.isEnabled == true
+    }
+    val liveTelemetry = rememberLiveDeviceTelemetry(isAutoBypassEnabled = isBypassEnabled)
+    val impactSnapshot = rememberImpactSnapshot()
 
     val hasHeroMedia = state.settings.hasHeroBackground
     val rawHeroBg = when {
@@ -1308,15 +1893,18 @@ private fun MiuixHomeTab(
             }
         }
 
-        // 2. GitHub Update Banner (replaces Granted Scopes card — shown when a new release is on GitHub; tap to open)
+        // 2. GitHub Update Banner (replaces Granted Scopes card — shown when a new release is on GitHub; tap to download & install)
         val newRelease = state.updateAvailable
         if (newRelease != null) {
             item(key = "home_github_update") {
+                val dlPct = state.updateDownloadProgress
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { actions.onOpenUrl(newRelease.htmlUrl) }
+                            .clickable(enabled = dlPct == null) {
+                                actions.onDownloadAndInstallUpdate(newRelease)
+                            }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1344,7 +1932,11 @@ private fun MiuixHomeTab(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = strings.updateBannerTapHint,
+                                text = when {
+                                    dlPct != null -> "${strings.updateDownloadingPrefix}... $dlPct%"
+                                    state.hasDownloadedUpdateApk -> strings.updateInstallNowBtn
+                                    else -> strings.updateBannerTapHint
+                                },
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
@@ -1358,6 +1950,39 @@ private fun MiuixHomeTab(
                     }
                 }
             }
+        }
+
+        // 2b. Quick Features (FinaSU-style single 2-tile row: Refresh Rate + Quick Features)
+        item(key = "home_quick_features") {
+            HomeQuickFeaturesGrid(
+                state = state,
+                actions = actions,
+                isMaterial = false,
+            )
+        }
+
+        // 2b-2. Pending feature changes waiting for a restart
+        if (state.pendingApplyFeatureIds.isNotEmpty()) {
+            item(key = "home_pending_apply") {
+                PendingApplyCard(
+                    features = state.features,
+                    pendingIds = state.pendingApplyFeatureIds,
+                    grantedScopes = state.grantedScopes,
+                    onForceStopPackages = actions.onApplyPendingPackages,
+                    onDismiss = actions.onDismissPendingApply,
+                )
+            }
+        }
+
+        // 2c. Live Power/Thermal Monitor + Hook Impact Summary + Setup Card entry
+        item(key = "home_live_dashboard") {
+            HomeLiveDashboardCard(
+                state = state,
+                actions = actions,
+                telemetry = liveTelemetry,
+                impact = impactSnapshot,
+                isMaterial = false,
+            )
         }
 
         // 3. Unified Device & System Info Icon List Card
@@ -1447,14 +2072,18 @@ private fun MiuixHomeTab(
 @Composable
 private fun UpdateReleaseDialog(
     release: ReleaseInfo,
-    onDownload: (String) -> Unit,
+    downloadProgress: Int?,
+    hasDownloadedApk: Boolean,
+    onDownloadAndInstall: () -> Unit,
+    onOpenBrowser: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalAppStrings.current
+    val isDownloading = downloadProgress != null
     OverlayDialog(
         title = "${strings.updateAvailablePrefix} ${release.tagName}",
         show = true,
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isDownloading) onDismiss() },
     ) {
         Text(
             text = release.title,
@@ -1470,20 +2099,41 @@ private fun UpdateReleaseDialog(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
+        if (downloadProgress != null) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "${strings.updateDownloadingPrefix}... $downloadProgress%",
+                style = MiuixTheme.textStyles.body2,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.primary,
+            )
+        }
         Spacer(Modifier.height(16.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             TextButton(
-                text = strings.cancel,
-                onClick = onDismiss,
+                text = if (isDownloading) strings.updateOpenBrowserBtn else strings.cancel,
+                onClick = {
+                    if (isDownloading) {
+                        onOpenBrowser(release.apkDownloadUrl ?: release.htmlUrl)
+                    } else {
+                        onDismiss()
+                    }
+                },
                 colors = ButtonDefaults.textButtonColors(),
                 modifier = Modifier.weight(1f),
             )
             TextButton(
-                text = strings.updateDownloadBtn,
-                onClick = { onDownload(release.apkDownloadUrl ?: release.htmlUrl) },
+                text = when {
+                    downloadProgress != null -> "$downloadProgress%"
+                    hasDownloadedApk -> strings.updateInstallNowBtn
+                    release.viaProxy -> strings.updateDownloadProxyBtn
+                    else -> strings.updateDownloadBtn
+                },
+                enabled = !isDownloading,
+                onClick = onDownloadAndInstall,
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.weight(1f),
             )
@@ -1697,11 +2347,27 @@ private fun MiuixFooterHint(text: String) {
 }
 
 @Composable
-private fun MiuixInfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier
+private fun MiuixInfoRow(
+    label: String,
+    value: String,
+    onClick: (() -> Unit)? = null,
+) {
+    val rowMod = if (onClick != null) {
+        Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    }
+    Row(
+        modifier = rowMod,
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1711,8 +2377,11 @@ private fun MiuixInfoRow(label: String, value: String) {
 }
 
 internal fun categoryTitle(strings: com.originhooks.app.ui.AppStrings, category: FeatureCategory): String = when (category) {
-    FeatureCategory.UI_STATUSBAR -> strings.catUiStatusBar
+    FeatureCategory.DEV_TEST -> strings.catDevTest
+    FeatureCategory.UI_EFFECTS -> strings.catUiEffects
+    FeatureCategory.STATUS_BAR -> strings.catStatusBar
     FeatureCategory.ISLAND -> strings.catIsland
+    FeatureCategory.LAUNCHER -> strings.catLauncher
     FeatureCategory.GAMES -> strings.catGames
     FeatureCategory.SYSTEM_NETWORK -> strings.catSystemNetwork
     FeatureCategory.CN_RESTRICTIONS -> strings.catCnRestrictions
@@ -1721,8 +2390,11 @@ internal fun categoryTitle(strings: com.originhooks.app.ui.AppStrings, category:
 }
 
 internal fun categoryIcon(category: FeatureCategory): ImageVector = when (category) {
-    FeatureCategory.UI_STATUSBAR -> AppIcons.Smartphone
+    FeatureCategory.DEV_TEST -> AppIcons.CpuChip
+    FeatureCategory.UI_EFFECTS -> AppIcons.Palette
+    FeatureCategory.STATUS_BAR -> AppIcons.Smartphone
     FeatureCategory.ISLAND -> AppIcons.OriginRing
+    FeatureCategory.LAUNCHER -> AppIcons.Home
     FeatureCategory.GAMES -> AppIcons.Gamepad
     FeatureCategory.SYSTEM_NETWORK -> AppIcons.Globe
     FeatureCategory.CN_RESTRICTIONS -> AppIcons.LockOpen
@@ -1731,8 +2403,11 @@ internal fun categoryIcon(category: FeatureCategory): ImageVector = when (catego
 }
 
 internal fun categoryAccent(category: FeatureCategory): Color = when (category) {
-    FeatureCategory.UI_STATUSBAR -> Color(0xFF60A5FA)
+    FeatureCategory.DEV_TEST -> Color(0xFFF43F5E)
+    FeatureCategory.UI_EFFECTS -> Color(0xFF818CF8)
+    FeatureCategory.STATUS_BAR -> Color(0xFF60A5FA)
     FeatureCategory.ISLAND -> Color(0xFF38BDF8)
+    FeatureCategory.LAUNCHER -> Color(0xFFFB923C)
     FeatureCategory.GAMES -> Color(0xFFA78BFA)
     FeatureCategory.SYSTEM_NETWORK -> Color(0xFF22D3EE)
     FeatureCategory.CN_RESTRICTIONS -> Color(0xFFFBBF24)
@@ -1864,9 +2539,13 @@ private fun MiuixFeaturesTab(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
     var infoDialogFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
     var pendingStrongAuthEnable by remember { mutableStateOf(false) }
+    var devTestRecords by remember { mutableStateOf(DevTestStore.loadAll(context)) }
+    var devTestFilter by remember { mutableStateOf(DevTestFilter.ALL) }
+    var noteDialogFeature by remember { mutableStateOf<FeatureRuntimeState?>(null) }
 
     val groupedFeatures = remember(state.features) {
         FeatureCategory.entries.mapNotNull { cat ->
@@ -1892,7 +2571,8 @@ private fun MiuixFeaturesTab(
                 val isCollapsed = category in collapsedCategories
                 val catEnabledCount = items.count { it.isEnabled }
                 val hasUnseen = state.settings.showNewFixBadges && items.any {
-                    it.feature.badge != FeatureBadge.NONE && it.feature.id !in state.seenBadgeFeatureIds
+                    (it.feature.badge == FeatureBadge.NEW || it.feature.badge == FeatureBadge.FIX) &&
+                        it.feature.id !in state.seenBadgeFeatureIds
                 }
                 val accent = categoryAccent(category)
                 item(key = "cat_list_${category.name}") {
@@ -1959,14 +2639,40 @@ private fun MiuixFeaturesTab(
 
                         if (!isCollapsed) {
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                            items.forEachIndexed { idx, item ->
+                            val isDevTestCat = category == FeatureCategory.DEV_TEST
+                            if (isDevTestCat) {
+                                DevTestSummaryBar(
+                                    allDevItems = items,
+                                    records = devTestRecords,
+                                    selectedFilter = devTestFilter,
+                                    onSelectFilter = { devTestFilter = it },
+                                    subTextColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    accentColor = accent,
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            }
+                            val visibleItems = if (isDevTestCat) {
+                                filterDevTestItems(items, devTestRecords, devTestFilter)
+                            } else {
+                                items
+                            }
+                            if (visibleItems.isEmpty()) {
+                                Text(
+                                    text = strings.featureNoMatch,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                )
+                            }
+                            visibleItems.forEachIndexed { idx, item ->
                                 SplitFeatureRow(
                                     item = item,
-                                    showBadge = state.settings.showNewFixBadges &&
-                                        item.feature.badge != FeatureBadge.NONE &&
-                                        item.feature.id !in state.seenBadgeFeatureIds,
+                                    showBadge = item.feature.badge == FeatureBadge.UNSTABLE ||
+                                        (state.settings.showNewFixBadges &&
+                                            item.feature.badge != FeatureBadge.NONE &&
+                                            item.feature.id !in state.seenBadgeFeatureIds),
                                     onOpenSettings = {
-                                        if (item.feature.hasSettings) {
+                                        if (item.feature.hasSettings && item.unavailableReason == null) {
                                             actions.onOpenFeatureSettings(item.feature.id)
                                         }
                                     },
@@ -1979,7 +2685,23 @@ private fun MiuixFeaturesTab(
                                         }
                                     },
                                 )
-                                if (idx < items.lastIndex) {
+                                if (isDevTestCat) {
+                                    DevTestItemActionStrip(
+                                        record = devTestRecords[item.feature.id] ?: DevTestRecord(),
+                                        subTextColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        onSetStatus = { newStatus ->
+                                            devTestRecords = DevTestStore.updateStatus(
+                                                context,
+                                                devTestRecords,
+                                                item.feature.id,
+                                                newStatus,
+                                                strings,
+                                            )
+                                        },
+                                        onOpenNote = { noteDialogFeature = item },
+                                    )
+                                }
+                                if (idx < visibleItems.lastIndex) {
                                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 }
                             }
@@ -2008,7 +2730,8 @@ private fun MiuixFeaturesTab(
             groupedFeatures.forEach { (category, items) ->
                 val catEnabledCount = items.count { it.isEnabled }
                 val hasUnseen = state.settings.showNewFixBadges && items.any {
-                    it.feature.badge != FeatureBadge.NONE && it.feature.id !in state.seenBadgeFeatureIds
+                    (it.feature.badge == FeatureBadge.NEW || it.feature.badge == FeatureBadge.FIX) &&
+                        it.feature.id !in state.seenBadgeFeatureIds
                 }
                 item(key = "cat_${category.name}") {
                     FeatureCategoryTile(
@@ -2033,7 +2756,16 @@ private fun MiuixFeaturesTab(
         val detailListState = remember(selectedCategory) {
             categoryListStates.getOrPut(selectedCategory) { LazyListState() }
         }
-        BackHandler(enabled = infoDialogFeature == null && !pendingStrongAuthEnable, onBack = onBackToCategories)
+        BackHandler(
+            enabled = infoDialogFeature == null && noteDialogFeature == null && !pendingStrongAuthEnable,
+            onBack = onBackToCategories,
+        )
+        val isDevTestDetail = selectedCategory == FeatureCategory.DEV_TEST
+        val detailVisibleItems = if (isDevTestDetail) {
+            filterDevTestItems(categoryItems, devTestRecords, devTestFilter)
+        } else {
+            categoryItems
+        }
         LazyColumn(
             state = detailListState,
             modifier = modifier,
@@ -2045,16 +2777,39 @@ private fun MiuixFeaturesTab(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (isDevTestDetail) {
+                item(key = "cat_dev_test_summary") {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        DevTestSummaryBar(
+                            allDevItems = categoryItems,
+                            records = devTestRecords,
+                            selectedFilter = devTestFilter,
+                            onSelectFilter = { devTestFilter = it },
+                            subTextColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            accentColor = categoryAccent(FeatureCategory.DEV_TEST),
+                        )
+                    }
+                }
+            }
             item(key = "cat_card_${selectedCategory.name}") {
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    categoryItems.forEachIndexed { idx, item ->
+                    if (detailVisibleItems.isEmpty()) {
+                        Text(
+                            text = strings.featureNoMatch,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        )
+                    }
+                    detailVisibleItems.forEachIndexed { idx, item ->
                         SplitFeatureRow(
                             item = item,
-                            showBadge = state.settings.showNewFixBadges &&
-                                item.feature.badge != FeatureBadge.NONE &&
-                                item.feature.id !in state.seenBadgeFeatureIds,
+                            showBadge = item.feature.badge == FeatureBadge.UNSTABLE ||
+                                (state.settings.showNewFixBadges &&
+                                    item.feature.badge != FeatureBadge.NONE &&
+                                    item.feature.id !in state.seenBadgeFeatureIds),
                             onOpenSettings = {
-                                if (item.feature.hasSettings) {
+                                if (item.feature.hasSettings && item.unavailableReason == null) {
                                     actions.onOpenFeatureSettings(item.feature.id)
                                 }
                             },
@@ -2067,7 +2822,23 @@ private fun MiuixFeaturesTab(
                                 }
                             },
                         )
-                        if (idx < categoryItems.lastIndex) {
+                        if (isDevTestDetail) {
+                            DevTestItemActionStrip(
+                                record = devTestRecords[item.feature.id] ?: DevTestRecord(),
+                                subTextColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                onSetStatus = { newStatus ->
+                                    devTestRecords = DevTestStore.updateStatus(
+                                        context,
+                                        devTestRecords,
+                                        item.feature.id,
+                                        newStatus,
+                                        strings,
+                                    )
+                                },
+                                onOpenNote = { noteDialogFeature = item },
+                            )
+                        }
+                        if (idx < detailVisibleItems.lastIndex) {
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         }
                     }
@@ -2083,20 +2854,31 @@ private fun MiuixFeaturesTab(
     if (activeInfo != null) {
         val confirmedGreen = Color(0xFF2E9E5B)
         val warnAmber = Color(0xFFD97706)
+        val targetLabel = if (activeInfo.feature.id == FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC) {
+            "${FeatureRegistry.PKG_VIVO_NIGHTPEARL} + ${FeatureRegistry.PKG_SYSTEMUI} + ${FeatureRegistry.PKG_VIVO_SPS}"
+        } else {
+            activeInfo.feature.targetPackage
+        }
         val hookStatusLine = when {
             activeInfo.isHookConfirmed ->
-                "${strings.hookStatusConfirmedPrefix} • ${activeInfo.feature.targetPackage}"
+                "${strings.hookStatusConfirmedPrefix} • $targetLabel"
             !state.isLsposedActive ->
                 strings.hookStatusNeedLsposed
             else ->
-                "${strings.hookStatusMissingScopePrefix} ${activeInfo.feature.targetPackage}"
+                "${strings.hookStatusMissingScopePrefix} $targetLabel"
         }
         OverlayDialog(
             title = activeInfo.feature.titleProvider(strings),
             show = true,
             onDismissRequest = { infoDialogFeature = null },
         ) {
-            if (activeInfo.feature.requiresLsposed) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+            if (activeInfo.feature.requiresLsposed && activeInfo.unavailableReason == null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -2128,6 +2910,17 @@ private fun MiuixFeaturesTab(
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurface,
             )
+            if (activeInfo.unavailableReason != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = when (activeInfo.unavailableReason) {
+                        FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                        FeatureUnavailableReason.ORIGIN_OS7_NATIVE -> strings.featOs7NativeRestriction
+                    },
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = warnAmber,
+                )
+            }
             if (activeInfo.feature.requiresLsposed) {
                 Spacer(Modifier.height(10.dp))
                 Text(
@@ -2136,14 +2929,38 @@ private fun MiuixFeaturesTab(
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
+            FeaturePreviewInline(
+                featureId = activeInfo.feature.id,
+            )
+            Spacer(Modifier.height(12.dp))
             TextButton(
                 text = strings.done,
                 onClick = { infoDialogFeature = null },
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.fillMaxWidth(),
             )
+            }
         }
+    }
+
+    val activeNoteFeature = noteDialogFeature
+    if (activeNoteFeature != null) {
+        DevTestNoteDialog(
+            featureTitle = activeNoteFeature.feature.titleProvider(strings),
+            initialNote = devTestRecords[activeNoteFeature.feature.id]?.note.orEmpty(),
+            onSave = { noteText ->
+                devTestRecords = DevTestStore.updateNote(
+                    context,
+                    devTestRecords,
+                    activeNoteFeature.feature.id,
+                    noteText,
+                    strings,
+                )
+                noteDialogFeature = null
+            },
+            onDismiss = { noteDialogFeature = null },
+        )
     }
 
     StrongAuthWarningDialog(
@@ -2173,7 +2990,7 @@ private fun SplitFeatureRow(
 ) {
     val strings = LocalAppStrings.current
     val warnAmber = Color(0xFFD97706)
-    val needsAttention = item.feature.requiresLsposed && !item.isHookConfirmed
+    val needsAttention = item.feature.requiresLsposed && !item.isHookConfirmed && item.unavailableReason == null
 
     Row(
         modifier = Modifier
@@ -2195,28 +3012,46 @@ private fun SplitFeatureRow(
                 .padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = item.feature.titleProvider(strings),
-                style = MiuixTheme.textStyles.body1,
-                fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (showBadge) {
-                Spacer(Modifier.width(6.dp))
-                val isNew = item.feature.badge == FeatureBadge.NEW
-                val badgeColor = if (isNew) MiuixTheme.colorScheme.primary else Color(0xFFD97706)
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(badgeColor.copy(alpha = 0.14f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (isNew) strings.badgeNew else strings.badgeFix,
-                        style = MiuixTheme.textStyles.footnote2,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeColor,
+                        text = item.feature.titleProvider(strings),
+                        style = MiuixTheme.textStyles.body1,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (showBadge) {
+                        Spacer(Modifier.width(6.dp))
+                        val (badgeLabel, badgeColor) = when (item.feature.badge) {
+                            FeatureBadge.UNSTABLE -> strings.badgeUnstable to Color(0xFFEA580C)
+                            FeatureBadge.NEW -> strings.badgeNew to MiuixTheme.colorScheme.primary
+                            else -> strings.badgeFix to Color(0xFFD97706)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(badgeColor.copy(alpha = 0.14f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = badgeLabel,
+                                style = MiuixTheme.textStyles.footnote2,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeColor,
+                            )
+                        }
+                    }
+                }
+                if (item.unavailableReason != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = when (item.unavailableReason) {
+                            FeatureUnavailableReason.ORIGIN_OS6_PLUS -> strings.featWbOs6Restriction
+                            FeatureUnavailableReason.ORIGIN_OS7_NATIVE -> strings.featOs7NativeRestriction
+                        },
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = warnAmber,
                     )
                 }
             }
@@ -2253,9 +3088,9 @@ private fun SplitFeatureRow(
             Switch(
                 checked = item.isEnabled,
                 onCheckedChange = { checked ->
-                    if (item.isHookConfirmed) onToggle(checked)
+                    if (item.isHookConfirmed && item.unavailableReason == null) onToggle(checked)
                 },
-                enabled = item.isHookConfirmed,
+                enabled = item.isHookConfirmed && item.unavailableReason == null,
             )
         }
     }
@@ -2271,8 +3106,14 @@ private fun MiuixSettingsTab(
     onOpenThemeStudio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val strings = LocalAppStrings.current
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var authorTapCount by remember { mutableIntStateOf(0) }
+    var authorLastTapMs by remember { mutableLongStateOf(0L) }
+    var secretFeedUnlocked by remember { mutableStateOf(false) }
+    var secretFeedCount by remember(context) { mutableIntStateOf(HookPreferences.getCompanionFeedCount(context)) }
     val themeOptions = listOf(strings.themeSystem, strings.themeLight, strings.themeDark)
     val languageEntries = listOf(
         AppLanguage.SYSTEM to strings.languageSystem,
@@ -2414,7 +3255,51 @@ private fun MiuixSettingsTab(
         item {
             MiuixSectionTitle(text = strings.authorSection)
             Card(modifier = Modifier.fillMaxWidth()) {
-                MiuixInfoRow(strings.authorLabel, "Đoctor")
+                MiuixInfoRow(
+                    label = strings.authorLabel,
+                    value = "Đoctor",
+                    onClick = {
+                        val now = SystemClock.elapsedRealtime()
+                        val nextTaps = if (now - authorLastTapMs <= 2_500L) authorTapCount + 1 else 1
+                        authorLastTapMs = now
+                        authorTapCount = nextTaps
+                        if (!secretFeedUnlocked) {
+                            haptic.performHapticFeedback(
+                                if (nextTaps >= 5) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
+                            )
+                            if (nextTaps in 3..4) {
+                                CompanionEventBus.emitSecretKnock(nextTaps)
+                            } else if (nextTaps >= 5) {
+                                secretFeedUnlocked = true
+                                CompanionEventBus.emitSecretKnock(5)
+                            }
+                        }
+                    },
+                )
+                AnimatedVisibility(visible = secretFeedUnlocked) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        val feedSummary = if (secretFeedCount > 0) {
+                            "${strings.settingsSecretFeedDesc} · ${String.format(strings.settingsSecretFeedCountFmt, secretFeedCount)}"
+                        } else {
+                            strings.settingsSecretFeedDesc
+                        }
+                        AppPickerEntryRow(
+                            title = strings.settingsSecretFeedTitle,
+                            summary = feedSummary,
+                            valueText = strings.settingsSecretFeedBtn,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val nowWall = System.currentTimeMillis()
+                                val prevFed = HookPreferences.getCompanionLastFedMs(context)
+                                val alreadyFull = prevFed > 0L && (nowWall - prevFed) < COMPANION_ALREADY_FULL_WINDOW_MS
+                                val newCount = HookPreferences.recordCompanionFed(context, nowWall)
+                                secretFeedCount = newCount
+                                CompanionEventBus.emitFed(feedCount = newCount, alreadyFull = alreadyFull)
+                            },
+                        )
+                    }
+                }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 MiuixInfoRow(strings.telegramLabel, "@The_Doctor_N")
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -2430,13 +3315,44 @@ private fun MiuixSettingsTab(
         item {
             MiuixSectionTitle(text = strings.aboutSection)
             Card(modifier = Modifier.fillMaxWidth()) {
-                MiuixInfoRow(strings.versionTitle, "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                val versionDisplay = if (BuildConfig.IS_NIGHTLY_BUILD) {
+                    "${BuildConfig.VERSION_NAME}-nightly · ${BuildConfig.GIT_SHA} (${BuildConfig.VERSION_CODE})"
+                } else {
+                    "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                }
+                MiuixInfoRow(strings.versionTitle, versionDisplay)
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 SwitchPreference(
                     title = strings.autoUpdateCheckTitle,
                     summary = strings.autoUpdateCheckDesc,
                     checked = state.settings.autoCheckUpdate,
                     onCheckedChange = actions.onChangeAutoCheckUpdate,
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                val channelDropdownColors = if (state.settings.hasGlobalBackground) {
+                    DropdownDefaults.dropdownColors(
+                        containerColor = MiuixTheme.colorScheme.background,
+                    )
+                } else {
+                    DropdownDefaults.dropdownColors()
+                }
+                OverlayDropdownPreference(
+                    title = strings.updateChannelTitle,
+                    summary = strings.updateChannelDesc,
+                    items = listOf(strings.updateChannelStable, strings.updateChannelNightly),
+                    selectedIndex = if (state.settings.updateChannel == UpdateChannel.NIGHTLY) 1 else 0,
+                    dropdownColors = channelDropdownColors,
+                    onSelectedIndexChange = { idx ->
+                        val next = if (idx == 1) UpdateChannel.NIGHTLY else UpdateChannel.STABLE
+                        actions.onChangeUpdateChannel(next)
+                    },
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                SwitchPreference(
+                    title = strings.updateGhProxyTitle,
+                    summary = strings.updateGhProxyDesc,
+                    checked = state.settings.useGhProxy,
+                    onCheckedChange = actions.onChangeUseGhProxy,
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 AppPickerEntryRow(
@@ -2454,6 +3370,13 @@ private fun MiuixSettingsTab(
                             actions.onCheckUpdates()
                         }
                     },
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                AppPickerEntryRow(
+                    title = strings.welcomeReplayTitle,
+                    summary = strings.welcomeReplayDesc,
+                    valueText = strings.welcomeReplayBtn,
+                    onClick = actions.onReplayWelcome,
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 BasicComponent {
@@ -2488,7 +3411,12 @@ private fun MiuixSettingsTab(
     if (showUpdateDialog && rel != null) {
         UpdateReleaseDialog(
             release = rel,
-            onDownload = { url ->
+            downloadProgress = state.updateDownloadProgress,
+            hasDownloadedApk = state.hasDownloadedUpdateApk,
+            onDownloadAndInstall = {
+                actions.onDownloadAndInstallUpdate(rel)
+            },
+            onOpenBrowser = { url ->
                 showUpdateDialog = false
                 actions.onOpenUrl(url)
             },

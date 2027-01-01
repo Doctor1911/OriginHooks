@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
 import com.originhooks.app.BuildConfig
+import com.originhooks.app.impact.ImpactStore
+import com.originhooks.app.perf.PerfSessionStore
 import com.originhooks.app.xposed.diag.HookDiagnosticTracker
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,7 +31,12 @@ class DiagnosticsProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         val payload = extras?.getString(HookDiagnosticTracker.EXTRA_PAYLOAD) ?: return null
-        if (payload.length > MAX_PAYLOAD_CHARS) return null
+        val maxLen = if (method == HookDiagnosticTracker.METHOD_PERF_SESSION) {
+            MAX_PERF_PAYLOAD_CHARS
+        } else {
+            MAX_PAYLOAD_CHARS
+        }
+        if (payload.length > maxLen) return null
         return when (method) {
             HookDiagnosticTracker.METHOD_REPORT -> {
                 val accepted = DiagnosticsProbeSession.acceptReport(arg, payload)
@@ -38,6 +45,16 @@ class DiagnosticsProvider : ContentProvider() {
             HookDiagnosticTracker.METHOD_CHECKIN -> {
                 val ctx = context ?: return null
                 val accepted = DiagCheckinStore.acceptCheckin(ctx, Binder.getCallingUid(), arg, payload)
+                if (accepted) Bundle().apply { putBoolean("ok", true) } else null
+            }
+            HookDiagnosticTracker.METHOD_IMPACT -> {
+                val ctx = context ?: return null
+                val accepted = ImpactStore.acceptBatch(ctx, Binder.getCallingUid(), arg, payload)
+                if (accepted) Bundle().apply { putBoolean("ok", true) } else null
+            }
+            HookDiagnosticTracker.METHOD_PERF_SESSION -> {
+                val ctx = context ?: return null
+                val accepted = PerfSessionStore.acceptIncomingSession(ctx, Binder.getCallingUid(), arg, payload)
                 if (accepted) Bundle().apply { putBoolean("ok", true) } else null
             }
             else -> null
@@ -59,6 +76,7 @@ class DiagnosticsProvider : ContentProvider() {
 
     companion object {
         private const val MAX_PAYLOAD_CHARS = 196_608
+        private const val MAX_PERF_PAYLOAD_CHARS = 450_000
     }
 }
 
@@ -226,6 +244,10 @@ object DiagCheckinStore {
         return if (bootId.isNotEmpty()) "bc${bootCount}_$bootId" else "bc$bootCount"
     }
 
+    private fun currentAppLastUpdateTime(context: Context): Long = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+    }.getOrDefault(0L)
+
     fun acceptCheckin(
         context: Context,
         callingUid: Int,
@@ -252,6 +274,7 @@ object DiagCheckinStore {
         val wrapped = JSONObject().apply {
             put("bootToken", bootToken)
             put("appVersionCode", BuildConfig.VERSION_CODE)
+            put("appLastUpdateTime", currentAppLastUpdateTime(context))
             put("checkedInAtMs", System.currentTimeMillis())
             put("payload", rawJson)
         }
@@ -269,6 +292,7 @@ object DiagCheckinStore {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val bootToken = currentBootToken(context)
         val curVersion = BuildConfig.VERSION_CODE
+        val curLastUpdateTime = currentAppLastUpdateTime(context)
         val result = mutableListOf<ProcessDiagSnapshot>()
         val staleKeys = mutableListOf<String>()
 
@@ -276,7 +300,12 @@ object DiagCheckinStore {
             val str = value as? String ?: continue
             val parsed = runCatching {
                 val obj = JSONObject(str)
-                if (obj.optString("bootToken") != bootToken || obj.optInt("appVersionCode", -1) != curVersion) {
+                val cachedUpdateTime = obj.optLong("appLastUpdateTime", -1L)
+                if (
+                    obj.optString("bootToken") != bootToken ||
+                    obj.optInt("appVersionCode", -1) != curVersion ||
+                    (curLastUpdateTime > 0L && cachedUpdateTime != curLastUpdateTime)
+                ) {
                     staleKeys += key
                     null
                 } else {

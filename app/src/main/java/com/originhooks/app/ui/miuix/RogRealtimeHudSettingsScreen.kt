@@ -459,13 +459,13 @@ fun RogRealtimeHudSettingsScreen(
                         Slider(
                             value = scale.toFloat(),
                             onValueChange = { raw ->
-                                val next = ((raw / 5f).roundToInt() * 5).coerceIn(60, 130)
+                                val next = ((raw / 5f).roundToInt() * 5).coerceIn(30, 130)
                                 if (next != scale) {
                                     scale = next
                                     HookPreferences.setRogHudScale(context, service, next)
                                 }
                             },
-                            valueRange = 60f..130f,
+                            valueRange = 30f..130f,
                         )
                     }
 
@@ -744,7 +744,7 @@ private fun RogHudLivePreviewCard(
 
     val bgAlpha = (opacityPercent / 100f).coerceIn(0.2f, 0.95f)
     val pwrText = if (powerUnit == HookPreferences.ROG_POWER_UNIT_MA) "-890mA" else "-4.8W"
-    val fontScale = (scalePercent / 100f).coerceIn(0.60f, 1.25f)
+    val fontScale = (scalePercent / 100f).coerceIn(0.30f, 1.30f)
 
     Box(
         modifier = Modifier

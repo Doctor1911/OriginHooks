@@ -3,6 +3,7 @@ package com.originhooks.app.xposed.handlers
 import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.util.Log
 import android.util.TypedValue
@@ -14,6 +15,10 @@ import android.widget.TextView
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
+import org.luckypray.dexkit.DexKitBridge
+import org.luckypray.dexkit.query.FindMethod
+import org.luckypray.dexkit.query.matchers.MethodMatcher
+import java.lang.reflect.Method
 import java.util.Locale
 import java.util.WeakHashMap
 
@@ -44,7 +49,13 @@ class GameCubeSrCustomHook(
     private var enabled: Boolean = false
 
     @Volatile
+    private var cleanedUp: Boolean = false
+
+    @Volatile
     private var persistedLoaded: Boolean = false
+
+    @Volatile
+    private var discoveredSrWriterMethod: Method? = null
 
     private class UiState(
         val targetLabel: TextView,
@@ -55,17 +66,25 @@ class GameCubeSrCustomHook(
 
     private val states = WeakHashMap<View, UiState>()
 
-    fun install(classLoader: ClassLoader) {
+    fun install(classLoader: ClassLoader, appInfo: ApplicationInfo? = null) {
         reloadConfig()
         hookSuperResolutionView(classLoader)
-        hookSrWriter(classLoader)
+        hookSrWriter(classLoader, appInfo)
         module.log(Log.INFO, TAG, "GameCube SR custom installed (enabled=$enabled)")
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key != null && key != enabledKey) return
         reloadConfig()
         module.log(Log.INFO, TAG, "GameCube SR custom enabled=$enabled")
+    }
+
+    fun cleanupForHotReload() {
+        cleanedUp = true
+        enabled = false
+        discoveredSrWriterMethod = null
+        synchronized(states) { states.clear() }
     }
 
     private fun reloadConfig() {
@@ -169,7 +188,7 @@ class GameCubeSrCustomHook(
      * corrects any later stock write that would otherwise overwrite our
      * custom pair after the SR state settles.
      */
-    private fun hookSrWriter(classLoader: ClassLoader) {
+    private fun hookSrWriter(classLoader: ClassLoader, appInfo: ApplicationInfo?) {
         val candidates = listOf(
             "a7.t",                         // OS5
             "com.vivo.common.utils.l0",     // OS6
@@ -181,60 +200,106 @@ class GameCubeSrCustomHook(
                 val cls = Class.forName(className, false, classLoader)
                 var hooked = 0
                 for (m in cls.declaredMethods) {
-                    if (m.name != "a") continue
-                    val p = m.parameterTypes
-                    if (p.size != 6) continue
-                    if (p[0] != Context::class.java) continue
-                    if (p[1] != java.lang.Boolean.TYPE) continue
-                    if (p[2] != Integer.TYPE || p[3] != Integer.TYPE ||
-                        p[4] != Integer.TYPE || p[5] != Integer.TYPE
-                    ) continue
-                    module.hook(m)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                        .intercept { chain ->
-                            val ctx = chain.getArg(0) as? Context
-                            val on = chain.getArg(1) as? Boolean == true
-                            if (ctx != null && on) {
-                                loadPersisted(ctx)
-                                if (SrCustomState.enabled) {
-                                    val pid = (chain.getArg(2) as? Number)?.toInt() ?: -1
-                                    val gameIndex = (chain.getArg(5) as? Number)?.toInt() ?: -1
-                                    val target = SrCustomState.target.coerceIn(60, 144)
-                                    val depress = depressFor(SrCustomState.source, target)
-                                    if (pid > 0 && gameIndex >= 0) {
-                                        val value = "1:$gameIndex:$pid:$depress:$target"
-                                        val wrote = runCatching {
-                                            android.provider.Settings.System.putString(
-                                                ctx.contentResolver,
-                                                "gamecube_frame_interpolation_for_sr",
-                                                value,
-                                            )
-                                            true
-                                        }.getOrDefault(false)
-                                        if (wrote) {
-                                            module.log(
-                                                Log.INFO, TAG,
-                                                "SR writer override ($className): pid=$pid gameIndex=$gameIndex depress=$depress target=$target",
-                                            )
-                                            return@intercept null
-                                        }
-                                    }
-                                }
-                            }
-                            chain.proceed()
-                        }
-                    hooked++
+                    if (!isSrWriterSignature(m)) continue
+                    if (hookSrWriterMethod(m, className)) hooked++
                 }
                 if (hooked > 0) {
                     module.log(Log.INFO, TAG, "Hooked SR interp writer $className ($hooked methods)")
                     hookedAny = true
                 }
+            }
+        }
+        // DexKit fallback for newer GameCube builds where the obfuscated class name shifted
+        if (!hookedAny && appInfo != null && !appInfo.sourceDir.isNullOrEmpty()) {
+            runCatching {
+                System.loadLibrary("dexkit")
+                DexKitBridge.create(appInfo.sourceDir).use { bridge ->
+                    val found = bridge.findMethod(
+                        FindMethod.create().matcher(
+                            MethodMatcher.create()
+                                .usingStrings("gamecube_frame_interpolation_for_sr")
+                                .paramTypes(
+                                    Context::class.java,
+                                    java.lang.Boolean.TYPE,
+                                    Integer.TYPE,
+                                    Integer.TYPE,
+                                    Integer.TYPE,
+                                    Integer.TYPE,
+                                ),
+                        ),
+                    )
+                    for (md in found) {
+                        runCatching {
+                            val m = md.getMethodInstance(classLoader)
+                            if (hookSrWriterMethod(m, "dexkit:${m.declaringClass.name}#${m.name}")) {
+                                module.log(
+                                    Log.INFO,
+                                    TAG,
+                                    "Hooked SR interp writer ${m.declaringClass.name}#${m.name} (dexkit)",
+                                )
+                                hookedAny = true
+                            }
+                        }
+                    }
+                }
             }.onFailure { err ->
-                module.log(Log.INFO, TAG, "SR writer class $className not present: ${err.message}")
+                module.log(Log.INFO, TAG, "DexKit SR writer scan skipped: ${err.message}")
             }
         }
         if (!hookedAny) module.log(Log.WARN, TAG, "SR interp writer hook not installed")
     }
+
+    private fun isSrWriterSignature(m: Method): Boolean {
+        val p = m.parameterTypes
+        return p.size == 6 &&
+            p[0] == Context::class.java &&
+            p[1] == java.lang.Boolean.TYPE &&
+            p[2] == Integer.TYPE &&
+            p[3] == Integer.TYPE &&
+            p[4] == Integer.TYPE &&
+            p[5] == Integer.TYPE
+    }
+
+    private fun hookSrWriterMethod(m: Method, label: String): Boolean = runCatching {
+        m.isAccessible = true
+        if (discoveredSrWriterMethod == null) discoveredSrWriterMethod = m
+        module.hook(m)
+            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+            .intercept { chain ->
+                val ctx = chain.getArg(0) as? Context
+                val on = chain.getArg(1) as? Boolean == true
+                if (ctx != null && on) {
+                    loadPersisted(ctx)
+                    if (SrCustomState.enabled) {
+                        val pid = (chain.getArg(2) as? Number)?.toInt() ?: -1
+                        val gameIndex = (chain.getArg(5) as? Number)?.toInt() ?: -1
+                        val target = SrCustomState.target.coerceIn(60, 144)
+                        val depress = depressFor(SrCustomState.source, target)
+                        if (pid > 0 && gameIndex >= 0) {
+                            val value = "1:$gameIndex:$pid:$depress:$target"
+                            val wrote = runCatching {
+                                android.provider.Settings.System.putString(
+                                    ctx.contentResolver,
+                                    "gamecube_frame_interpolation_for_sr",
+                                    value,
+                                )
+                                true
+                            }.getOrDefault(false)
+                            if (wrote) {
+                                module.log(
+                                    Log.INFO,
+                                    TAG,
+                                    "SR writer override ($label): pid=$pid gameIndex=$gameIndex depress=$depress target=$target",
+                                )
+                                return@intercept null
+                            }
+                        }
+                    }
+                }
+                chain.proceed()
+            }
+        true
+    }.getOrDefault(false)
 
     private fun findOnClickMethod(cls: Class<*>): java.lang.reflect.Method? {
         var cur: Class<*>? = cls
@@ -826,6 +891,10 @@ class GameCubeSrCustomHook(
         target: Int,
         gameIndexF: Int,
     ): Boolean = runCatching {
+        discoveredSrWriterMethod?.let { m ->
+            m.invoke(null, ctx, true, pid, depress, target, gameIndexF)
+            return true
+        }
         val cl = ctx.classLoader
         val candidates = listOf(
             "a7.t",                     // OS5
@@ -834,15 +903,7 @@ class GameCubeSrCustomHook(
         )
         for (cn in candidates) {
             val tCls = runCatching { Class.forName(cn, false, cl) }.getOrNull() ?: continue
-            val m = tCls.methods.firstOrNull {
-                it.name == "a" && it.parameterCount == 6 &&
-                    it.parameterTypes[0] == Context::class.java &&
-                    it.parameterTypes[1] == java.lang.Boolean.TYPE &&
-                    it.parameterTypes[2] == Integer.TYPE &&
-                    it.parameterTypes[3] == Integer.TYPE &&
-                    it.parameterTypes[4] == Integer.TYPE &&
-                    it.parameterTypes[5] == Integer.TYPE
-            } ?: continue
+            val m = tCls.methods.firstOrNull { isSrWriterSignature(it) } ?: continue
             m.invoke(null, ctx, true, pid, depress, target, gameIndexF)
             return true
         }

@@ -59,6 +59,14 @@ enum class DynamicVideoEngine(val key: String) {
     }
 }
 
+enum class HeroMascotStyle(val key: String) {
+    ELLEN_CHIBI("ellen_chibi");
+
+    companion object {
+        fun fromKey(key: String?): HeroMascotStyle = ELLEN_CHIBI
+    }
+}
+
 data class HomeCardSticker(
     val id: String,
     val fileName: String,
@@ -94,6 +102,16 @@ enum class AppLanguage(val key: String) {
     }
 }
 
+enum class UpdateChannel(val key: String) {
+    STABLE("stable"),
+    NIGHTLY("nightly");
+
+    companion object {
+        fun fromKey(key: String?): UpdateChannel =
+            entries.firstOrNull { it.key == key } ?: STABLE
+    }
+}
+
 data class AppUiSettings(
     val uiStyle: AppUiStyle = AppUiStyle.MIUIX,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -101,6 +119,8 @@ data class AppUiSettings(
     val language: AppLanguage = AppLanguage.SYSTEM,
     val uiScalePercent: Int = 100,
     val autoCheckUpdate: Boolean = true,
+    val updateChannel: UpdateChannel = UpdateChannel.STABLE,
+    val useGhProxy: Boolean = false,
     // Theme Studio — Colors & Palette
     val keyColorHex: String = "",
     val customTextColorHex: String = "",
@@ -131,6 +151,10 @@ data class AppUiSettings(
     val customHomeTitle: String = "",
     val hideHomeSubtitle: Boolean = false,
     val hideHomeDecor: Boolean = false,
+    val showHeroMascot: Boolean = true,
+    val heroMascotStyle: HeroMascotStyle = HeroMascotStyle.ELLEN_CHIBI,
+    val heroMascotSizePct: Int = 100,
+    val heroMascotFlingSensitivityPct: Int = 100,
     val homeStickers: List<HomeCardSticker> = emptyList(),
     // Theme Studio — Navigation & Layout
     val floatingBottomBar: Boolean = false,

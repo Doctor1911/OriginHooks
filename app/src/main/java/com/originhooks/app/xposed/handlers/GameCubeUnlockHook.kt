@@ -35,24 +35,41 @@ class GameCubeUnlockHook(
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_GAMECUBE_UNLOCK)
 
+    @Volatile private var cleanedUp: Boolean = false
     @Volatile private var enabled: Boolean = false
+    @Volatile private var monsterPlusEnabled: Boolean = true
     @Volatile private var fiCustomEnabled: Boolean = false
     @Volatile private var fiCustomSource: Int = 60
     @Volatile private var fiCustomTarget: Int = 120
 
     private val syntheticFiProfiles = ConcurrentHashMap<String, Any>()
 
-    fun install(classLoader: ClassLoader, appInfo: ApplicationInfo? = null) {
+    fun install(
+        classLoader: ClassLoader,
+        appInfo: ApplicationInfo? = null,
+        sharedDexKit: DexKitBridge? = null,
+    ) {
+        cleanedUp = false
         reloadConfig()
-        hookGateClasses(classLoader)
+        hookGateClasses(classLoader, appInfo, sharedDexKit)
         hookSuperResolutionTipFlag(classLoader)
-        hookFrameInterProfile(classLoader, appInfo)
+        hookFrameInterProfile(classLoader, appInfo, sharedDexKit)
         module.log(Log.INFO, TAG, "GameCube unlock installed (enabled=$enabled)")
     }
 
+    fun cleanupForHotReload() {
+        cleanedUp = true
+        enabled = false
+        monsterPlusEnabled = false
+        fiCustomEnabled = false
+        syntheticFiProfiles.clear()
+    }
+
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key != null &&
             key != enabledKey &&
+            key != HookPreferences.KEY_GAMECUBE_UNLOCK_MONSTER_PLUS &&
             key != HookPreferences.KEY_FI_CUSTOM_ENABLED &&
             key != HookPreferences.KEY_FI_CUSTOM_SOURCE &&
             key != HookPreferences.KEY_FI_CUSTOM_TARGET
@@ -66,6 +83,9 @@ class GameCubeUnlockHook(
     private fun reloadConfig() {
         val prefs = prefsProvider()
         enabled = runCatching { prefs?.getBoolean(enabledKey, false) == true }.getOrDefault(false)
+        monsterPlusEnabled = runCatching {
+            prefs?.getBoolean(HookPreferences.KEY_GAMECUBE_UNLOCK_MONSTER_PLUS, true) ?: true
+        }.getOrDefault(true)
         fiCustomEnabled = runCatching {
             prefs?.getBoolean(HookPreferences.KEY_FI_CUSTOM_ENABLED, false) == true
         }.getOrDefault(false)
@@ -77,11 +97,31 @@ class GameCubeUnlockHook(
         }.getOrDefault(120).coerceIn(60, 144)
     }
 
-    private fun hookGateClasses(classLoader: ClassLoader) {
+    private fun hookGateClasses(
+        classLoader: ClassLoader,
+        appInfo: ApplicationInfo?,
+        sharedDexKit: DexKitBridge?,
+    ) {
+        val hookedMethods = HashSet<String>()
+
+        fun hookGateMethod(method: java.lang.reflect.Method): Boolean {
+            val sig = "${method.declaringClass.name}#${method.name}(${method.parameterTypes.joinToString(",") { it.name }})"
+            if (!hookedMethods.add(sig)) return false
+            method.isAccessible = true
+            module.hook(method)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    if (!cleanedUp && enabled) return@intercept true
+                    chain.proceed()
+                }
+            return true
+        }
+
+        // 1. Fast path: known OS 5 / OS 6 / OS 7 gate utility classes
         val candidates = listOf(
             "com.vivo.gameassistant.utils.z0", // OS 5
             "com.vivo.gameassistant.utils.e0", // OS 6
-            "com.vivo.gameassistant.utils.i0", // OS 7
+            "com.vivo.gameassistant.utils.i0", // OS 7 (v15.0.08+)
         )
         var hookedAny = false
         for (className in candidates) {
@@ -90,14 +130,7 @@ class GameCubeUnlockHook(
                 var hooked = 0
                 for (method in cls.declaredMethods) {
                     if (!isGateMethod(method)) continue
-                    method.isAccessible = true
-                    module.hook(method)
-                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                        .intercept { chain ->
-                            if (enabled) return@intercept true
-                            chain.proceed()
-                        }
-                    hooked++
+                    if (hookGateMethod(method)) hooked++
                 }
                 if (hooked > 0) {
                     module.log(Log.INFO, TAG, "Hooked gate class $className ($hooked methods)")
@@ -105,8 +138,100 @@ class GameCubeUnlockHook(
                 }
             }
         }
+
+        // 2. DexKit fallback: version-proof discovery for OS 5/6/7 builds where ProGuard
+        //    renames z0 / e0 / i0 (e.g. GameCube v15.0.02.00_de on OriginOS 7).
         if (!hookedAny) {
-            module.log(Log.WARN, TAG, "No GameCube gate class hooked (OS5 z0 / OS6 e0 / OS7 i0 not found)")
+            fun scanGateWithBridge(bridge: DexKitBridge) {
+                val cfType = "com.vivo.common.supportlist.pojo.ConfiguredFunction"
+                val cfDescriptors = ArrayList<String>()
+                val discoveredClasses = LinkedHashSet<String>()
+
+                fun scanPackage(pkgFilter: String?) {
+                    val queries = listOf(
+                        MethodMatcher.create()
+                            .modifiers(Modifier.STATIC)
+                            .returnType(java.lang.Boolean.TYPE)
+                            .paramTypes(cfType),
+                        MethodMatcher.create()
+                            .modifiers(Modifier.STATIC)
+                            .returnType(java.lang.Boolean.TYPE)
+                            .paramTypes(cfType, String::class.java.name),
+                    )
+                    for (matcher in queries) {
+                        val finder = FindMethod.create().matcher(matcher)
+                        if (pkgFilter != null) finder.searchPackages(pkgFilter)
+                        val found = bridge.findMethod(finder)
+                        for (md in found) {
+                            runCatching {
+                                val m = md.getMethodInstance(classLoader)
+                                if (hookGateMethod(m)) {
+                                    discoveredClasses.add(m.declaringClass.name)
+                                    if (m.parameterCount == 2) {
+                                        cfDescriptors.add(md.descriptor)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                scanPackage("com.vivo.gameassistant.utils")
+                if (discoveredClasses.isEmpty()) {
+                    scanPackage(null)
+                }
+
+                // Also discover the static boolean(Context, String) SR-support helper on the
+                // same gate class (e1 on OS5 / a1,Y0 on OS6 / k1 on OS7) which invokes the
+                // (ConfiguredFunction, String) gate method.
+                for (clsName in discoveredClasses) {
+                    for (cfDesc in cfDescriptors) {
+                        runCatching {
+                            val srHelpers = bridge.findMethod(
+                                FindMethod.create().matcher(
+                                    MethodMatcher.create()
+                                        .declaredClass(clsName)
+                                        .modifiers(Modifier.STATIC)
+                                        .returnType(java.lang.Boolean.TYPE)
+                                        .paramTypes(Context::class.java, String::class.java)
+                                        .addInvoke(cfDesc),
+                                ),
+                            )
+                            for (md in srHelpers) {
+                                runCatching {
+                                    hookGateMethod(md.getMethodInstance(classLoader))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (hookedMethods.isNotEmpty()) {
+                    hookedAny = true
+                    module.log(
+                        Log.INFO,
+                        TAG,
+                        "Hooked gate classes via DexKit ${discoveredClasses.joinToString(",")} (${hookedMethods.size} methods)",
+                    )
+                }
+            }
+
+            if (sharedDexKit != null) {
+                runCatching { scanGateWithBridge(sharedDexKit) }.onFailure { err ->
+                    module.log(Log.INFO, TAG, "DexKit gate scan skipped: ${err.message}")
+                }
+            } else if (appInfo != null && !appInfo.sourceDir.isNullOrEmpty()) {
+                runCatching {
+                    System.loadLibrary("dexkit")
+                    DexKitBridge.create(appInfo.sourceDir).use { bridge -> scanGateWithBridge(bridge) }
+                }.onFailure { err ->
+                    module.log(Log.INFO, TAG, "DexKit gate scan skipped: ${err.message}")
+                }
+            }
+        }
+
+        if (!hookedAny) {
+            module.log(Log.WARN, TAG, "No GameCube gate class hooked (OS5 z0 / OS6 e0 / OS7 i0 + DexKit not found)")
         }
     }
 
@@ -162,8 +287,13 @@ class GameCubeUnlockHook(
                     module.hook(method)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
-                            if (enabled && chain.getArg(1) == PREF_SR_FILE && chain.getArg(2) == PREF_SR_TIP_ACK) {
-                                return@intercept PREF_SR_TIP_ACK_VALUE
+                            if (!cleanedUp && enabled && chain.getArg(1) == PREF_SR_FILE) {
+                                val prefKey = chain.getArg(2)
+                                if (prefKey == PREF_SR_TIP_ACK ||
+                                    (monsterPlusEnabled && prefKey == PREF_PLUS_MODE_TIP_ACK)
+                                ) {
+                                    return@intercept PREF_SR_TIP_ACK_VALUE
+                                }
                             }
                             chain.proceed()
                         }
@@ -180,7 +310,11 @@ class GameCubeUnlockHook(
         }
     }
 
-    private fun hookFrameInterProfile(classLoader: ClassLoader, appInfo: ApplicationInfo?) {
+    private fun hookFrameInterProfile(
+        classLoader: ClassLoader,
+        appInfo: ApplicationInfo?,
+        sharedDexKit: DexKitBridge? = null,
+    ) {
         val hookedMethods = HashSet<String>()
 
         fun hookProfileMethod(method: java.lang.reflect.Method, label: String): Boolean {
@@ -193,7 +327,7 @@ class GameCubeUnlockHook(
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
                     val res = chain.proceed()
-                    if (!enabled || res != null) return@intercept res
+                    if (cleanedUp || !enabled || res != null) return@intercept res
                     val pkgArg = chain.getArg(0) as? String
                     val pkg = pkgArg?.takeIf { it.isNotEmpty() } ?: currentGamePackage(classLoader) ?: return@intercept res
                     val custEnabled = FiCustomState.enabled
@@ -235,32 +369,39 @@ class GameCubeUnlockHook(
         }
 
         // 2. DexKit fallback: discover ANY `(String) -> frameintersupportlist.entity.*` method dynamically
-        if (hookedCount == 0 && appInfo != null && !appInfo.sourceDir.isNullOrEmpty()) {
-            runCatching {
-                System.loadLibrary("dexkit")
-                DexKitBridge.create(appInfo.sourceDir).use { bridge ->
-                    for (retType in listOf(
-                        "com.vivo.common.frameintersupportlist.entity.a",
-                        "com.vivo.common.frameintersupportlist.entity.b",
-                        "h6.a",
-                    )) {
-                        val found = bridge.findMethod(
-                            FindMethod.create().matcher(
-                                MethodMatcher.create()
-                                    .returnType(retType)
-                                    .paramTypes(String::class.java),
-                            ),
-                        )
-                        for (md in found) {
-                            runCatching {
-                                val m = md.getMethodInstance(classLoader)
-                                if (hookProfileMethod(m, "dexkit")) hookedCount++
-                            }
+        if (hookedCount == 0) {
+            fun scanWithBridge(bridge: DexKitBridge) {
+                for (retType in listOf(
+                    "com.vivo.common.frameintersupportlist.entity.a",
+                    "com.vivo.common.frameintersupportlist.entity.b",
+                    "h6.a",
+                )) {
+                    val found = bridge.findMethod(
+                        FindMethod.create().matcher(
+                            MethodMatcher.create()
+                                .returnType(retType)
+                                .paramTypes(String::class.java),
+                        ),
+                    )
+                    for (md in found) {
+                        runCatching {
+                            val m = md.getMethodInstance(classLoader)
+                            if (hookProfileMethod(m, "dexkit")) hookedCount++
                         }
                     }
                 }
-            }.onFailure { err ->
-                module.log(Log.INFO, TAG, "DexKit FI profile scan skipped: ${err.message}")
+            }
+            if (sharedDexKit != null) {
+                runCatching { scanWithBridge(sharedDexKit) }.onFailure { err ->
+                    module.log(Log.INFO, TAG, "DexKit FI profile scan skipped: ${err.message}")
+                }
+            } else if (appInfo != null && !appInfo.sourceDir.isNullOrEmpty()) {
+                runCatching {
+                    System.loadLibrary("dexkit")
+                    DexKitBridge.create(appInfo.sourceDir).use { bridge -> scanWithBridge(bridge) }
+                }.onFailure { err ->
+                    module.log(Log.INFO, TAG, "DexKit FI profile scan skipped: ${err.message}")
+                }
             }
         }
 
@@ -398,6 +539,7 @@ class GameCubeUnlockHook(
         private const val TAG = "OriginHooks/GameCubeUnlock"
         private const val PREF_SR_FILE = "game_cube_assistantui"
         private const val PREF_SR_TIP_ACK = "sp_super_resolution_tipview_checkbox"
+        private const val PREF_PLUS_MODE_TIP_ACK = "sp_plus_mode_tipview_checkbox"
         private const val PREF_SR_TIP_ACK_VALUE = "true"
     }
 }

@@ -41,11 +41,35 @@ object VivoPrivacyGroups {
         GROUP_LOGSYSTEM to listOf(Target("com.bbk.iqoo.logsystem")),
         GROUP_FEEDBACK to listOf(Target("com.bbk.iqoo.feedback")),
         GROUP_EPM to listOf(Target("com.vivo.epm")),
-        GROUP_ABE to listOf(Target("com.vivo.abe")),
+        // Only disable telemetry, statistics, feedback, sales tracking, and silent-reboot components
+        // inside com.vivo.abe — keep AbeContentProvider (content://com.vivo.abe.highpower.provider)
+        // and ExcessivePower* activities enabled so OriginOS Battery "Background power consumption
+        // management" stays available for all apps!
+        GROUP_ABE to listOf(
+            Target("com.vivo.abe", "com.vivo.core.utils.datareport.ABEDataReportService"),
+            Target("com.vivo.abe", "com.vivo.statistics.TimeBasedScheduler\$TimeBasedJobServiceAbe"),
+            Target("com.vivo.abe", "com.vivo.statistics.TimeBasedScheduler\$TimeBasedJobServiceRms"),
+            Target("com.vivo.abe", "com.vivo.appstatistic.AppStatisticService"),
+            Target("com.vivo.abe", "com.vivo.appstatistic.AppTopUsageService"),
+            Target("com.vivo.abe", "com.vivo.bugfeedback.providers.BugFeedbackProvider"),
+            Target("com.vivo.abe", "com.vivo.modules.sales.SalesFetchService"),
+            Target("com.vivo.abe", "com.vivo.applicationbehaviorengine.service.AbeFileTransService"),
+            Target("com.vivo.abe", "com.vivo.silentreboot.SilentRebootService"),
+            Target("com.vivo.abe", "com.vivo.plutosdk.open.PlutoMainService"),
+        ),
         GROUP_DEVICEREG to listOf(Target("com.vivo.devicereg")),
     )
 
     enum class GroupState { DISABLED, ENABLED, NOT_INSTALLED }
+
+    fun isComponentPresent(pm: PackageManager, pkg: String, cls: String): Boolean {
+        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+        val cn = ComponentName(pkg, cls)
+        return runCatching { pm.getServiceInfo(cn, flags); true }.getOrDefault(false) ||
+            runCatching { pm.getProviderInfo(cn, flags); true }.getOrDefault(false) ||
+            runCatching { pm.getReceiverInfo(cn, flags); true }.getOrDefault(false) ||
+            runCatching { pm.getActivityInfo(cn, flags); true }.getOrDefault(false)
+    }
 
     fun queryGroupState(pm: PackageManager, groupId: String): GroupState {
         val targets = groups[groupId] ?: return GroupState.NOT_INSTALLED
@@ -57,6 +81,7 @@ object VivoPrivacyGroups {
                 true
             }.getOrDefault(false)
             if (!installed) continue
+            if (t.cls != null && !isComponentPresent(pm, t.pkg, t.cls)) continue
             foundAny = true
             val isDisabled = if (t.cls == null) {
                 val st = runCatching { pm.getApplicationEnabledSetting(t.pkg) }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
@@ -64,10 +89,16 @@ object VivoPrivacyGroups {
                     st == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER ||
                     st == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED
             } else {
+                val appState = runCatching { pm.getApplicationEnabledSetting(t.pkg) }
+                    .getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+                val appDisabled = appState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+                    appState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER ||
+                    appState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED
                 val st = runCatching {
                     pm.getComponentEnabledSetting(ComponentName(t.pkg, t.cls))
                 }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
-                st == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+                appDisabled ||
+                    st == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
                     st == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
             }
             if (!isDisabled) allDisabled = false
@@ -109,9 +140,14 @@ class VivoPrivacyControlHook(
         systemClassLoader = classLoader
         reloadConfig()
         installReEnableGuardHooks(classLoader)
+        installVivoPmsBypassHooks(classLoader)
         // Re-enforce persisted disabled groups after system_server finishes booting
         mainHandler.postDelayed({ enforceSavedDisabledGroups() }, 18_000L)
         module.log(Log.INFO, TAG, "Installed VivoPrivacyControlHook with persistent anti-re-enable guard")
+    }
+
+    fun cleanupForHotReload() {
+        mainHandler.removeCallbacksAndMessages(null)
     }
 
     private fun reloadConfig() {
@@ -260,6 +296,37 @@ class VivoPrivacyControlHook(
         module.log(Log.INFO, TAG, "Installed PackageManager re-enable guard ($hooked hooks)")
     }
 
+    /**
+     * Bypasses VivoPmsImpl self-protection (`blockDisableComponent` / `isNotUninstallable`)
+     * strictly while OriginHooks itself is applying user-selected privacy groups (`internalApplying`).
+     * Fixes `SecurityException: Cannot disable ... no permission` on `com.iqoo.secure` and
+     * `com.vivo.safecenter` anti-fraud components on OriginOS 6 & OriginOS 7.
+     */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun installVivoPmsBypassHooks(cl: ClassLoader) {
+        runCatching {
+            val cls = Class.forName("com.android.server.pm.VivoPmsImpl", false, cl)
+            var hooked = 0
+            for (method in cls.declaredMethods) {
+                if (method.name != "blockDisableComponent" && method.name != "isNotUninstallable") continue
+                if (method.returnType != Boolean::class.javaPrimitiveType) continue
+                method.isAccessible = true
+                module.hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (internalApplying.get() == true) {
+                            return@intercept false
+                        }
+                        chain.proceed()
+                    }
+                hooked++
+            }
+            if (hooked > 0) {
+                module.log(Log.INFO, TAG, "Installed VivoPmsImpl disable-guard bypass ($hooked hooks)")
+            }
+        }
+    }
+
     private fun isEnableState(state: Int): Boolean =
         state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ||
             state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -288,14 +355,40 @@ class VivoPrivacyControlHook(
         }
     }
 
+    private fun ensureAbePackageEnabled(pm: PackageManager) {
+        val state = runCatching { pm.getApplicationEnabledSetting("com.vivo.abe") }
+            .getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+        if (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+            state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER ||
+            state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED
+        ) {
+            runCatching {
+                pm.setApplicationEnabledSetting(
+                    "com.vivo.abe",
+                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                    0,
+                )
+                module.log(
+                    Log.INFO,
+                    TAG,
+                    "Migrated com.vivo.abe from whole-package disabled -> enabled (preserving highpower battery provider)",
+                )
+            }
+        }
+    }
+
     private fun enforceSavedDisabledGroups() {
         reloadConfig()
-        if (!featureEnabled || disabledGroups.isEmpty()) return
         val ctx = resolveSystemContext() ?: return
         val pm = ctx.packageManager
         val token = Binder.clearCallingIdentity()
         internalApplying.set(true)
         try {
+            // Migrate legacy whole-package ABE disable so Battery -> Background power consumption UI works
+            if (featureEnabled && VivoPrivacyGroups.GROUP_ABE in disabledGroups) {
+                ensureAbePackageEnabled(pm)
+            }
+            if (!featureEnabled || disabledGroups.isEmpty()) return
             for (gid in disabledGroups) {
                 val targets = VivoPrivacyGroups.groups[gid] ?: continue
                 applyTargets(pm, targets, disable = true)
@@ -334,11 +427,15 @@ class VivoPrivacyControlHook(
         internalApplying.set(true)
         try {
             if (groupId == VivoPrivacyGroups.ACTION_RESTORE_ALL) {
+                ensureAbePackageEnabled(pm)
                 for (targets in VivoPrivacyGroups.groups.values) {
                     applyTargets(pm, targets, disable = false)
                 }
                 module.log(Log.INFO, TAG, "Restored all Vivo privacy/telemetry groups to default")
             } else {
+                if (groupId == VivoPrivacyGroups.GROUP_ABE) {
+                    ensureAbePackageEnabled(pm)
+                }
                 val targets = VivoPrivacyGroups.groups[groupId] ?: return
                 applyTargets(pm, targets, disable)
                 module.log(Log.INFO, TAG, "Applied privacy group=$groupId disable=$disable")
@@ -364,6 +461,7 @@ class VivoPrivacyControlHook(
                     }
                     pm.setApplicationEnabledSetting(t.pkg, newState, 0)
                 } else {
+                    if (!VivoPrivacyGroups.isComponentPresent(pm, t.pkg, t.cls)) continue
                     val newState = if (disable) {
                         PackageManager.COMPONENT_ENABLED_STATE_DISABLED
                     } else {

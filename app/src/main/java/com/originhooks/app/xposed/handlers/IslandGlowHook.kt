@@ -1,6 +1,10 @@
 package com.originhooks.app.xposed.handlers
 
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -16,6 +20,13 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
@@ -31,6 +42,7 @@ import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -69,6 +81,7 @@ class IslandGlowHook(
     @Volatile private var enabled: Boolean = false
     @Volatile private var allAppsEnabled: Boolean = false
     @Volatile private var lyricEnabled: Boolean = false
+    @Volatile private var cleanedUp: Boolean = false
 
     // Edge glow config
     @Volatile private var style: String = HookPreferences.ISLAND_GLOW_STYLE_BREATHING
@@ -104,6 +117,19 @@ class IslandGlowHook(
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
     @Volatile private var lastBroadcastState: Int = -1
     @Volatile private var lastBroadcastBottomPx: Int = -1
+    @Volatile private var lastCollapsedBottomPx: Int = 0
+    @Volatile private var lastObservedState: Int = 0
+    private val geometryReceiverRegistered = AtomicBoolean(false)
+    @Volatile private var receiverAppCtx: Context? = null
+
+    private val geometryRequestReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (cleanedUp || !lyricEnabled) return
+            if (intent?.action != ACTION_ISLAND_GEOMETRY_REQUEST) return
+            val ctx = receiverAppCtx ?: context?.applicationContext ?: return
+            broadcastGeometryNow(ctx, lastObservedState, lastCollapsedBottomPx)
+        }
+    }
 
     // Reflection caches
     private var animatorField: Field? = null
@@ -179,26 +205,113 @@ class IslandGlowHook(
     private var lastInteractiveCheckMs: Long = 0L
     private var cachedInteractive: Boolean = true
 
+    // OriginOS 7-style Gyroscope Edge Light state (registered strictly while Island is visible
+    // and screen is interactive; automatically unregisters on hide/screen-off/Hot Reload).
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val gyroLock = Any()
+    @Volatile private var gyroSensorManager: SensorManager? = null
+    @Volatile private var gyroRegistered: Boolean = false
+    @Volatile private var gyroTargetDeg: Float = -35f
+    @Volatile private var gyroCurrentDeg: Float = -35f
+    @Volatile private var gyroShimmer: Float = 0f
+    private val gyroRotMatrix = FloatArray(9)
+    private var gyroAccelGx: Float = 0f
+    private var gyroAccelGy: Float = 0.55f
+    private var gyroAccelInit: Boolean = false
+
+    private val gyroSensorListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            if (!enabled || style != HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS || IslandLiveBridge.islandState == 0) {
+                unregisterGyroSensor()
+                return
+            }
+            val gx: Float
+            val gy: Float
+            when (event.sensor.type) {
+                Sensor.TYPE_GAME_ROTATION_VECTOR,
+                Sensor.TYPE_ROTATION_VECTOR -> {
+                    SensorManager.getRotationMatrixFromVector(gyroRotMatrix, event.values)
+                    // Row 3 of rotation matrix is the unit gravity vector in device screen coords:
+                    // smooth across all postures (upright, tilted, lying flat) with zero gimbal lock.
+                    gx = gyroRotMatrix[6].coerceIn(-1f, 1f)
+                    gy = gyroRotMatrix[7].coerceIn(-1f, 1f)
+                }
+                Sensor.TYPE_GRAVITY -> {
+                    gx = (event.values[0] / SensorManager.STANDARD_GRAVITY).coerceIn(-1f, 1f)
+                    gy = (event.values[1] / SensorManager.STANDARD_GRAVITY).coerceIn(-1f, 1f)
+                }
+                else -> {
+                    val nx = (event.values[0] / SensorManager.STANDARD_GRAVITY).coerceIn(-1f, 1f)
+                    val ny = (event.values[1] / SensorManager.STANDARD_GRAVITY).coerceIn(-1f, 1f)
+                    if (!gyroAccelInit) {
+                        gyroAccelGx = nx
+                        gyroAccelGy = ny
+                        gyroAccelInit = true
+                    } else {
+                        gyroAccelGx += (nx - gyroAccelGx) * 0.25f
+                        gyroAccelGy += (ny - gyroAccelGy) * 0.25f
+                    }
+                    gx = gyroAccelGx
+                    gy = gyroAccelGy
+                }
+            }
+
+            val sensitivity = 0.75f + speed * 0.18f
+            val nextTarget = normalizeDeg(-35f + gx * 260f * sensitivity + (gy - 0.50f) * 200f * sensitivity)
+            val prevTarget = gyroTargetDeg
+            val targetDelta = abs(shortestAngleDelta(prevTarget, nextTarget))
+            gyroTargetDeg = nextTarget
+            if (targetDelta >= 0.35f) {
+                val boost = (targetDelta / 14f).coerceIn(0f, 0.45f)
+                if (boost > gyroShimmer) gyroShimmer = boost
+            }
+
+            val drawGap = abs(shortestAngleDelta(gyroCurrentDeg, nextTarget))
+            if (drawGap >= 0.30f && !animScheduled) {
+                scheduleNextFrame()
+            }
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
+
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             animScheduled = false
-            if (!enabled || !needsContinuousAnimation()) return
-            if (IslandLiveBridge.islandState == 0) return
+            if (!enabled) {
+                unregisterGyroSensor()
+                return
+            }
+            if (IslandLiveBridge.islandState == 0) {
+                unregisterGyroSensor()
+                return
+            }
             val now = SystemClock.uptimeMillis()
             if (now - lastInvalidateMs < 32L) { // Cap at ~30fps
                 scheduleNextFrame()
                 return
             }
             lastInvalidateMs = now
+
+            if (style == HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS) {
+                stepGyroSmoothing()
+            }
+
             val views = synchronized(trackedContainers) { trackedContainers.toList() }
             var anyActive = false
+            var anyInteractive = false
             for (v in views) {
                 if (v.isAttachedToWindow && v.visibility == View.VISIBLE && isInteractiveCached(v, now)) {
                     v.invalidate()
                     anyActive = true
+                    anyInteractive = true
                 }
             }
-            if (anyActive) {
+            if (!anyInteractive) {
+                unregisterGyroSensor()
+                return
+            }
+            if (anyActive && needsContinuousAnimation()) {
                 scheduleNextFrame()
             }
         }
@@ -211,9 +324,24 @@ class IslandGlowHook(
     }
 
     fun cleanupForHotReload() {
+        cleanedUp = true
         enabled = false
+        lyricEnabled = false
         animScheduled = false
+        mainHandler.removeCallbacksAndMessages(null)
+        unregisterGyroSensor()
+        gyroSensorManager = null
+        gyroAccelInit = false
+        gyroShimmer = 0f
         runCatching { Choreographer.getInstance().removeFrameCallback(frameCallback) }
+        if (geometryReceiverRegistered.compareAndSet(true, false)) {
+            runCatching { receiverAppCtx?.unregisterReceiver(geometryRequestReceiver) }
+        }
+        receiverAppCtx = null
+        lastBroadcastState = -1
+        lastBroadcastBottomPx = -1
+        lastCollapsedBottomPx = 0
+        lastObservedState = 0
         synchronized(trackedContainers) { trackedContainers.clear() }
         cachedBgBitmap?.let { if (!it.isRecycled) runCatching { it.recycle() } }
         cachedBgBitmap = null
@@ -224,10 +352,12 @@ class IslandGlowHook(
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key != null &&
             key != enabledKey &&
             key != islandAllAppsKey &&
             key != lyricEnabledKey &&
+            key != HookPreferences.KEY_LYRIC_STRIP_SHOW_STRIP &&
             key != HookPreferences.KEY_ISLAND_GLOW_STYLE &&
             key != HookPreferences.KEY_ISLAND_GLOW_COLOR_MODE &&
             key != HookPreferences.KEY_ISLAND_GLOW_COLOR_HEX &&
@@ -252,6 +382,18 @@ class IslandGlowHook(
             return
         }
         reloadConfig()
+        if (key == null || key == lyricEnabledKey || key == HookPreferences.KEY_LYRIC_STRIP_SHOW_STRIP) {
+            lastBroadcastState = -1
+            lastBroadcastBottomPx = -1
+            if (lyricEnabled) {
+                receiverAppCtx?.let { ctx ->
+                    broadcastGeometryNow(ctx, lastObservedState, lastCollapsedBottomPx)
+                }
+            }
+        }
+        if (!enabled || style != HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS) {
+            unregisterGyroSensor()
+        }
         cachedSweepColors = null
         val views = synchronized(trackedContainers) { trackedContainers.toList() }
         for (v in views) {
@@ -263,7 +405,11 @@ class IslandGlowHook(
         val prefs = runCatching { prefsProvider() }.getOrNull() ?: return
         enabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
         allAppsEnabled = runCatching { prefs.getBoolean(islandAllAppsKey, false) }.getOrDefault(false)
-        lyricEnabled = runCatching { prefs.getBoolean(lyricEnabledKey, false) }.getOrDefault(false)
+        val lyricMaster = runCatching { prefs.getBoolean(lyricEnabledKey, false) }.getOrDefault(false)
+        val lyricShowStrip = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_LYRIC_STRIP_SHOW_STRIP, true)
+        }.getOrDefault(true)
+        lyricEnabled = lyricMaster && lyricShowStrip
 
         style = runCatching {
             prefs.getString(HookPreferences.KEY_ISLAND_GLOW_STYLE, HookPreferences.ISLAND_GLOW_STYLE_BREATHING)
@@ -323,11 +469,75 @@ class IslandGlowHook(
     }
 
     private fun needsContinuousAnimation(): Boolean {
-        val edgeAnimated = style != HookPreferences.ISLAND_GLOW_STYLE_OFF &&
-            style != HookPreferences.ISLAND_GLOW_STYLE_STATIC
+        val edgeAnimated = when (style) {
+            HookPreferences.ISLAND_GLOW_STYLE_OFF,
+            HookPreferences.ISLAND_GLOW_STYLE_STATIC -> false
+            HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS ->
+                abs(shortestAngleDelta(gyroCurrentDeg, gyroTargetDeg)) >= 0.25f || gyroShimmer >= 0.01f
+            else -> true
+        }
         val spotAnimated = spotStyle > 0 && (!spotOnlyMusic || IslandLiveBridge.isMusicActiveRecently())
         return edgeAnimated || spotAnimated
     }
+
+    private fun ensureGyroSensorRegistered(ctx: Context) {
+        if (!enabled || style != HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS) return
+        if (gyroRegistered) return
+        synchronized(gyroLock) {
+            if (gyroRegistered) return
+            val appCtx = ctx.applicationContext ?: ctx
+            val sm = gyroSensorManager ?: (appCtx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager)
+                ?: (ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager)
+                ?: return
+            gyroSensorManager = sm
+            val sensor = sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+                ?: sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+                ?: sm.getDefaultSensor(Sensor.TYPE_GRAVITY)
+                ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                ?: run {
+                    module.log(Log.WARN, TAG, "No gyro/gravity/accel sensor available for Gyro Glass")
+                    return
+                }
+            val ok = runCatching {
+                sm.registerListener(gyroSensorListener, sensor, SensorManager.SENSOR_DELAY_UI, mainHandler)
+            }.getOrDefault(false)
+            if (ok) {
+                gyroRegistered = true
+                module.log(Log.INFO, TAG, "Registered Gyro Glass sensor: ${sensor.name} (type=${sensor.type})")
+            } else {
+                module.log(Log.WARN, TAG, "Failed to register Gyro Glass sensor: ${sensor.name}")
+            }
+        }
+    }
+
+    private fun unregisterGyroSensor() {
+        if (!gyroRegistered) return
+        synchronized(gyroLock) {
+            if (!gyroRegistered) return
+            gyroRegistered = false
+            runCatching { gyroSensorManager?.unregisterListener(gyroSensorListener) }
+        }
+    }
+
+    private fun stepGyroSmoothing() {
+        val alpha = (0.14f + speed * 0.018f).coerceIn(0.14f, 0.34f)
+        val delta = shortestAngleDelta(gyroCurrentDeg, gyroTargetDeg)
+        gyroCurrentDeg = if (abs(delta) < 0.20f) {
+            gyroTargetDeg
+        } else {
+            normalizeDeg(gyroCurrentDeg + delta * alpha)
+        }
+        gyroShimmer = (gyroShimmer * 0.86f).let { if (it < 0.008f) 0f else it }
+    }
+
+    private fun normalizeDeg(deg: Float): Float {
+        var d = deg % 360f
+        if (d < 0f) d += 360f
+        return d
+    }
+
+    private fun shortestAngleDelta(fromDeg: Float, toDeg: Float): Float =
+        ((toDeg - fromDeg + 540f) % 360f) - 180f
 
     private fun tryHookIn(cl: ClassLoader) {
         val containerCls = runCatching { Class.forName(CLASS_CAPSULE_CONTAINER, false, cl) }.getOrNull()
@@ -435,6 +645,10 @@ class IslandGlowHook(
                     val inst = activeInstance ?: return@intercept chain.proceed()
                     val view = chain.thisObject as? View
                     val canvas = chain.getArg(0) as? Canvas
+                    if (view != null) {
+                        synchronized(inst.trackedContainers) { inst.trackedContainers.add(view) }
+                        inst.ensureGeometryReceiver(view.context.applicationContext)
+                    }
                     if (view == null || canvas == null || (!inst.enabled && !inst.lyricEnabled)) {
                         return@intercept chain.proceed()
                     }
@@ -648,13 +862,24 @@ class IslandGlowHook(
         } else {
             readMainBounds(view, drawRect)
         }
+        ensureGeometryReceiver(view.context.applicationContext)
+        lastObservedState = state
         val topPad = readParentWindowTopPadding(view)
-        val bottomPx = if (boundsOk) (drawRect.bottom + topPad).toInt() else 0
-        IslandLiveBridge.updateIslandGeometry(state = state, bottomPx = bottomPx)
-        maybeBroadcastGeometry(view, state, bottomPx)
+        // Only record collapsed pill bottom so expanded cards (state == 4) or expand/collapse
+        // transition frames never poison the Karaoke Lyric Strip vertical anchor.
+        val collapsedBottomPx = if (state in 1..3 && boundsOk && drawRect.height() in 20f..180f) {
+            (drawRect.bottom + topPad).toInt().also { if (it > 0) lastCollapsedBottomPx = it }
+        } else {
+            lastCollapsedBottomPx
+        }
+        IslandLiveBridge.updateIslandGeometry(state = state, bottomPx = collapsedBottomPx)
+        maybeBroadcastGeometry(view, state, collapsedBottomPx)
 
         val meaningful = enabled && !isNativeCharging && state != 0 && boundsOk && isMeaningfulPill(view, drawRect)
         if (!meaningful) {
+            if (state == 0 || !enabled || style != HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS) {
+                unregisterGyroSensor()
+            }
             return res
         }
 
@@ -662,6 +887,11 @@ class IslandGlowHook(
         val radius = resolveCornerRadius(view, drawRect, state)
         val exactPath = resolveCapsulePath(postPath, drawRect, radius)
         val drawEdge = style != HookPreferences.ISLAND_GLOW_STYLE_OFF && (!isExpanded || glowExpanded)
+        if (drawEdge && style == HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS && isInteractiveCached(view, SystemClock.uptimeMillis())) {
+            ensureGyroSensorRegistered(view.context)
+        } else if (style != HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS) {
+            unregisterGyroSensor()
+        }
         val drawSpot = spotStyle > 0 &&
             (!isExpanded || spotExpanded) &&
             (!spotOnlyMusic || IslandLiveBridge.isMusicActiveRecently())
@@ -950,13 +1180,15 @@ class IslandGlowHook(
     private fun drawOuterGlow(view: View, canvas: Canvas, path: Path, rect: RectF, radius: Float) {
         val dp = view.resources.displayMetrics.density
         val pulse = computePulseFactor()
-        val baseAlpha = (intensityPct / 100f) * pulse
+        val isGyroGlass = style == HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS
+        val baseAlpha = (intensityPct / 100f) * pulse * if (isGyroGlass) (0.72f + gyroShimmer) else 1f
         val strokeBase = widthDp * dp
         configureEdgePaint(auraPaint, rect)
 
         // Draw multi-pass soft outer glow following the exact native capsule path
+        val spread = if (isGyroGlass) 2.1f * dp else 3.2f * dp
         for (i in 3 downTo 1) {
-            auraPaint.strokeWidth = strokeBase + i * 3.2f * dp
+            auraPaint.strokeWidth = strokeBase + i * spread
             auraPaint.alpha = (baseAlpha * (0.28f / i) * 255f).toInt().coerceIn(0, 255)
             canvas.drawPath(path, auraPaint)
         }
@@ -965,10 +1197,12 @@ class IslandGlowHook(
     private fun drawInnerRim(view: View, canvas: Canvas, path: Path, rect: RectF, radius: Float) {
         val dp = view.resources.displayMetrics.density
         val pulse = computePulseFactor()
+        val isGyroGlass = style == HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS
         val strokeW = (widthDp * 0.95f * dp).coerceAtLeast(1.2f * dp)
         configureEdgePaint(rimPaint, rect)
         rimPaint.strokeWidth = strokeW
-        rimPaint.alpha = ((intensityPct / 100f) * (0.72f + 0.28f * pulse) * 255f).toInt().coerceIn(0, 255)
+        val shimmerBoost = if (isGyroGlass) (0.85f + gyroShimmer).coerceAtMost(1.15f) else (0.72f + 0.28f * pulse)
+        rimPaint.alpha = ((intensityPct / 100f) * shimmerBoost * 255f).toInt().coerceIn(0, 255)
         canvas.drawPath(path, rimPaint)
     }
 
@@ -1047,6 +1281,7 @@ class IslandGlowHook(
             HookPreferences.ISLAND_GLOW_STYLE_AURORA -> AURORA_COLORS
             HookPreferences.ISLAND_GLOW_STYLE_DUAL_COMETS -> DUAL_COMETS_COLORS
             HookPreferences.ISLAND_GLOW_STYLE_PRISM_CRYSTAL -> PRISM_CRYSTAL_COLORS
+            HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS -> buildGyroGlassColors(nowMs)
             HookPreferences.ISLAND_GLOW_STYLE_MUSIC_BEAT -> {
                 val c = IslandLiveBridge.animatedPrimaryColor(nowMs)
                 val r = Color.red(c)
@@ -1096,6 +1331,7 @@ class IslandGlowHook(
                 cachedSweepCy = cy
             }
             val deg = when (style) {
+                HookPreferences.ISLAND_GLOW_STYLE_GYRO_GLASS -> gyroCurrentDeg
                 HookPreferences.ISLAND_GLOW_STYLE_COMET,
                 HookPreferences.ISLAND_GLOW_STYLE_MUSIC_BEAT -> (nowSec * rate * 240f) % 360f
                 HookPreferences.ISLAND_GLOW_STYLE_DUAL_COMETS -> (nowSec * rate * 260f) % 360f
@@ -1665,12 +1901,34 @@ class IslandGlowHook(
         return null
     }
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private fun ensureGeometryReceiver(appCtx: Context?) {
+        if (cleanedUp || appCtx == null) return
+        if (!geometryReceiverRegistered.compareAndSet(false, true)) return
+        receiverAppCtx = appCtx
+        val filter = IntentFilter(ACTION_ISLAND_GEOMETRY_REQUEST)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                appCtx.registerReceiver(geometryRequestReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                appCtx.registerReceiver(geometryRequestReceiver, filter)
+            }
+        }.onFailure {
+            receiverAppCtx = null
+            geometryReceiverRegistered.set(false)
+        }
+    }
+
     private fun maybeBroadcastGeometry(view: View, state: Int, bottomPx: Int) {
         if (!lyricEnabled) return
         val bottomChanged = bottomPx > 0 && abs(bottomPx - lastBroadcastBottomPx) > 6
         if (state == lastBroadcastState && !bottomChanged) return
         lastBroadcastState = state
         if (bottomPx > 0) lastBroadcastBottomPx = bottomPx
+        broadcastGeometryNow(view.context.applicationContext, state, bottomPx)
+    }
+
+    private fun broadcastGeometryNow(appCtx: Context, state: Int, bottomPx: Int) {
         runCatching {
             val intent = Intent(ACTION_ISLAND_GEOMETRY_SYNC).apply {
                 setPackage(FeatureRegistry.PKG_SYSTEMUI)
@@ -1680,7 +1938,7 @@ class IslandGlowHook(
                     putExtra(EXTRA_ISLAND_COLOR, IslandLiveBridge.primaryColor)
                 }
             }
-            view.context.applicationContext.sendBroadcast(intent)
+            appCtx.sendBroadcast(intent)
         }
     }
 
@@ -1695,6 +1953,7 @@ class IslandGlowHook(
         private const val CLASS_ISLAND_MUSIC_WAVE_VIEW = "com.vivo.island.widget.music.IslandMusicWaveView"
 
         const val ACTION_ISLAND_GEOMETRY_SYNC = "com.originhooks.action.ISLAND_GEOMETRY_SYNC"
+        const val ACTION_ISLAND_GEOMETRY_REQUEST = "com.originhooks.action.ISLAND_GEOMETRY_REQUEST"
         const val EXTRA_ISLAND_STATE = "state"
         const val EXTRA_ISLAND_BOTTOM_PX = "bottom_px"
         const val EXTRA_ISLAND_COLOR = "accent_color"
@@ -1743,6 +2002,54 @@ class IslandGlowHook(
         private val PRISM_CRYSTAL_COLORS = intArrayOf(
             Color.WHITE, 0xFF80D8FF.toInt(), 0xFFEA80FC.toInt(),
             0xFFFFD180.toInt(), 0xFFA7FFEB.toInt(), Color.WHITE,
+        )
+        private val GYRO_GLASS_RGB_COLORS = intArrayOf(
+            Color.WHITE,
+            0xFF7DD3FC.toInt(),
+            0xB8C084FC.toInt(),
+            0x55FFFFFF,
+            0x44FFFFFF,
+            0xC0F472B6.toInt(),
+            Color.WHITE,
+            0xF0FDE68A.toInt(),
+            0x55FFFFFF,
+            0x44FFFFFF,
+            0xD87DD3FC.toInt(),
+            Color.WHITE,
+        )
+    }
+
+    private fun buildGyroGlassColors(nowMs: Long): IntArray {
+        if (colorMode == HookPreferences.ISLAND_GLOW_COLOR_RGB) {
+            return GYRO_GLASS_RGB_COLORS
+        }
+        val accent = if (colorMode == HookPreferences.ISLAND_GLOW_COLOR_CUSTOM) {
+            customColorInt
+        } else {
+            IslandLiveBridge.animatedPrimaryColor(nowMs)
+        }
+        val r = Color.red(accent)
+        val g = Color.green(accent)
+        val b = Color.blue(accent)
+        val tintStrong = Color.argb(245, (r + 255) / 2, (g + 255) / 2, (b + 255) / 2)
+        val tintMid = Color.argb(185, r, g, b)
+        val tintSoft = Color.argb(82, r, g, b)
+        val glassHairline = 0x52FFFFFF
+        val counterSpec = Color.argb(235, (r + 510) / 3, (g + 510) / 3, (b + 510) / 3)
+        // High-contrast beveled glass specular highlights at 0° & 180° connected by a crisp frosted rim.
+        return intArrayOf(
+            Color.WHITE,
+            tintStrong,
+            tintMid,
+            glassHairline,
+            tintSoft,
+            tintMid,
+            counterSpec,
+            tintMid,
+            glassHairline,
+            tintSoft,
+            tintStrong,
+            Color.WHITE,
         )
     }
 }

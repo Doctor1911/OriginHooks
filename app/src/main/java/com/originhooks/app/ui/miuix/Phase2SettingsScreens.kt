@@ -51,6 +51,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -700,6 +701,9 @@ fun IslandAllAppsSettingsScreen(
     var timersEnabled by remember {
         mutableStateOf(HookPreferences.isIslandTimersEnabled(context, service))
     }
+    var timerStyle by remember {
+        mutableStateOf(HookPreferences.getIslandTimerStyle(context, service))
+    }
     var recordingEnabled by remember {
         mutableStateOf(HookPreferences.isIslandRecordingEnabled(context, service))
     }
@@ -721,6 +725,9 @@ fun IslandAllAppsSettingsScreen(
     var os7SpringEnabled by remember {
         mutableStateOf(HookPreferences.isIslandOs7SpringEnabled(context, service))
     }
+    var contentSwitchAnimEnabled by remember {
+        mutableStateOf(HookPreferences.isIslandContentSwitchAnimEnabled(context, service))
+    }
     var springPreset by remember {
         mutableStateOf(HookPreferences.getIslandSpringPreset(context, service))
     }
@@ -732,6 +739,9 @@ fun IslandAllAppsSettingsScreen(
     }
     var swipeSwitchEnabled by remember {
         mutableStateOf(HookPreferences.isIslandSwipeSwitchEnabled(context, service))
+    }
+    var tapSideSwitchEnabled by remember {
+        mutableStateOf(HookPreferences.isIslandTapSideSwitchEnabled(context, service))
     }
     var swipeSensitivityPct by remember {
         mutableIntStateOf(HookPreferences.getIslandSwipeSensitivity(context, service))
@@ -1089,6 +1099,69 @@ fun IslandAllAppsSettingsScreen(
                                 HookPreferences.setIslandTimersEnabled(context, service, checked)
                             },
                         )
+                        if (timersEnabled) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                            ) {
+                                Text(
+                                    text = strings.islandTimerStyleTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = strings.islandTimerStyleDesc,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    val timerStyles = listOf(
+                                        HookPreferences.ISLAND_TIMER_STYLE_SMOOTH to strings.islandTimerStyleSmooth,
+                                        HookPreferences.ISLAND_TIMER_STYLE_CLASSIC to strings.islandTimerStyleClassic,
+                                    )
+                                    for ((key, label) in timerStyles) {
+                                        val selected = timerStyle == key
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (selected) {
+                                                        MiuixTheme.colorScheme.primary
+                                                    } else {
+                                                        MiuixTheme.colorScheme.surfaceVariant
+                                                    },
+                                                )
+                                                .clickable {
+                                                    timerStyle = key
+                                                    HookPreferences.setIslandTimerStyle(context, service, key)
+                                                }
+                                                .padding(vertical = 10.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MiuixTheme.textStyles.body2,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (selected) {
+                                                    MiuixTheme.colorScheme.onPrimary
+                                                } else {
+                                                    MiuixTheme.colorScheme.onSurface
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SwitchPreference(
                             title = strings.islandRecordingTitle,
@@ -1199,6 +1272,16 @@ fun IslandAllAppsSettingsScreen(
                         onCheckedChange = { checked ->
                             os7SpringEnabled = checked
                             HookPreferences.setIslandOs7SpringEnabled(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.islandContentSwitchAnimTitle,
+                        summary = strings.islandContentSwitchAnimDesc,
+                        checked = contentSwitchAnimEnabled,
+                        onCheckedChange = { checked ->
+                            contentSwitchAnimEnabled = checked
+                            HookPreferences.setIslandContentSwitchAnimEnabled(context, service, checked)
                         },
                     )
                     if (os7SpringEnabled) {
@@ -1338,6 +1421,16 @@ fun IslandAllAppsSettingsScreen(
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.islandTapSideSwitchTitle,
+                        summary = strings.islandTapSideSwitchDesc,
+                        checked = tapSideSwitchEnabled,
+                        onCheckedChange = { checked ->
+                            tapSideSwitchEnabled = checked
+                            HookPreferences.setIslandTapSideSwitchEnabled(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1419,6 +1512,21 @@ private fun MusicVisualizerSettingsSubScreen(
     }
     var waveColorHex by remember {
         mutableStateOf(HookPreferences.getMusicIslandVisualizerColor(context, service))
+    }
+    var waveStyle by remember {
+        mutableIntStateOf(HookPreferences.getMusicIslandVisualizerStyle(context, service))
+    }
+    var waveSensitivity by remember {
+        mutableIntStateOf(HookPreferences.getMusicIslandVisualizerSensitivity(context, service))
+    }
+    var waveDelayMs by remember {
+        mutableIntStateOf(HookPreferences.getMusicIslandVisualizerDelayMs(context, service))
+    }
+    var waveExactMode by remember {
+        mutableStateOf(HookPreferences.isMusicIslandVisualizerExactMode(context, service))
+    }
+    var waveBandwidth by remember {
+        mutableIntStateOf(HookPreferences.getMusicIslandVisualizerBandwidth(context, service))
     }
     var editingWaveBar by remember { mutableIntStateOf(-1) }
     var showColorPicker by remember { mutableStateOf(false) }
@@ -1542,6 +1650,223 @@ private fun MusicVisualizerSettingsSubScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = strings.musicWaveStyleTitle,
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = strings.musicWaveStyleDesc,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val styles = listOf(
+                                    MusicWaveTuning.STYLE_BARS to strings.musicWaveStyleBars,
+                                    MusicWaveTuning.STYLE_LINE to strings.musicWaveStyleLine,
+                                    MusicWaveTuning.STYLE_CIRCLE to strings.musicWaveStyleCircle,
+                                    MusicWaveTuning.STYLE_DOTS to strings.musicWaveStyleDots,
+                                )
+                                for ((style, label) in styles) {
+                                    WaveStyleChip(
+                                        label = label,
+                                        selected = waveStyle == style,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            if (waveStyle != style) {
+                                                waveStyle = style
+                                                HookPreferences.setMusicIslandVisualizerStyle(
+                                                    context,
+                                                    service,
+                                                    style,
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.musicWaveSensitivityTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${waveSensitivity}%",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = strings.musicWaveSensitivityDesc,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Slider(
+                                value = waveSensitivity.toFloat().coerceIn(
+                                    MusicWaveTuning.MIN_SENSITIVITY_PCT.toFloat(),
+                                    MusicWaveTuning.MAX_SENSITIVITY_PCT.toFloat(),
+                                ),
+                                onValueChange = { raw ->
+                                    val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(
+                                        MusicWaveTuning.MIN_SENSITIVITY_PCT,
+                                        MusicWaveTuning.MAX_SENSITIVITY_PCT,
+                                    )
+                                    if (snapped != waveSensitivity) {
+                                        waveSensitivity = snapped
+                                        HookPreferences.setMusicIslandVisualizerSensitivity(
+                                            context,
+                                            service,
+                                            snapped,
+                                        )
+                                    }
+                                },
+                                valueRange = MusicWaveTuning.MIN_SENSITIVITY_PCT.toFloat()..
+                                    MusicWaveTuning.MAX_SENSITIVITY_PCT.toFloat(),
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.musicWaveDelayTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${waveDelayMs} ms",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = strings.musicWaveDelayDesc,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Slider(
+                                value = waveDelayMs.toFloat().coerceIn(
+                                    MusicWaveTuning.MIN_DELAY_MS.toFloat(),
+                                    MusicWaveTuning.MAX_DELAY_MS.toFloat(),
+                                ),
+                                onValueChange = { raw ->
+                                    val snapped = ((raw / 10f).roundToInt() * 10).coerceIn(
+                                        MusicWaveTuning.MIN_DELAY_MS,
+                                        MusicWaveTuning.MAX_DELAY_MS,
+                                    )
+                                    if (snapped != waveDelayMs) {
+                                        waveDelayMs = snapped
+                                        HookPreferences.setMusicIslandVisualizerDelayMs(
+                                            context,
+                                            service,
+                                            snapped,
+                                        )
+                                    }
+                                },
+                                valueRange = MusicWaveTuning.MIN_DELAY_MS.toFloat()..MusicWaveTuning.MAX_DELAY_MS.toFloat(),
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            title = strings.musicWaveExactModeTitle,
+                            summary = strings.musicWaveExactModeDesc,
+                            checked = waveExactMode,
+                            onCheckedChange = { checked ->
+                                waveExactMode = checked
+                                HookPreferences.setMusicIslandVisualizerExactMode(
+                                    context,
+                                    service,
+                                    checked,
+                                )
+                            },
+                        )
+                        if (waveExactMode) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = strings.musicWaveBandwidthTitle,
+                                        style = MiuixTheme.textStyles.body1,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "${waveBandwidth}%",
+                                        style = MiuixTheme.textStyles.body2,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.primary,
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = strings.musicWaveBandwidthDesc,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Slider(
+                                    value = waveBandwidth.toFloat().coerceIn(0f, 50f),
+                                    onValueChange = { raw ->
+                                        val snapped = raw.roundToInt().coerceIn(0, 50)
+                                        if (snapped != waveBandwidth) {
+                                            waveBandwidth = snapped
+                                            HookPreferences.setMusicIslandVisualizerBandwidth(
+                                                context,
+                                                service,
+                                                snapped,
+                                            )
+                                        }
+                                    },
+                                    valueRange = 0f..50f,
+                                )
+                            }
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
                                 .padding(start = 16.dp, end = 16.dp, top = 12.dp),
                         ) {
                             Text(
@@ -1557,7 +1882,11 @@ private fun MusicVisualizerSettingsSubScreen(
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
-                        val waveEdges = MusicWaveTuning.bandEdges(waveFreqs.toIntArray())
+                        val waveEdges = if (waveExactMode) {
+                            MusicWaveTuning.narrowBandEdges(waveFreqs.toIntArray(), waveBandwidth)
+                        } else {
+                            MusicWaveTuning.bandEdges(waveFreqs.toIntArray())
+                        }
                         waveFreqs.forEachIndexed { index, freqHz ->
                             val edge = waveEdges.getOrNull(index)
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -1686,8 +2015,12 @@ private fun MusicVisualizerSettingsSubScreen(
                     }
                     if (parsedFreq != null) {
                         val previewFreqs = waveFreqs.toMutableList().also { it[editWaveIndex] = parsedFreq }
-                        val previewEdge = MusicWaveTuning.bandEdges(previewFreqs.toIntArray())
-                            .getOrNull(editWaveIndex)
+                        val previewEdges = if (waveExactMode) {
+                            MusicWaveTuning.narrowBandEdges(previewFreqs.toIntArray(), waveBandwidth)
+                        } else {
+                            MusicWaveTuning.bandEdges(previewFreqs.toIntArray())
+                        }
+                        val previewEdge = previewEdges.getOrNull(editWaveIndex)
                         if (previewEdge != null) {
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -1750,6 +2083,36 @@ private fun MusicVisualizerSettingsSubScreen(
                 HookPreferences.setMusicIslandVisualizerColor(context, service, clean)
                 showColorPicker = false
             },
+        )
+    }
+}
+
+@Composable
+private fun WaveStyleChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (selected) MiuixTheme.colorScheme.primary
+                else MiuixTheme.colorScheme.surfaceVariant,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote1,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) MiuixTheme.colorScheme.onPrimary
+            else MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -1888,192 +2251,6 @@ fun UniversalBadgeSettingsScreen(
 }
 
 @Composable
-fun ChatBubblesSettingsScreen(
-    isFeatureEnabled: Boolean,
-    isSystemScopeGranted: Boolean,
-    isSystemUiScopeGranted: Boolean,
-    onToggleFeature: (Boolean) -> Unit,
-    onBack: () -> Unit,
-) {
-    val context = LocalContext.current
-    val strings = LocalAppStrings.current
-    val service = OriginHooksApplication.currentService
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-
-    var showAppPicker by remember { mutableStateOf(false) }
-    var mode by remember {
-        mutableStateOf(HookPreferences.getBubbleMode(context, service))
-    }
-    var appList by remember {
-        mutableStateOf(HookPreferences.getBubbleAppList(context, service))
-    }
-    var noAutoPopup by remember {
-        mutableStateOf(HookPreferences.isBubbleNoAutoPopup(context, service))
-    }
-    var keepHunIcon by remember {
-        mutableStateOf(HookPreferences.isBubbleKeepHunIcon(context, service))
-    }
-
-    if (showAppPicker) {
-        MultiAppPickerSubScreen(
-            title = strings.bubbleAppsTitle,
-            searchHint = strings.fcmSearchHint,
-            selectedPackages = appList,
-            loadApps = { ctx -> scanAllUserAndSelectedApps(ctx, appList) },
-            onTogglePackage = { pkg, checked ->
-                val updated = if (checked) appList + pkg else appList - pkg
-                appList = updated
-                HookPreferences.setBubbleAppList(context, service, updated)
-            },
-            onBack = { showAppPicker = false },
-        )
-        return
-    }
-
-    BackHandler(onBack = onBack)
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                color = originTopBarColor(),
-                title = strings.bubbleEditorTitle,
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = AppIcons.Back,
-                            contentDescription = strings.back,
-                            tint = MiuixTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 12.dp,
-                bottom = innerPadding.calculateBottomPadding() + 20.dp,
-                start = 12.dp,
-                end = 12.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                SmallTitle(text = strings.bgNetStatusSection)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    SwitchPreference(
-                        title = strings.privacyStateLabel,
-                        summary = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
-                        checked = isFeatureEnabled,
-                        onCheckedChange = onToggleFeature,
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    SimpleStatusRow(
-                        label = FeatureRegistry.PKG_SYSTEM,
-                        value = if (isSystemScopeGranted) strings.bgNetScopeReady else strings.bgNetScopeMissing,
-                        color = if (isSystemScopeGranted) Color(0xFF2E9E5B) else Color(0xFFD97706),
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    SimpleStatusRow(
-                        label = FeatureRegistry.PKG_SYSTEMUI,
-                        value = if (isSystemUiScopeGranted) strings.bgNetScopeReady else strings.bgNetScopeMissing,
-                        color = if (isSystemUiScopeGranted) Color(0xFF2E9E5B) else Color(0xFFD97706),
-                    )
-                }
-            }
-
-            item {
-                SmallTitle(text = strings.bubbleModeSection)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    BubbleModeOptionRow(
-                        title = strings.bubbleModeOffTitle,
-                        summary = strings.bubbleModeOffDesc,
-                        selected = mode == HookPreferences.BUBBLE_MODE_OFF,
-                        onClick = {
-                            mode = HookPreferences.BUBBLE_MODE_OFF
-                            HookPreferences.setBubbleMode(context, service, HookPreferences.BUBBLE_MODE_OFF)
-                        },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    BubbleModeOptionRow(
-                        title = strings.bubbleModeOnTitle,
-                        summary = strings.bubbleModeOnDesc,
-                        selected = mode == HookPreferences.BUBBLE_MODE_ON,
-                        onClick = {
-                            mode = HookPreferences.BUBBLE_MODE_ON
-                            HookPreferences.setBubbleMode(context, service, HookPreferences.BUBBLE_MODE_ON)
-                        },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    BubbleModeOptionRow(
-                        title = strings.bubbleModePerAppTitle,
-                        summary = strings.bubbleModePerAppDesc,
-                        selected = mode == HookPreferences.BUBBLE_MODE_PER_APP,
-                        onClick = {
-                            mode = HookPreferences.BUBBLE_MODE_PER_APP
-                            HookPreferences.setBubbleMode(context, service, HookPreferences.BUBBLE_MODE_PER_APP)
-                        },
-                    )
-                    if (mode == HookPreferences.BUBBLE_MODE_PER_APP) {
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        AppPickerEntryRow(
-                            title = strings.bubbleAppsTitle,
-                            summary = strings.appPickerTapToManage,
-                            valueText = "${appList.size} ${strings.fcmSelectedSuffix}",
-                            onClick = { showAppPicker = true },
-                        )
-                    }
-                }
-            }
-
-            if (mode != HookPreferences.BUBBLE_MODE_OFF) {
-                item {
-                    SmallTitle(text = strings.bubbleFixSection)
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        SwitchPreference(
-                            title = strings.bubbleNoAutoPopupTitle,
-                            summary = strings.bubbleNoAutoPopupDesc,
-                            checked = noAutoPopup,
-                            onCheckedChange = { checked ->
-                                noAutoPopup = checked
-                                HookPreferences.setBubbleNoAutoPopup(context, service, checked)
-                            },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SwitchPreference(
-                            title = strings.bubbleKeepHunIconTitle,
-                            summary = strings.bubbleKeepHunIconDesc,
-                            checked = keepHunIcon,
-                            onCheckedChange = { checked ->
-                                keepHunIcon = checked
-                                HookPreferences.setBubbleKeepHunIcon(context, service, checked)
-                            },
-                        )
-                    }
-                }
-            }
-
-            item {
-                SmallTitle(text = strings.otaNoteSection)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    BasicComponent {
-                        Text(
-                            text = strings.bubbleDetailNote,
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun HideDeviceAdminsSettingsScreen(
     isFeatureEnabled: Boolean,
     isSystemScopeGranted: Boolean,
@@ -2185,72 +2362,26 @@ fun HideDeviceAdminsSettingsScreen(
 }
 
 @Composable
-private fun BubbleModeOptionRow(
-    title: String,
-    summary: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.body1,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = summary,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .border(
-                    width = 2.dp,
-                    color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.outline,
-                    shape = RoundedCornerShape(11.dp),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MiuixTheme.colorScheme.primary),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun SimpleStatusRow(label: String, value: String, color: Color) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
         Text(
             text = value,
             style = MiuixTheme.textStyles.body2,
             fontWeight = FontWeight.SemiBold,
             color = color,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
         )
     }
 }

@@ -33,7 +33,6 @@ object FeatureRegistry {
     const val FEATURE_RECENTS_STEALTH = "recents_stealth"
     const val FEATURE_ISLAND_ALL_APPS = "island_all_apps"
     const val FEATURE_UNIVERSAL_BADGE = "universal_badge"
-    const val FEATURE_CHAT_BUBBLES = "chat_bubbles"
     const val FEATURE_HIDE_ROTATION_SUGGESTION = "hide_rotation_suggestion"
     const val FEATURE_HIDE_DEVICE_ADMINS = "hide_device_admins"
     const val FEATURE_MULTI_AUDIO_FOCUS = "multi_audio_focus"
@@ -56,6 +55,8 @@ object FeatureRegistry {
     const val FEATURE_GAMECUBE_PANEL_TEMPS = "gamecube_panel_temps"
     const val FEATURE_GAMECUBE_PERF_STATS = "gamecube_perf_stats"
     const val FEATURE_POWER_MENU_PLUS = "power_menu_plus"
+    // Legacy preference ID retained for seamless migration into FEATURE_POWER_MENU_PLUS.
+    const val FEATURE_AOSP_POWER_MENU = "aosp_power_menu"
     const val FEATURE_ISLAND_LSPOSED_NOTIF = "island_lsposed_notif"
     const val FEATURE_NOTIF_GAP_FIX = "notif_gap_fix"
     const val FEATURE_MUSIC_COVER_FLIP = "music_cover_flip"
@@ -67,8 +68,37 @@ object FeatureRegistry {
     const val FEATURE_EXTINGUISH_SCREEN_OFF = "extinguish_screen_off"
     const val FEATURE_ISLAND_GLOW = "island_glow"
     const val FEATURE_ISLAND_LYRIC_STRIP = "island_lyric_strip"
+    const val FEATURE_PLAYER_LYRICS = "player_lyrics"
     const val FEATURE_ISLAND_SYSTEM_EVENTS = "island_system_events"
     const val FEATURE_ISLAND_AOD_MUSIC = "island_aod_music"
+    const val FEATURE_ISLAND_LOCK = "island_lock"
+    const val FEATURE_YANDEX_MAPS_ISLAND = "yandex_maps_island"
+    const val FEATURE_CUSTOM_FINGERPRINT_ICON = "custom_fingerprint_icon"
+    const val FEATURE_KEYGUARD_ELASTIC_BOUNCER = "keyguard_elastic_bouncer"
+    const val FEATURE_LAUNCHER_ICON_SIZE = "launcher_icon_size"
+    const val FEATURE_LAUNCHER_HIDE_HOME_PILL = "launcher_hide_home_pill"
+    const val FEATURE_LAUNCHER_SHAKE_PHYSICS = "launcher_shake_physics"
+    const val FEATURE_LAUNCHER_PIXEL_HOME = "launcher_pixel_home"
+    const val FEATURE_CENTERED_NOTIF_CLOCK = "centered_notif_clock"
+    const val FEATURE_MATERIAL_NOTIFICATIONS = "material_notifications"
+    const val FEATURE_AOSP_VOLUME_BAR = "aosp_volume_bar"
+    const val FEATURE_POP_OUT_BUTTONS = "pop_out_buttons"
+    const val FEATURE_FREESTYLE_CONTROL_CENTER = "freestyle_control_center"
+    const val FEATURE_IOS26_CONTROL_CENTER = "ios26_control_center"
+    const val FEATURE_WINDOW_STYLE_EFFECTS = "window_style_effects"
+    const val FEATURE_SETTINGS_CASK_SCROLL = "settings_cask_scroll"
+    const val FEATURE_LAUNCHER_CYLINDER_FX = "launcher_cylinder_fx"
+    const val FEATURE_GOOGLE_FEED = "google_feed"
+    const val FEATURE_LOCKSCREEN_LIQUID_THEME = "lockscreen_liquid_theme"
+    const val FEATURE_LOW_BATTERY_UNLOCK = "low_battery_unlock"
+    const val FEATURE_VIDEO_DISPLAY_ENHANCE = "video_display_enhance"
+    const val FEATURE_UPSLIDE_EARLY_BACK_FIX = "upslide_early_back_fix"
+    const val FEATURE_CC_MEDIA_ART_FILL = "cc_media_art_fill"
+    const val FEATURE_NO_STORAGE_RESTRICT = "no_storage_restrict"
+    const val FEATURE_REFRESH_RATE_LOCK = "refresh_rate_lock"
+    const val FEATURE_LOCKSCREEN_CLOCK_TEMPLATES = "lockscreen_clock_templates"
+    const val FEATURE_PERF_BENCHMARK = "perf_benchmark"
+    const val FEATURE_RECENTS_RAM_INFO = "recents_ram_info"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -86,13 +116,23 @@ object FeatureRegistry {
     const val PKG_VIVO_SPS = "com.vivo.sps"
     const val PKG_VIVO_MUSIC_WIDGET = "com.vivo.musicwidgetmix"
     const val PKG_VIVO_AOD = "com.vivo.aod"
+    const val PKG_VIVO_NIGHTPEARL = "com.vivo.nightpearl"
+    const val PKG_VIVO_FINGERPRINTUI = "com.vivo.fingerprintui"
+    const val PROC_VIVO_BIOMETRICS = "com.vivo.biometrics"
     const val PKG_VIVO_GAMECUBE = "com.vivo.gamecube"
+    const val PKG_VIVO_GAMEWATCH = "com.vivo.gamewatch"
+    const val PKG_VIVO_CAMERA = "com.android.camera"
     const val PKG_PACKAGE_INSTALLER = "com.android.packageinstaller"
+    const val PKG_EXTERNAL_STORAGE = "com.android.externalstorage"
+    const val PKG_DOCUMENTSUI = "com.android.documentsui"
+    const val PKG_GOOGLE_DOCUMENTSUI = "com.google.android.documentsui"
+    const val PKG_VIVO_MOODCUBE = "com.vivo.moodcube"
+    const val PKG_BBK_THEME = "com.bbk.theme"
 
     val features: List<HookFeature> = listOf(
         HookFeature(
             id = FEATURE_SMARTSHOT_KEEP_SHOW_TOUCHES,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_VIVO_SMARTSHOT,
             targetAppLabel = "S-capture",
             requiresLsposed = true,
@@ -104,7 +144,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_TOUCHDOT_CUSTOM_POINTER,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -128,7 +168,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_UNLOCK_CN_GMS,
-            category = FeatureCategory.SYSTEM_NETWORK,
+            category = FeatureCategory.CN_RESTRICTIONS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -152,7 +192,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_SYSTEMUI_AI_TO_HISTORY,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -164,7 +204,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_SYSTEMUI_WIFI_FLOW,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -212,7 +252,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_CLIPBOARD_OVERLAY,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -224,7 +264,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_UNLOCK_THIRD_PARTY_LAUNCHER,
-            category = FeatureCategory.CN_RESTRICTIONS,
+            category = FeatureCategory.LAUNCHER,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -248,7 +288,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_COMPACT_CALL_BANNER,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -265,14 +305,16 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
+            requiresOriginOs6Plus = true,
             titleProvider = { it.featWbTitle },
             descriptionProvider = { it.featWbDesc },
             lsposedInstructionProvider = { it.featWbLsposedHint },
         ),
         HookFeature(
             id = FEATURE_DISABLE_FLAG_SECURE,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.SYSTEM_NETWORK,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -301,6 +343,7 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featMultiFfTitle },
             descriptionProvider = { it.featMultiFfDesc },
@@ -320,7 +363,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_PER_APP_HEADSUP_BLOCK,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -373,6 +416,7 @@ object FeatureRegistry {
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featIslandAllAppsTitle },
             descriptionProvider = { it.featIslandAllAppsDesc },
@@ -380,7 +424,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_UNIVERSAL_BADGE,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -391,20 +435,8 @@ object FeatureRegistry {
             lsposedInstructionProvider = { it.featUniversalBadgeLsposedHint },
         ),
         HookFeature(
-            id = FEATURE_CHAT_BUBBLES,
-            category = FeatureCategory.UI_STATUSBAR,
-            targetPackage = PKG_SYSTEM,
-            targetAppLabel = "System Framework",
-            requiresLsposed = true,
-            hasSettings = true,
-            defaultEnabled = false,
-            titleProvider = { it.featChatBubblesTitle },
-            descriptionProvider = { it.featChatBubblesDesc },
-            lsposedInstructionProvider = { it.featChatBubblesLsposedHint },
-        ),
-        HookFeature(
             id = FEATURE_HIDE_ROTATION_SUGGESTION,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -440,7 +472,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_KEEP_LOCKSCREEN_NOTIF,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -452,11 +484,12 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_CUSTOM_STATUS_BAR,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featCustomSbTitle },
             descriptionProvider = { it.featCustomSbDesc },
@@ -464,7 +497,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_FLASH_NOTIF,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -481,6 +514,7 @@ object FeatureRegistry {
             targetAppLabel = "GameCube",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featRogHudTitle },
             descriptionProvider = { it.featRogHudDesc },
@@ -492,7 +526,8 @@ object FeatureRegistry {
             targetPackage = PKG_VIVO_GAMECUBE,
             targetAppLabel = "GameCube",
             requiresLsposed = true,
-            hasSettings = false,
+            hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featGameCubeUnlockTitle },
             descriptionProvider = { it.featGameCubeUnlockDesc },
@@ -517,6 +552,7 @@ object FeatureRegistry {
             targetAppLabel = "GameCube",
             requiresLsposed = true,
             hasSettings = false,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featPerfStatsTitle },
             descriptionProvider = { it.featPerfStatsDesc },
@@ -529,6 +565,7 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featExtinguishTitle },
             descriptionProvider = { it.featExtinguishDesc },
@@ -541,6 +578,7 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featBypassTitle },
             descriptionProvider = { it.featBypassDesc },
@@ -560,7 +598,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_DISABLE_HDR_BOOST,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -571,8 +609,21 @@ object FeatureRegistry {
             lsposedInstructionProvider = { it.featDisableHdrBoostLsposedHint },
         ),
         HookFeature(
+            id = FEATURE_VIDEO_DISPLAY_ENHANCE,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featVideoDisplayEnhanceTitle },
+            descriptionProvider = { it.featVideoDisplayEnhanceDesc },
+            lsposedInstructionProvider = { it.featVideoDisplayEnhanceLsposedHint },
+        ),
+        HookFeature(
             id = FEATURE_RANDOM_PIN_PAD,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -584,11 +635,12 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_STATUS_BAR_DOUBLE_TAP,
-            category = FeatureCategory.GESTURES_AI,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featSbDtTitle },
             descriptionProvider = { it.featSbDtDesc },
@@ -608,7 +660,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_SYSTEM_FONT,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
@@ -620,11 +672,12 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_CRT_SCREEN_OFF,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEM,
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featCrtScreenOffTitle },
             descriptionProvider = { it.featCrtScreenOffDesc },
@@ -632,16 +685,42 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_LAUNCHER_GENIE_ANIM,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.LAUNCHER,
             targetPackage = PKG_BBK_LAUNCHER,
             targetAppLabel = "OriginOS Launcher",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.NEW,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featLauncherGenieTitle },
             descriptionProvider = { it.featLauncherGenieDesc },
             lsposedInstructionProvider = { it.featLauncherGenieLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_CUSTOM_FINGERPRINT_ICON,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_VIVO_FINGERPRINTUI,
+            targetAppLabel = "FingerprintUI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featCustomFpIconTitle },
+            descriptionProvider = { it.featCustomFpIconDesc },
+            lsposedInstructionProvider = { it.featCustomFpIconLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_KEYGUARD_ELASTIC_BOUNCER,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featKeyguardElasticTitle },
+            descriptionProvider = { it.featKeyguardElasticDesc },
+            lsposedInstructionProvider = { it.featKeyguardElasticLsposedHint },
         ),
         HookFeature(
             id = FEATURE_CORE_PATCH,
@@ -650,7 +729,7 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.NEW,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featCorePatchTitle },
             descriptionProvider = { it.featCorePatchDesc },
@@ -663,7 +742,6 @@ object FeatureRegistry {
             targetAppLabel = "System Framework",
             requiresLsposed = true,
             hasSettings = true,
-            badge = FeatureBadge.NEW,
             defaultEnabled = false,
             titleProvider = { it.featInstallerLockerTitle },
             descriptionProvider = { it.featInstallerLockerDesc },
@@ -671,11 +749,12 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_POWER_MENU_PLUS,
-            category = FeatureCategory.SYSTEM_NETWORK,
+            category = FeatureCategory.UI_EFFECTS,
             targetPackage = PKG_SYSTEM,
-            targetAppLabel = "System Framework",
+            targetAppLabel = "System Framework + System UI",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featPowerMenuTitle },
             descriptionProvider = { it.featPowerMenuDesc },
@@ -695,7 +774,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_NOTIF_GAP_FIX,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -731,7 +810,7 @@ object FeatureRegistry {
         ),
         HookFeature(
             id = FEATURE_DUAL_SIM_SIGNAL_STACK,
-            category = FeatureCategory.UI_STATUSBAR,
+            category = FeatureCategory.STATUS_BAR,
             targetPackage = PKG_SYSTEMUI,
             targetAppLabel = "System UI",
             requiresLsposed = true,
@@ -782,10 +861,11 @@ object FeatureRegistry {
         HookFeature(
             id = FEATURE_ISLAND_AOD_MUSIC,
             category = FeatureCategory.ISLAND,
-            targetPackage = PKG_VIVO_AOD,
-            targetAppLabel = "Always-On Display",
+            targetPackage = PKG_VIVO_NIGHTPEARL,
+            targetAppLabel = "Always-On Display + System UI",
             requiresLsposed = true,
             hasSettings = false,
+            badge = FeatureBadge.UNSTABLE,
             defaultEnabled = false,
             titleProvider = { it.featIslandAodMusicTitle },
             descriptionProvider = { it.featIslandAodMusicDesc },
@@ -795,13 +875,341 @@ object FeatureRegistry {
             id = FEATURE_ISLAND_LYRIC_STRIP,
             category = FeatureCategory.ISLAND,
             targetPackage = PKG_SYSTEMUI,
-            targetAppLabel = "System UI",
+            targetAppLabel = "System UI + Origin Player",
             requiresLsposed = true,
             hasSettings = true,
+            badge = FeatureBadge.FIX,
             defaultEnabled = false,
             titleProvider = { it.featLyricStripTitle },
             descriptionProvider = { it.featLyricStripDesc },
             lsposedInstructionProvider = { it.featLyricStripLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_ISLAND_LOCK,
+            category = FeatureCategory.ISLAND,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featIslandLockTitle },
+            descriptionProvider = { it.featIslandLockDesc },
+            lsposedInstructionProvider = { it.featIslandLockLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_YANDEX_MAPS_ISLAND,
+            category = FeatureCategory.ISLAND,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = false,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featYandexMapsIslandTitle },
+            descriptionProvider = { it.featYandexMapsIslandDesc },
+            lsposedInstructionProvider = { it.featYandexMapsIslandLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LAUNCHER_ICON_SIZE,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featLauncherIconSizeTitle },
+            descriptionProvider = { it.featLauncherIconSizeDesc },
+            lsposedInstructionProvider = { it.featLauncherIconSizeLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LAUNCHER_HIDE_HOME_PILL,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.UNSTABLE,
+            defaultEnabled = false,
+            titleProvider = { it.featLauncherHidePillTitle },
+            descriptionProvider = { it.featLauncherHidePillDesc },
+            lsposedInstructionProvider = { it.featLauncherHidePillLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LAUNCHER_SHAKE_PHYSICS,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featLauncherShakeTitle },
+            descriptionProvider = { it.featLauncherShakeDesc },
+            lsposedInstructionProvider = { it.featLauncherShakeLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LAUNCHER_PIXEL_HOME,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featLauncherPixelHomeTitle },
+            descriptionProvider = { it.featLauncherPixelHomeDesc },
+            lsposedInstructionProvider = { it.featLauncherPixelHomeLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_GOOGLE_FEED,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featGoogleFeedTitle },
+            descriptionProvider = { it.featGoogleFeedDesc },
+            lsposedInstructionProvider = { it.featGoogleFeedLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_CENTERED_NOTIF_CLOCK,
+            category = FeatureCategory.STATUS_BAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featCenteredNotifClockTitle },
+            descriptionProvider = { it.featCenteredNotifClockDesc },
+            lsposedInstructionProvider = { it.featCenteredNotifClockLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_MATERIAL_NOTIFICATIONS,
+            category = FeatureCategory.STATUS_BAR,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featMaterialNotifTitle },
+            descriptionProvider = { it.featMaterialNotifDesc },
+            lsposedInstructionProvider = { it.featMaterialNotifLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_AOSP_VOLUME_BAR,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featAospVolumeBarTitle },
+            descriptionProvider = { it.featAospVolumeBarDesc },
+            lsposedInstructionProvider = { it.featAospVolumeBarLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_POP_OUT_BUTTONS,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework + System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featPopOutButtonsTitle },
+            descriptionProvider = { it.featPopOutButtonsDesc },
+            lsposedInstructionProvider = { it.featPopOutButtonsLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_FREESTYLE_CONTROL_CENTER,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featFreestyleCcTitle },
+            descriptionProvider = { it.featFreestyleCcDesc },
+            lsposedInstructionProvider = { it.featFreestyleCcLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_IOS26_CONTROL_CENTER,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featIos26CcTitle },
+            descriptionProvider = { it.featIos26CcDesc },
+            lsposedInstructionProvider = { it.featIos26CcLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_WINDOW_STYLE_EFFECTS,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "OriginOS Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featWindowStyleTitle },
+            descriptionProvider = { it.featWindowStyleDesc },
+            lsposedInstructionProvider = { it.featWindowStyleLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_SETTINGS_CASK_SCROLL,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_SETTINGS,
+            targetAppLabel = "Settings",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featSettingsCaskTitle },
+            descriptionProvider = { it.featSettingsCaskDesc },
+            lsposedInstructionProvider = { it.featSettingsCaskLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LAUNCHER_CYLINDER_FX,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featLauncherCylinderTitle },
+            descriptionProvider = { it.featLauncherCylinderDesc },
+            lsposedInstructionProvider = { it.featLauncherCylinderLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LOCKSCREEN_LIQUID_THEME,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            unsupportedOnOriginOs7Plus = true,
+            titleProvider = { it.featLockscreenLiquidTitle },
+            descriptionProvider = { it.featLockscreenLiquidDesc },
+            lsposedInstructionProvider = { it.featLockscreenLiquidLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LOW_BATTERY_UNLOCK,
+            category = FeatureCategory.SYSTEM_NETWORK,
+            targetPackage = PKG_VIVO_CAMERA,
+            targetAppLabel = "Camera + System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featLowBattUnlockTitle },
+            descriptionProvider = { it.featLowBattUnlockDesc },
+            lsposedInstructionProvider = { it.featLowBattUnlockLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_UPSLIDE_EARLY_BACK_FIX,
+            category = FeatureCategory.GESTURES_AI,
+            targetPackage = PKG_VIVO_UPSLIDE,
+            targetAppLabel = "UpSlide",
+            requiresLsposed = true,
+            hasSettings = false,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featUpslideEarlyBackTitle },
+            descriptionProvider = { it.featUpslideEarlyBackDesc },
+            lsposedInstructionProvider = { it.featUpslideEarlyBackLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_CC_MEDIA_ART_FILL,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featCcMediaArtFillTitle },
+            descriptionProvider = { it.featCcMediaArtFillDesc },
+            lsposedInstructionProvider = { it.featCcMediaArtFillLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_NO_STORAGE_RESTRICT,
+            category = FeatureCategory.SYSTEM_NETWORK,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System + External Storage",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featNoStorageRestrictTitle },
+            descriptionProvider = { it.featNoStorageRestrictDesc },
+            lsposedInstructionProvider = { it.featNoStorageRestrictLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_REFRESH_RATE_LOCK,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featRefreshRateLockTitle },
+            descriptionProvider = { it.featRefreshRateLockDesc },
+            lsposedInstructionProvider = { it.featRefreshRateLockLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_LOCKSCREEN_CLOCK_TEMPLATES,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_SYSTEMUI,
+            targetAppLabel = "System UI + Themes",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            requiresOriginOs6Plus = true,
+            titleProvider = { it.featClockTplTitle },
+            descriptionProvider = { it.featClockTplDesc },
+            lsposedInstructionProvider = { it.featClockTplLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_PERF_BENCHMARK,
+            category = FeatureCategory.GAMES,
+            targetPackage = PKG_VIVO_GAMECUBE,
+            targetAppLabel = "GameCube",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featPerfBenchmarkTitle },
+            descriptionProvider = { it.featPerfBenchmarkDesc },
+            lsposedInstructionProvider = { it.featPerfBenchmarkLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_RECENTS_RAM_INFO,
+            category = FeatureCategory.LAUNCHER,
+            targetPackage = PKG_BBK_LAUNCHER,
+            targetAppLabel = "Launcher",
+            requiresLsposed = true,
+            hasSettings = true,
+            badge = FeatureBadge.NEW,
+            defaultEnabled = false,
+            titleProvider = { it.featRecentsRamTitle },
+            descriptionProvider = { it.featRecentsRamDesc },
+            lsposedInstructionProvider = { it.featRecentsRamLsposedHint },
         ),
     )
 
