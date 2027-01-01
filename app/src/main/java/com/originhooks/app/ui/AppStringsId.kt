@@ -1672,4 +1672,7 @@ object IndonesianStrings : AppStrings {
     override val ilFixUriPermTitle = "Berikan Izin Baca URI Otomatis (Android 14–16)"
     override val ilFixUriPermDesc = "Tambahkan FLAG_GRANT_READ_URI_PERMISSION saat mengalihkan URI APK guna mencegah error izin."
     override val ilNote = "Router pemasang clean-room di system_server untuk OriginOS 5 & 6. Otomatis kembali ke pemasang bawaan jika aplikasi target dihapus atau tidak mendukung aksi. Nonaktifkan modul InxLocker terpisah di LSPosed."
+    override val featUpslideEarlyBackTitle = "Perbaiki Geser Kembali Dini di OriginOS 5"
+    override val featUpslideEarlyBackDesc = "Menunda gestur kembali dari tepi kiri/kanan sekitar 1 detik setelah berpindah aplikasi agar geseran terlalu dini tidak menutup aplikasi ke peluncur sebelum callback predictive-back terdaftar. Hanya OriginOS 5 (Android 15); bilah bawah dan gestur normal tidak terpengaruh."
+    override val featUpslideEarlyBackLsposedHint = "Perlu LSPosed • Scope: UpSlide (system, com.vivo.upslide, com.android.systemui)"
 }

@@ -1672,4 +1672,7 @@ object JapaneseStrings : AppStrings {
     override val ilFixUriPermTitle = "URI 読み取り権限を自動付与 (Android 14–16)"
     override val ilFixUriPermDesc = "APK URI 転送時に FLAG_GRANT_READ_URI_PERMISSION を付与し権限エラーを防ぎます。"
     override val ilNote = "OriginOS 5 & 6 向け system_server クリーンルームルーターです。選択アプリが削除済み・非対応の場合は自動的に標準インストーラーへ戻ります。単独の InxLocker は LSPosed で無効化してください。"
+    override val featUpslideEarlyBackTitle = "OriginOS 5 の早すぎる戻るスワイプを修正"
+    override val featUpslideEarlyBackDesc = "アプリ切り替え直後の約 1 秒間、左右端からの戻るジェスチャーを遅延させ、predictive-back コールバック登録前に早期スワイプでアプリがランチャーへ閉じられるのを防ぎます。OriginOS 5 (Android 15) 専用。下部バーと通常のジェスチャーには影響しません。"
+    override val featUpslideEarlyBackLsposedHint = "LSPosed 必須 • スコープ: UpSlide (system, com.vivo.upslide, com.android.systemui)"
 }

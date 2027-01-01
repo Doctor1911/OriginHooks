@@ -1672,4 +1672,7 @@ object KoreanStrings : AppStrings {
     override val ilFixUriPermTitle = "URI 읽기 권한 자동 부여 (Android 14–16)"
     override val ilFixUriPermDesc = "APK URI 리디렉션 시 FLAG_GRANT_READ_URI_PERMISSION을 추가해 경로 권한 오류를 방지합니다."
     override val ilNote = "OriginOS 5 & 6용 system_server 클린룸 설치 관리자 라우터입니다. 선택한 앱이 제거되었거나 동작을 지원하지 않으면 자동으로 기본 설치기로 복구됩니다. 별도 InxLocker 모듈은 LSPosed에서 꺼두세요."
+    override val featUpslideEarlyBackTitle = "OriginOS 5 초기 뒤로 가기 스와이프 수정"
+    override val featUpslideEarlyBackDesc = "앱 전환 직후 약 1초 동안 좌우 가장자리 뒤로 가기 제스처를 지연시켜, predictive-back 콜백이 등록되기 전에 너무 이른 스와이프로 앱이 런처로 닫히는 문제를 방지합니다. OriginOS 5(Android 15) 전용이며 하단 바와 일반 제스처에는 영향을 주지 않습니다."
+    override val featUpslideEarlyBackLsposedHint = "LSPosed 필요 • 범위: UpSlide (system, com.vivo.upslide, com.android.systemui)"
 }

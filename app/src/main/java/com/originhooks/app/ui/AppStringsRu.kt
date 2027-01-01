@@ -1742,4 +1742,7 @@ object RussianStrings : AppStrings {
     override val ilFixUriPermTitle = "Автовыдача прав чтения URI (Android 14–16)"
     override val ilFixUriPermDesc = "Добавляет FLAG_GRANT_READ_URI_PERMISSION при перенаправлении URI APK, устраняя ошибки доступа."
     override val ilNote = "Clean-room маршрутизатор установщика в system_server для OriginOS 5 и 6. Автоматически возвращается к системному установщику, если целевое приложение удалено или не поддерживает действие. Отключите отдельный InxLocker в LSPosed."
+    override val featUpslideEarlyBackTitle = "Исправление раннего свайпа «Назад» в OriginOS 5"
+    override val featUpslideEarlyBackDesc = "Задерживает свайпы «Назад» от левого/правого края примерно на 1 с после смены приложения, чтобы слишком ранний свайп не закрывал приложение в лаунчер до регистрации обработчика predictive-back. Только OriginOS 5 (Android 15); нижняя панель и обычные жесты не затрагиваются."
+    override val featUpslideEarlyBackLsposedHint = "Требуется LSPosed • Область: UpSlide (system, com.vivo.upslide, com.android.systemui)"
 }

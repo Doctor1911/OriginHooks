@@ -1672,4 +1672,7 @@ object ThaiStrings : AppStrings {
     override val ilFixUriPermTitle = "ให้สิทธิ์อ่าน URI อัตโนมัติ (Android 14–16)"
     override val ilFixUriPermDesc = "เพิ่ม FLAG_GRANT_READ_URI_PERMISSION เมื่อเปลี่ยนเส้นทาง APK URI เพื่อกันข้อผิดพลาดสิทธิ์ไฟล์"
     override val ilNote = "ตัวจัดเส้นทางติดตั้งแบบ clean-room ใน system_server สำหรับ OriginOS 5 & 6 หากแอปเป้าหมายถูกลบหรือไม่รองรับจะสลับกลับค่าเริ่มต้นอัตโนมัติ โปรดปิดโมดูล InxLocker แยกใน LSPosed"
+    override val featUpslideEarlyBackTitle = "แก้ปัญหาปัดกลับเร็วเกินไปใน OriginOS 5"
+    override val featUpslideEarlyBackDesc = "หน่วงท่าปัดกลับจากขอบซ้าย/ขวาประมาณ 1 วินาทีหลังสลับแอป เพื่อไม่ให้การปัดเร็วเกินไปปิดแอปกลับไปหน้าแรกก่อนที่ callback ของ predictive-back จะลงทะเบียนเสร็จ รองรับเฉพาะ OriginOS 5 (Android 15) แถบล่างและท่าปกติไม่ได้รับผลกระทบ"
+    override val featUpslideEarlyBackLsposedHint = "ต้องใช้ LSPosed • ขอบเขต: UpSlide (system, com.vivo.upslide, com.android.systemui)"
 }

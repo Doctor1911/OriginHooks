@@ -341,6 +341,13 @@ object FeatureScopeCatalog {
                 FeatureRegistry.PKG_BBK_LAUNCHER,
             ),
         )
+        FeatureRegistry.FEATURE_UPSLIDE_EARLY_BACK_FIX -> FeatureScopeSpec(
+            requiredScopes = listOf(
+                FeatureRegistry.PKG_SYSTEM,
+                FeatureRegistry.PKG_VIVO_UPSLIDE,
+                FeatureRegistry.PKG_SYSTEMUI,
+            ),
+        )
         HookPreferences.KEY_EXTRA_KSU_HIDE_JAILBREAK -> FeatureScopeSpec(
             requiredScopes = emptyList(),
             optionalScopes = KSU_MANAGER_PACKAGES,
@@ -405,6 +412,11 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_FCM_FIX -> listOf("OriginHooks/FcmSystem", "OriginHooks/FcmGms")
         FeatureRegistry.FEATURE_LOW_BATTERY_UNLOCK -> listOf("OriginHooks/LowBattery")
         FeatureRegistry.FEATURE_VIDEO_DISPLAY_ENHANCE -> listOf("OriginHooks/VideoDisplayEnhance")
+        FeatureRegistry.FEATURE_UPSLIDE_EARLY_BACK_FIX -> listOf(
+            "OriginHooks/UpslideEarlyBack",
+            "OriginHooks/UpslideEarlyBackSysUi",
+            "OriginHooks/UpslideEarlyBackSysServer",
+        )
         else -> emptyList()
     }
 

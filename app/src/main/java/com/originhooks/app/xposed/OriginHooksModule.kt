@@ -24,6 +24,9 @@ import com.originhooks.app.xposed.handlers.CtsFrameworkHook
 import com.originhooks.app.xposed.handlers.CtsGoogleAppHook
 import com.originhooks.app.xposed.handlers.CtsSystemUiHomeHook
 import com.originhooks.app.xposed.handlers.CtsVivoGestureHook
+import com.originhooks.app.xposed.handlers.UpslideEarlyBackFixHook
+import com.originhooks.app.xposed.handlers.UpslideEarlyBackSysServerHook
+import com.originhooks.app.xposed.handlers.UpslideEarlyBackSysUiHook
 import com.originhooks.app.xposed.handlers.CustomStatusBarHook
 import com.originhooks.app.xposed.handlers.DisableBgNetRestrictHook
 import com.originhooks.app.xposed.handlers.DisableFlagSecureHook
@@ -186,6 +189,9 @@ class OriginHooksModule : XposedModule() {
     private var disableFlagSecureHook: DisableFlagSecureHook? = null
     private var blockSilentRebootHook: BlockSilentRebootHook? = null
     private var ctsVivoGestureHook: CtsVivoGestureHook? = null
+    private var upslideEarlyBackFixHook: UpslideEarlyBackFixHook? = null
+    private var upslideEarlyBackSysUiHook: UpslideEarlyBackSysUiHook? = null
+    private var upslideEarlyBackSysServerHook: UpslideEarlyBackSysServerHook? = null
     private var multiFreeformHook: MultiFreeformHook? = null
     private var vivoPrivacyControlHook: VivoPrivacyControlHook? = null
     private var perAppHeadsUpBlockHook: PerAppHeadsUpBlockHook? = null
@@ -297,6 +303,9 @@ class OriginHooksModule : XposedModule() {
         hideDevNotifHook?.onRemotePrefsChanged(key)
         ctsFrameworkHook?.onRemotePrefsChanged(key)
         ctsVivoGestureHook?.onRemotePrefsChanged(key)
+        upslideEarlyBackFixHook?.onRemotePrefsChanged(key)
+        upslideEarlyBackSysUiHook?.onRemotePrefsChanged(key)
+        upslideEarlyBackSysServerHook?.onRemotePrefsChanged(key)
         fcmFixSystemHook?.onRemotePrefsChanged(key)
         launcherUnlockHook?.onRemotePrefsChanged(key)
         domesticPromptsHook?.onRemotePrefsChanged(key)
@@ -666,6 +675,9 @@ class OriginHooksModule : XposedModule() {
         aospPowerMenuHook = null
         lockscreenLiquidHook?.cleanupForHotReload()
         videoDisplayEnhanceHook?.cleanupForHotReload()
+        upslideEarlyBackFixHook?.cleanupForHotReload()
+        upslideEarlyBackSysUiHook?.cleanupForHotReload()
+        upslideEarlyBackSysServerHook?.cleanupForHotReload()
 
         val saved = HashMap<String, Any>()
         saved["is_system_server"] = isSystemServerProcess
@@ -896,6 +908,12 @@ class OriginHooksModule : XposedModule() {
             val silentRebootHook = BlockSilentRebootHook(m) { ensureRemotePrefs() }
             blockSilentRebootHook = silentRebootHook
             silentRebootHook.installSystemServer(classLoader)
+        }
+
+        runHookInstall(FeatureRegistry.FEATURE_UPSLIDE_EARLY_BACK_FIX) { m ->
+            val earlyBackSysServerHook = UpslideEarlyBackSysServerHook(m) { ensureRemotePrefs() }
+            upslideEarlyBackSysServerHook = earlyBackSysServerHook
+            earlyBackSysServerHook.install(classLoader)
         }
 
         runHookInstall(FeatureRegistry.FEATURE_MULTI_FREEFORM) { m ->
@@ -1213,6 +1231,12 @@ class OriginHooksModule : XposedModule() {
                         fontHook.install()
                     }
 
+                    runHookInstall(FeatureRegistry.FEATURE_UPSLIDE_EARLY_BACK_FIX) { m ->
+                        val earlyBackSysUiHook = UpslideEarlyBackSysUiHook(m) { ensureRemotePrefs() }
+                        upslideEarlyBackSysUiHook = earlyBackSysUiHook
+                        earlyBackSysUiHook.install(cl)
+                    }
+
                     runHookInstall(FeatureRegistry.FEATURE_EXTINGUISH_SCREEN_OFF) { m ->
                         val extUiHook = ExtinguishUiHook(m) { ensureRemotePrefs() }
                         extinguishUiHook = extUiHook
@@ -1365,6 +1389,12 @@ class OriginHooksModule : XposedModule() {
                     val gestureHook = CtsVivoGestureHook(m) { ensureRemotePrefs() }
                     ctsVivoGestureHook = gestureHook
                     gestureHook.install(cl)
+                }
+
+                runHookInstall(FeatureRegistry.FEATURE_UPSLIDE_EARLY_BACK_FIX) { m ->
+                    val earlyBackHook = UpslideEarlyBackFixHook(m) { ensureRemotePrefs() }
+                    upslideEarlyBackFixHook = earlyBackHook
+                    earlyBackHook.install(cl)
                 }
 
                 runHookInstall(FeatureRegistry.FEATURE_RECENTS_STEALTH) { m ->

@@ -3018,6 +3018,11 @@ object HookPreferences {
     fun isFeatureSupportedOnCurrentOs(feature: HookFeature): Boolean {
         if (feature.requiresOriginOs6Plus && Build.VERSION.SDK_INT < 36) return false
         if (feature.unsupportedOnOriginOs7Plus && Build.VERSION.SDK_INT >= 37) return false
+        if (feature.id == FeatureRegistry.FEATURE_UPSLIDE_EARLY_BACK_FIX &&
+            Build.VERSION.SDK_INT != 35
+        ) {
+            return false
+        }
         return true
     }
 
