@@ -58,6 +58,7 @@ import com.originhooks.app.xposed.handlers.UnlockCnGmsHook
 import com.originhooks.app.xposed.handlers.UnlockThirdPartyLauncherHook
 import com.originhooks.app.xposed.handlers.KeepAccessibilityHook
 import com.originhooks.app.xposed.handlers.DisableHdrBoostHook
+import com.originhooks.app.xposed.handlers.VideoDisplayEnhanceHook
 import com.originhooks.app.xposed.handlers.RandomPinPadHook
 import com.originhooks.app.xposed.handlers.StatusBarDoubleTapHook
 import com.originhooks.app.xposed.handlers.CleanPackageInstallerHook
@@ -211,6 +212,7 @@ class OriginHooksModule : XposedModule() {
     private var rogHudHook: RogRealtimeHudHook? = null
     private var keepAccessibilityHook: KeepAccessibilityHook? = null
     private var disableHdrBoostHook: DisableHdrBoostHook? = null
+    private var videoDisplayEnhanceHook: VideoDisplayEnhanceHook? = null
     private var randomPinPadHook: RandomPinPadHook? = null
     private var statusBarDoubleTapHook: StatusBarDoubleTapHook? = null
     private var cleanPackageInstallerHook: CleanPackageInstallerHook? = null
@@ -331,6 +333,7 @@ class OriginHooksModule : XposedModule() {
         rogHudHook?.onRemotePrefsChanged(key)
         keepAccessibilityHook?.onRemotePrefsChanged(key)
         disableHdrBoostHook?.onRemotePrefsChanged(key)
+        videoDisplayEnhanceHook?.onRemotePrefsChanged(key)
         randomPinPadHook?.onRemotePrefsChanged(key)
         keyguardElasticHook?.onRemotePrefsChanged(key)
         statusBarDoubleTapHook?.onRemotePrefsChanged(key)
@@ -662,6 +665,7 @@ class OriginHooksModule : XposedModule() {
         aospPowerMenuHook?.cleanupForHotReload()
         aospPowerMenuHook = null
         lockscreenLiquidHook?.cleanupForHotReload()
+        videoDisplayEnhanceHook?.cleanupForHotReload()
 
         val saved = HashMap<String, Any>()
         saved["is_system_server"] = isSystemServerProcess
@@ -702,6 +706,7 @@ class OriginHooksModule : XposedModule() {
         googleFeedHook?.exportState(saved)
         islandLyricStripHook?.exportState(saved)
         playerLyricsHook?.exportState(saved)
+        videoDisplayEnhanceHook?.exportState(saved)
         param.setSavedInstanceState(saved)
         return true
     }
@@ -989,6 +994,13 @@ class OriginHooksModule : XposedModule() {
             val hdrBoostHook = DisableHdrBoostHook(m) { ensureRemotePrefs() }
             disableHdrBoostHook = hdrBoostHook
             hdrBoostHook.install(classLoader)
+        }
+
+        runHookInstall(FeatureRegistry.FEATURE_VIDEO_DISPLAY_ENHANCE) { m ->
+            val vdeHook = VideoDisplayEnhanceHook(m) { ensureRemotePrefs() }
+            videoDisplayEnhanceHook = vdeHook
+            vdeHook.install(classLoader)
+            if (savedState != null) vdeHook.restoreState(savedState)
         }
 
         runWorkbenchHookInstall { m ->

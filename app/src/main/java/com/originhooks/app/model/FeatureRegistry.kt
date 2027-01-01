@@ -92,6 +92,7 @@ object FeatureRegistry {
     const val FEATURE_GOOGLE_FEED = "google_feed"
     const val FEATURE_LOCKSCREEN_LIQUID_THEME = "lockscreen_liquid_theme"
     const val FEATURE_LOW_BATTERY_UNLOCK = "low_battery_unlock"
+    const val FEATURE_VIDEO_DISPLAY_ENHANCE = "video_display_enhance"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -599,6 +600,18 @@ object FeatureRegistry {
             titleProvider = { it.featDisableHdrBoostTitle },
             descriptionProvider = { it.featDisableHdrBoostDesc },
             lsposedInstructionProvider = { it.featDisableHdrBoostLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_VIDEO_DISPLAY_ENHANCE,
+            category = FeatureCategory.UI_EFFECTS,
+            targetPackage = PKG_SYSTEM,
+            targetAppLabel = "System Framework",
+            requiresLsposed = true,
+            hasSettings = true,
+            defaultEnabled = false,
+            titleProvider = { it.featVideoDisplayEnhanceTitle },
+            descriptionProvider = { it.featVideoDisplayEnhanceDesc },
+            lsposedInstructionProvider = { it.featVideoDisplayEnhanceLsposedHint },
         ),
         HookFeature(
             id = FEATURE_RANDOM_PIN_PAD,

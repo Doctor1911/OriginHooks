@@ -74,6 +74,7 @@ internal enum class OriginScene {
     MusicCoverFlip, CustomFingerprint, ElasticBouncer, LauncherIconSize, HideHomePill, IconPack, PixelHome,
     CenteredNotifClock, MaterialNotifications, PopOutButtons, ControlCenter, Ios26ControlCenter, LockscreenLiquid,
     LowBatteryUnlock,
+    VideoDisplayEnhance,
     Generic,
 }
 
@@ -161,6 +162,7 @@ internal fun originSceneFor(featureId: String): OriginScene? = when (featureId) 
     "ios26_control_center" -> OriginScene.Ios26ControlCenter
     "lockscreen_liquid_theme" -> OriginScene.LockscreenLiquid
     "low_battery_unlock" -> OriginScene.LowBatteryUnlock
+    "video_display_enhance" -> OriginScene.VideoDisplayEnhance
     else -> OriginScene.Generic
 }
 
@@ -927,6 +929,7 @@ private fun DrawScope.renderOriginScene(scene: OriginScene, t: Float, W: Float, 
         OriginScene.Ios26ControlCenter -> sceneOIos26ControlCenter(t, W, H, tm, lang, clock)
         OriginScene.LockscreenLiquid -> sceneOLockscreenLiquid(t, W, H, tm, lang, clock)
         OriginScene.LowBatteryUnlock -> sceneOLowBatteryUnlock(t, W, H, tm, lang, clock)
+        OriginScene.VideoDisplayEnhance -> sceneOVideoDisplayEnhance(t, W, H, tm, lang, clock)
         OriginScene.Generic -> sceneOGeneric(t, W, H, tm, lang, clock)
     }
 }
@@ -5588,6 +5591,80 @@ private fun DrawScope.sceneOLowBatteryUnlock(t: Float, W: Float, H: Float, tm: T
         Color(0xFF222226),
         OC_GREEN,
         pseg(t, 0.52f, 0.68f) * 0.96f,
+        size = 26f,
+        check = true,
+    )
+}
+
+private fun DrawScope.sceneOVideoDisplayEnhance(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
+    drawRect(Color(0xFF0A0A0D), size = Size(W, H))
+    oStatusBar(tm, clock, t, notifSlots = emptyList(), battery = 82, charging = false, islandAlpha = 0f)
+
+    val sweep = easeInOut(pseg(t, 0.15f, 0.80f))
+    val vx = 52f
+    val vy = 112f
+    val vw = 1156f
+    val vh = 330f
+    val vr = 42f
+
+    // Base dimmed SDR side
+    oWallThumb(vx, vy, vw, vh, vr)
+    rrect(Color.Black, vx, vy, vw, vh, vr, 0.48f)
+
+    // Enhanced HDR + Q1 MEMC/AISR side expands from right to left across the dimmed SDR side
+    val splitX = vx + vw * (0.82f - 0.64f * sweep)
+    val clipRight = Path().apply {
+        addRoundRect(RoundRect(Rect(vx, vy, vx + vw, vy + vh), CornerRadius(vr, vr)))
+    }
+    clipPath(clipRight) {
+        clipRect(left = splitX, top = vy, right = vx + vw, bottom = vy + vh) {
+            oWallThumb(vx, vy, vw, vh, vr)
+            rrect(Color(0xFF2563EB), vx, vy, vw, vh, vr, 0.10f)
+        }
+        drawLine(
+            color = Color.White.copy(alpha = 0.9f),
+            start = Offset(splitX, vy),
+            end = Offset(splitX, vy + vh),
+            strokeWidth = 4f,
+        )
+    }
+    rstroke(Color(0x33FFFFFF), vx, vy, vw, vh, vr, 2.5f)
+
+    // Left badge: SDR / 30fps
+    rrect(Color.Black.copy(alpha = 0.62f), vx + 28f, vy + 24f, 210f, 52f, 26f)
+    txtC(tm, "SDR · 30fps", vx + 133f, vy + 36f, 24f, OC_MUTED, FontWeight.SemiBold)
+
+    // Right badge: HDR · 120fps
+    rrect(Color(0xCC0F2E1A), vx + vw - 266f, vy + 24f, 238f, 52f, 26f)
+    rstroke(OC_GREEN.copy(alpha = 0.7f), vx + vw - 266f, vy + 24f, 238f, 52f, 26f, 2f)
+    txtC(tm, "HDR · 120fps", vx + vw - 147f, vy + 36f, 24f, OC_GREEN, FontWeight.Bold)
+
+    // Feature cards below player
+    val cardY = 472f
+    val cardW = 368f
+    val cardH = 124f
+    val labels = listOf(
+        Triple("SDR2HDR", pv(lang, "Видео HDR", "Visual Enh.", "Tăng cường", "视效增强"), OC_YELLOW),
+        Triple("MEMC", pv(lang, "Плавность Q1", "Q1 Video FPS", "Nội suy Q1", "视频插帧"), OC_GREEN),
+        Triple("AISR", pv(lang, "Четкость Q1", "Q1 Super Res", "Siêu nét Q1", "视频超分"), Color(0xFF38BDF8)),
+    )
+    labels.forEachIndexed { idx, (tag, sub, accent) ->
+        val cx = vx + idx * (cardW + 26f)
+        val u = easeInOut(pseg(t, 0.25f + idx * 0.12f, 0.45f + idx * 0.12f))
+        rrect(Color(0xFF1A1A1F), cx, cardY, cardW, cardH, 28f)
+        rstroke(accent.copy(alpha = 0.25f + 0.55f * u), cx, cardY, cardW, cardH, 28f, 2.5f)
+        txtC(tm, tag, cx + cardW / 2f, cardY + 22f, 30f, accent, FontWeight.Bold, 0.6f + 0.4f * u)
+        txtC(tm, sub, cx + cardW / 2f, cardY + 68f, 24f, OC_TEXT, FontWeight.Medium, 0.75f + 0.25f * u)
+    }
+
+    oPillChip(
+        tm,
+        pv(lang, "Все пользовательские приложения", "All user video apps unlocked", "Mở khóa mọi app video", "已解锁所有用户应用"),
+        630f,
+        H - 42f,
+        Color(0xFF222226),
+        OC_GREEN,
+        pseg(t, 0.48f, 0.66f) * 0.96f,
         size = 26f,
         check = true,
     )

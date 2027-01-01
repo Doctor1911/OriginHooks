@@ -218,6 +218,14 @@ object FeatureClassTargets {
             "com.android.server.display.HighBrightnessModeController",
             "android.view.SurfaceControlHdrLayerInfoListener",
         )
+        FeatureRegistry.FEATURE_VIDEO_DISPLAY_ENHANCE -> listOf(
+            "com.android.server.display.color.displayenhance.Sdr2HdrSwDisplayEnhanceController",
+            "com.android.server.display.color.displayenhance.DisplayEnhanceController",
+            "com.android.server.display.color.displayenhance.DisplayEnhanceNovaWhiteList",
+            "com.android.server.display.color.displayenhance.NovaUsecaseControllerV3",
+            "com.android.server.display.color.displayenhance.NovaUsecaseControllerV2",
+            "com.android.server.display.color.displayenhance.NovaUsecaseControllerV1",
+        )
         FeatureRegistry.FEATURE_STRONGAUTH_TIMEOUT -> listOf(
             "com.android.server.locksettings.LockSettingsStrongAuth",
             "com.android.server.locksettings.VivoLockSettingsStrongAuthImpl",

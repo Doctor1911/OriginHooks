@@ -1186,6 +1186,20 @@ private fun MiuixShellContent(
                 return
             }
 
+            FeatureRegistry.FEATURE_VIDEO_DISPLAY_ENHANCE -> {
+                val isEnabled = state.features
+                    .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_VIDEO_DISPLAY_ENHANCE }
+                    ?.isEnabled == true
+                VideoDisplayEnhanceSettingsScreen(
+                    isFeatureEnabled = isEnabled,
+                    onToggleFeature = { checked ->
+                        actions.onToggleFeature(FeatureRegistry.FEATURE_VIDEO_DISPLAY_ENHANCE, checked)
+                    },
+                    onBack = actions.onCloseFeatureSettings,
+                )
+                return
+            }
+
             FeatureRegistry.FEATURE_GOOGLE_FEED -> {
                 val isEnabled = state.features
                     .firstOrNull { it.feature.id == FeatureRegistry.FEATURE_GOOGLE_FEED }
