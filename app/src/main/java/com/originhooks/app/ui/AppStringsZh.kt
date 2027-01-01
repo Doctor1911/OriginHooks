@@ -1743,4 +1743,7 @@ object ChineseStrings : AppStrings {
     override val vdeIgnoreDanmakuTitle = "视频悬浮层 / 弹幕场景保持插帧"
     override val vdeIgnoreDanmakuDesc = "防止全屏视频上方出现滚动弹幕或悬浮界面时自动暂停视频插帧。"
     override val vdeNote = "开关变更通过热重载即时生效。新解锁的应用默认关闭，请在 OriginOS 设置 → 显示与亮度 → 增强显示效果中按需开启；无 Q1/Nova 独显芯片的机型会自动跳过硬件 MEMC/AISR 选项。"
+    override val featUpslideEarlyBackTitle = "修复 OriginOS 5 过早返回滑动"
+    override val featUpslideEarlyBackDesc = "在切换应用后约 1 秒内延迟左右边缘的返回手势，避免过早滑动在 predictive-back 回调注册前将应用关闭并退回桌面。仅适用于 OriginOS 5（Android 15）；不影响底部导航条和普通手势。"
+    override val featUpslideEarlyBackLsposedHint = "需要 LSPosed • 作用域：UpSlide (system, com.vivo.upslide, com.android.systemui)"
 }

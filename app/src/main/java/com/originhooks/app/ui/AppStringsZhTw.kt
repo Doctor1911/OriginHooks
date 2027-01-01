@@ -1672,4 +1672,7 @@ object TraditionalChineseStrings : AppStrings {
     override val ilFixUriPermTitle = "自動授予 URI 讀取權限 (Android 14–16)"
     override val ilFixUriPermDesc = "重新導向 APK URI 時自動加入 FLAG_GRANT_READ_URI_PERMISSION，避免路徑權限錯誤。"
     override val ilNote = "於 system_server 運作的潔淨室安裝程式路由器（支援 OriginOS 5 & 6）。若目標應用已移除或不支援該動作將自動回復系統預設。若有獨立 InxLocker 模組請於 LSPosed 停用。"
+    override val featUpslideEarlyBackTitle = "修正 OriginOS 5 過早返回滑動"
+    override val featUpslideEarlyBackDesc = "在切換應用後約 1 秒內延遲左右邊緣的返回手勢，避免過早滑動在 predictive-back 回呼註冊前將應用關閉並退回桌面。僅適用於 OriginOS 5（Android 15）；不影響底部導覽列與一般手勢。"
+    override val featUpslideEarlyBackLsposedHint = "需要 LSPosed • 作用域：UpSlide (system, com.vivo.upslide, com.android.systemui)"
 }

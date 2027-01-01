@@ -404,6 +404,16 @@ object FeatureClassTargets {
             "com.android.systemui.navigationbar.views.NavigationBar",
             "com.android.systemui.navigationbar.views.buttons.KeyButtonView",
         )
+        FeatureRegistry.FEATURE_UPSLIDE_EARLY_BACK_FIX -> listOf(
+            "com.vivo.upslide.navigation.sideslide.view.SideSlideGestureBar",
+            "com.vivo.upslide.navigation.sideslide.controller.BaseSideSlideGestureBarController",
+            "com.android.wm.shell.back.BackAnimationController",
+            "com.android.wm.shell.back.BackAnimationController\$BackAnimationImpl",
+            "com.android.wm.shell.recents.RecentsTransitionHandler",
+            "com.android.wm.shell.recents.RecentsTransitionHandler\$RecentsController",
+            "com.android.server.policy.PhoneWindowManager",
+            "com.android.server.wm.WindowManagerService",
+        )
         FeatureRegistry.FEATURE_BLOCK_SILENT_REBOOT -> listOf(
             "com.android.server.power.PowerManagerService\$BinderService",
             "com.android.server.power.ShutdownThread",

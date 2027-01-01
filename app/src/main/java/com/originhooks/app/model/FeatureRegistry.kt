@@ -93,6 +93,7 @@ object FeatureRegistry {
     const val FEATURE_LOCKSCREEN_LIQUID_THEME = "lockscreen_liquid_theme"
     const val FEATURE_LOW_BATTERY_UNLOCK = "low_battery_unlock"
     const val FEATURE_VIDEO_DISPLAY_ENHANCE = "video_display_enhance"
+    const val FEATURE_UPSLIDE_EARLY_BACK_FIX = "upslide_early_back_fix"
 
     const val PKG_VIVO_SMARTSHOT = "com.vivo.smartshot"
     const val PKG_SYSTEM = "system"
@@ -1132,6 +1133,18 @@ object FeatureRegistry {
             titleProvider = { it.featLowBattUnlockTitle },
             descriptionProvider = { it.featLowBattUnlockDesc },
             lsposedInstructionProvider = { it.featLowBattUnlockLsposedHint },
+        ),
+        HookFeature(
+            id = FEATURE_UPSLIDE_EARLY_BACK_FIX,
+            category = FeatureCategory.GESTURES_AI,
+            targetPackage = PKG_VIVO_UPSLIDE,
+            targetAppLabel = "UpSlide",
+            requiresLsposed = true,
+            hasSettings = false,
+            defaultEnabled = false,
+            titleProvider = { it.featUpslideEarlyBackTitle },
+            descriptionProvider = { it.featUpslideEarlyBackDesc },
+            lsposedInstructionProvider = { it.featUpslideEarlyBackLsposedHint },
         ),
     )
 

@@ -1672,4 +1672,7 @@ object PortugueseStrings : AppStrings {
     override val ilFixUriPermTitle = "Conceder permissão de leitura URI (Android 14–16)"
     override val ilFixUriPermDesc = "Adiciona FLAG_GRANT_READ_URI_PERMISSION ao redirecionar URIs de APK para evitar erros de acesso."
     override val ilNote = "Roteador clean-room no system_server para OriginOS 5 e 6. Retorna automaticamente ao instalador padrão se o app escolhido for removido ou não suportar a ação. Desative o InxLocker separado no LSPosed."
+    override val featUpslideEarlyBackTitle = "Corrigir gesto de voltar precoce no OriginOS 5"
+    override val featUpslideEarlyBackDesc = "Atrasa os gestos de voltar da borda esquerda/direita por cerca de 1 s após trocar de aplicativo para que um gesto muito precoce não feche o app para o iniciador antes do registro do callback predictive-back. Apenas OriginOS 5 (Android 15); a barra inferior e os gestos normais não são afetados."
+    override val featUpslideEarlyBackLsposedHint = "Requer LSPosed • Escopo: UpSlide (system, com.vivo.upslide, com.android.systemui)"
 }
