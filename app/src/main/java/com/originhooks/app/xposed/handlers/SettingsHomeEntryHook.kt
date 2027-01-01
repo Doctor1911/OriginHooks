@@ -46,9 +46,11 @@ import java.util.WeakHashMap
 /**
  * Injects an "OriginHooks" shortcut tile at the top of the native System Settings home screen.
  *
- * Dual-mode target resolution:
+ * Multi-path target resolution:
  * - Path A (Unobfuscated — verified on live OriginOS 6 & OriginOS 5 Settings.apk):
  *   `DashboardRecyclerAdapter`, `DashboardData`, `DashboardData$Item`, `Tile` named fields.
+ * - Path A2 (Neo10 OriginOS 5): `DashboardAdapter` + plain `DashboardItemHolder`,
+ *   binding via `Adapter.bindViewHolder(holder, position)`.
  * - Path B (Obfuscated — OriginOS 7 fallback via DexKit):
  *   `com.vivo.settings.dashboard.*` obfuscated classes & fields.
  */
@@ -89,6 +91,7 @@ class SettingsHomeEntryHook(
     fun install(classLoader: ClassLoader, appInfo: ApplicationInfo?) {
         runCatching {
             val resolved = resolveUnobfuscated(classLoader)
+                ?: resolveNeoOs5(classLoader)
                 ?: resolveObfuscated(classLoader, appInfo)
                 ?: error("Settings dashboard targets not found")
             targets = resolved
@@ -118,17 +121,37 @@ class SettingsHomeEntryHook(
             module.hook(resolved.bind)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
-                    val arg0 = chain.getArg(0)
                     val curTile = tileObj
-                    if (arg0 == null || curTile == null || arg0 !== curTile) {
-                        resetIfDecorated(resolved, chain.thisObject)
+                    val holderObj: Any?
+                    val isOurTile: Boolean
+                    if (resolved.bind.name == "bindViewHolder") {
+                        // Neo OS5 variant: Adapter.bindViewHolder(holder, position) — the
+                        // tile is the entity stored at that position, not an argument.
+                        holderObj = chain.getArg(0)
+                        val position = chain.getArg(1) as? Int
+                        val entity = if (position != null && curTile != null) {
+                            runCatching {
+                                val data = resolved.fAdapterData.get(chain.thisObject)
+                                data?.let { invokeMethod(it, "getItemEntityByPosition", position) }
+                            }.getOrNull()
+                        } else {
+                            null
+                        }
+                        isOurTile = curTile != null && entity === curTile
+                    } else {
+                        holderObj = chain.thisObject
+                        val arg0 = chain.getArg(0)
+                        isOurTile = arg0 != null && curTile != null && arg0 === curTile
+                    }
+                    if (!isOurTile) {
+                        resetIfDecorated(resolved, holderObj)
                         return@intercept chain.proceed()
                     }
                     val nativeOk = runCatching {
                         chain.proceed()
                         true
                     }.getOrDefault(false)
-                    runCatching { decorate(resolved, chain.thisObject, nativeOk) }
+                    runCatching { decorate(resolved, holderObj, nativeOk) }
                     null
                 }
 
@@ -356,6 +379,60 @@ class SettingsHomeEntryHook(
             fContext = fContext,
             fLayoutField = null,
             obfuscatedTile = obfuscatedTile,
+        )
+    }.getOrNull()
+
+    /**
+     * Path A2: OriginOS 5 (Neo10) DashboardAdapter variant. Same Tile/Data/Item field
+     * names as Path A, but the adapter is DashboardAdapter (not DashboardRecyclerAdapter),
+     * the holder is a plain class (not a RecyclerView.ViewHolder), binding happens in
+     * Adapter.bindViewHolder(holder, position), and card styling lives on the adapter.
+     */
+    private fun resolveNeoOs5(cl: ClassLoader): Targets? = runCatching {
+        val tileCls = Class.forName(CLS_TILE, false, cl)
+        val dataCls = Class.forName("com.vivo.settings.dashboard.DashboardData", false, cl)
+        val itemCls = Class.forName("com.vivo.settings.dashboard.DashboardData\$Item", false, cl)
+        val adapterCls = Class.forName("com.vivo.settings.dashboard.DashboardAdapter", false, cl)
+        val holderCls = Class.forName("com.vivo.settings.dashboard.DashboardAdapter\$DashboardItemHolder", false, cl)
+
+        val itemCtor = itemCls.getDeclaredConstructor(Any::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+        val fItems = findField(dataCls, "mItems") ?: return null
+        val fItemObj = findField(itemCls, "entity") ?: return null
+        val fVList = findField(holderCls, "vListContent") ?: return null
+        val fItemView = findField(holderCls, "itemView") ?: return null
+        val fAdapterData = findField(adapterCls, "mDashboardData") ?: return null
+        val fContext = findField(adapterCls, "mContext")
+
+        val setCats = adapterCls.declaredMethods.firstOrNull { m ->
+            m.name == "setCategoriesAndVivoSuggestions" &&
+                m.parameterCount == 2 &&
+                m.parameterTypes[0] == List::class.java &&
+                m.parameterTypes[1] == List::class.java
+        }?.apply { isAccessible = true } ?: return null
+
+        val bind = adapterCls.declaredMethods.firstOrNull { m ->
+            m.name == "bindViewHolder" &&
+                m.parameterCount == 2 &&
+                m.parameterTypes[0] == holderCls &&
+                m.parameterTypes[1] == Int::class.javaPrimitiveType
+        }?.apply { isAccessible = true } ?: return null
+
+        Targets(
+            tileCls = tileCls,
+            itemCtor = itemCtor,
+            fItems = fItems,
+            fItemObj = fItemObj,
+            fVList = fVList,
+            fItemView = fItemView,
+            fAdapterData = fAdapterData,
+            setCats = setCats,
+            bind = bind,
+            cardStyle = null,
+            notifyMethodName = null,
+            fContext = fContext,
+            fLayoutField = null,
+            obfuscatedTile = findField(tileCls, "title") == null,
         )
     }.getOrNull()
 
