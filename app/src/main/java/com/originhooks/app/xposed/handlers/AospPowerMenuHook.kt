@@ -29,7 +29,7 @@ class AospPowerMenuHook(
     private val module: XposedInterface,
     private val prefsProvider: () -> SharedPreferences?,
 ) {
-    private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_AOSP_POWER_MENU)
+    private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_POWER_MENU_PLUS)
     private val installed = Collections.synchronizedSet(
         Collections.newSetFromMap(WeakHashMap<ClassLoader, Boolean>()),
     )
@@ -81,7 +81,7 @@ class AospPowerMenuHook(
 
     fun onRemotePrefsChanged(key: String?) {
         if (cleanedUp) return
-        if (key == null || key == enabledKey) {
+        if (key == null || key == enabledKey || key == HookPreferences.KEY_POWER_MENU_STYLE) {
             val wasEnabled = enabled
             reloadConfig()
             if (wasEnabled && !enabled) {
@@ -104,9 +104,9 @@ class AospPowerMenuHook(
             enabled = false
             return
         }
-        enabled = runCatching {
-            prefsProvider()?.getBoolean(enabledKey, false) == true
-        }.getOrDefault(false)
+        val prefs = runCatching { prefsProvider() }.getOrNull()
+        enabled = HookPreferences.isPowerMenuFeatureEnabled(prefs) &&
+            HookPreferences.resolvePowerMenuStyle(prefs) == HookPreferences.POWER_MENU_STYLE_AOSP
     }
 
     private fun showAospGlobalActions(component: Any): Boolean {

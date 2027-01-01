@@ -325,8 +325,7 @@ object FeatureScopeCatalog {
             optionalScopes = listOf(FeatureRegistry.PKG_VIVO_SYSTEMUI_PLUGIN),
         )
         FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS,
-        FeatureRegistry.FEATURE_AOSP_VOLUME_BAR,
-        FeatureRegistry.FEATURE_AOSP_POWER_MENU -> FeatureScopeSpec(
+        FeatureRegistry.FEATURE_AOSP_VOLUME_BAR -> FeatureScopeSpec(
             requiredScopes = listOf(FeatureRegistry.PKG_SYSTEMUI),
         )
         FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> FeatureScopeSpec(
@@ -364,7 +363,6 @@ object FeatureScopeCatalog {
         FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK -> listOf("OriginHooks/CenteredNotifClock")
         FeatureRegistry.FEATURE_MATERIAL_NOTIFICATIONS -> listOf("OriginHooks/MaterialNotif")
         FeatureRegistry.FEATURE_AOSP_VOLUME_BAR -> listOf("OriginHooks/VolumeStyle")
-        FeatureRegistry.FEATURE_AOSP_POWER_MENU -> listOf("OriginHooks/AospPowerMenu")
         FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> listOf("OriginHooks/PopOutButtons")
         FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER,
         FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER -> listOf("OriginHooks/FreestyleCC")
@@ -384,7 +382,7 @@ object FeatureScopeCatalog {
         )
         FeatureRegistry.FEATURE_GAMECUBE_PANEL_TEMPS -> listOf("OriginHooks/GameCubeTemps")
         FeatureRegistry.FEATURE_GAMECUBE_PERF_STATS -> listOf("OriginHooks/GameCubePerfStats")
-        FeatureRegistry.FEATURE_POWER_MENU_PLUS -> listOf("OriginHooks/PowerMenu")
+        FeatureRegistry.FEATURE_POWER_MENU_PLUS -> listOf("OriginHooks/PowerMenu", "OriginHooks/AospPowerMenu")
         FeatureRegistry.FEATURE_ISLAND_LSPOSED_NOTIF -> listOf("OriginHooks/LsposedIsland")
         FeatureRegistry.FEATURE_NOTIF_GAP_FIX -> listOf("OriginHooks/NotifGapFix")
         FeatureRegistry.FEATURE_MUSIC_COVER_FLIP -> listOf("OriginHooks/MusicCoverFlip")

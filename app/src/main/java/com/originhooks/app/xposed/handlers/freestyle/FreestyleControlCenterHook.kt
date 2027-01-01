@@ -665,7 +665,7 @@ class FreestyleControlCenterHook(
                             val res = chain.proceed()
                             if (!cleanedUp) {
                                 val fl = chain.thisObject as? FrameLayout
-                                if (fl != null && fl.javaClass === scrollContainerClass) {
+                                if (fl != null && isScrollHost(fl)) {
                                     runCatching { afterScrollMeasure(fl) }
                                 }
                             }
@@ -680,7 +680,7 @@ class FreestyleControlCenterHook(
                             val res = chain.proceed()
                             if (!cleanedUp) {
                                 val fl = chain.thisObject as? FrameLayout
-                                if (fl != null && fl.javaClass === scrollContainerClass) {
+                                if (fl != null && isScrollHost(fl)) {
                                     runCatching { afterScrollLayout(fl) }
                                 }
                             }
@@ -758,9 +758,64 @@ class FreestyleControlCenterHook(
         if (panelRef.get() == null) {
             val panel = runCatching {
                 findField(vg.javaClass, "mVivoSuperQSPanel")?.get(vg) as? ViewGroup
-            }.getOrNull()
+            }.getOrNull() ?: findAncestorPanel(vg)
             if (panel != null) panelRef = WeakReference(panel)
         }
+        // OS5 wraps the grids in a plain FrameLayout(id=scroll_container) inside
+        // VivoPanelTileLayoutScrollerView instead of the OS6/7
+        // VivoSuperQSPanelScrollContainer. Detect the real host dynamically.
+        if (scrollContainerClass == null) {
+            val parent = vg.parent as? View
+            if (parent != null && (parent.javaClass.name.contains("ScrollContainer") ||
+                    parent.javaClass.name.contains("ScrollerView"))
+            ) {
+                scrollContainerClass = parent.javaClass
+            }
+        }
+    }
+
+    private fun findAncestorPanel(vg: View): ViewGroup? {
+        var p = vg.parent
+        while (p is View) {
+            if (p.javaClass.name == PANEL || (p.id != View.NO_ID && runCatching {
+                    p.resources.getResourceEntryName(p.id)
+                }.getOrNull() == "vivo_quick_settings_panel")
+            ) {
+                return p as? ViewGroup
+            }
+            p = p.parent
+        }
+        return null
+    }
+
+    private fun isQsScrollParent(p: View): Boolean {
+        if (scrollContainerClass?.isInstance(p) == true) return true
+        val cls = p.javaClass.name
+        if (cls.contains("ScrollContainer") || cls.contains("ScrollerView")) return true
+        val idName = if (p.id != View.NO_ID) {
+            runCatching { p.resources.getResourceEntryName(p.id) }.getOrNull()
+        } else {
+            null
+        }
+        if (idName == "scroll_container") return true
+        var cur: Any? = p.parent
+        while (cur is View) {
+            val n = cur.javaClass.name
+            if (n == PANEL || n.contains("TileLayoutScrollerView") ||
+                n.contains("QSPanelScrollContainer")
+            ) {
+                return true
+            }
+            cur = cur.parent
+        }
+        return false
+    }
+
+    private fun isScrollHost(fl: FrameLayout): Boolean {
+        if (scrollContainerClass?.isInstance(fl) == true) return true
+        val fixed = fixedRef.get() ?: return false
+        val custom = customRef.get() ?: return false
+        return fixed.parent === fl && custom.parent === fl
     }
 
     internal fun isActive(): Boolean {
@@ -768,8 +823,9 @@ class FreestyleControlCenterHook(
         val custom = customRef.get() ?: return false
         if (!enabled || layout == null) return false
         if (fixed.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return false
-        val p = fixed.parent ?: return false
-        return p === custom.parent && scrollContainerClass?.isInstance(p) == true
+        val p = fixed.parent as? View ?: return false
+        if (p !== custom.parent) return false
+        return isQsScrollParent(p)
     }
 
     private fun handleInactiveTransition() {
@@ -1112,10 +1168,11 @@ class FreestyleControlCenterHook(
         if (fixed.parent !== container) return
         val topMargin = (fixed.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
         val editorExtra = if (isEditorOpen()) (96f * container.resources.displayMetrics.density).toInt() else 0
+        val iotH = findConnectCenter(container)?.takeIf { it.visibility == View.VISIBLE }?.measuredHeight ?: 0
         setMeasured(
             container,
             container.measuredWidth,
-            container.paddingTop + topMargin + fixed.measuredHeight + container.paddingBottom + editorExtra,
+            container.paddingTop + topMargin + fixed.measuredHeight + iotH + container.paddingBottom + editorExtra,
         )
     }
 
@@ -1125,6 +1182,28 @@ class FreestyleControlCenterHook(
         val custom = customRef.get() ?: return
         if (fixed.parent !== container || custom.parent !== container) return
         custom.layout(fixed.left, fixed.top, fixed.left + custom.measuredWidth, fixed.top + custom.measuredHeight)
+        // OriginOS 5 positions the connection-center card from the native fixed-grid
+        // height (getMesureHeight()), which ignores our repacked grid height. Keep it
+        // right below the Freestyle grid so it no longer overlaps the tiles.
+        val iot = findConnectCenter(container)
+        if (iot != null && iot.visibility == View.VISIBLE) {
+            val top = fixed.top + fixed.height
+            iot.layout(iot.left, top, iot.left + iot.measuredWidth, top + iot.measuredHeight)
+        }
+    }
+
+    private fun findConnectCenter(container: ViewGroup): View? {
+        for (i in 0 until container.childCount) {
+            val child = container.getChildAt(i)
+            if (child === fixedRef.get() || child === customRef.get()) continue
+            val idName = if (child.id != View.NO_ID) {
+                runCatching { child.resources.getResourceEntryName(child.id) }.getOrNull()
+            } else {
+                null
+            }
+            if (idName == "connect_center_container") return child
+        }
+        return null
     }
 
     private fun routeToFixed(custom: ViewGroup, x: Float, y: Float): Boolean {
@@ -1369,6 +1448,13 @@ class FreestyleControlCenterHook(
         private var lastAppliedW = -1
         private var lastAppliedH = -1
         private var lastAppliedCellSide = -1
+
+        /** Radius currently drawn by the tile background; used by the editor outline/handles. */
+        fun effectiveRadius(w: Int, h: Int): Float {
+            val half = min(w, h) / 2f
+            val r = if (resized) radius else origFrameRadius
+            return r.coerceIn(0f, half)
+        }
 
         fun enforceLabelHidden() {
             if (vivoLabel != null && vivoLabel.visibility != View.GONE) {
@@ -2089,18 +2175,54 @@ class FreestyleControlCenterHook(
         return 0f
     }
 
-    private inner class MediaDecor(item: Item) {
+    private inner class MediaDecor(private val item: Item) {
         private val root = item.view
         private val tree = TreeDecor(item.view, item.nativeW, item.nativeH, FsKind.MEDIA)
         private val nativeW = item.nativeW
         private val nativeH = item.nativeH
         private var overlay: FreestyleMediaView? = null
+        private val playerView: View? by lazy {
+            runCatching { findField(root.javaClass, "mCustomView")?.get(root) as? View }.getOrNull()
+                ?: (findByIdName(root, "media_parent")?.parent as? View)
+        }
+        private val mediaClipMethod: Method? by lazy {
+            val pv = playerView ?: return@lazy null
+            runCatching {
+                pv.javaClass.getMethod(
+                    "updateClipPath",
+                    Float::class.javaPrimitiveType,
+                    Float::class.javaPrimitiveType,
+                    Float::class.javaPrimitiveType,
+                )
+            }.getOrNull()
+        }
         private val contentViews: List<View> by lazy {
-            listOfNotNull(findByIdName(root, "rl_top_parent"), findByIdName(root, "rl_bottom_parent"))
+            // OriginOS 5 music tile uses top_parent/bottom_parent; older builds used rl_* names.
+            // Missing the right views left the native player content visible under our overlay
+            // (ghost title/art/controls) when the media tile was resized.
+            listOf(
+                "top_parent",
+                "bottom_parent",
+                "right_corner_container",
+                "rl_top_parent",
+                "rl_bottom_parent",
+            ).mapNotNull { findByIdName(root, it) }.distinct()
+        }
+
+        private fun syncClipPath(w: Int, h: Int) {
+            if (w <= 0 || h <= 0) return
+            // ControlCenterMediaPlayerView keeps its own clip path at the native 2x2 size;
+            // without refreshing it the tile background is clipped to the old square when resized.
+            val r = cornerRadius(item, w.toFloat(), h.toFloat())
+            val pv = playerView
+            runCatching { mediaClipMethod?.invoke(pv, w.toFloat(), h.toFloat(), r) }
+            pv?.invalidate()
+            root.invalidate()
         }
 
         fun apply(w: Int, h: Int, target: FsSize) {
             tree.apply(w, h)
+            syncClipPath(w, h)
             val m = metrics ?: return
             val frac = max(
                 abs(w - m.w(2)).toFloat() / (m.cell + m.gapH).coerceAtLeast(1),
@@ -2134,6 +2256,7 @@ class FreestyleControlCenterHook(
 
         fun restore(detachView: Boolean = true) {
             tree.apply(nativeW, nativeH)
+            syncClipPath(nativeW, nativeH)
             overlay?.visibility = View.GONE
             if (detachView) detachOverlay()
             contentViews.forEach { it.alpha = 1f }
@@ -2347,6 +2470,14 @@ class FreestyleControlCenterHook(
             }
             FsKind.CONNECT, FsKind.MEDIA -> {
                 val r = readClipRadius(item.view)?.takeIf { it < halfMin } ?: (base * 0.36f)
+                min(halfMin, r)
+            }
+            // Match the real tile shape (rounded-square vs radio circle) instead of always
+            // drawing a full-circle editor outline inside rounded-square tiles.
+            FsKind.TILE -> {
+                val r = tileDecors[item.view]?.effectiveRadius(w.roundToInt(), h.roundToInt())
+                    ?: readClipRadius(item.view)
+                    ?: (base * 0.36f)
                 min(halfMin, r)
             }
             else -> min(halfMin, base / 2f)

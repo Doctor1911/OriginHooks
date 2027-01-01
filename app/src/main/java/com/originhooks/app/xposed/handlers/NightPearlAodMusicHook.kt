@@ -119,7 +119,7 @@ class NightPearlAodMusicHook(
         if (targets != null) {
             hookManagerWhitelist(targets.mgrClass, targets.whitelistMethod)
             hookManagerUi(targets.mgrClass, targets.addViewMethod, targets.refreshMethods)
-            hookManagerEvents(targets.mgrClass)
+            hookManagerEvents(targets.mgrClass, cl)
             module.log(Log.INFO, TAG, "NightPearl: hooked ${targets.mgrClass.name}")
         } else {
             module.log(Log.WARN, TAG, "NightPearl: AodMusicManager not found; UI fallback only")
@@ -559,14 +559,37 @@ class NightPearlAodMusicHook(
         }
     }
 
-    private fun hookManagerEvents(cls: Class<*>) {
+    private fun hookManagerEvents(cls: Class<*>, cl: ClassLoader) {
         // Inner Binder callback class varies in method name across OS versions:
         // OS 5: v4.a$b.z(String, Bundle), OS 6: j6.a$b.y(String, Bundle), OS 7: s9.a$b.F(String, Bundle).
-        val callbackMethods = ArrayList<Method>()
+        // Some ROM builds strip the InnerClasses attribute, so `declaredClasses` can be empty;
+        // fall back to a DexKit lookup of the (String, Bundle) callback referencing the music event keys.
+        val callbackMethods = LinkedHashSet<Method>()
         for (inner in cls.declaredClasses) {
             for (m in inner.declaredMethods) {
                 if (isMwmEventCallbackMethod(m)) {
                     callbackMethods.add(m)
+                }
+            }
+        }
+        if (callbackMethods.isEmpty()) {
+            withDexKitBridge(cl, null) { bridge ->
+                val found = runCatching {
+                    bridge.findMethod(
+                        FindMethod.create().matcher(
+                            MethodMatcher.create()
+                                .returnType(Void.TYPE)
+                                .usingStrings(listOf("EVENT_SONG_INFO_CHANGED")),
+                        ),
+                    )
+                }.getOrNull().orEmpty()
+                for (md in found) {
+                    val m = runCatching { md.getMethodInstance(cl) }.getOrNull() ?: continue
+                    if (!isMwmEventCallbackMethod(m)) continue
+                    val owner = m.declaringClass.name
+                    if (owner == cls.name || owner.startsWith("${cls.name}$")) {
+                        callbackMethods.add(m)
+                    }
                 }
             }
         }
@@ -676,9 +699,11 @@ class NightPearlAodMusicHook(
 
     private fun isCoverShown(container: ViewGroup, binding: ContainerBinding): Boolean {
         val bmp = if (!cleanedUp && enabled) currentBitmap else null
+        val hasTrackText = binding.tv?.text?.isNotEmpty() == true
+        val hasActiveTrack = lastPkg.isNotBlank() && albumPath.isNotBlank()
         return bmp != null && !bmp.isRecycled &&
             container.visibility == View.VISIBLE &&
-            binding.tv?.text?.isNotEmpty() == true
+            (hasTrackText || hasActiveTrack)
     }
 
     /** Public fallback that picks up the container in ScreenOffClockView/ScreenOffLargeClockView. */
@@ -832,6 +857,10 @@ class NightPearlAodMusicHook(
         when (event) {
             "EVENT_PLAY_STATE_CHANGED" -> {
                 playState = b.getInt("playState", playState)
+                if (playState == 0) {
+                    lastPkg = ""
+                    syncAllSoon()
+                }
             }
             "EVENT_PLAYING_APP_CHANGED" -> {
                 val pkg = b.getString("packageName").orEmpty()

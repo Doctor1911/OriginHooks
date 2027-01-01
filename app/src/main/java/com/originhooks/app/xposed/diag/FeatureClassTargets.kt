@@ -125,6 +125,8 @@ object FeatureClassTargets {
         )
         FeatureRegistry.FEATURE_POWER_MENU_PLUS -> listOf(
             "com.vivo.systemuiplugin.systemui.statusbar.globalactions.VivoShutdownActionDialog",
+            "com.android.systemui.globalactions.GlobalActionsComponent",
+            "com.android.systemui.globalactions.GlobalActionsImpl",
             "com.android.server.am.ActivityManagerService",
             "com.android.server.policy.PhoneWindowManager",
         )
@@ -358,10 +360,6 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_AOSP_VOLUME_BAR -> listOf(
             "com.android.systemui.volume.VolumeDialogComponent",
             "com.android.systemui.volume.VolumeDialogImpl",
-        )
-        FeatureRegistry.FEATURE_AOSP_POWER_MENU -> listOf(
-            "com.android.systemui.globalactions.GlobalActionsComponent",
-            "com.android.systemui.globalactions.GlobalActionsImpl",
         )
         FeatureRegistry.FEATURE_POP_OUT_BUTTONS -> listOf(
             "com.android.server.policy.PhoneWindowManager",

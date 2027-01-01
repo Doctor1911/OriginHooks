@@ -124,7 +124,7 @@ internal fun originSceneFor(featureId: String): OriginScene? = when (featureId) 
     "yandex_maps_island" -> OriginScene.YandexMapsIsland
     "google_feed" -> OriginScene.GoogleFeed
     "aosp_volume_panel" -> OriginScene.AospVolumePanel
-    "aosp_power_menu" -> OriginScene.AospPowerMenu
+    "aosp_power_menu" -> OriginScene.PowerMenuPlus
     "island_lock" -> OriginScene.IslandLock
     "system_font" -> OriginScene.SystemFont
     "power_menu_plus" -> OriginScene.PowerMenuPlus
@@ -3978,16 +3978,16 @@ private fun DrawScope.sceneOIslandLock(t: Float, W: Float, H: Float, tm: TextMea
     val statusText = when {
         unlocked > 0.5f -> pv(lang, "Разблокировано", "Unlocked", "Đã mở khóa", "已解锁")
         scan > 0.45f -> pv(lang, "Сканирование лица", "Scanning face", "Đang quét khuôn mặt", "正在扫描面部")
-        else -> pv(lang, "Face Unlock", "Face Unlock", "Face Unlock", "人脸解锁")
+        else -> pv(lang, "Разблокировка по лицу", "Face Unlock", "Mở khóa khuôn mặt", "人脸解锁")
     }
-    txt(tm, statusText, ix + 108f, 46f, 32f, OC_TEXT, FontWeight.SemiBold, titleA, maxWidth = iw - 140f)
-    txt(tm, if (unlocked > 0.5f) pv(lang, "Замок в Острове открыт", "Island lock opened", "Đã mở khóa trên đảo", "灵动岛锁已打开") else pv(lang, "Замок в Острове", "Island lock", "Khóa trên đảo", "灵动岛锁定"), ix + 108f, 86f, 23f, ringColor, FontWeight.Medium, titleA, maxWidth = iw - 140f)
+    // The live island draws a single centered status line (no subtitle).
+    txt(tm, statusText, ix + 108f, 58f, 32f, OC_TEXT, FontWeight.SemiBold, titleA, maxWidth = iw - 140f)
     // Scan progress line under the pill.
     if (unlocked < 0.5f) {
         rrect(Color(0xFF2C2C2E), ix + 60f, 136f, iw - 120f, 8f, 4f, 0.9f)
         rrect(OC_TEAL, ix + 60f, 136f, (iw - 120f) * scan, 8f, 4f, 0.95f)
     }
-    oPillChip(tm, pv(lang, "Замок и Face Unlock в Острове", "Lock and Face Unlock in the island", "Khóa và Face Unlock trên đảo", "灵动岛锁与人脸解锁"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, pseg(t, 0.66f, 0.80f) * 0.95f, check = true)
+    oPillChip(tm, pv(lang, "Замок в островке", "Lock in the island", "Khóa trên đảo", "灵动岛锁"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, pseg(t, 0.66f, 0.80f) * 0.95f, check = true)
 }
 
 private fun DrawScope.sceneOSystemFont(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {

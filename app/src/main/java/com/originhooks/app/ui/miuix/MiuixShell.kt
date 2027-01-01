@@ -1742,6 +1742,18 @@ private fun MiuixHomeTab(
             }
         }
 
+        // 2b. Pending feature changes waiting for a restart
+        if (state.pendingApplyFeatureIds.isNotEmpty()) {
+            item(key = "home_pending_apply") {
+                PendingApplyCard(
+                    features = state.features,
+                    pendingIds = state.pendingApplyFeatureIds,
+                    grantedScopes = state.grantedScopes,
+                    onForceStopPackages = actions.onApplyPendingPackages,
+                )
+            }
+        }
+
         // 3. Unified Device & System Info Icon List Card
         item {
             Card(modifier = Modifier.fillMaxWidth()) {

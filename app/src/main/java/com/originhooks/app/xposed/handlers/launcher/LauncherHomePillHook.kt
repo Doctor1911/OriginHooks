@@ -154,13 +154,19 @@ class LauncherHomePillHook(
                             captureIndicatorFromController(chain.thisObject)
                             val bundle = chain.args.firstOrNull() as? Bundle
                             val topClass = bundle?.getString("topClassName")
-                            if (!topClass.isNullOrBlank()) {
-                                val atHome = isLauncherClassName(topClass)
-                                if (onHome != atHome) {
-                                    onHome = atHome
-                                    mainHandler.post {
-                                        if (!cleanedUp) schedulePillUpdate()
-                                    }
+                                ?: bundle?.getString("topActivityName")
+                                ?: bundle?.getString("componentName")
+                            val topPkg = bundle?.getString("topPackageName")
+                                ?: bundle?.getString("packageName")
+                            val atHome = when {
+                                !topClass.isNullOrBlank() -> isLauncherClassName(topClass) || topClass.startsWith(FeatureRegistry.PKG_BBK_LAUNCHER)
+                                !topPkg.isNullOrBlank() -> topPkg == FeatureRegistry.PKG_BBK_LAUNCHER
+                                else -> null
+                            }
+                            if (atHome != null && onHome != atHome) {
+                                onHome = atHome
+                                mainHandler.post {
+                                    if (!cleanedUp) schedulePillUpdate()
                                 }
                             }
                         }
@@ -219,6 +225,28 @@ class LauncherHomePillHook(
                     val target = chain.args.firstOrNull() as? Float
                     if (target != null && target > 0.01f) {
                         return@intercept chain.proceed(arrayOf(0f))
+                    }
+                }
+                chain.proceed()
+            }
+            hookCount++
+        }
+
+        // Some OS builds restore the pill via visibility instead of alpha.
+        runCatching {
+            val m = View::class.java.getDeclaredMethod("setVisibility", Int::class.javaPrimitiveType)
+            module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+                val view = chain.thisObject as? View
+                if (!cleanedUp && !internalAlpha && view != null && isPillVisualView(view)) {
+                    if (isHomeIndicatorView(view)) {
+                        indicatorRef = WeakReference(view)
+                        wireUpslide(view.context.applicationContext)
+                    }
+                    if (enabled && onHome) {
+                        val vis = chain.args.firstOrNull() as? Int
+                        if (vis == View.VISIBLE) {
+                            return@intercept chain.proceed(arrayOf(View.INVISIBLE))
+                        }
                     }
                 }
                 chain.proceed()
@@ -306,6 +334,7 @@ class LauncherHomePillHook(
 
     private fun isLauncherClassName(name: String): Boolean =
         name.startsWith("com.bbk.launcher2.Launcher") ||
+            name.startsWith("com.bbk.launcher2.launcher.Launcher") ||
             name == FeatureRegistry.PKG_BBK_LAUNCHER
 
     private fun isHomeIndicatorView(view: View): Boolean {
@@ -481,6 +510,12 @@ class LauncherHomePillHook(
         try {
             indicator.alpha = alpha
             applyAlphaToPillChildren(indicator, alpha)
+            val shouldHide = enabled && onHome && alpha <= 0.01f
+            val targetVis = if (shouldHide) View.INVISIBLE else View.VISIBLE
+            if (indicator.visibility != targetVis) {
+                indicator.visibility = targetVis
+            }
+            applyVisibilityToPillChildren(indicator, targetVis)
         } finally {
             internalAlpha = false
         }
@@ -495,6 +530,19 @@ class LauncherHomePillHook(
                     c.alpha = alpha
                 }
                 if (c is ViewGroup) applyAlphaToPillChildren(c, alpha)
+            }
+        }
+    }
+
+    private fun applyVisibilityToPillChildren(view: View, visibility: Int) {
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val c = view.getChildAt(i)
+                val name = c.javaClass.name
+                if (name.endsWith(".HomeIndicatorContainer") || name.endsWith(".IndicatorImageView")) {
+                    if (c.visibility != visibility) c.visibility = visibility
+                }
+                if (c is ViewGroup) applyVisibilityToPillChildren(c, visibility)
             }
         }
     }

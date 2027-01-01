@@ -37,9 +37,12 @@ class PowerMenuHook(
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_POWER_MENU_PLUS)
     private val hookedClasses = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Class<*>, Boolean>()))
+    @Volatile private var cleanedUp = false
 
     private fun isEnabled(): Boolean = runCatching {
-        prefsProvider()?.getBoolean(enabledKey, false) == true
+        val prefs = prefsProvider()
+        HookPreferences.isPowerMenuFeatureEnabled(prefs) &&
+            HookPreferences.resolvePowerMenuStyle(prefs) == HookPreferences.POWER_MENU_STYLE_PLUS
     }.getOrDefault(false)
 
     private fun isSliderEnabled(): Boolean = runCatching {
@@ -76,6 +79,18 @@ class PowerMenuHook(
         hookShutdownDialog(dialogCls)
     }
 
+    fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
+        if (key == null || key == enabledKey || key == HookPreferences.KEY_POWER_MENU_STYLE) {
+            module.log(Log.INFO, TAG, "Power menu config updated (enabled=${isEnabled()})")
+        }
+    }
+
+    fun cleanupForHotReload() {
+        cleanedUp = true
+        hookedClasses.clear()
+    }
+
     private fun hookShutdownDialog(cls: Class<*>) {
         if (!hookedClasses.add(cls)) return
         var hooked = 0
@@ -86,6 +101,7 @@ class PowerMenuHook(
             module.hook(mEnter)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
+                    if (cleanedUp) return@intercept chain.proceed()
                     val active = isEnabled()
                     val dialog = chain.thisObject
                     val sliderOn = if (active) isSliderEnabled() else false
@@ -110,7 +126,7 @@ class PowerMenuHook(
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
                     val res = chain.proceed()
-                    if (isEnabled()) {
+                    if (!cleanedUp && isEnabled()) {
                         applyDialogCustomizations(chain.thisObject)
                     }
                     res
@@ -124,7 +140,7 @@ class PowerMenuHook(
             module.hook(mUpdate)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
-                    if (isEnabled() && isSliderEnabled()) {
+                    if (!cleanedUp && isEnabled() && isSliderEnabled()) {
                         val dialog = chain.thisObject as? Dialog
                         val ctx = dialog?.context
                         runCatching { dialog?.dismiss() }
@@ -436,15 +452,20 @@ class SoftRebootFrameworkHook(
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_POWER_MENU_PLUS)
     @Volatile
+    private var cleanedUp: Boolean = false
+    @Volatile
     private var registeredContext: Context? = null
     @Volatile
     private var receiver: BroadcastReceiver? = null
 
     private fun isEnabled(): Boolean = runCatching {
-        prefsProvider()?.getBoolean(enabledKey, false) == true
+        val prefs = prefsProvider()
+        HookPreferences.isPowerMenuFeatureEnabled(prefs) &&
+            HookPreferences.resolvePowerMenuStyle(prefs) == HookPreferences.POWER_MENU_STYLE_PLUS
     }.getOrDefault(false)
 
     fun install(classLoader: ClassLoader) {
+        if (cleanedUp) return
         tryRegister(resolveFrameworkContext())
         var hooked = 0
 
@@ -461,7 +482,7 @@ class SoftRebootFrameworkHook(
                                 val f = ams.getDeclaredField("mContext").apply { isAccessible = true }
                                 f.get(chain.thisObject) as? Context
                             }.getOrNull()
-                            tryRegister(ctx)
+                            if (!cleanedUp) tryRegister(ctx)
                             res
                         }
                     hooked++
@@ -478,7 +499,7 @@ class SoftRebootFrameworkHook(
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
                             val res = chain.proceed()
-                            tryRegister(chain.getArg(0) as? Context)
+                            if (!cleanedUp) tryRegister(chain.getArg(0) as? Context)
                             res
                         }
                     hooked++
@@ -493,9 +514,10 @@ class SoftRebootFrameworkHook(
 
     @Synchronized
     private fun tryRegister(context: Context?) {
-        if (receiver != null || context == null) return
+        if (cleanedUp || receiver != null || context == null) return
         val rx = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (cleanedUp) return
                 if (intent?.action != PowerMenuHook.ACTION_SOFT_REBOOT) return
                 if (!isEnabled()) return
                 module.log(Log.INFO, TAG, "Received ACTION_SOFT_REBOOT in system_server, restarting userspace...")
@@ -529,8 +551,16 @@ class SoftRebootFrameworkHook(
         }
     }
 
+    fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
+        if (key == null || key == enabledKey || key == HookPreferences.KEY_POWER_MENU_STYLE) {
+            tryRegister(resolveFrameworkContext())
+        }
+    }
+
     @Synchronized
     fun cleanupForHotReload() {
+        cleanedUp = true
         val ctx = registeredContext
         val rx = receiver
         registeredContext = null

@@ -76,6 +76,28 @@ class PopOutButtonsHook(
     @Volatile private var keyReceiver: BroadcastReceiver? = null
     @Volatile private var windowManager: WindowManager? = null
     @Volatile private var bulgeView: BulgeView? = null
+    private var attachRetryAttempts = 0
+    private val attachRetry: Runnable = Runnable {
+        if (cleanedUp || isSystemServerRole || keyReceiver != null) {
+            attachRetryAttempts = 0
+            return@Runnable
+        }
+        val app = currentApplication()
+        if (app != null && isPrimarySystemUiProcess(app)) {
+            attachSystemUi(app)
+            if (keyReceiver != null) {
+                attachRetryAttempts = 0
+                return@Runnable
+            }
+        }
+        attachRetryAttempts++
+        if (attachRetryAttempts < MAX_ATTACH_RETRIES) {
+            mainHandler.postDelayed(attachRetry, ATTACH_RETRY_MS)
+        } else {
+            module.log(Log.WARN, TAG, "ATTACH_RETRY_EXHAUSTED attempts=$attachRetryAttempts")
+            attachRetryAttempts = 0
+        }
+    }
     private val editTimeoutRunnable = Runnable {
         editOverlay = false
         bulgeView?.setEditing(false)
@@ -92,39 +114,64 @@ class PopOutButtonsHook(
 
         val targets = listOf(
             "com.android.server.input.InputManagerService",
+            "com.android.server.input.InputManagerCallback",
             "com.android.server.wm.InputManagerCallback",
             "com.android.server.policy.PhoneWindowManager",
         )
+        val seenClasses = HashSet<Class<*>>()
+        val hookedMethods = HashSet<java.lang.reflect.Method>()
         var hookCount = 0
-        for (clsName in targets) {
-            val cls = runCatching { Class.forName(clsName, false, classLoader) }.getOrNull() ?: continue
-            for (m in cls.declaredMethods) {
-                if (m.name != "interceptKeyBeforeQueueing" || Modifier.isAbstract(m.modifiers)) continue
-                module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
-                    if (!cleanedUp && enabled) {
-                        val event = chain.args.firstOrNull() as? KeyEvent
-                        if (event != null) {
-                            val idx = when (event.keyCode) {
-                                KeyEvent.KEYCODE_VOLUME_UP -> KEY_VOL_UP
-                                KeyEvent.KEYCODE_VOLUME_DOWN -> KEY_VOL_DOWN
-                                KeyEvent.KEYCODE_POWER -> KEY_POWER
-                                else -> -1
-                            }
-                            if (idx >= 0) {
-                                val down = when (event.action) {
-                                    KeyEvent.ACTION_DOWN -> true
-                                    KeyEvent.ACTION_UP -> false
-                                    else -> null
+        // Prefer interceptKeyBeforeQueueing only. Hooking dispatch as well on the same build
+        // delivers every key twice and can race ACTION_UP/ACTION_DOWN ordering on rapid taps;
+        // interceptKeyBeforeDispatching is used only as a fallback when no queueing method exists.
+        for (methodName in KEY_INTERCEPT_METHODS) {
+            if (hookCount > 0) break
+            seenClasses.clear()
+            for (clsName in targets) {
+                val cls = runCatching { Class.forName(clsName, false, classLoader) }.getOrNull() ?: continue
+                val candidates = ArrayList<Class<*>>().apply {
+                    add(cls)
+                    addAll(runCatching { cls.declaredClasses.toList() }.getOrDefault(emptyList()))
+                }
+                for (candidate in candidates) {
+                    if (!seenClasses.add(candidate)) continue
+                    for (m in candidate.declaredMethods) {
+                        if (m.name != methodName || Modifier.isAbstract(m.modifiers)) continue
+                        if (!hookedMethods.add(m)) continue
+                        val keyArgIdx = m.parameterTypes.indexOfFirst { it == KeyEvent::class.java }
+                        if (keyArgIdx < 0) continue
+                        runCatching {
+                            m.isAccessible = true
+                            module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+                                if (!cleanedUp && enabled) {
+                                    val event = chain.args.getOrNull(keyArgIdx) as? KeyEvent
+                                    if (event != null) {
+                                        val idx = when (event.keyCode) {
+                                            KeyEvent.KEYCODE_VOLUME_UP -> KEY_VOL_UP
+                                            KeyEvent.KEYCODE_VOLUME_DOWN -> KEY_VOL_DOWN
+                                            KeyEvent.KEYCODE_POWER -> KEY_POWER
+                                            else -> -1
+                                        }
+                                        if (idx >= 0) {
+                                            val down = when (event.action) {
+                                                KeyEvent.ACTION_DOWN -> true
+                                                KeyEvent.ACTION_UP -> false
+                                                else -> null
+                                            }
+                                            if (down != null && (!down || event.repeatCount == 0)) {
+                                                handler.post { dispatchKeyBroadcast(idx, down) }
+                                            }
+                                        }
+                                    }
                                 }
-                                if (down != null && (!down || event.repeatCount == 0)) {
-                                    handler.post { dispatchKeyBroadcast(idx, down) }
-                                }
+                                chain.proceed()
                             }
+                            hookCount++
+                        }.onFailure {
+                            module.log(Log.WARN, TAG, "KEY_HOOK_ERROR ${candidate.name}#${m.name}: ${it.message}")
                         }
                     }
-                    chain.proceed()
                 }
-                hookCount++
             }
         }
         module.log(Log.INFO, TAG, "Installed system_server PopOut hooks ($hookCount hooks, enabled=$enabled)")
@@ -135,9 +182,10 @@ class PopOutButtonsHook(
         refreshPrefs()
 
         val app = currentApplication()
-        if (app != null && app.packageName == FeatureRegistry.PKG_SYSTEMUI) {
+        if (app != null && isPrimarySystemUiProcess(app)) {
             mainHandler.post { if (!cleanedUp) attachSystemUi(app) }
         }
+        scheduleAttachRetry()
 
         runCatching {
             val m = Instrumentation::class.java.getDeclaredMethod("callApplicationOnCreate", Application::class.java)
@@ -145,10 +193,12 @@ class PopOutButtonsHook(
                 val res = chain.proceed()
                 if (!cleanedUp) {
                     val created = chain.args.firstOrNull() as? Application
-                    if (created != null && created.packageName == FeatureRegistry.PKG_SYSTEMUI) {
-                        val proc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) Application.getProcessName() else created.packageName
-                        if (proc == FeatureRegistry.PKG_SYSTEMUI) {
-                            mainHandler.post { if (!cleanedUp) attachSystemUi(created) }
+                    if (created != null && isPrimarySystemUiProcess(created)) {
+                        mainHandler.post {
+                            if (!cleanedUp) {
+                                attachSystemUi(created)
+                                if (keyReceiver == null) scheduleAttachRetry()
+                            }
                         }
                     }
                 }
@@ -156,6 +206,21 @@ class PopOutButtonsHook(
             }
         }
         module.log(Log.INFO, TAG, "Installed SystemUI PopOut overlay hook (enabled=$enabled)")
+    }
+
+    private fun isPrimarySystemUiProcess(app: Application): Boolean {
+        if (app.packageName != FeatureRegistry.PKG_SYSTEMUI) return false
+        val proc = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) Application.getProcessName() else app.packageName
+        }.getOrNull() ?: app.packageName
+        return proc == FeatureRegistry.PKG_SYSTEMUI
+    }
+
+    private fun scheduleAttachRetry() {
+        if (cleanedUp || isSystemServerRole || keyReceiver != null) return
+        mainHandler.removeCallbacks(attachRetry)
+        attachRetryAttempts = 0
+        mainHandler.postDelayed(attachRetry, ATTACH_RETRY_MS)
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -170,7 +235,12 @@ class PopOutButtonsHook(
                     keyHandler?.post { lastDown.fill(false) }
                 }
             } else {
-                mainHandler.post { if (!cleanedUp) applySystemUiConfigUpdate(key) }
+                mainHandler.post {
+                    if (!cleanedUp) {
+                        applySystemUiConfigUpdate(key)
+                        if (enabled && keyReceiver == null) scheduleAttachRetry()
+                    }
+                }
             }
         }
     }
@@ -187,6 +257,7 @@ class PopOutButtonsHook(
         } else {
             enabled = false
             editOverlay = false
+            attachRetryAttempts = 0
             mainHandler.removeCallbacksAndMessages(null)
             val ctx = sysUiContext
             val recv = keyReceiver
@@ -253,9 +324,9 @@ class PopOutButtonsHook(
     }
 
     private fun attachSystemUi(context: Context) {
-        if (keyReceiver != null) return
-        sysUiContext = context.applicationContext
-        windowManager = context.getSystemService(WindowManager::class.java)
+        if (cleanedUp || keyReceiver != null) return
+        val ctx = context.applicationContext ?: context
+        val wm = ctx.getSystemService(WindowManager::class.java) ?: return
         val recv = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) {
                 if (!enabled) return
@@ -265,16 +336,27 @@ class PopOutButtonsHook(
                 }
             }
         }
-        keyReceiver = recv
-        runCatching {
+        val registered = runCatching {
             val filter = IntentFilter(ACTION_KEY)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(recv, filter, SENDER_PERMISSION, mainHandler, Context.RECEIVER_EXPORTED)
+                ctx.registerReceiver(recv, filter, SENDER_PERMISSION, mainHandler, Context.RECEIVER_EXPORTED)
             } else {
                 @Suppress("UnspecifiedRegisterReceiverFlag")
-                context.registerReceiver(recv, filter, SENDER_PERMISSION, mainHandler)
+                ctx.registerReceiver(recv, filter, SENDER_PERMISSION, mainHandler)
             }
+            true
+        }.onFailure {
+            module.log(Log.WARN, TAG, "RECEIVER_ERROR ${it.message}")
+        }.getOrDefault(false)
+        if (!registered) {
+            scheduleAttachRetry()
+            return
         }
+        sysUiContext = ctx
+        windowManager = wm
+        keyReceiver = recv
+        attachRetryAttempts = 0
+        module.log(Log.INFO, TAG, "Attached PopOut overlay receiver in SystemUI")
     }
 
     private fun applySystemUiConfigUpdate(changedKey: String?) {
@@ -283,7 +365,11 @@ class PopOutButtonsHook(
             bulgeView?.reset()
             return
         }
-        val view = ensureBulgeView() ?: return
+        val view = ensureBulgeView()
+        if (view == null) {
+            if (keyReceiver == null) scheduleAttachRetry()
+            return
+        }
         view.applyConfig(depthDp, volUpY, volDownY, powerY, leftSide)
 
         if (editOverlay != view.isEditing) {
@@ -576,5 +662,11 @@ class PopOutButtonsHook(
         private const val KEY_POWER = 2
         private const val MIN_PRESS_MS = 110L
         private const val EDIT_TIMEOUT_MS = 300_000L
+        private const val ATTACH_RETRY_MS = 500L
+        private const val MAX_ATTACH_RETRIES = 20
+        private val KEY_INTERCEPT_METHODS = listOf(
+            "interceptKeyBeforeQueueing",
+            "interceptKeyBeforeDispatching",
+        )
     }
 }
