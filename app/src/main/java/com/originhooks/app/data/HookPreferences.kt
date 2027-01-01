@@ -33,9 +33,25 @@ object HookPreferences {
     const val KEY_OTA_BLOCK_SPACE_NOTIF = "ota_block_space_notif"
     const val KEY_OTA_BLOCK_DEVICE_NOTIF = "ota_block_device_notif"
     const val KEY_FORCE_STOP_REQUEST = "force_stop_request"
+    private const val KEY_PENDING_APPLY_FEATURE_IDS = "pending_apply_feature_ids"
+    private const val KEY_PENDING_APPLY_BOOT_COUNT = "pending_apply_boot_count"
+    // Hooks whose pref listener applies toggles immediately without a process restart.
+    private val LIVE_APPLY_FEATURE_IDS = setOf(
+        FeatureRegistry.FEATURE_ISLAND_LOCK,
+        FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER,
+        FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER,
+        FeatureRegistry.FEATURE_POWER_MENU_PLUS,
+        FeatureRegistry.FEATURE_AOSP_POWER_MENU,
+        FeatureRegistry.FEATURE_KEYGUARD_ELASTIC_BOUNCER,
+        FeatureRegistry.FEATURE_LAUNCHER_HIDE_HOME_PILL,
+        FeatureRegistry.FEATURE_ISLAND_AOD_MUSIC,
+    )
     const val KEY_DIAG_PROBE_REQUEST = "diag_probe_request"
     const val KEY_POWER_SLIDER_ENABLED = "power_slider_enabled"
     const val KEY_POWER_SLIDER_TEXT = "power_slider_text"
+    const val KEY_POWER_MENU_STYLE = "power_menu_style"
+    const val POWER_MENU_STYLE_PLUS = "plus"
+    const val POWER_MENU_STYLE_AOSP = "aosp"
     const val DEFAULT_POWER_SLIDER_TEXT = "Soft Reboot"
     const val KEY_POWER_SLIDER_BELOW_REBOOT = "power_slider_below_reboot"
     const val KEY_POWER_SPACING_ENABLED = "power_spacing_enabled"
@@ -262,7 +278,7 @@ object HookPreferences {
     const val KEY_ISLAND_GLOW_SPEED = "island_glow_speed"
     const val KEY_ISLAND_GLOW_EXPANDED = "island_glow_expanded"
 
-    // Lock in the Island (Compact iOS vs Expanded Preview-style)
+    // Lock in the Island (Simple ZeroXWare vs Detailed Preview-style)
     const val KEY_ISLAND_LOCK_STYLE = "island_lock_style"
     const val ISLAND_LOCK_STYLE_COMPACT = "compact"
     const val ISLAND_LOCK_STYLE_EXPANDED = "expanded"
@@ -274,6 +290,7 @@ object HookPreferences {
     const val ISLAND_LOCK_EXPAND_ALWAYS = "always"
     const val KEY_ISLAND_LOCK_AUTO_HIDE_UNLOCKED = "island_lock_auto_hide_unlocked"
     const val KEY_ISLAND_LOCK_AUTO_HIDE_SEC = "island_lock_auto_hide_sec"
+    const val KEY_ISLAND_LOCK_UNLOCK_HOLD_SEC = "island_lock_unlock_hold_sec"
     const val KEY_ISLAND_LOCK_OFFSET_Y = "island_lock_offset_y"
 
     // Island Aura / Spot Glow (0 = Off, 1..13 = NeOrigin Aura & Advanced Visual effects)
@@ -738,6 +755,32 @@ object HookPreferences {
     const val KEY_GAMECUBE_UNLOCK_MAX_TOUCH_RATE = "gamecube_unlock_max_touch_rate"
 
     fun featureEnabledKey(featureId: String): String = "feature_$featureId"
+
+    /**
+     * Merged Power Menu feature: legacy users who only had the stand-alone AOSP Power Menu
+     * feature enabled keep working seamlessly (feature stays active and style resolves to AOSP
+     * until an explicit style is chosen in the merged settings screen).
+     */
+    fun isPowerMenuFeatureEnabled(prefs: SharedPreferences?): Boolean {
+        if (prefs == null) return false
+        val merged = runCatching {
+            prefs.getBoolean(featureEnabledKey(FeatureRegistry.FEATURE_POWER_MENU_PLUS), false)
+        }.getOrDefault(false)
+        if (merged) return true
+        return runCatching {
+            prefs.getBoolean(featureEnabledKey(FeatureRegistry.FEATURE_AOSP_POWER_MENU), false)
+        }.getOrDefault(false)
+    }
+
+    fun resolvePowerMenuStyle(prefs: SharedPreferences?): String {
+        if (prefs == null) return POWER_MENU_STYLE_PLUS
+        val explicit = runCatching { prefs.getString(KEY_POWER_MENU_STYLE, null) }.getOrNull()
+        if (explicit == POWER_MENU_STYLE_AOSP || explicit == POWER_MENU_STYLE_PLUS) return explicit
+        val legacyAosp = runCatching {
+            prefs.getBoolean(featureEnabledKey(FeatureRegistry.FEATURE_AOSP_POWER_MENU), false)
+        }.getOrDefault(false)
+        return if (legacyAosp) POWER_MENU_STYLE_AOSP else POWER_MENU_STYLE_PLUS
+    }
 
     fun getLocalMirrorPrefs(context: Context): SharedPreferences =
         context.getSharedPreferences(LOCAL_MIRROR_PREFS_NAME, Context.MODE_PRIVATE)
@@ -2954,6 +2997,25 @@ object HookPreferences {
         }
     }
 
+    fun getPowerMenuStyle(context: Context, service: XposedService?): String {
+        val remote = getRemotePrefs(service)
+        val local = getLocalMirrorPrefs(context)
+        if (remote != null && remote.contains(KEY_POWER_MENU_STYLE)) {
+            return resolvePowerMenuStyle(remote)
+        }
+        val localStyle = local.getString(KEY_POWER_MENU_STYLE, null)
+        if (localStyle == POWER_MENU_STYLE_AOSP || localStyle == POWER_MENU_STYLE_PLUS) {
+            return resolvePowerMenuStyle(local)
+        }
+        return resolvePowerMenuStyle(remote ?: local)
+    }
+
+    fun setPowerMenuStyle(context: Context, service: XposedService?, style: String) {
+        val clean = if (style == POWER_MENU_STYLE_AOSP) POWER_MENU_STYLE_AOSP else POWER_MENU_STYLE_PLUS
+        getLocalMirrorPrefs(context).edit().putString(KEY_POWER_MENU_STYLE, clean).apply()
+        getRemotePrefs(service)?.edit()?.putString(KEY_POWER_MENU_STYLE, clean)?.apply()
+    }
+
     fun isPowerSliderEnabled(context: Context, service: XposedService?): Boolean =
         readBoolPref(context, service, KEY_POWER_SLIDER_ENABLED, true)
 
@@ -3275,9 +3337,22 @@ object HookPreferences {
     fun isFeatureEnabled(context: Context, service: XposedService?, featureId: String): Boolean {
         val key = featureEnabledKey(featureId)
         val remote = getRemotePrefs(service)
+        val local = getLocalMirrorPrefs(context)
+        if (featureId == FeatureRegistry.FEATURE_POWER_MENU_PLUS) {
+            val merged = when {
+                remote != null && remote.contains(key) -> remote.getBoolean(key, false)
+                else -> local.getBoolean(key, false)
+            }
+            if (merged) return true
+            val legacyKey = featureEnabledKey(FeatureRegistry.FEATURE_AOSP_POWER_MENU)
+            return when {
+                remote != null && remote.contains(legacyKey) -> remote.getBoolean(legacyKey, false)
+                else -> local.getBoolean(legacyKey, false)
+            }
+        }
         return when {
             remote != null && remote.contains(key) -> remote.getBoolean(key, false)
-            else -> getLocalMirrorPrefs(context).getBoolean(key, false)
+            else -> local.getBoolean(key, false)
         }
     }
 
@@ -3731,6 +3806,12 @@ object HookPreferences {
 
     fun setIslandLockAutoHideSec(context: Context, service: XposedService?, sec: Int) =
         writeIntPref(context, service, KEY_ISLAND_LOCK_AUTO_HIDE_SEC, sec.coerceIn(1, 10))
+
+    fun getIslandLockUnlockHoldSec(context: Context, service: XposedService?): Int =
+        readIntPref(context, service, KEY_ISLAND_LOCK_UNLOCK_HOLD_SEC, 0).coerceIn(0, 30)
+
+    fun setIslandLockUnlockHoldSec(context: Context, service: XposedService?, sec: Int) =
+        writeIntPref(context, service, KEY_ISLAND_LOCK_UNLOCK_HOLD_SEC, sec.coerceIn(0, 30))
 
     // ---- Karaoke Live Lyrics Strip ----
     fun isLyricStripShowStrip(context: Context, service: XposedService?): Boolean =
@@ -4526,11 +4607,87 @@ object HookPreferences {
         val feature = FeatureRegistry.findById(featureId)
         if (enabled && feature != null && !isFeatureSupportedOnCurrentOs(feature)) return
         val key = featureEnabledKey(featureId)
-        getLocalMirrorPrefs(context).edit().putBoolean(key, enabled).apply()
-        getRemotePrefs(service)?.edit()?.putBoolean(key, enabled)?.apply()
+        val remote = getRemotePrefs(service)
+        val local = getLocalMirrorPrefs(context)
+        val previous = when {
+            remote != null && remote.contains(key) -> remote.getBoolean(key, false)
+            else -> local.getBoolean(key, false)
+        }
+        local.edit().putBoolean(key, enabled).apply()
+        remote?.edit()?.putBoolean(key, enabled)?.apply()
+        if (featureId == FeatureRegistry.FEATURE_POWER_MENU_PLUS && !enabled) {
+            val legacyKey = featureEnabledKey(FeatureRegistry.FEATURE_AOSP_POWER_MENU)
+            local.edit().putBoolean(legacyKey, false).apply()
+            remote?.edit()?.putBoolean(legacyKey, false)?.apply()
+        }
+        if (previous != enabled) {
+            if (!enabled) {
+                clearPendingApplyFeatureIds(context, setOf(featureId))
+            } else if (featureId !in LIVE_APPLY_FEATURE_IDS) {
+                markFeaturePendingApply(context, featureId)
+            }
+        }
         if (featureId == FeatureRegistry.FEATURE_TOUCHDOT_CUSTOM_POINTER) {
             TouchDotStorage.sendReloadBroadcast(context)
         }
+    }
+
+    private fun currentBootCount(context: Context): Int = runCatching {
+        android.provider.Settings.Global.getInt(
+            context.contentResolver,
+            android.provider.Settings.Global.BOOT_COUNT,
+            -1,
+        )
+    }.getOrDefault(-1)
+
+    fun getPendingApplyFeatureIds(context: Context): Set<String> {
+        val prefs = getLocalMirrorPrefs(context)
+        val storedBoot = prefs.getInt(KEY_PENDING_APPLY_BOOT_COUNT, -1)
+        val boot = currentBootCount(context)
+        if (boot >= 0 && storedBoot >= 0 && storedBoot != boot) {
+            prefs.edit()
+                .remove(KEY_PENDING_APPLY_FEATURE_IDS)
+                .remove(KEY_PENDING_APPLY_BOOT_COUNT)
+                .apply()
+            return emptySet()
+        }
+        val raw = prefs.getStringSet(KEY_PENDING_APPLY_FEATURE_IDS, emptySet())?.toSet() ?: emptySet()
+        val valid = raw.filter { FeatureRegistry.findById(it) != null }.toSet()
+        if (valid.size != raw.size) {
+            prefs.edit().putStringSet(KEY_PENDING_APPLY_FEATURE_IDS, valid).apply()
+        }
+        return valid
+    }
+
+    fun markFeaturePendingApply(context: Context, featureId: String) {
+        val prefs = getLocalMirrorPrefs(context)
+        val boot = currentBootCount(context)
+        val storedBoot = prefs.getInt(KEY_PENDING_APPLY_BOOT_COUNT, -1)
+        val base = if (boot >= 0 && storedBoot >= 0 && storedBoot != boot) {
+            emptySet()
+        } else {
+            prefs.getStringSet(KEY_PENDING_APPLY_FEATURE_IDS, emptySet())?.toSet() ?: emptySet()
+        }
+        prefs.edit()
+            .putStringSet(KEY_PENDING_APPLY_FEATURE_IDS, base + featureId)
+            .putInt(KEY_PENDING_APPLY_BOOT_COUNT, boot)
+            .apply()
+    }
+
+    fun clearPendingApplyFeatureIds(context: Context, featureIds: Set<String>) {
+        if (featureIds.isEmpty()) return
+        val prefs = getLocalMirrorPrefs(context)
+        val remaining = (prefs.getStringSet(KEY_PENDING_APPLY_FEATURE_IDS, emptySet())?.toSet() ?: emptySet()) - featureIds
+        val editor = prefs.edit().putStringSet(KEY_PENDING_APPLY_FEATURE_IDS, remaining)
+        if (remaining.isEmpty()) editor.remove(KEY_PENDING_APPLY_BOOT_COUNT)
+        editor.apply()
+    }
+
+    fun clearAllPendingApplyFeatureIds(context: Context) {
+        getLocalMirrorPrefs(context).edit()
+            .remove(KEY_PENDING_APPLY_FEATURE_IDS)
+            .remove(KEY_PENDING_APPLY_BOOT_COUNT)
+            .apply()
     }
 
     fun loadFeatureStates(
@@ -4544,12 +4701,13 @@ object HookPreferences {
             val ready = isFeatureHookReady(service, feature)
             val osSupported = isFeatureSupportedOnCurrentOs(feature)
             val key = featureEnabledKey(feature.id)
-            val savedEnabled = when {
-                remotePrefs != null && remotePrefs.contains(key) ->
-                    remotePrefs.getBoolean(key, feature.defaultEnabled)
-                else ->
-                    localPrefs.getBoolean(key, feature.defaultEnabled)
-            }
+            val savedEnabled = readFeatureSavedEnabled(
+                feature.id,
+                feature.defaultEnabled,
+                key,
+                remotePrefs,
+                localPrefs,
+            )
             FeatureRuntimeState(
                 feature = feature,
                 isHookConfirmed = ready,
@@ -4562,6 +4720,29 @@ object HookPreferences {
                     else -> null
                 },
             )
+        }
+    }
+
+    fun readFeatureSavedEnabled(
+        featureId: String,
+        defaultEnabled: Boolean,
+        key: String,
+        remotePrefs: SharedPreferences?,
+        localPrefs: SharedPreferences,
+    ): Boolean {
+        val merged = when {
+            remotePrefs != null && remotePrefs.contains(key) ->
+                remotePrefs.getBoolean(key, defaultEnabled)
+            else ->
+                localPrefs.getBoolean(key, defaultEnabled)
+        }
+        if (merged || featureId != FeatureRegistry.FEATURE_POWER_MENU_PLUS) return merged
+        val legacyKey = featureEnabledKey(FeatureRegistry.FEATURE_AOSP_POWER_MENU)
+        return when {
+            remotePrefs != null && remotePrefs.contains(legacyKey) ->
+                remotePrefs.getBoolean(legacyKey, false)
+            else ->
+                localPrefs.getBoolean(legacyKey, false)
         }
     }
 }

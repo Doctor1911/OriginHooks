@@ -103,7 +103,7 @@ private val ORDERED_FORCE_STOP_PACKAGES = listOf(
     FeatureRegistry.PKG_SYSTEMUI,
 )
 
-private fun normalizeForceStopPackage(pkg: String): String? = when (pkg) {
+internal fun normalizeForceStopPackage(pkg: String): String? = when (pkg) {
     FeatureRegistry.PKG_SYSTEM,
     "android",
     FeatureRegistry.PKG_GMS,
@@ -113,7 +113,7 @@ private fun normalizeForceStopPackage(pkg: String): String? = when (pkg) {
     else -> pkg.takeIf { it in ORDERED_FORCE_STOP_PACKAGES }
 }
 
-private fun friendlyPackageLabel(pkg: String, strings: AppStrings): String = when (pkg) {
+internal fun friendlyPackageLabel(pkg: String, strings: AppStrings): String = when (pkg) {
     FeatureRegistry.PKG_SYSTEMUI -> strings.qfsPkgSystemUi
     FeatureRegistry.PKG_BBK_LAUNCHER -> strings.qfsPkgLauncher
     FeatureRegistry.PKG_AOSP_LAUNCHER -> "AOSP Launcher"

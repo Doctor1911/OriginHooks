@@ -110,6 +110,7 @@ data class OriginHooksUiState(
     val frameworkBanner: String,
     val features: List<FeatureRuntimeState>,
     val seenBadgeFeatureIds: Set<String>,
+    val pendingApplyFeatureIds: Set<String> = emptySet(),
     val pendingRestorePreview: BackupPreview?,
 )
 
@@ -155,6 +156,7 @@ data class OriginHooksActions(
     val onLaunchWorkbenchNow: () -> Unit,
     val onPinWorkbenchShortcut: () -> Unit,
     val onForceStopPackages: (List<String>) -> Unit,
+    val onApplyPendingPackages: (List<String>, Set<String>) -> Unit = { _, _ -> },
     val onChangeThemeMode: (ThemeMode) -> Unit,
     val onChangeUseMonet: (Boolean) -> Unit,
     val onChangeLanguage: (AppLanguage) -> Unit,
@@ -200,6 +202,7 @@ fun OriginHooksApp() {
     var pendingRestorePreview by remember { mutableStateOf<BackupPreview?>(null) }
     var settings by remember { mutableStateOf(HookPreferences.loadUiSettings(context)) }
     var seenBadgeFeatureIds by remember { mutableStateOf(HookPreferences.loadSeenBadgeFeatureIds(context)) }
+    var pendingApplyFeatureIds by remember { mutableStateOf(HookPreferences.getPendingApplyFeatureIds(context)) }
     var xposedService by remember { mutableStateOf(OriginHooksApplication.currentService) }
     var features by remember { mutableStateOf(HookPreferences.loadFeatureStates(context, xposedService)) }
     var autoEnableOnBoot by remember {
@@ -299,6 +302,7 @@ fun OriginHooksApp() {
     fun refreshState(svc: XposedService? = xposedService) {
         xposedService = svc
         features = HookPreferences.loadFeatureStates(context, svc)
+        pendingApplyFeatureIds = HookPreferences.getPendingApplyFeatureIds(context)
         autoEnableOnBoot = HookPreferences.isAutoEnableShowTouchesOnBoot(context, svc)
         otaBlockSpaceNotif = HookPreferences.isOtaBlockSpaceNotif(context, svc)
         otaBlockDeviceNotif = HookPreferences.isOtaBlockDeviceNotif(context, svc)
@@ -823,6 +827,7 @@ fun OriginHooksApp() {
         frameworkBanner = frameworkBanner,
         features = features,
         seenBadgeFeatureIds = seenBadgeFeatureIds,
+        pendingApplyFeatureIds = pendingApplyFeatureIds,
         pendingRestorePreview = pendingRestorePreview,
     )
 
@@ -1016,6 +1021,43 @@ fun OriginHooksApp() {
                 WorkbenchShortcutHelper.PinResult.FAILED -> strings.wbPinUnsupportedToast
             }
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        },
+        onApplyPendingPackages = { packages, featureIds ->
+            val clean = packages.filter { it.isNotBlank() }.distinct()
+            if (clean.isNotEmpty()) {
+                val sysUiCooldown = if (FeatureRegistry.PKG_SYSTEMUI in clean) {
+                    HookPreferences.remainingSystemUiRestartCooldownSec()
+                } else {
+                    0
+                }
+                if (sysUiCooldown > 0) {
+                    Toast.makeText(
+                        context,
+                        strings.sysUiRestartCooldownFmt.format(sysUiCooldown),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } else {
+                    val dispatched = HookPreferences.requestForceStop(xposedService, clean)
+                    if (dispatched) {
+                        HookPreferences.clearPendingApplyFeatureIds(context, featureIds)
+                        pendingApplyFeatureIds = HookPreferences.getPendingApplyFeatureIds(context)
+                        Toast.makeText(
+                            context,
+                            "${strings.actionForceStopSentPrefix} ${clean.joinToString(", ")}",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        Toast.makeText(context, strings.actionForceStopFallbackToast, Toast.LENGTH_LONG).show()
+                        runCatching {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", clean.first(), null)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        }
+                    }
+                }
+            }
         },
         onForceStopPackages = { packages ->
             val clean = packages.filter { it.isNotBlank() }.distinct()

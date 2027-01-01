@@ -395,7 +395,9 @@ class OriginHooksModule : XposedModule() {
         nightPearlAodMusicHook?.onRemotePrefsChanged(key)
         customFingerprintIconHook?.onRemotePrefsChanged(key)
         windowStyleLauncherHook?.onRemotePrefsChanged(key)
+        powerMenuHook?.onRemotePrefsChanged(key)
         aospPowerMenuHook?.onRemotePrefsChanged(key)
+        softRebootFrameworkHook?.onRemotePrefsChanged(key)
         windowStyleLockscreenHook?.onRemotePrefsChanged(key)
         windowStyleMoodCubeHook?.onRemotePrefsChanged(key)
         lockscreenLiquidHook?.onRemotePrefsChanged(key)
@@ -671,6 +673,8 @@ class OriginHooksModule : XposedModule() {
         windowStyleLauncherHook?.cleanupForHotReload()
         windowStyleLockscreenHook?.cleanupForHotReload()
         windowStyleMoodCubeHook?.cleanupForHotReload()
+        powerMenuHook?.cleanupForHotReload()
+        powerMenuHook = null
         aospPowerMenuHook?.cleanupForHotReload()
         aospPowerMenuHook = null
         lockscreenLiquidHook?.cleanupForHotReload()
@@ -1162,9 +1166,7 @@ class OriginHooksModule : XposedModule() {
                     val pmHook = PowerMenuHook(m) { ensureRemotePrefs() }
                     powerMenuHook = pmHook
                     pmHook.install(cl)
-                }
 
-                runHookInstall(FeatureRegistry.FEATURE_AOSP_POWER_MENU) { m ->
                     val aospHook = AospPowerMenuHook(m) { ensureRemotePrefs() }
                     aospPowerMenuHook = aospHook
                     aospHook.install(cl)
@@ -1271,8 +1273,13 @@ class OriginHooksModule : XposedModule() {
                 }
 
                 runHookInstall(FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER) { m ->
-                    val fsHook = FreestyleControlCenterHook(m) { ensureRemotePrefs() }
-                    freestyleControlCenterHook = fsHook
+                    val fsHook = freestyleControlCenterHook ?: FreestyleControlCenterHook(m) { ensureRemotePrefs() }
+                        .also { freestyleControlCenterHook = it }
+                    fsHook.installSystemUi(cl)
+                }
+                runHookInstall(FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER) { m ->
+                    val fsHook = freestyleControlCenterHook ?: FreestyleControlCenterHook(m) { ensureRemotePrefs() }
+                        .also { freestyleControlCenterHook = it }
                     fsHook.installSystemUi(cl)
                 }
 

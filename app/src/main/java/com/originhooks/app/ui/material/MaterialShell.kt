@@ -129,6 +129,7 @@ import com.originhooks.app.ui.miuix.EXTRA_HOOK_KSU_HIDE_JAILBREAK
 import com.originhooks.app.ui.miuix.ExtraCatalogItem
 import com.originhooks.app.ui.miuix.ExtraKind
 import com.originhooks.app.ui.miuix.FeaturePreviewInline
+import com.originhooks.app.ui.miuix.PendingApplyCard
 import com.originhooks.app.ui.miuix.QuickForceStopDialog
 import com.originhooks.app.ui.miuix.StrongAuthWarningDialog
 import com.originhooks.app.ui.miuix.categoryAccent
@@ -1102,6 +1103,18 @@ private fun MaterialHomeTab(
                         )
                     }
                 }
+            }
+        }
+
+        // 2b. Pending feature changes waiting for a restart
+        if (state.pendingApplyFeatureIds.isNotEmpty()) {
+            item(key = "m3_home_pending_apply") {
+                PendingApplyCard(
+                    features = state.features,
+                    pendingIds = state.pendingApplyFeatureIds,
+                    grantedScopes = state.grantedScopes,
+                    onForceStopPackages = actions.onApplyPendingPackages,
+                )
             }
         }
 

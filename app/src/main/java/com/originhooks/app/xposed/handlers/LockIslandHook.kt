@@ -63,6 +63,7 @@ class LockIslandHook(
     @Volatile private var showing: Boolean = false
     @Volatile private var occluded: Boolean = false
     @Volatile private var unlocking: Boolean = false
+    @Volatile private var holdingUnlocked: Boolean = false
     @Volatile private var failedUntil: Long = 0L
     @Volatile private var unlockedSinceMs: Long = 0L
     @Volatile private var unlockAutoHidden: Boolean = false
@@ -73,10 +74,14 @@ class LockIslandHook(
     @Volatile private var currentOffsetY: Int = 0
     @Volatile private var autoHideUnlockedEnabled: Boolean = true
     @Volatile private var autoHideUnlockedMs: Long = DEFAULT_UNLOCKED_HOLD_MS
+    @Volatile private var unlockHoldMs: Long = DEFAULT_UNLOCK_HOLD_MS
     @Volatile private var windowShown: Boolean = false
     @Volatile private var registeredReceiver: BroadcastReceiver? = null
+    @Volatile private var registeredFaceReceiver: BroadcastReceiver? = null
+    private val faceReceiverRegistered = AtomicBoolean(false)
     @Volatile private var nativeIslandReapply: (() -> Unit)? = null
     private val started = AtomicBoolean(false)
+    private var startRetryAttempts = 0
     private val receiverRegistered = AtomicBoolean(false)
     private val installedSystemUi = AtomicBoolean(false)
     private val installedPluginLoaders = Collections.synchronizedSet(
@@ -96,6 +101,24 @@ class LockIslandHook(
 
     private val finishUnlock = Runnable {
         unlocking = false
+        mainHandler.removeCallbacks(hardHide)
+        if (unlockHoldMs > 0L) {
+            holdingUnlocked = true
+            mainHandler.removeCallbacks(hideAfterUnlockHold)
+            mainHandler.postDelayed(hideAfterUnlockHold, unlockHoldMs)
+            module.log(Log.INFO, TAG, "holding unlocked island for ${unlockHoldMs}ms")
+        } else {
+            view?.show(LockIslandView.Mode.HIDDEN)
+            mainHandler.postDelayed(hardHide, HARD_HIDE_FALLBACK_MS)
+        }
+    }
+
+    private val hideAfterUnlockHold = Runnable {
+        if (cleanedUp || !enabled) {
+            hideNow()
+            return@Runnable
+        }
+        holdingUnlocked = false
         view?.show(LockIslandView.Mode.HIDDEN)
         mainHandler.removeCallbacks(hardHide)
         mainHandler.postDelayed(hardHide, HARD_HIDE_FALLBACK_MS)
@@ -106,6 +129,7 @@ class LockIslandHook(
             hideNow()
             return@Runnable
         }
+        if (holdingUnlocked) return@Runnable
         if (unlockAutoHidden) {
             unlocking = false
             view?.reset()
@@ -126,6 +150,7 @@ class LockIslandHook(
 
     private val autoHideUnlocked = Runnable {
         if (cleanedUp || !enabled) return@Runnable
+        if (holdingUnlocked) return@Runnable
         if (face == FACE_UNLOCKED && !unlocking) {
             unlockAutoHidden = true
             view?.show(LockIslandView.Mode.HIDDEN)
@@ -138,6 +163,10 @@ class LockIslandHook(
 
     private fun refreshAfterScreenOn() {
         if (cleanedUp || !enabled) return
+        if (!started.get() || power == null) {
+            ensureStartedWithRetry()
+            return
+        }
         // PowerManager.isInteractive can still be false shortly after ACTION_SCREEN_ON.
         val pm = power ?: return
         if (!pm.isInteractive) {
@@ -164,6 +193,20 @@ class LockIslandHook(
                 Intent.ACTION_USER_PRESENT -> onUserPresent(context)
                 else -> update()
             }
+        }
+    }
+
+    // On OS5 VivoFaceUnlockView lives in the separate com.vivo.systemuiplugin:island
+    // process while the overlay window lives in com.android.systemui. The plugin
+    // instance forwards scan/fail/unlock states over this broadcast so the primary
+    // instance can drive its overlay animation.
+    private val faceStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (cleanedUp || !enabled) return
+            if (intent?.action != ACTION_FACE_STATE) return
+            val state = intent.getIntExtra(EXTRA_FACE_STATE, -1)
+            if (state < 0) return
+            postMain { onFace(state, app) }
         }
     }
 
@@ -224,13 +267,7 @@ class LockIslandHook(
             ownsWindow = true
             module.log(Log.INFO, TAG, "LockIsland SystemUI hook installed ($hooked hooks)")
             val ctx = resolveCurrentApp()
-            postMain {
-                if (ctx != null) {
-                    start(ctx)
-                    syncShowingFromKeyguard(ctx)
-                    update()
-                }
-            }
+            postMain { ensureStartedWithRetry(ctx) }
         } else {
             installedSystemUi.set(false)
         }
@@ -313,7 +350,11 @@ class LockIslandHook(
                         val state = chain.getArg(0) as? Int
                         if (state != null) {
                             val ctx = faceView?.context
-                            postMain { onFace(state, ctx) }
+                            if (ownsWindow) {
+                                postMain { onFace(state, ctx) }
+                            } else {
+                                broadcastFaceState(ctx, state)
+                            }
                         }
                         res
                     }
@@ -321,7 +362,11 @@ class LockIslandHook(
             }.onFailure { module.log(Log.WARN, TAG, "FACE_STATE_HOOK_ERROR ${it.message}") }
         }
         if (hooked > 0) {
-            module.log(Log.INFO, TAG, "LockIsland face view hook installed ($hooked hooks)")
+            module.log(
+                Log.INFO,
+                TAG,
+                "LockIsland face view hook installed ($hooked hooks; tips=${tipsMethods.size} update=${updateMethods.size})",
+            )
             postMain { discoverExistingFaceViews(cls) }
         } else {
             hookedFaceTypes.remove(cls)
@@ -434,6 +479,7 @@ class LockIslandHook(
             key == HookPreferences.KEY_ISLAND_LOCK_EXPAND_MODE ||
             key == HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_UNLOCKED ||
             key == HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_SEC ||
+            key == HookPreferences.KEY_ISLAND_LOCK_UNLOCK_HOLD_SEC ||
             key == HookPreferences.KEY_ISLAND_LOCK_OFFSET_Y
         if (!isToggle && !isConfig) return
 
@@ -442,11 +488,13 @@ class LockIslandHook(
         val newOffsetY = readOffsetY(app)
         val newAutoHideEnabled = readAutoHideUnlockedEnabled()
         val newAutoHideMs = readAutoHideUnlockedMs()
+        val newUnlockHoldMs = readUnlockHoldMs()
         postMain {
             currentConfig = newConfig
             currentOffsetY = newOffsetY
             autoHideUnlockedEnabled = newAutoHideEnabled
             autoHideUnlockedMs = newAutoHideMs
+            unlockHoldMs = newUnlockHoldMs
             if (!newAutoHideEnabled) {
                 mainHandler.removeCallbacks(autoHideUnlocked)
                 unlockAutoHidden = false
@@ -466,9 +514,7 @@ class LockIslandHook(
                 if (!value) {
                     hideNow()
                 } else {
-                    start(null)
-                    syncShowingFromKeyguard(null)
-                    update()
+                    ensureStartedWithRetry()
                 }
                 runCatching { nativeIslandReapply?.invoke() }
             } else if (enabled) {
@@ -484,6 +530,7 @@ class LockIslandHook(
             showing = false
             occluded = false
             unlocking = false
+            holdingUnlocked = false
             failedUntil = 0L
             unlockedSinceMs = 0L
             unlockAutoHidden = false
@@ -512,10 +559,17 @@ class LockIslandHook(
             if (oldReceiver != null) {
                 runCatching { app?.unregisterReceiver(oldReceiver) }
             }
+            val oldFaceReceiver = registeredFaceReceiver
+            registeredFaceReceiver = null
+            faceReceiverRegistered.set(false)
+            if (oldFaceReceiver != null) {
+                runCatching { app?.unregisterReceiver(oldFaceReceiver) }
+            }
             val reapplyNative = nativeIslandReapply
             nativeIslandReapply = null
             runCatching { reapplyNative?.invoke() }
             started.set(false)
+            startRetryAttempts = 0
             installedSystemUi.set(false)
             installedPluginLoaders.clear()
             hookedFaceTypes.clear()
@@ -605,6 +659,14 @@ class LockIslandHook(
         return sec * 1000L
     }
 
+    private fun readUnlockHoldMs(): Long {
+        val prefs = runCatching { prefsProvider() }.getOrNull() ?: return DEFAULT_UNLOCK_HOLD_MS
+        val sec = runCatching {
+            prefs.getInt(HookPreferences.KEY_ISLAND_LOCK_UNLOCK_HOLD_SEC, 0)
+        }.getOrDefault(3).coerceIn(0, 30)
+        return sec * 1000L
+    }
+
     private fun start(context: Context?): Boolean {
         if (cleanedUp) return false
         if (started.get()) return enabled
@@ -617,8 +679,62 @@ class LockIslandHook(
         currentOffsetY = readOffsetY(ctx)
         autoHideUnlockedEnabled = readAutoHideUnlockedEnabled()
         autoHideUnlockedMs = readAutoHideUnlockedMs()
+        unlockHoldMs = readUnlockHoldMs()
         registerReceiver(ctx)
         return enabled
+    }
+
+    private fun tryStart(context: Context?): Boolean {
+        if (cleanedUp) return false
+        if (started.get()) return true
+        val ctx = context ?: resolveCurrentApp() ?: return false
+        start(ctx)
+        return started.get()
+    }
+
+    private val startRetry: Runnable = Runnable {
+        if (cleanedUp || started.get()) {
+            startRetryAttempts = 0
+            return@Runnable
+        }
+        if (tryStart(resolveCurrentApp())) {
+            startRetryAttempts = 0
+            if (enabled) {
+                syncShowingFromKeyguard(app)
+                update()
+            }
+            return@Runnable
+        }
+        startRetryAttempts++
+        if (startRetryAttempts < MAX_START_RETRIES) {
+            mainHandler.postDelayed(startRetry, START_RETRY_MS)
+        } else {
+            module.log(Log.WARN, TAG, "START_RETRY_EXHAUSTED attempts=$startRetryAttempts")
+            startRetryAttempts = 0
+        }
+    }
+
+    private fun ensureStartedWithRetry(context: Context? = null) {
+        if (cleanedUp) return
+        if (started.get()) {
+            if (enabled) {
+                syncShowingFromKeyguard(app)
+                update()
+            }
+            return
+        }
+        if (tryStart(context)) {
+            startRetryAttempts = 0
+            mainHandler.removeCallbacks(startRetry)
+            if (enabled) {
+                syncShowingFromKeyguard(app)
+                update()
+            }
+            return
+        }
+        startRetryAttempts = 0
+        mainHandler.removeCallbacks(startRetry)
+        mainHandler.postDelayed(startRetry, START_RETRY_MS)
     }
 
     private fun registerReceiver(context: Context) {
@@ -635,6 +751,47 @@ class LockIslandHook(
             receiverRegistered.set(false)
             registeredReceiver = null
             module.log(Log.WARN, TAG, "RECEIVER_ERROR ${it.message}")
+        }
+        if (ownsWindow && faceReceiverRegistered.compareAndSet(false, true)) {
+            runCatching {
+                val faceFilter = IntentFilter(ACTION_FACE_STATE)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    context.registerReceiver(
+                        faceStateReceiver,
+                        faceFilter,
+                        FACE_STATE_PERMISSION,
+                        mainHandler,
+                        Context.RECEIVER_EXPORTED,
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.registerReceiver(
+                        faceStateReceiver,
+                        faceFilter,
+                        FACE_STATE_PERMISSION,
+                        mainHandler,
+                    )
+                }
+                registeredFaceReceiver = faceStateReceiver
+            }.onFailure {
+                faceReceiverRegistered.set(false)
+                registeredFaceReceiver = null
+                module.log(Log.WARN, TAG, "FACE_RECEIVER_ERROR ${it.message}")
+            }
+        }
+    }
+
+    private fun broadcastFaceState(context: Context?, state: Int) {
+        if (cleanedUp || !enabled) return
+        runCatching {
+            val intent = Intent(ACTION_FACE_STATE).apply {
+                setPackage(FeatureRegistry.PKG_SYSTEMUI)
+                putExtra(EXTRA_FACE_STATE, state)
+            }
+            (context ?: app ?: resolveCurrentApp())?.applicationContext?.sendBroadcast(intent)
+            module.log(Log.INFO, TAG, "forward face state=$state to SystemUI")
+        }.onFailure {
+            module.log(Log.WARN, TAG, "FACE_BROADCAST_ERROR ${it.message}")
         }
     }
 
@@ -724,14 +881,17 @@ class LockIslandHook(
                         mainHandler.removeCallbacks(hardHide)
                         mainHandler.postDelayed(hardHide, HARD_HIDE_FALLBACK_MS)
                     }
+                    holdingUnlocked -> Unit
                     windowShown || wasShowing -> unlock()
                     else -> hideNow()
                 }
             } else {
-                if (unlocking) {
+                if (unlocking || holdingUnlocked) {
                     unlocking = false
+                    holdingUnlocked = false
                     mainHandler.removeCallbacks(finishUnlock)
                     mainHandler.removeCallbacks(hardHide)
+                    mainHandler.removeCallbacks(hideAfterUnlockHold)
                 }
                 update()
             }
@@ -753,18 +913,19 @@ class LockIslandHook(
             hideNow()
             return
         }
-        if (unlocking) {
-            mainHandler.removeCallbacks(hardHide)
-            mainHandler.postDelayed(hardHide, HARD_HIDE_FALLBACK_MS)
-        } else if (windowShown) {
-            unlock()
-        } else {
-            hideNow()
+        when {
+            unlocking -> {
+                mainHandler.removeCallbacks(hardHide)
+                mainHandler.postDelayed(hardHide, HARD_HIDE_FALLBACK_MS)
+            }
+            holdingUnlocked -> Unit
+            windowShown -> unlock()
+            else -> hideNow()
         }
     }
 
     private fun syncShowingFromKeyguard(context: Context?) {
-        if (cleanedUp || !enabled || unlocking || showing) return
+        if (cleanedUp || !enabled || unlocking || holdingUnlocked || showing) return
         if (power?.isInteractive != true) return
         if (isKeyguardLocked(context ?: app) == true) showing = true
     }
@@ -772,6 +933,9 @@ class LockIslandHook(
     private fun onFace(state: Int, context: Context?) {
         if (cleanedUp) return
         val previous = face
+        if (state != previous) {
+            module.log(Log.INFO, TAG, "face state=$state (prev=$previous) ownsWindow=$ownsWindow")
+        }
         face = state
         if (state == FACE_UNLOCKED) {
             if (unlockedSinceMs == 0L) {
@@ -801,7 +965,7 @@ class LockIslandHook(
     }
 
     private fun update() {
-        if (cleanedUp || !enabled || unlocking || !ownsWindow) return
+        if (cleanedUp || !enabled || unlocking || holdingUnlocked || !ownsWindow) return
         val pm = power
         if (pm == null || !pm.isInteractive || !portrait()) {
             hideNow()
@@ -841,7 +1005,7 @@ class LockIslandHook(
     }
 
     private fun unlock() {
-        if (cleanedUp || !enabled || unlocking || !ownsWindow) return
+        if (cleanedUp || !enabled || unlocking || holdingUnlocked || !ownsWindow) return
         val pm = power
         if (pm == null || !pm.isInteractive || !portrait()) {
             hideNow()
@@ -866,6 +1030,7 @@ class LockIslandHook(
         islandView.applyConfig(currentConfig)
         mainHandler.removeCallbacks(finishUnlock)
         mainHandler.removeCallbacks(hardHide)
+        mainHandler.removeCallbacks(hideAfterUnlockHold)
         if (alreadyShownLongEnough) {
             // User already saw the unlocked badge on lockscreen before swiping up;
             // collapse immediately so it never overlaps the homescreen's Atomic Island.
@@ -881,12 +1046,15 @@ class LockIslandHook(
             else -> 560L
         }
         mainHandler.postDelayed(finishUnlock, finishDelay)
-        mainHandler.postDelayed(hardHide, finishDelay + 800L)
+        if (unlockHoldMs <= 0L) {
+            mainHandler.postDelayed(hardHide, finishDelay + 800L)
+        }
     }
 
     private fun hideNow() {
         mainHandler.removeCallbacks(screenOnRefresh)
         mainHandler.removeCallbacks(finishUnlock)
+        mainHandler.removeCallbacks(hideAfterUnlockHold)
         mainHandler.removeCallbacks(hardHide)
         mainHandler.removeCallbacks(faceFailUpdate)
         mainHandler.removeCallbacks(autoHideUnlocked)
@@ -894,6 +1062,7 @@ class LockIslandHook(
             module.log(Log.INFO, TAG, "hideNow (unlocking=$unlocking windowShown=$windowShown)")
         }
         unlocking = false
+        holdingUnlocked = false
         unlockedSinceMs = 0L
         unlockAutoHidden = false
         view?.reset()
@@ -949,6 +1118,7 @@ class LockIslandHook(
             val islandView = LockIslandView(ctx, anchor, currentConfig)
             islandView.onHidden = {
                 unlocking = false
+                holdingUnlocked = false
                 setWindowShown(false)
                 mainHandler.removeCallbacks(hardHide)
             }
@@ -1017,6 +1187,9 @@ class LockIslandHook(
 
     companion object {
         private const val TAG = "OriginHooks/LockIsland"
+        private const val ACTION_FACE_STATE = "com.originhooks.action.LOCK_ISLAND_FACE_STATE"
+        private const val EXTRA_FACE_STATE = "face_state"
+        private const val FACE_STATE_PERMISSION = "android.permission.STATUS_BAR_SERVICE"
         private const val STATE_CONTROLLER =
             "com.android.systemui.statusbar.policy.KeyguardStateControllerImpl"
         private const val FACE_VIEW =
@@ -1038,6 +1211,9 @@ class LockIslandHook(
         private const val FACE_FAIL_ANIM = 5
         private const val FAIL_HOLD_MS = 650L
         private const val DEFAULT_UNLOCKED_HOLD_MS = 3000L
+        private const val DEFAULT_UNLOCK_HOLD_MS = 0L
         private const val HARD_HIDE_FALLBACK_MS = 950L
+        private const val START_RETRY_MS = 500L
+        private const val MAX_START_RETRIES = 20
     }
 }

@@ -671,16 +671,30 @@ class LauncherGenieAnimHook(
         val showIcon = runCatching { f.showIconField?.getBoolean(transObj) }.getOrNull() ?: true
         val iconBitmap = if (showIcon) extractOs5IconBitmap(f) else null
 
-        // Extract Runnable callbacks from the OS 5 transition IBinder (start, firstFrame, end)
+        // Extract Runnable callbacks from the OS 5 transition remote binder. The binder class
+        // (`j.c`) declares three Runnable fields in this order:
+        //   [0] onAnimationFinished (also invoked for unfinished cancel, transact code 1/10002)
+        //   [1] onFirstFrame (transact code 10001)
+        //   [2] onUnfinished (transact code 10002, may be null)
+        // Previous code ran field [0] at start and field [1] again at finish, which fired the
+        // launcher's "animation end" callback before the animation even began and left the
+        // workspace/home state stuck half-way (intermittent Genie + shrunken home on swipe-up).
         val binder = runCatching { f.binderField?.get(transObj) as? IBinder }.getOrNull()
-        val runnables = binder?.javaClass?.declaredFields
+        val runnableFields = binder?.javaClass?.declaredFields
             ?.filter { !Modifier.isStatic(it.modifiers) && it.type == Runnable::class.java }
-            ?.mapNotNull { rf -> runCatching { rf.apply { isAccessible = true }.get(binder) as? Runnable }.getOrNull() }
             ?: emptyList()
-        val onStart = runnables.getOrNull(0)
+        val runnables = runnableFields.map { rf ->
+            runCatching { rf.apply { isAccessible = true }.get(binder) as? Runnable }.getOrNull()
+        }
+        val onEnd = runnables.getOrNull(0)
         val onFirstFrame = runnables.getOrNull(1)
-        val onEnd = runnables.lastOrNull()
 
+        // A new transition must never run concurrently with a stale synthetic session: both would
+        // drive the same leashes through competing choreographer frames and leave the launcher
+        // surface shrunk or the Genie animation dropped. Finish any previous session cleanly first.
+        for (stale in activeSessions.values.toList()) {
+            finishSession(stale, restoreFinalState = true, immediateCleanup = true)
+        }
         flushPendingReleaseOverlays()
         val handle = handleSeq.getAndIncrement()
         val iconRect = RectF(if (isOpen) startRect else targetRect)
@@ -730,7 +744,6 @@ class LauncherGenieAnimHook(
             startTimeMs = -1L,
         )
         activeSessions[handle] = session
-        runCatching { onStart?.run() }
         applySessionFrame(session, -1L)
         mainHandler.post { scheduleNextChoreographerFrame() }
         return handle
@@ -947,6 +960,10 @@ class LauncherGenieAnimHook(
             startTimeMs = -1L,
         )
 
+        for (stale in activeSessions.values.toList()) {
+            finishSession(stale, restoreFinalState = true, immediateCleanup = true)
+        }
+        flushPendingReleaseOverlays()
         activeSessions[handle] = session
 
         // Notify Launcher state machine identically to stock SFAnimStrategy.l(w5)
@@ -1004,8 +1021,13 @@ class LauncherGenieAnimHook(
             val mode = runCatching {
                 findFieldInHierarchy(tCls, "mode")?.getInt(target) ?: expectedAppMode
             }.getOrDefault(expectedAppMode)
+            val launcherTarget = isLauncherTarget(target)
 
-            if (activityType == ACTIVITY_TYPE_HOME || activityType == ACTIVITY_TYPE_RECENTS) {
+            // `x2.c` rewrites some ActivityType.HOME targets to STANDARD before the launcher calls
+            // the remote transition bridge. Relying on activityType alone therefore classified the
+            // home leash as an app leash on some swipes and our projective transform shrank the
+            // launcher itself. Identify home by component/task info as well.
+            if (activityType == ACTIVITY_TYPE_HOME || activityType == ACTIVITY_TYPE_RECENTS || launcherTarget) {
                 homeLeashes.add(info)
             } else if (mode == expectedAppMode) {
                 appLeashes.add(info)
@@ -1016,6 +1038,39 @@ class LauncherGenieAnimHook(
             extractSingleTarget(primaryTarget, screenW, screenH)?.let { appLeashes.add(it) }
         }
         return ExtractedTargets(appLeashes, homeLeashes)
+    }
+
+    private fun isLauncherTarget(target: Any): Boolean {
+        val tCls = target.javaClass
+        val componentStr = runCatching {
+            (findFieldInHierarchy(tCls, "compentName")?.get(target) as? String)
+                ?: (findFieldInHierarchy(tCls, "componentName")?.get(target) as? String)
+        }.getOrNull()
+        if (componentStr != null && componentStr.startsWith(LAUNCHER_PACKAGE_PREFIX)) return true
+
+        fun taskInfoBelongsToLauncher(taskInfo: Any?): Boolean {
+            if (taskInfo == null) return false
+            val tiCls = taskInfo.javaClass
+            for (name in arrayOf("baseActivity", "topActivity", "realActivity")) {
+                val comp = runCatching { findFieldInHierarchy(tiCls, name)?.get(taskInfo) }.getOrNull() ?: continue
+                val pkg = runCatching {
+                    comp.javaClass.getMethod("getPackageName").invoke(comp) as? String
+                }.getOrNull()
+                if (pkg == LAUNCHER_PACKAGE) return true
+            }
+            return false
+        }
+
+        val directTaskInfo = runCatching { findFieldInHierarchy(tCls, "taskInfo")?.get(target) }.getOrNull()
+        if (taskInfoBelongsToLauncher(directTaskInfo)) return true
+        val appObj = runCatching { findFieldInHierarchy(tCls, "app")?.get(target) }.getOrNull()
+        if (appObj != null) {
+            val appTaskInfo = runCatching {
+                findFieldInHierarchy(appObj.javaClass, "taskInfo")?.get(appObj)
+            }.getOrNull()
+            if (taskInfoBelongsToLauncher(appTaskInfo)) return true
+        }
+        return false
     }
 
     private fun extractSingleTarget(target: Any, screenW: Int, screenH: Int): LeashInfo? {
@@ -1346,7 +1401,9 @@ class LauncherGenieAnimHook(
                 invokeSetMatrix(tx, home.sc, 1f, 0f, 0f, 1f)
                 tx.setPosition(home.sc, 0f, 0f)
                 tx.setAlpha(home.sc, 1f)
-                tx.setVisibility(home.sc, true)
+                if (!session.isOpen) {
+                    tx.setVisibility(home.sc, true)
+                }
             }
 
             // On Close, keep the full uncropped app intact during early flight (0..25%), then gently
@@ -1569,18 +1626,19 @@ class LauncherGenieAnimHook(
             }
             for (info in session.leashes) {
                 if (!info.sc.isValid) continue
+                // Always restore every property touched by applySessionFrame, even on
+                // interruption/cancel; otherwise a half-applied matrix/crop/alpha can stick to
+                // the surface and leave the next frame shrunken or invisible.
                 invokeSetPerspective(tx, info.sc, 0f, 0f)
-                if (restoreFinalState) {
-                    if (session.isOpen) {
-                        invokeSetMatrix(tx, info.sc, 1f, 0f, 0f, 1f)
-                        tx.setPosition(info.sc, 0f, 0f)
-                        tx.setCrop(info.sc, info.bounds)
-                        setCornerRadiusCompat(tx, info.sc, 0f)
-                        tx.setAlpha(info.sc, 1f)
-                        tx.setVisibility(info.sc, true)
-                    } else {
-                        tx.setAlpha(info.sc, 0f)
-                    }
+                invokeSetMatrix(tx, info.sc, 1f, 0f, 0f, 1f)
+                tx.setPosition(info.sc, 0f, 0f)
+                tx.setCrop(info.sc, info.bounds)
+                setCornerRadiusCompat(tx, info.sc, 0f)
+                if (restoreFinalState && !session.isOpen) {
+                    tx.setAlpha(info.sc, 0f)
+                } else {
+                    tx.setAlpha(info.sc, 1f)
+                    tx.setVisibility(info.sc, true)
                 }
             }
             if (deferIconRemove) {
@@ -1637,7 +1695,10 @@ class LauncherGenieAnimHook(
                 hSetFloatingMethod?.invoke(h, false, session.handle)
             }
         }
-        runCatching { session.onEnd?.run() }
+        val onEnd = session.onEnd
+        if (onEnd != null) {
+            mainHandler.post { runCatching { onEnd.run() } }
+        }
 
         if (deferIconRemove) {
             val icon = session.iconOverlay
@@ -1716,9 +1777,10 @@ class LauncherGenieAnimHook(
             if (session.finished) return@post
             val dm = Resources.getSystem().displayMetrics
             val defaultBounds = Rect(0, 0, dm.widthPixels, dm.heightPixels)
+            val homeScs = session.homeLeashes.map { it.sc }
             session.leashes.clear()
             for (sc in copy) {
-                if (sc.isValid) {
+                if (sc.isValid && homeScs.none { it == sc }) {
                     session.leashes.add(LeashInfo(sc, defaultBounds))
                 }
             }
@@ -2048,6 +2110,8 @@ class LauncherGenieAnimHook(
         private const val CLASS_OS5_TRANSITION = "$OS5_REMOTE_PKG.Transition"
         private const val CLASS_OS5_LAUNCHER_APP_TRANSITION = "$OS5_REMOTE_PKG.LauncherAppTransition"
         private const val CLASS_OS5_ICON_CONTROLLER = "com.android.quickstep.transition.iconcontroller.IconController"
+        private const val LAUNCHER_PACKAGE = "com.bbk.launcher2"
+        private const val LAUNCHER_PACKAGE_PREFIX = "com.bbk.launcher2/"
 
         private const val SYNTHETIC_HANDLE_BASE = 900_000
         private const val CLOSE_ICON_HOLD_MS = 100L

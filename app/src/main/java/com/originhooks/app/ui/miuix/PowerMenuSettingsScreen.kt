@@ -3,10 +3,12 @@ package com.originhooks.app.ui.miuix
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -60,6 +63,9 @@ fun PowerMenuSettingsScreen(
     val service = OriginHooksApplication.currentService
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
 
+    var menuStyle by remember {
+        mutableStateOf(HookPreferences.getPowerMenuStyle(context, service))
+    }
     var sliderEnabled by remember {
         mutableStateOf(HookPreferences.isPowerSliderEnabled(context, service))
     }
@@ -138,6 +144,40 @@ fun PowerMenuSettingsScreen(
                 }
             }
 
+            item {
+                SmallTitle(text = strings.powerMenuStyleSection)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    PowerMenuStyleOptionRow(
+                        title = strings.powerMenuStylePlusTitle,
+                        summary = strings.powerMenuStylePlusDesc,
+                        selected = menuStyle == HookPreferences.POWER_MENU_STYLE_PLUS,
+                        onClick = {
+                            menuStyle = HookPreferences.POWER_MENU_STYLE_PLUS
+                            HookPreferences.setPowerMenuStyle(
+                                context,
+                                service,
+                                HookPreferences.POWER_MENU_STYLE_PLUS,
+                            )
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    PowerMenuStyleOptionRow(
+                        title = strings.powerMenuStyleAospTitle,
+                        summary = strings.powerMenuStyleAospDesc,
+                        selected = menuStyle == HookPreferences.POWER_MENU_STYLE_AOSP,
+                        onClick = {
+                            menuStyle = HookPreferences.POWER_MENU_STYLE_AOSP
+                            HookPreferences.setPowerMenuStyle(
+                                context,
+                                service,
+                                HookPreferences.POWER_MENU_STYLE_AOSP,
+                            )
+                        },
+                    )
+                }
+            }
+
+            if (menuStyle == HookPreferences.POWER_MENU_STYLE_PLUS) {
             item {
                 SmallTitle(text = strings.powerMenuOptionsSection)
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -236,6 +276,7 @@ fun PowerMenuSettingsScreen(
                     )
                 }
             }
+            }
 
             item {
                 SmallTitle(text = strings.otaNoteSection)
@@ -249,6 +290,45 @@ fun PowerMenuSettingsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PowerMenuStyleOptionRow(
+    title: String,
+    summary: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.body1,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = summary,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        if (selected) {
+            Icon(
+                imageVector = AppIcons.Check,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.primary,
+            )
         }
     }
 }

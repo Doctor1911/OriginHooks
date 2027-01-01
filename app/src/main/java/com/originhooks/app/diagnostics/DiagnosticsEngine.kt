@@ -450,10 +450,13 @@ object DiagnosticsEngine {
 
         for (feature in FeatureRegistry.features) {
             val key = HookPreferences.featureEnabledKey(feature.id)
-            val savedEnabled = when {
-                remotePrefs != null && remotePrefs.contains(key) -> remotePrefs.getBoolean(key, feature.defaultEnabled)
-                else -> localPrefs.getBoolean(key, feature.defaultEnabled)
-            }
+            val savedEnabled = HookPreferences.readFeatureSavedEnabled(
+                feature.id,
+                feature.defaultEnabled,
+                key,
+                remotePrefs,
+                localPrefs,
+            )
             val spec = FeatureScopeCatalog.specFor(feature.id, feature.targetPackage)
             items += evaluateSingleFeature(
                 context = context,
