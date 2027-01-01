@@ -329,7 +329,7 @@ class PopOutButtonsHook(
         val wm = ctx.getSystemService(WindowManager::class.java) ?: return
         val recv = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) {
-                if (!enabled) return
+                if (cleanedUp || !enabled) return
                 val key = intent.getIntExtra(EXTRA_KEY, -1)
                 if (key in 0..2) {
                     ensureBulgeView()?.onKey(key, intent.getBooleanExtra(EXTRA_DOWN, false))

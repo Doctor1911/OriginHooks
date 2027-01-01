@@ -88,6 +88,7 @@ import kotlin.math.roundToInt
 fun FingerprintIconSettingsScreen(
     isFeatureEnabled: Boolean,
     isFingerprintUiScopeGranted: Boolean,
+    isSystemUiScopeGranted: Boolean,
     onForceStop: (List<String>) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -374,7 +375,28 @@ fun FingerprintIconSettingsScreen(
                                     color = if (isFingerprintUiScopeGranted) activeGreen else warnAmber,
                                 )
                             }
-                            if (!isFeatureEnabled || !isFingerprintUiScopeGranted) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "System UI (${FeatureRegistry.PKG_SYSTEMUI})",
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = if (isSystemUiScopeGranted) {
+                                        strings.bgNetScopeReady
+                                    } else {
+                                        strings.bgNetScopeMissing
+                                    },
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSystemUiScopeGranted) activeGreen else warnAmber,
+                                )
+                            }
+                            if (!isFeatureEnabled || !isFingerprintUiScopeGranted || (config.applyBiometricPrompt && !isSystemUiScopeGranted)) {
                                 Text(
                                     text = strings.fpIconScopeNote,
                                     style = MiuixTheme.textStyles.footnote1,
@@ -793,6 +815,19 @@ fun FingerprintIconSettingsScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                // 7.5 In-App BiometricPrompt Dialog Support
+                item {
+                    SmallTitle(text = strings.fpIconBiometricSection)
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        SwitchPreference(
+                            title = strings.fpIconBiometricTitle,
+                            summary = strings.fpIconBiometricDesc,
+                            checked = config.applyBiometricPrompt,
+                            onCheckedChange = { config = config.copy(applyBiometricPrompt = it) },
+                        )
                     }
                 }
 

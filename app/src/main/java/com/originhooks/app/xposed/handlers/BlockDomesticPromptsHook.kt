@@ -5,7 +5,9 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.impact.ImpactMetric
 import com.originhooks.app.model.FeatureRegistry
+import com.originhooks.app.xposed.diag.HookImpactReporter
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
@@ -116,6 +118,11 @@ class BlockDomesticPromptsHook(
                                         intent.setPackage(PKG_PLAY_STORE)
                                     }
                                     // Skip Vivo's market:// -> com.bbk.appstore hijack completely
+                                    HookImpactReporter.record(
+                                        metricKey = ImpactMetric.CN_PROMPTS_BLOCKED.key,
+                                        cooldownMs = 3_000L,
+                                        cooldownKey = "cn_market",
+                                    )
                                     return@intercept null
                                 }
                                 chain.proceed()
@@ -127,6 +134,11 @@ class BlockDomesticPromptsHook(
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept { chain ->
                             if (enabled && skipAdbInstallVerify) {
+                                HookImpactReporter.record(
+                                    metricKey = ImpactMetric.CN_PROMPTS_BLOCKED.key,
+                                    cooldownMs = 3_000L,
+                                    cooldownKey = "cn_adb",
+                                )
                                 return@intercept false
                             }
                             chain.proceed()
@@ -160,6 +172,11 @@ class BlockDomesticPromptsHook(
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
                         if (enabled && blockAppStoreRedirect) {
+                            HookImpactReporter.record(
+                                metricKey = ImpactMetric.CN_PROMPTS_BLOCKED.key,
+                                cooldownMs = 3_000L,
+                                cooldownKey = "cn_guide",
+                            )
                             return@intercept false
                         }
                         chain.proceed()
@@ -213,6 +230,11 @@ class BlockDomesticPromptsHook(
                             }
                         }.getOrNull()
                         if (allowResult != null) {
+                            HookImpactReporter.record(
+                                metricKey = ImpactMetric.CN_PROMPTS_BLOCKED.key,
+                                cooldownMs = 3_000L,
+                                cooldownKey = "cn_applist",
+                            )
                             return@intercept allowResult
                         }
                     }
@@ -240,6 +262,13 @@ class BlockDomesticPromptsHook(
             ).also { getPkgInfoMethod = it }
             m.invoke(ipm, PKG_PLAY_STORE, 0L, userId) != null
         }.getOrDefault(false)
+    }
+
+    fun cleanupForHotReload() {
+        enabled = false
+        pmsField = null
+        iPmField = null
+        getPkgInfoMethod = null
     }
 
     companion object {

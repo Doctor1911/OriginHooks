@@ -1559,25 +1559,25 @@ private object MusicWaveCapture {
         frequency: Float,
     ): Float {
         if (frequency <= 0f || frequency >= sampleRate / 2f) return 0f
-        val omega = 2.0 * PI * frequency / sampleRate
-        val coeff = (2.0 * cos(omega)).toFloat()
-        var sPrev = 0f
-        var sPrev2 = 0f
-        var windowSum = 0f
+        val omega = 2.0 * PI * frequency.toDouble() / sampleRate.toDouble()
+        val coeff = 2.0 * cos(omega)
+        var sPrev = 0.0
+        var sPrev2 = 0.0
+        var windowSum = 0.0
         for (i in waveform.indices) {
-            val w = window[i]
+            val w = window[i].toDouble()
             // Waveform samples are unsigned 8-bit with 128 as the silence center.
-            val x = ((waveform[i].toInt() and 0xFF) - 128).toFloat() * w
+            val x = ((waveform[i].toInt() and 0xFF) - 128).toDouble() * w
             windowSum += w
             val s = x + coeff * sPrev - sPrev2
             sPrev2 = sPrev
             sPrev = s
         }
-        if (windowSum <= 0f) return 0f
+        if (windowSum <= 0.0) return 0f
         val power = sPrev * sPrev + sPrev2 * sPrev2 - coeff * sPrev * sPrev2
-        val magnitude = sqrt(max(0f, power))
+        val magnitude = sqrt(max(0.0, power))
         // For a sine of amplitude A at this frequency, magnitude ~= A * windowSum / 2.
-        return 2f * magnitude / windowSum
+        return (2.0 * magnitude / windowSum).toFloat()
     }
 
     private fun hannWindow(size: Int): FloatArray {

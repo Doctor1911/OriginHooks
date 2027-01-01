@@ -14,6 +14,7 @@ internal data class FsSize(val w: Int, val h: Int) {
         val S1x2 = FsSize(1, 2)
         val S2x1 = FsSize(2, 1)
         val S2x2 = FsSize(2, 2)
+        val S3x1 = FsSize(3, 1)
         val S4x1 = FsSize(4, 1)
         val S4x2 = FsSize(4, 2)
         val S4x4 = FsSize(4, 4)
@@ -36,6 +37,7 @@ internal enum class FsKind(val defaultSize: FsSize, val allowedSizes: List<FsSiz
     SLIDER(FsSize.S1x2, listOf(FsSize.S1x2)),
     RINGER(FsSize.S2x1, listOf(FsSize.S2x1)),
     FOCUS(FsSize.S2x1, listOf(FsSize.S1x1, FsSize.S2x1)),
+    IOT(FsSize.S4x1, listOf(FsSize.S1x1, FsSize.S2x1, FsSize.S2x2, FsSize.S3x1, FsSize.S4x1, FsSize.S4x2)),
     OTHER(FsSize.S1x1, listOf(FsSize.S1x1)),
 }
 
@@ -364,6 +366,12 @@ internal object FsText {
         "volume_seek_bar" -> if (isVi) "Âm lượng" else if (isZh) "音量" else "Volume"
         "volume_group" -> if (isVi) "Chuông & Rung" else if (isZh) "铃声" else "Ringer"
         "focus_group" -> if (isVi) "Tập trung" else if (isZh) "专注模式" else "Focus"
+        "connect_center" -> when {
+            isVi -> "Trung tâm kết nối"
+            isRu -> "Центр подключений"
+            isZh -> "互联中心"
+            else -> "Connect Center"
+        }
         "wifi" -> "Wi-Fi"
         "bt" -> "Bluetooth"
         "cell", "data" -> if (isVi) "Dữ liệu di động" else if (isZh) "移动数据" else "Mobile Data"
@@ -396,6 +404,7 @@ internal object FsText {
         spec == "music" -> "music_note"
         spec == "connect_group" -> "wifi"
         spec == "volume_group" -> "vibration"
+        spec == "connect_center" -> "connect_center"
         spec == "focus_group" || spec == "dnd" -> "do_not_disturb_on"
         spec.contains("wifi", ignoreCase = true) -> "wifi"
         spec.contains("bt", ignoreCase = true) || spec.contains("blue", ignoreCase = true) -> "bluetooth"
@@ -565,6 +574,12 @@ internal object FsVectorGlyphs {
             "screen_rotation" -> {
                 rect.set(-r * 0.72f, -r * 0.72f, r * 0.72f, r * 0.72f)
                 canvas.drawArc(rect, -40f, 260f, false, strokePaint)
+            }
+            "connect_center" -> {
+                canvas.drawCircle(0f, 0f, r * 0.44f, strokePaint)
+                canvas.drawCircle(0f, -r * 0.82f, r * 0.14f, fillPaint)
+                canvas.drawCircle(-r * 0.74f, r * 0.46f, r * 0.14f, fillPaint)
+                canvas.drawCircle(r * 0.74f, r * 0.46f, r * 0.14f, fillPaint)
             }
             else -> {
                 val cell = r * 0.34f

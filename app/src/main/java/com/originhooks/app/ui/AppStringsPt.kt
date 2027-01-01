@@ -125,8 +125,6 @@ object PortugueseStrings : AppStrings {
     override val featLauncherHidePillDesc = "Oculta suavemente a barra inferior na tela inicial e exibe normalmente dentro dos apps."
     override val featLauncherShakeTitle = "Física de ícones ao agitar"
     override val featLauncherShakeDesc = "Agite o aparelho na tela inicial para derrubar os ícones com gravidade e física 2D."
-    override val featLauncherIconPackTitle = "Pacotes de Ícones e Monet"
-    override val featLauncherIconPackDesc = "Aplique pacotes de ícones de terceiros ou ícones temáticos Material You Monet no OriginOS Launcher."
     override val featLauncherPixelHomeTitle = "Layout Pixel e barra de pesquisa"
     override val featLauncherPixelHomeDesc = "Eleva o dock e adiciona uma barra de pesquisa inferior no estilo Google Pixel."
     override val featCenteredNotifClockTitle = "Relógio centralizado nas notificações"
@@ -223,6 +221,17 @@ object PortugueseStrings : AppStrings {
     override val actionSoftRebootSubLabel = "Toque aqui para fazer Soft Reboot"
     override val actionNeedRebootDialogTitle = "Soft Reboot"
     override val actionSoftRebootJokeMsg = "Abra seu gerenciador Root - canto superior direito - escolha Soft Reboot. Este botão é só de brincadeira :))"
+    override val homePendingApplyTitle = "Alterações aguardando aplicação"
+    override val homePendingApplySubtitleFmt = "%d recurso(s) alterado(s) — aplique para entrar em vigor"
+    override val homePendingApplyRestartFmt = "Reiniciar %s"
+    override val homePendingApplyReboot = "Requer reinicialização do dispositivo"
+    override val homePendingApplyRestartAction = "Reiniciar"
+    override val homePendingApplyRebootAction = "Como reiniciar"
+    override val homePendingApplyDismiss = "Dispensar"
+    override val lockIslandUnlockHoldTitle = "Manter visível após desbloquear"
+    override val lockIslandUnlockHoldDescFmt = "Manter a ilha desbloqueada na tela por %d s após desbloquear (0 s oculta imediatamente)."
+    override val lockIslandAutoHideIdleTitle = "Ocultar automaticamente em repouso"
+    override val lockIslandAutoHideIdleDescFmt = "Ocultar a ilha de bloqueio após %d s sem desbloquear para manter a tela limpa."
     override val cnGmsNeedRebootDialogMsg = "Não é necessário forçar a parada de nenhum aplicativo para este recurso.\n\nO PackageManagerService lê os recursos do SystemConfig uma única vez no início do boot. Após ativar ou desativar o Desbloqueio CN GMS, reinicie o aparelho uma vez para que as alterações entrem em vigor."
 
     override val featAiHistoryTitle = "Personalizar Botão de IA na Central de Notificações"
@@ -572,6 +581,7 @@ object PortugueseStrings : AppStrings {
 
     override val badgeNew = "Novo"
     override val badgeFix = "Correção"
+    override val badgeUnstable = "Instável"
     override val fcmLowBatteryStandbyTitle = "Economia de bateria (hibernar após entregar push)"
     override val fcmLowBatteryStandbyDesc = "20s após entregar uma notificação, se você não abrir o app, coloca-o novamente em suspensão para economizar bateria, mas continua acordando-o para novas mensagens e chamadas."
     override val fcmPlayIntegrityWarning = "Proteção do Play Integrity (3/3): Deixe o Google Play Services desmarcado no LSPosed para evitar perder o Play Integrity."
@@ -598,7 +608,35 @@ object PortugueseStrings : AppStrings {
     override val updateDownloadBtn = "Baixar"
     override val creditsSection = "Créditos e Agradecimentos"
     override val creditsIntro = "Agradecimento especial aos projetos de código aberto, módulos e autores portados ou referenciados no OriginHooks:"
-    override val creditsList = "• OriginCTS (bonelag) — Circle to Search e Live Translate\n• MiCTS — Acionamento do CTS e simulação Pixel\n• FCMFix — Hooks de entrega push FCM\n• FuckWB — Desbloqueio do Origin Workbench\n• NeOrigin (nefanizzz) — SuperX Atomic Island nativo e Ilha de Música de terceiros\n• OriginHooks-Fork (Vaccinator424) — Menu de Energia Plus, sinal Dual SIM empilhado, giro 3D de capa, correção de espaço em notificações e alertas LSPosed na Ilha\n• SukiSU Nova (SukiSU-Nova) — Inspiração para Material 3 Expressive, Estúdio de Temas, papel de parede dinâmico e adesivos\n• DynamicAperture, Vivo Tool e Mooga — Múltiplas janelas livres, notificações e privacidade\n• ViPER4Android / ViPERFX_RE (likelikeslike) — Módulos de áudio AIDL e HIDL ajustados para Vivo/iQOO\n• vivo-iqoo-thermal-killer (huyzxr) — Melhorias de desbloqueio térmico e de clock para Vivo/iQOO\n• Miuix (YuKongA), DexKit (LuckyPray), Coil, libxposed API 102 (LSPosed)\n• bmquang (@bmquang) — community contributions, custom effects & animations"
+    override val creditsList = "Contribuidores:\n" +
+        "• @Vaccinator424 (OriginHooks-Fork) — Suporte OriginOS 5 e proteção Workbench, Menu de Energia Plus e AOSP, sinal Dual SIM empilhado, giro 3D de capa, correção de espaço, alertas LSPosed, Lock Island, temporizador suave, Yandex Maps, visualizador Goertzel com atraso, ajustes CRT, correção gesto voltar OS 5, entrada Configurações Neo10, NightPearl AOD, letras .mlrc/Player Lyrics, Google Feed, efeitos de janela/Cask/Cylinder, busca, prévias e módulos TempRoot\n" +
+        "• @huyzxr — Thermal Killer v2.9.12-unlock, About Phone Studio e referência R8 OriginOS 5/6 (OriginGenie-OS6)\n" +
+        "• @wuhutakeoffyoo — Desbloqueio de aprimoramento de vídeo (SDR2HDR / Q1/Nova MEMC e AISR) e diagnóstico Heads-Up OS 5\n" +
+        "• @bmquang — Contribuições da comunidade, efeitos personalizados, animações e prévias\n\n" +
+        "Módulos e fontes de referência:\n" +
+        "• OriginCTS (bonelag) e MiCTS (parallelcc) — Circle to Search, Live Translate e simulação Pixel\n" +
+        "• FCMFix (kooritea) — Arquitetura de entrega push e despertar FCM\n" +
+        "• FuckWB — Desbloqueio do Origin Workbench\n" +
+        "• NeOrigin (NeFaniZzz) — SuperX Atomic Island nativo, efeitos de borda/aura/anel, fundo expandido, eventos do sistema, AOD, Ilha de Música e correção KernelSU Anti-Magica (NeOrigin Non-Commercial License)\n" +
+        "• Extinguish (Moderpach) — Inspiração de tela OLED apagada em segundo plano\n" +
+        "• ColorIsland (victhorcaius) — Inspiração de brilho na Ilha e barra de letras Karaoke\n" +
+        "• OriginCeiler (unvoid) — Suite BBK Launcher, estilos SystemUI (relógio central, notificações Material, volume AOSP/M3, Pop Out Buttons) e Central de Controle Freestyle / iOS 26\n" +
+        "• OriginMediaFill (MallKeyyy, MIT) — Inspiração de capa de álbum completa na Central de Controle\n" +
+        "• ClockTemplates (Endge) — Modelos de relógio Monet Bubble e Liquid Glass na tela de bloqueio\n" +
+        "• vivo-HighRefresh-NoRoot (AndroPlus-org) — Referência do motor Vivo RMS FixRate\n" +
+        "• NoStorageRestrict (DanGLVK) — Inspiração de desbloqueio SAF / DocumentsUI para Android/data e obb\n" +
+        "• CorePatch (LSPosed) e AOSP (Apache 2.0) — Conceito de patch de assinaturas e instalação (clean-room MIT)\n" +
+        "• InxLocker (Chimioo) — Conceito de bloqueio global do instalador APK/Session (clean-room MIT)\n" +
+        "• ZeroXWare — Arquitetura Lock Island, Google Feed e letras no Origin Player\n" +
+        "• Z10-Vip (minhkhoi1516) — Referência do painel musical expandido e desbloqueio de volume seguro\n" +
+        "• SukiSU Nova (SukiSU-Nova) — Inspiração Material 3 Expressive, Estúdio de Temas, papel de parede dinâmico e adesivos\n" +
+        "• Scene — Inspiração de benchmark FPS e relatório com 6 gráficos de desempenho\n" +
+        "• Evolution X / AOSP — Shader clássico CRT ElectronBeam ao desligar a tela\n" +
+        "• DynamicAperture, Vivo Tool e Mooga — Múltiplas janelas livres, notificações e privacidade\n" +
+        "• ViPER4Android / ViPERFX_RE (likelikeslike e equipe), 404Neko (vr.ko Killer) e 酷安:怎又心存妄想 (Thermal Killer) — Módulos TempRoot para vivo/iQOO\n" +
+        "• LRCLIB (lrclib.net) — API aberta de letras sincronizadas\n\n" +
+        "Bibliotecas de código aberto:\n" +
+        "• libxposed API 102 (LSPosed), Miuix (YuKongA), DexKit (LuckyPray), KavaRef (HighCapable), libsu (topjohnwu), AndroidHiddenApiBypass (LSPosed), HiddenApiRefinePlugin (RikkaApps), Coil, AndroidX Media3"
     override val tempRootSection = "TempRoot"
     override val tempRootEntryTitle = "Módulos TempRoot"
     override val tempRootEntryDesc = "Instale módulos auxiliares em /data/adb/modules (requer su)"
@@ -713,6 +751,8 @@ object PortugueseStrings : AppStrings {
     override val islandGestureSection = "Gestos e sensibilidade da Island"
     override val islandSwipeSwitchTitle = "Deslizar esq./dir. para trocar Island"
     override val islandSwipeSwitchDesc = "Deslize na horizontal sobre a pílula principal para alternar entre apps de música ou eventos ativos."
+    override val islandTapSideSwitchTitle = "Tocar na bolha lateral para trocar"
+    override val islandTapSideSwitchDesc = "Quando ativado, tocar na bolha lateral troca com a pílula principal em vez de expandir o cartão."
     override val islandSwipeSensitivityTitle = "Sensibilidade de deslize da Island"
     override val islandSwipeSensitivityDesc = "Aumente para encurtar a distância e ampliar o ângulo horizontal; diminua para evitar toques acidentais."
     override val islandDurationTitle = "Duração de exibição da cápsula"
@@ -728,24 +768,6 @@ object PortugueseStrings : AppStrings {
     override val badgeAppsTitle = "Selecionar apps específicos"
     override val badgeDetailNote = "Funciona no OriginOS 5 e 6, mesmo se a telemetria em segundo plano Vivo ABE estiver desativada."
 
-    override val featChatBubblesTitle = "Controle de Balões de Chat"
-    override val featChatBubblesDesc = "Ative ou desative balões de chat globalmente ou por app; impede que balões dispensados voltem a abrir e corrige banners ou ícones sumidos na barra de status."
-    override val featChatBubblesLsposedHint = "Requer LSPosed • Escopos: System Framework (system) e com.android.systemui"
-    override val bubbleEditorTitle = "Balões de Chat"
-    override val bubbleModeSection = "Modo dos Balões de Chat"
-    override val bubbleModeOffTitle = "Desativar Balões de Chat completamente"
-    override val bubbleModeOffDesc = "Desativa balões de chat em todo o sistema para corrigir permanentemente balões indesejados, alertas pop-up ausentes e ícones sumidos na barra de status."
-    override val bubbleModeOnTitle = "Ativar Balões de Chat (todos os apps)"
-    override val bubbleModeOnDesc = "Permite usar o botão de balão nas notificações em todos os apps de conversa."
-    override val bubbleModePerAppTitle = "Permitir apenas apps selecionados"
-    override val bubbleModePerAppDesc = "Apenas os apps selecionados podem mostrar balões de chat; todos os outros ficam desativados."
-    override val bubbleAppsTitle = "Selecionar apps com balões ativados"
-    override val bubbleFixSection = "Correções de Balões e Notificações"
-    override val bubbleNoAutoPopupTitle = "Impedir reabertura automática de balões dispensados"
-    override val bubbleNoAutoPopupDesc = "Novas mensagens não reabrirão automaticamente um balão depois de você fechá-lo (o botão manual de balão nas notificações continua funcionando)."
-    override val bubbleKeepHunIconTitle = "Manter banners pop-up e ícones da barra de status"
-    override val bubbleKeepHunIconDesc = "Impede que banners de notificação e ícones da barra de status desapareçam inesperadamente."
-    override val bubbleDetailNote = "Corrige balões de chat dispensados reaparecendo sozinhos e notificações sumindo esporadicamente da barra de status (OS 5 e 6, aplica ao vivo)."
 
     override val featMultiAudioTitle = "Reprodução de Áudio em Múltiplos Apps"
     override val featMultiAudioDesc = "Mantenha músicas tocando em segundo plano enquanto assiste vídeos no Facebook/TikTok ou joga sem pausarem entre si."
@@ -1352,8 +1374,8 @@ object PortugueseStrings : AppStrings {
     override val musicWaveBandwidthDesc = "How wide the band around the bar frequency is. 0% means a single frequency."
     override val musicWaveSensitivityTitle = "Sensitivity"
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
-    override val musicWaveDelayTitle = "Bar response delay"
-    override val musicWaveDelayDesc = "Low values make bars react and fall instantly with the sound; high values add lag and smoothing."
+    override val musicWaveDelayTitle = "Atraso de resposta das barras"
+    override val musicWaveDelayDesc = "Valores baixos fazem as barras reagir e cair na hora; valores altos adicionam atraso e suavização."
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"
@@ -1677,4 +1699,31 @@ object PortugueseStrings : AppStrings {
     override val featUpslideEarlyBackTitle = "Corrigir gesto de voltar precoce no OriginOS 5"
     override val featUpslideEarlyBackDesc = "Atrasa os gestos de voltar da borda esquerda/direita por cerca de 1 s após trocar de aplicativo para que um gesto muito precoce não feche o app para o iniciador antes do registro do callback predictive-back. Apenas OriginOS 5 (Android 15); a barra inferior e os gestos normais não são afetados."
     override val featUpslideEarlyBackLsposedHint = "Requer LSPosed • Escopo: UpSlide (system, com.vivo.upslide, com.android.systemui)"
+    override val featRecentsRamTitle = "RAM no canto dos Recentes"
+    override val featRecentsRamDesc = "Exibe a RAM usada / total em tempo real no canto da tela Recentes do OriginOS (4 cantos, formatos e estilos variados, atualização imediata)."
+    override val featRecentsRamLsposedHint = "Requer LSPosed • Escopo: Iniciador (com.bbk.launcher2)"
+    override val recentsRamPositionSection = "Posição do canto"
+    override val recentsRamPosTopRight = "Superior direito"
+    override val recentsRamPosTopLeft = "Superior esquerdo"
+    override val recentsRamPosBottomRight = "Inferior direito"
+    override val recentsRamPosBottomLeft = "Inferior esquerdo"
+    override val recentsRamFormatSection = "Formato de exibição"
+    override val recentsRamFmtUsedTotal = "8.4 / 16 GB"
+    override val recentsRamFmtUsedTotalPct = "8.4 / 16 GB · 52%"
+    override val recentsRamFmtRamPrefix = "RAM 8.4 / 16 GB"
+    override val recentsRamFmtFreeTotal = "Livre 7.6 / 16 GB"
+    override val recentsRamStyleSection = "Aparência e comportamento"
+    override val recentsRamStylePill = "Pílula"
+    override val recentsRamStyleProgress = "Com barra"
+    override val recentsRamStyleMinimal = "Minimalista"
+    override val recentsRamRoundTotalTitle = "Arredondar RAM total nominal"
+    override val recentsRamRoundTotalDesc = "Exibe a RAM nominal (ex. 16 GB) em vez da útil do kernel (15.1 GB)."
+    override val recentsRamColorByLoadTitle = "Cor conforme uso de RAM"
+    override val recentsRamColorByLoadDesc = "Verde (<70%), âmbar (70–85%) ou vermelho (≥85%) conforme a carga."
+    override val recentsRamTuningSection = "Tamanho e ajuste fino"
+    override val recentsRamTextSizeLabel = "Tamanho do texto"
+    override val recentsRamBgAlphaLabel = "Opacidade do fundo"
+    override val recentsRamOffsetXLabel = "Deslocamento horizontal"
+    override val recentsRamOffsetYLabel = "Deslocamento vertical"
+    override val recentsRamNote = "As alterações são aplicadas instantaneamente sem reiniciar o iniciador (OriginOS 5 / 6 / 7). Os cantos inferiores alinham-se ao lado do botão Limpar tudo."
 }

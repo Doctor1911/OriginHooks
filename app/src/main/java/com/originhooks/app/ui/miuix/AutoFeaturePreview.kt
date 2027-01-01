@@ -91,7 +91,6 @@ private enum class AutoScene {
     ISLAND,
     STATUS_BAR,
     BADGE,
-    CHAT_BUBBLES,
     SEARCH,
     LAUNCHER_UNLOCK,
     FREEFORM,
@@ -201,7 +200,6 @@ private fun sceneFor(featureId: String): AutoScene = when (featureId) {
     "island_all_apps" -> AutoScene.ISLAND
     "custom_status_bar" -> AutoScene.STATUS_BAR
     "universal_badge" -> AutoScene.BADGE
-    "chat_bubbles" -> AutoScene.CHAT_BUBBLES
     "circle_to_search" -> AutoScene.SEARCH
     "unlock_third_party_launcher" -> AutoScene.LAUNCHER_UNLOCK
     "multi_freeform", "force_freeform_all" -> AutoScene.FREEFORM
@@ -453,7 +451,6 @@ private fun DrawScope.drawScene(
         AutoScene.ISLAND -> sceneIsland(t, w, h, tm)
         AutoScene.STATUS_BAR -> sceneStatusBar(t, w, h, tm)
         AutoScene.BADGE -> sceneBadge(t, w, h, tm)
-        AutoScene.CHAT_BUBBLES -> sceneChatBubbles(t, w, h, tm)
         AutoScene.SEARCH -> sceneSearch(t, w, h, tm)
         AutoScene.LAUNCHER_UNLOCK -> sceneLauncherUnlock(t, w, h, tm)
         AutoScene.FREEFORM -> sceneFreeform(t, w, h, tm)
@@ -1640,31 +1637,6 @@ private fun DrawScope.sceneBadge(t: Float, w: Float, h: Float, tm: TextMeasurer)
         }
     }
     label(tm, "badges for every app", w * 0.5f, h * 0.86f, h * 0.042f, C_MUTED, center = true, alpha = 0.75f)
-}
-
-private fun DrawScope.sceneChatBubbles(t: Float, w: Float, h: Float, tm: TextMeasurer) {
-    val slide = easeOut(seg(t, 0.08f, 0.34f))
-    val panelW = w * 0.56f
-    val panelH = h * 0.58f
-    val px = w * 0.10f
-    val py = h * 0.20f
-    box(C_PANEL, px, py, panelW, panelH, h * 0.05f)
-    outline(C_STROKE, px, py, panelW, panelH, h * 0.05f, 1.2f)
-    listOf("Hi!", "How are you?", "Good 👍").forEachIndexed { i, msg ->
-        val p = easeOut(seg(t, 0.20f + i * 0.14f, 0.42f + i * 0.14f))
-        val bubbleW = panelW * (0.40f + 0.10f * i)
-        val x = if (i % 2 == 0) px + panelW * 0.08f else px + panelW * 0.92f - bubbleW
-        val y = py + panelH * (0.14f + i * 0.25f)
-        box(if (i % 2 == 0) C_BLUE.copy(alpha = 0.35f) else C_PANEL2, x, y + (1f - p) * h * 0.08f, bubbleW, h * 0.14f, h * 0.045f, alpha = p)
-        label(tm, msg, x + bubbleW / 2f, y + h * 0.03f + (1f - p) * h * 0.08f, h * 0.045f, C_TEXT, center = true, alpha = p)
-    }
-    // Floating chat bubble on the right.
-    val cx = w * 0.80f
-    val cy = h * 0.52f + (1f - slide) * h * 0.20f
-    drawCircle(C_GREEN, radius = h * 0.115f, center = Offset(cx, cy))
-    drawCircle(C_GREEN.copy(alpha = 0.16f), radius = h * (0.14f + 0.07f * wave01(t, 2f)), center = Offset(cx, cy))
-    box(C_BG, cx - h * 0.055f, cy - h * 0.025f, h * 0.11f, h * 0.05f, h * 0.02f)
-    label(tm, "bubble", cx, h * 0.80f, h * 0.042f, C_MUTED, center = true, alpha = 0.75f)
 }
 
 private fun DrawScope.sceneSearch(t: Float, w: Float, h: Float, tm: TextMeasurer) {

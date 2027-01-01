@@ -35,10 +35,10 @@ import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Feature #24 (com.vivo.musicwidgetmix side, Dual OriginOS 5 + OriginOS 6):
+ * Feature #24 (com.vivo.musicwidgetmix side, OriginOS 5 + OriginOS 6 + OriginOS 7):
  * Unlocks third-party music & media players on Vivo's native Music Atomic Island
  * (inspired by NeOrigin's MusicIslandHook, upgraded with DexKit obfuscation-proof discovery
- * so it survives ProGuard name shifts between OriginOS 5 and OriginOS 6 builds).
+ * and OriginOS 7 AppDetailSettingsManager support so it survives ProGuard shifts across OS 5/6/7).
  */
 class MusicIslandHook(
     private val module: XposedInterface,
@@ -310,15 +310,27 @@ class MusicIslandHook(
             }
         }
 
-        // 2. default audio list (e.g. t3.v.d() on OS5, t4.m0.d() on OS6)
+        // 2. default audio list (OS 5/6: instance 0-arg t3.v.d() / t4.m0.d(); OS 7: static MusicListUtils.s())
         val defaultAudioList = findZeroArgListInvoke(residentPred, null)
+        val staticDefaultAudioList = if (defaultAudioList == null) {
+            runCatching { residentPred.invokes }.getOrNull()?.firstOrNull { inv ->
+                Modifier.isStatic(inv.modifiers) &&
+                    inv.paramCount == 0 &&
+                    inv.returnTypeName == "java.util.List" &&
+                    inv.declaredClassName == "com.vivo.musicwidgetmix.utils.MusicListUtils"
+            }
+        } else {
+            null
+        }
         val wlClassName = defaultAudioList?.declaredClassName
         if (wlClassName != null) {
             runCatching { whitelistSingletonClass = Class.forName(wlClassName, false, cl) }
         }
 
-        // 3. audio stream admission predicate: sibling static boolean(Context, String) in same class invoking defaultAudioList
-        val audioStreamPred = if (defaultAudioList != null) {
+        // 3. audio stream admission predicate: sibling static boolean(Context, String) in same class invoking
+        //    defaultAudioList (OS 5/6) or MusicListUtils.s() (OS 7 AppUtils.d0)
+        val audioListRef = defaultAudioList ?: staticDefaultAudioList
+        val audioStreamPred = if (audioListRef != null) {
             bridge.findMethod(
                 FindMethod.create().matcher(
                     MethodMatcher.create()
@@ -329,13 +341,14 @@ class MusicIslandHook(
             ).firstOrNull { md ->
                 md.descriptor != residentPred.descriptor &&
                     Modifier.isStatic(md.modifiers) &&
-                    runCatching { md.invokes }.getOrNull()?.any { it.descriptor == defaultAudioList.descriptor } == true
+                    runCatching { md.invokes }.getOrNull()?.any { it.descriptor == audioListRef.descriptor } == true
             }
         } else {
             null
         }
 
-        // 4. default island list (e.g. t3.v.c() on OS5, t4.m0.c() on OS6) via IslandNotificationManager.updatePackageName
+        // 4. default island list (OS 5/6: t3.v.c() / t4.m0.c() via IslandNotificationManager.updatePackageName;
+        //    OS 7 uses AppDetailSettingsManager.isIslandOn() instead, handled separately below)
         val islandPkgUpdate = bridge.findMethod(
             FindMethod.create().matcher(
                 MethodMatcher.create()
@@ -349,6 +362,13 @@ class MusicIslandHook(
                     .returnType(Void.TYPE)
                     .paramTypes(String::class.java)
                     .usingStrings(listOf("updatePackageName not in whitelist")),
+            ),
+        ).firstOrNull() ?: bridge.findMethod(
+            FindMethod.create().matcher(
+                MethodMatcher.create()
+                    .returnType(Void.TYPE)
+                    .paramTypes(String::class.java)
+                    .usingStrings(listOf("IslandNotificationManager", "updatePackageName pkgName = ")),
             ),
         ).firstOrNull()
         val defaultIslandList = islandPkgUpdate?.let { findZeroArgListInvoke(it, wlClassName) }
@@ -384,6 +404,7 @@ class MusicIslandHook(
         val predicates = listOfNotNull(residentPred, audioStreamPred)
         val listGetters = listOfNotNull(
             defaultAudioList,
+            staticDefaultAudioList,
             defaultIslandList,
             defaultWidgetList,
             cooperatingPlayersList,
@@ -399,7 +420,12 @@ class MusicIslandHook(
         for (md in listGetters) {
             runCatching {
                 val isLockList = lockScreenPlayersList != null && md.descriptor == lockScreenPlayersList.descriptor
-                hookAcceptAllListGetter(md.getMethodInstance(cl), requireLockscreen = isLockList)
+                val isStaticMusicList = staticDefaultAudioList != null && md.descriptor == staticDefaultAudioList.descriptor
+                hookAcceptAllListGetter(
+                    md.getMethodInstance(cl),
+                    requireLockscreen = isLockList,
+                    injectPackages = isStaticMusicList,
+                )
                 allHookedData.add(md)
             }
         }
@@ -411,7 +437,154 @@ class MusicIslandHook(
         return allHookedData
     }
 
-    private fun hookAcceptAllListGetter(m: Method, requireLockscreen: Boolean = false) {
+    /**
+     * OriginOS 7 (`VivoMusicWidgetMix v17.x`): Vivo replaced static whitelist checks in
+     * `IslandNotificationManager`, `MainApplication`, `ResidentManager`, `KeyguardMusicRemoteManager`,
+     * and `MusicPlayPanel` with `com.vivo.musicwidgetmix.utils.AppDetailSettingsManager`.
+     *
+     * For untouched 3rd-party apps (DB row absent / `-1`), `isIslandOn()` and `getShowInPlayer()`
+     * fall back to `g(String)` (default island whitelist) and `h(Context, String)` (default
+     * show-in-player whitelist). Hooking both default predicates (and honoring `lockscreenEnabled`
+     * in `isLockScreenOn()`) unlocks all allowed 3rd-party players while still respecting Vivo's
+     * global switches and explicit per-app user overrides.
+     */
+    private fun hookAppDetailSettingsManager(bridge: DexKitBridge, cl: ClassLoader): List<MethodData> {
+        val mgrClsName = "com.vivo.musicwidgetmix.utils.AppDetailSettingsManager"
+        val mgrCls = runCatching { Class.forName(mgrClsName, false, cl) }.getOrNull() ?: return emptyList()
+        val hookedData = ArrayList<MethodData>()
+        var hookedCount = 0
+
+        // 1. Default island predicate: non-static boolean(String) (e.g. g(String) calling v0.c().d().contains(pkg))
+        val defaultIslandData = bridge.findMethod(
+            FindMethod.create().matcher(
+                MethodMatcher.create()
+                    .declaredClass(mgrClsName)
+                    .returnType(Boolean::class.javaPrimitiveType!!)
+                    .paramTypes(String::class.java),
+            ),
+        ).filter { !Modifier.isStatic(it.modifiers) }
+        for (md in defaultIslandData) {
+            runCatching {
+                val m = md.getMethodInstance(cl)
+                if (!hookedMethods.add(m)) return@runCatching
+                m.isAccessible = true
+                module.hook(m)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val pkg = chain.getArg(0) as? String
+                        if (isAllowedMusicPackage(null, pkg)) {
+                            return@intercept true
+                        }
+                        chain.proceed()
+                    }
+                hookedData.add(md)
+                hookedCount++
+            }
+        }
+
+        // 2. Default show_in_player predicate: non-static boolean(Context, String) invoked by getShowInPlayer()
+        val getShowInPlayerData = bridge.findMethod(
+            FindMethod.create().matcher(
+                MethodMatcher.create()
+                    .declaredClass(mgrClsName)
+                    .returnType(Boolean::class.javaPrimitiveType!!)
+                    .paramTypes(Context::class.java, String::class.java)
+                    .usingStrings(listOf("getShowInPlayer pkg=")),
+            ),
+        ).firstOrNull()
+        val defaultShowInPlayerData = getShowInPlayerData?.let { parent ->
+            runCatching { parent.invokes }.getOrNull()?.firstOrNull { inv ->
+                inv.declaredClassName == mgrClsName &&
+                    inv.descriptor != parent.descriptor &&
+                    !Modifier.isStatic(inv.modifiers) &&
+                    inv.returnTypeName == "boolean" &&
+                    inv.paramTypeNames == listOf(Context::class.java.name, String::class.java.name)
+            }
+        } ?: bridge.findMethod(
+            FindMethod.create().matcher(
+                MethodMatcher.create()
+                    .declaredClass(mgrClsName)
+                    .returnType(Boolean::class.javaPrimitiveType!!)
+                    .paramTypes(Context::class.java, String::class.java),
+            ),
+        ).firstOrNull { md ->
+            !Modifier.isStatic(md.modifiers) &&
+                runCatching { md.invokes }.getOrNull()?.any { inv ->
+                    Modifier.isStatic(inv.modifiers) &&
+                        inv.declaredClassName.startsWith("com.vivo.musicwidgetmix.utils.") &&
+                        inv.declaredClassName != mgrClsName &&
+                        inv.returnTypeName == "boolean" &&
+                        inv.paramTypeNames == listOf(Context::class.java.name, String::class.java.name)
+                } == true
+        }
+        if (defaultShowInPlayerData != null) {
+            runCatching {
+                val m = defaultShowInPlayerData.getMethodInstance(cl)
+                if (hookedMethods.add(m)) {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val ctx = chain.getArg(0) as? Context
+                            val pkg = chain.getArg(1) as? String
+                            if (isAllowedMusicPackage(ctx, pkg)) {
+                                return@intercept true
+                            }
+                            chain.proceed()
+                        }
+                    hookedData.add(defaultShowInPlayerData)
+                    hookedCount++
+                }
+            }
+        }
+
+        // 3. Respect OriginHooks lockscreenEnabled toggle inside isLockScreenOn(Context, String)
+        val isLockScreenOnData = bridge.findMethod(
+            FindMethod.create().matcher(
+                MethodMatcher.create()
+                    .declaredClass(mgrClsName)
+                    .returnType(Boolean::class.javaPrimitiveType!!)
+                    .paramTypes(Context::class.java, String::class.java)
+                    .usingStrings(listOf("isLockScreenOn pkg=")),
+            ),
+        ).firstOrNull()
+        if (isLockScreenOnData != null) {
+            runCatching {
+                val m = isLockScreenOnData.getMethodInstance(cl)
+                if (hookedMethods.add(m)) {
+                    m.isAccessible = true
+                    module.hook(m)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val ctx = chain.getArg(0) as? Context
+                            val pkg = chain.getArg(1) as? String
+                            if (isActive() &&
+                                !lockscreenEnabled &&
+                                !pkg.isNullOrEmpty() &&
+                                pkg.substringBefore(':') !in FIRST_PARTY_ALREADY_SUPPORTED &&
+                                isAllowedMusicPackage(ctx, pkg)
+                            ) {
+                                return@intercept false
+                            }
+                            chain.proceed()
+                        }
+                    hookedData.add(isLockScreenOnData)
+                    hookedCount++
+                }
+            }
+        }
+
+        if (hookedCount > 0) {
+            module.log(Log.INFO, TAG, "Hooked OS7 ${mgrCls.simpleName} ($hookedCount methods)")
+        }
+        return hookedData
+    }
+
+    private fun hookAcceptAllListGetter(
+        m: Method,
+        requireLockscreen: Boolean = false,
+        injectPackages: Boolean = false,
+    ) {
         if (!hookedMethods.add(m)) return
         m.isAccessible = true
         module.hook(m)
@@ -420,7 +593,11 @@ class MusicIslandHook(
                 val res = chain.proceed()
                 if (isActive() && (!requireLockscreen || lockscreenEnabled) && res is List<*> && res !is AcceptAllMusicList) {
                     @Suppress("UNCHECKED_CAST")
-                    return@intercept AcceptAllMusicList(res as List<String>)
+                    val wrapped = AcceptAllMusicList(res as List<String>)
+                    if (injectPackages) {
+                        ensurePackagesInList(wrapped)
+                    }
+                    return@intercept wrapped
                 }
                 res
             }
@@ -446,6 +623,9 @@ class MusicIslandHook(
 
                 // 0. Vivo Tool 1.1.0 exact graph discovery (predicates + AcceptAllMusicList + caller deoptimize)
                 toDeoptimize.addAll(installVivoToolWhitelistGraph(bridge, cl))
+
+                // 0b. OriginOS 7 AppDetailSettingsManager (per-app island & show_in_player defaults)
+                toDeoptimize.addAll(hookAppDetailSettingsManager(bridge, cl))
 
                 // 1. Whitelist Singleton (t3.v on OS 5 / t4.m0 on OS 6)
                 val singletonCandidates = (
@@ -500,11 +680,23 @@ class MusicIslandHook(
                     }
                 }
 
-                // 1b. IslandNotificationManager (t4.e — checks m0.a().c().contains(pkg) before sending Island capsule!)
+                // 1b. IslandNotificationManager (OS 5 t3.a / OS 6 t4.e / OS 7 x7.t subclass of x7.a)
                 val islandNotifMgrData = bridge.findClass(
                     FindClass.create().matcher(
                         ClassMatcher.create().usingStrings(
                             listOf("IslandNotificationManager", "updatePackageName not in whitelist"),
+                        ),
+                    ),
+                ).firstOrNull { !it.name.contains('$') } ?: bridge.findClass(
+                    FindClass.create().matcher(
+                        ClassMatcher.create().usingStrings(
+                            listOf("IslandNotificationManager", "updatePackageName pkgName = "),
+                        ),
+                    ),
+                ).firstOrNull { !it.name.contains('$') } ?: bridge.findClass(
+                    FindClass.create().matcher(
+                        ClassMatcher.create().usingStrings(
+                            listOf("IslandNotificationManager", "updatePackageName show in island off"),
                         ),
                     ),
                 ).firstOrNull { !it.name.contains('$') }
@@ -700,6 +892,7 @@ class MusicIslandHook(
 
                 // 3d. CRITICAL: AudioFeatureCallback.onCallback (MainApplication & ResidentManager)
                 // Prevents negative UID cache (f9374i / mUidList) from permanently ignoring allowed apps!
+                // Note: OS 7 changed log string to ", isWhiteList:", so match on "TrackState:" directly.
                 val audioCbMethods = bridge.findMethod(
                     FindMethod.create()
                         .searchPackages(listOf("com.vivo.musicwidgetmix"))
@@ -707,7 +900,7 @@ class MusicIslandHook(
                             MethodMatcher.create()
                                 .name("onCallback")
                                 .paramTypes(String::class.java, Any::class.java)
-                                .usingStrings(listOf("TrackState:", "isWhiteList:")),
+                                .usingStrings(listOf("TrackState:")),
                         ),
                 )
                 audioCbMethods.forEach { md ->
@@ -902,6 +1095,7 @@ class MusicIslandHook(
                 }
                 .forEach { m ->
                     runCatching {
+                        if (!hookedMethods.add(m)) return@runCatching
                         m.isAccessible = true
                         module.hook(m)
                             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
@@ -916,6 +1110,32 @@ class MusicIslandHook(
                                 ) {
                                     @Suppress("UNCHECKED_CAST")
                                     return@intercept AcceptAllMusicList(res as List<String>)
+                                }
+                                res
+                            }
+                    }
+                }
+            // OriginOS 7: static 0-arg MusicListUtils.s() returns online/default music whitelist
+            // (iterated via for-each by AppUtils.d0 / d.e0, so both wrap AND inject packages).
+            cls.declaredMethods
+                .filter {
+                    Modifier.isStatic(it.modifiers) &&
+                        List::class.java.isAssignableFrom(it.returnType) &&
+                        it.parameterCount == 0
+                }
+                .forEach { m ->
+                    runCatching {
+                        if (!hookedMethods.add(m)) return@runCatching
+                        m.isAccessible = true
+                        module.hook(m)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val res = chain.proceed()
+                                if (isActive() && res is List<*> && res !is AcceptAllMusicList && isMusicWhitelist(res)) {
+                                    @Suppress("UNCHECKED_CAST")
+                                    val wrapped = AcceptAllMusicList(res as List<String>)
+                                    ensurePackagesInList(wrapped)
+                                    return@intercept wrapped
                                 }
                                 res
                             }
@@ -966,16 +1186,18 @@ class MusicIslandHook(
 
     private fun hookIslandNotificationManager(cls: Class<*>) {
         islandNotifMgrClass = cls
-        // Hook updatePackageName(String) -> ensure pkg is in whitelist singleton before m0.a().c().contains(pkg)
+        // Hook updatePackageName(String) -> ensure pkg is in whitelist singleton before whitelist check
         cls.declaredMethods
             .filter {
                 !Modifier.isStatic(it.modifiers) &&
+                    !Modifier.isAbstract(it.modifiers) &&
                     it.parameterCount == 1 &&
                     it.parameterTypes[0] == String::class.java &&
                     it.returnType == Void.TYPE
             }
             .forEach { m ->
                 runCatching {
+                    if (!hookedMethods.add(m)) return@runCatching
                     m.isAccessible = true
                     module.hook(m)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
@@ -991,9 +1213,11 @@ class MusicIslandHook(
                 }
             }
         // Hook sendNotification(int, int) -> ensure current mPackageName is in whitelist singleton
+        // Note: on OS 7, mPackageName is declared in abstract superclass x7.a, so use collectAllFields().
         cls.declaredMethods
             .filter {
                 !Modifier.isStatic(it.modifiers) &&
+                    !Modifier.isAbstract(it.modifiers) &&
                     it.parameterCount == 2 &&
                     it.parameterTypes[0] == Int::class.javaPrimitiveType &&
                     it.parameterTypes[1] == Int::class.javaPrimitiveType &&
@@ -1001,6 +1225,7 @@ class MusicIslandHook(
             }
             .forEach { m ->
                 runCatching {
+                    if (!hookedMethods.add(m)) return@runCatching
                     m.isAccessible = true
                     module.hook(m)
                         .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
@@ -1010,7 +1235,7 @@ class MusicIslandHook(
                                 islandNotifMgrRef = WeakReference(inst)
                             }
                             if (inst != null && isActive()) {
-                                val candidatePkgs = cls.declaredFields
+                                val candidatePkgs = collectAllFields(cls)
                                     .filter { !Modifier.isStatic(it.modifiers) && it.type == String::class.java }
                                     .mapNotNull { f ->
                                         runCatching {
@@ -1279,6 +1504,7 @@ class MusicIslandHook(
     }
 
     private fun hookAudioFeatureCallback(m: java.lang.reflect.Method) {
+        if (!hookedMethods.add(m)) return
         m.isAccessible = true
         module.hook(m)
             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)

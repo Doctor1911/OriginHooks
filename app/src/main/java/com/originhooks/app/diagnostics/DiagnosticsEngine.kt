@@ -530,11 +530,28 @@ object DiagnosticsEngine {
         }
         val missingOptional = spec.optionalScopes.filterNot { FeatureScopeCatalog.isScopeGranted(it, env.grantedScopes) }
 
+        // Freestyle Control Center and iOS 26 Control Center share a single FreestyleControlCenterHook
+        // instance; whichever installs second inherits the already-attached hooks cleanly.
+        val sharedHookFallbackId = when (featureId) {
+            FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER -> FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER
+            FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER -> FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER
+            else -> null
+        }
         val matchingSnaps = snapshots.filter { snap ->
             allScopes.any { scope -> FeatureScopeCatalog.matchesSnapshot(scope, snap) } ||
-                snap.features.containsKey(featureId)
+                snap.features.containsKey(featureId) ||
+                (sharedHookFallbackId != null && snap.features.containsKey(sharedHookFallbackId))
         }
-        val featureRecs = matchingSnaps.mapNotNull { it.features[featureId] }
+        val featureRecs = matchingSnaps.mapNotNull { snap ->
+            val direct = snap.features[featureId]
+            if (direct != null && direct.hooksInstalled > 0) {
+                direct
+            } else if (sharedHookFallbackId != null) {
+                snap.features[sharedHookFallbackId] ?: direct
+            } else {
+                direct
+            }
+        }
         val hooksInstalled = featureRecs.sumOf { it.hooksInstalled }
         val mergedHookHits = LinkedHashMap<String, Int>()
         for (rec in featureRecs) {
@@ -546,7 +563,11 @@ object DiagnosticsEngine {
         }
         val totalHits = featureRecs.sumOf { it.totalHits }
         val classInspections = mergeClassInspections(
-            matchingSnaps.flatMap { it.inspections[featureId].orEmpty() },
+            matchingSnaps.flatMap { snap ->
+                snap.inspections[featureId].orEmpty().ifEmpty {
+                    if (sharedHookFallbackId != null) snap.inspections[sharedHookFallbackId].orEmpty() else emptyList()
+                }
+            },
         )
         val warnings = mutableListOf<String>()
         val errors = mutableListOf<String>()

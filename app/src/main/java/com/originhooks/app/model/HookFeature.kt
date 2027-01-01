@@ -3,6 +3,7 @@ package com.originhooks.app.model
 import com.originhooks.app.ui.AppStrings
 
 enum class FeatureCategory {
+    DEV_TEST,
     UI_EFFECTS,
     STATUS_BAR,
     ISLAND,
@@ -18,8 +19,7 @@ enum class FeatureBadge {
     NONE,
     NEW,
     FIX,
-    TEST,
-    VACC,
+    UNSTABLE,
 }
 
 enum class FeatureUnavailableReason {

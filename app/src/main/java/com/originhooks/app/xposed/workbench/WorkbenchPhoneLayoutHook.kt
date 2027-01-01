@@ -172,16 +172,18 @@ internal object WorkbenchPhoneLayoutHook {
                         val m = locCls.getDeclaredMethod(name, *params)
                         m.isAccessible = true
                         val errCount = AtomicInteger()
-                        module.hook(m).intercept { chain ->
-                            if (!WorkbenchGates.isLayoutActive(prefsProvider)) return@intercept chain.proceed()
-                            val self = chain.thisObject ?: return@intercept chain.proceed()
-                            val out = runCatching { handler(self, chain.args) }.onFailure { err ->
-                                if (errCount.incrementAndGet() <= 3) {
-                                    module.log(Log.WARN, TAG, "$name fallback: ${err.message}")
-                                }
-                            }.getOrNull()
-                            out ?: chain.proceed()
-                        }
+                        module.hook(m)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                if (!WorkbenchGates.isLayoutActive(prefsProvider)) return@intercept chain.proceed()
+                                val self = chain.thisObject ?: return@intercept chain.proceed()
+                                val out = runCatching { handler(self, chain.args) }.onFailure { err ->
+                                    if (errCount.incrementAndGet() <= 3) {
+                                        module.log(Log.WARN, TAG, "$name fallback: ${err.message}")
+                                    }
+                                }.getOrNull()
+                                out ?: chain.proceed()
+                            }
                         hookedCount++
                     }.onFailure { err ->
                         module.log(Log.WARN, TAG, "Skip hook $name: ${err.message}")
@@ -279,15 +281,33 @@ internal object WorkbenchPhoneLayoutHook {
 
                 for (topBottom in listOf(false, true)) {
                     val suffix = if (topBottom) "TopBottom" else "LeftRight"
-                    replace("getPerspectiveRatio$suffix", arrayOf(intT)) { self, _ ->
-                        val f = resolveFrame(self)
-                        val normal = WorkbenchPhoneLayout.normalChildSize(f.ctx, f.portrait, topBottom, f.w, f.h)
-                        WorkbenchPhoneLayout.perspectiveRatio(
-                            f.ctx,
-                            f.portrait,
-                            topBottom,
-                            if (topBottom) normal.y else normal.x,
-                        )
+                    val methodName = "getPerspectiveRatio$suffix"
+                    val hasOs7Sig = runCatching {
+                        locCls.getDeclaredMethod(methodName, intT, boolT)
+                    }.isSuccess
+                    if (hasOs7Sig) {
+                        replace(methodName, arrayOf(intT, boolT)) { self, args ->
+                            val f = resolveFrame(self)
+                            val portrait = (args.getOrNull(1) as? Boolean) ?: f.portrait
+                            val normal = WorkbenchPhoneLayout.normalChildSize(f.ctx, portrait, topBottom, f.w, f.h)
+                            WorkbenchPhoneLayout.perspectiveRatio(
+                                f.ctx,
+                                portrait,
+                                topBottom,
+                                if (topBottom) normal.y else normal.x,
+                            )
+                        }
+                    } else {
+                        replace(methodName, arrayOf(intT)) { self, _ ->
+                            val f = resolveFrame(self)
+                            val normal = WorkbenchPhoneLayout.normalChildSize(f.ctx, f.portrait, topBottom, f.w, f.h)
+                            WorkbenchPhoneLayout.perspectiveRatio(
+                                f.ctx,
+                                f.portrait,
+                                topBottom,
+                                if (topBottom) normal.y else normal.x,
+                            )
+                        }
                     }
                 }
 

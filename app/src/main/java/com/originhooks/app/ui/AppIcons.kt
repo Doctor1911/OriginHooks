@@ -2,6 +2,8 @@ package com.originhooks.app.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
@@ -1042,6 +1044,52 @@ object AppIcons {
                 reflectiveCurveToRelative(9f, -4.03f, 9f, -9f)
                 curveToRelative(0f, -2.74f, -1.23f, -5.18f, -3.17f, -6.83f)
                 close()
+            }
+        }.build()
+    }
+
+    val Share: ImageVector by lazy {
+        ImageVector.Builder("Share", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(18f, 5f)
+                moveToRelative(-3f, 0f)
+                arcToRelative(3f, 3f, 0f, true, true, 6f, 0f)
+                arcToRelative(3f, 3f, 0f, true, true, -6f, 0f)
+                moveTo(6f, 12f)
+                moveToRelative(-3f, 0f)
+                arcToRelative(3f, 3f, 0f, true, true, 6f, 0f)
+                arcToRelative(3f, 3f, 0f, true, true, -6f, 0f)
+                moveTo(18f, 19f)
+                moveToRelative(-3f, 0f)
+                arcToRelative(3f, 3f, 0f, true, true, 6f, 0f)
+                arcToRelative(3f, 3f, 0f, true, true, -6f, 0f)
+                moveTo(8.59f, 13.51f)
+                lineTo(15.42f, 17.49f)
+                moveTo(15.41f, 6.51f)
+                lineTo(8.59f, 10.49f)
+            }
+        }.build()
+    }
+
+    val Activity: ImageVector by lazy {
+        ImageVector.Builder("Activity", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(22f, 12f)
+                horizontalLineToRelative(-4f)
+                lineToRelative(-3f, 9f)
+                lineToRelative(-6f, -18f)
+                lineToRelative(-3f, 9f)
+                horizontalLineTo(2f)
             }
         }.build()
     }

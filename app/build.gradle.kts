@@ -52,8 +52,8 @@ android {
         applicationId = "io.github.doctor1911.originhooks"
         minSdk = 29
         targetSdk = 35
-        versionCode = 80
-        versionName = "3.6.0"
+        versionCode = 81
+        versionName = "4.0.0"
 
         buildConfigField("Boolean", "IS_NIGHTLY_BUILD", isNightlyBuild.toString())
         buildConfigField("String", "GIT_SHA", "\"$gitCommitSha\"")

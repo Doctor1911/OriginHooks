@@ -103,6 +103,7 @@ class IslandAllAppsHook(
     @Volatile private var durationSec: Int = 6
     @Volatile private var swipeSensitivityPct: Int = 100
     @Volatile private var swipeSwitchEnabled: Boolean = true
+    @Volatile private var tapSideSwitchEnabled: Boolean = false
     @Volatile private var pluginContext: Context? = null
     @Volatile private var pluginClassLoader: ClassLoader? = null
     @Volatile private var registeredOtpReceiver: BroadcastReceiver? = null
@@ -125,6 +126,7 @@ class IslandAllAppsHook(
     private val islandQueueLock = Any()
     private val islandQueue = ArrayList<String>()
     private val demotedUrgentIds = HashSet<String>()
+    @Volatile private var islandUsesHigherIntPriority: Boolean? = null
     private val mediaQueueLock = Any()
     private val mediaQueue = ArrayList<String>()
     private val mediaPausedAtMs: ConcurrentHashMap<String, Long> = ConcurrentHashMap()
@@ -243,9 +245,19 @@ class IslandAllAppsHook(
             key == HookPreferences.KEY_ISLAND_EXPAND_ALL_APPS ||
             key == HookPreferences.KEY_ISLAND_EXPAND_APPS ||
             key == HookPreferences.KEY_ISLAND_SWIPE_SENSITIVITY ||
-            key == HookPreferences.KEY_ISLAND_SWIPE_SWITCH
+            key == HookPreferences.KEY_ISLAND_SWIPE_SWITCH ||
+            key == HookPreferences.KEY_ISLAND_TAP_SIDE_SWITCH
         ) {
             reloadConfig()
+            if (!enabled || (!swipeSwitchEnabled && !tapSideSwitchEnabled)) {
+                synchronized(islandQueueLock) {
+                    islandQueue.clear()
+                    demotedUrgentIds.clear()
+                }
+            }
+            if (!enabled) {
+                restoreAllStockSwipeSlops()
+            }
             mainHandler.post {
                 invalidateMediaFilter("originhooks_prefs_changed")
                 mediaSwapCtx?.let { refreshDualMediaState(it) }
@@ -256,6 +268,7 @@ class IslandAllAppsHook(
     fun cleanupForHotReload() {
         enabled = false
         yandexEnabled = false
+        tapSideSwitchEnabled = false
         activeDownloadKeyByPkg.clear()
         recordingStartByKey.clear()
         activeMediaNotifKeys.clear()
@@ -301,6 +314,7 @@ class IslandAllAppsHook(
             islandQueue.clear()
             demotedUrgentIds.clear()
         }
+        islandUsesHigherIntPriority = null
         synchronized(mediaQueueLock) { mediaQueue.clear() }
         restoreAllStockSwipeSlops()
         stockSwipeSlopsByHelper.clear()
@@ -709,6 +723,9 @@ class IslandAllAppsHook(
         swipeSwitchEnabled = runCatching {
             prefs.getBoolean(HookPreferences.KEY_ISLAND_SWIPE_SWITCH, true)
         }.getOrDefault(true)
+        tapSideSwitchEnabled = runCatching {
+            prefs.getBoolean(HookPreferences.KEY_ISLAND_TAP_SIDE_SWITCH, false)
+        }.getOrDefault(false)
     }
 
     private fun tryHookClassesIn(cl: ClassLoader) {
@@ -1373,7 +1390,7 @@ class IslandAllAppsHook(
                     .intercept { chain ->
                         val res = chain.proceed()
                         val self = chain.thisObject
-                        if (self != null) {
+                        if (enabled && self != null) {
                             runCatching {
                                 @Suppress("UNCHECKED_CAST")
                                 val sorted = sortedField?.get(self) as? MutableList<Any>
@@ -1406,7 +1423,7 @@ class IslandAllAppsHook(
                     .intercept { chain ->
                         val clickType = chain.getArg(0) as? Int ?: -1
                         val self = chain.thisObject
-                        if (enabled && clickType == 5 && self != null) {
+                        if (enabled && tapSideSwitchEnabled && clickType == 5 && self != null) {
                             val swapped = runCatching {
                                 val displayCls = Class.forName(CLASS_ISLAND_DISPLAY_CONTROLLER, false, cl)
                                 val displayInst = displayCls.getMethod("getInstance").invoke(null)
@@ -1418,6 +1435,7 @@ class IslandAllAppsHook(
                                     ?: return@runCatching false
                                 val mainId = mainBean.javaClass.getMethod("getId").invoke(mainBean) as? String
                                 if (isSecondaryMediaIslandId(sideId)) return@runCatching false
+                                if (isNonDemotableSystemIslandBean(mainBean)) return@runCatching false
                                 // Round-robin rotate: promote tapped Side Island to index 0 (Main Pill)
                                 // and move previous Main Island to the BACK of the queue so 3+ events
                                 // cycle cleanly (A -> B -> C -> A) without ever losing App 1!
@@ -1661,6 +1679,7 @@ class IslandAllAppsHook(
             }
 
             // Case 2: Multi-Event (e.g. Screen Recording + Music + Stopwatch) -> rotate islandQueue
+            if (isNonDemotableSystemIslandBean(mainBean)) return@runCatching false
             synchronized(islandQueueLock) {
                 if (!forward && islandQueue.size >= 3) {
                     val lastId = islandQueue.removeAt(islandQueue.lastIndex)
@@ -1708,21 +1727,86 @@ class IslandAllAppsHook(
             id.contains("|com.vivo.systemuiplugin|$NOTIF_ID_SECONDARY_MEDIA|")
     }
 
+    /**
+     * Detects whether this ROM's `AtomIslandsBean` uses OriginOS 5's descending priority scale
+     * (`PRIORITY_TRANSPORT=6`, `PRIORITY_SYSTEM_ICON=5`, `PRIORITY_SUGGESTION_ACTIVE=4`,
+     * `PRIORITY_SUGGESTION_PASSIVE=3`, `PRIORITY_SUPER_X=2`, `PRIORITY_WALKMAN=1`; higher int =
+     * higher priority, no `getTempPriority()`) vs OriginOS 6/7's ascending scale
+     * (`PRIORITY_LEVEL_ONE=1` .. `PRIORITY_LEVEL_FIVE=5` + `getTempPriority()`; lower int =
+     * higher priority).
+     */
+    private fun usesHigherIntPriority(beanClass: Class<*>): Boolean {
+        islandUsesHigherIntPriority?.let { return it }
+        val detected = runCatching {
+            val hasTempPriority = runCatching { beanClass.getMethod("getTempPriority") }.isSuccess
+            if (hasTempPriority) {
+                false
+            } else {
+                val sysIconPrio = runCatching {
+                    beanClass.getField("PRIORITY_SYSTEM_ICON").getInt(null)
+                }.getOrNull()
+                val superXPrio = runCatching {
+                    beanClass.getField("PRIORITY_SUPER_X").getInt(null)
+                }.getOrNull()
+                if (sysIconPrio != null && superXPrio != null) {
+                    sysIconPrio > superXPrio
+                } else {
+                    Build.VERSION.SDK_INT <= 35
+                }
+            }
+        }.getOrDefault(Build.VERSION.SDK_INT <= 35)
+        islandUsesHigherIntPriority = detected
+        return detected
+    }
+
+    /**
+     * Exclusive single-capsule and system-icon islands (`atomIslandsType == 1`, e.g.
+     * `battery_charging`, `battery_low`, `mute`, `ringing`, `vibrate`, `BUSINESS_SYSTEM_ICON`,
+     * `BUSINESS_TRANSPORT`, `BUSINESS_EMERGENCY_EVENT`) MUST stay ahead of regular capsules in
+     * stock comparator order and MUST NEVER be demoted to index 1 (Side Bubble). On OriginOS 5,
+     * `AtomIslandsInfo` only checks `mMainIsland.getAtomIslandsType() == 1`, so placing a type-1
+     * bean at index 1 renders a broken secondary black circle beside the active capsule.
+     */
+    private fun isNonDemotableSystemIslandBean(bean: Any): Boolean {
+        val cls = bean.javaClass
+        val islandType = runCatching {
+            cls.getMethod("getAtomIslandsType").invoke(bean) as? Int
+        }.getOrDefault(2)
+        if (islandType == 1) return true
+        val biz = runCatching { cls.getMethod("getBusinessKey").invoke(bean) as? String }.getOrNull()
+        return biz == "BUSINESS_SYSTEM_ICON" ||
+            biz == "BUSINESS_TRANSPORT" ||
+            biz == "BUSINESS_EMERGENCY_EVENT"
+    }
+
     private fun isUrgentIslandBean(bean: Any): Boolean {
-        val scene = runCatching { bean.javaClass.getMethod("getScene").invoke(bean) as? String }.getOrNull()
+        if (isNonDemotableSystemIslandBean(bean)) return true
+        val cls = bean.javaClass
+        val scene = runCatching { cls.getMethod("getScene").invoke(bean) as? String }.getOrNull()
         val forceCard = runCatching {
-            (bean.javaClass.getMethod("forceShowCard").invoke(bean) as? Boolean) == true
+            (cls.getMethod("forceShowCard").invoke(bean) as? Boolean) == true
         }.getOrDefault(false)
         if (forceCard || scene == "INCALLING" || scene == "CONTACTS" || scene == "MMS") return true
-        val priority = runCatching {
-            bean.javaClass.getMethod("getPriority").invoke(bean) as? Int
-        }.getOrDefault(4)
         val permanent = runCatching {
-            (bean.javaClass.getMethod("isPermanent").invoke(bean) as? Boolean) == true
+            (cls.getMethod("isPermanent").invoke(bean) as? Boolean) == true
         }.getOrDefault(false)
+        if (permanent) return false
+        val priority = runCatching {
+            cls.getMethod("getPriority").invoke(bean) as? Int
+        }.getOrNull() ?: return false
         // Transient short alerts (e.g. 1-tap OTP, Charging flash, Bluetooth connect) temporarily
         // surface at index 0 and auto-return to App 1 once they expire.
-        return !permanent && priority != null && priority <= 2
+        return if (usesHigherIntPriority(cls)) {
+            // OriginOS 5: 6=TRANSPORT, 5=SYSTEM_ICON, 4=SUGGESTION_ACTIVE, 3=PASSIVE, 2=SUPER_X, 1=WALKMAN
+            priority >= 4
+        } else {
+            // OriginOS 6/7: 1=highest .. 5=lowest (respect getTempPriority() when != -1)
+            val tempPriority = runCatching {
+                cls.getMethod("getTempPriority").invoke(bean) as? Int
+            }.getOrNull()
+            val effPriority = if (tempPriority != null && tempPriority != -1) tempPriority else priority
+            effPriority <= 2
+        }
     }
 
     private fun fixDualMediaOrderingInList(list: MutableList<Any>?, isSortedList: Boolean) {
@@ -1753,6 +1837,27 @@ class IslandAllAppsHook(
             }
         }
 
+        // When both Swipe-to-Switch and Tap-Side-to-Switch are OFF, keep real islands in 100%
+        // stock AtomIslandsComparator order and only guard synthetic `oh_media_side` placement.
+        if (!swipeSwitchEnabled && !tapSideSwitchEnabled) {
+            if (isSortedList) {
+                synchronized(islandQueueLock) {
+                    islandQueue.clear()
+                    demotedUrgentIds.clear()
+                }
+            }
+            if (sideBean == null) return
+            val rebuilt = ArrayList<Any>(realBeans.size + 1)
+            rebuilt.addAll(realBeans)
+            val hasExclusive = realBeans.any { isNonDemotableSystemIslandBean(it) }
+            if (hasWalkman && realBeans.size == 1 && !hasExclusive) {
+                rebuilt.add(sideBean)
+            }
+            list.clear()
+            list.addAll(rebuilt)
+            return
+        }
+
         // Sync round-robin queue of non-urgent (or user-demoted urgent) real islands:
         // App 1 stays at queue[0] (Main Pill); App 2, App 3... append to the back so opening
         // new events never overwrites App 1 unless the user taps the Side Circle to rotate!
@@ -1764,8 +1869,15 @@ class IslandAllAppsHook(
                 islandQueue.retainAll(presentSet)
                 demotedUrgentIds.retainAll(presentSet)
                 for (i in realBeans.indices) {
+                    val bean = realBeans[i]
                     val id = realIds[i]
-                    val treatAsUrgent = isUrgentIslandBean(realBeans[i]) && id !in demotedUrgentIds
+                    val nonDemotable = isNonDemotableSystemIslandBean(bean)
+                    if (nonDemotable && id.isNotEmpty()) {
+                        demotedUrgentIds.remove(id)
+                        islandQueue.remove(id)
+                        continue
+                    }
+                    val treatAsUrgent = isUrgentIslandBean(bean) && id !in demotedUrgentIds
                     if (id.isNotEmpty() && id !in islandQueue && !treatAsUrgent) {
                         islandQueue.add(id)
                     }
@@ -1775,13 +1887,16 @@ class IslandAllAppsHook(
             demotedSnapshot = HashSet(demotedUrgentIds)
         }
 
+        val exclusiveBeans = ArrayList<Any>()
         val urgentBeans = ArrayList<Any>()
         val queuedById = HashMap<String, Any>()
         val unqueuedBeans = ArrayList<Any>()
         for (i in realBeans.indices) {
             val bean = realBeans[i]
             val id = realIds[i]
-            if (isUrgentIslandBean(bean) && id !in demotedSnapshot) {
+            if (isNonDemotableSystemIslandBean(bean)) {
+                exclusiveBeans.add(bean)
+            } else if (isUrgentIslandBean(bean) && id !in demotedSnapshot) {
                 urgentBeans.add(bean)
             } else if (id.isNotEmpty()) {
                 queuedById[id] = bean
@@ -1791,6 +1906,7 @@ class IslandAllAppsHook(
         }
 
         val rebuilt = ArrayList<Any>(list.size)
+        rebuilt.addAll(exclusiveBeans)
         rebuilt.addAll(urgentBeans)
         for (qid in orderedIds) {
             queuedById.remove(qid)?.let { rebuilt.add(it) }
@@ -1799,9 +1915,9 @@ class IslandAllAppsHook(
         rebuilt.addAll(unqueuedBeans)
 
         // Include our synthetic 2nd-media Side Bubble ONLY when Music is the sole real island
-        // (realBeans.size == 1 && hasWalkman). When >=2 real islands exist (e.g. Recording + Music),
-        // those real islands occupy Main + Side cleanly without 3-island flicker!
-        if (sideBean != null && hasWalkman && realBeans.size == 1) {
+        // (realBeans.size == 1 && hasWalkman && exclusiveBeans.isEmpty()). When >=2 real islands
+        // exist (e.g. Recording + Music), those real islands occupy Main + Side cleanly without flicker!
+        if (sideBean != null && hasWalkman && realBeans.size == 1 && exclusiveBeans.isEmpty()) {
             rebuilt.add(sideBean)
         }
 
@@ -3946,8 +4062,10 @@ class IslandAllAppsHook(
             putInt("island.superx.islandClick", 1)
             // priority = 5 (PRIORITY_LEVEL_FIVE): strictly below BUSINESS_WALKMAN (4) so the primary
             // player stays on Main Island while this 2nd player sits cleanly in the circular Side Bubble!
+            // On OriginOS 5 (API <= 35), `islandType = 1` forces BUSINESS_SUGGESTION -> ATOM_ISLAND_SINGLE (1),
+            // so pass 0 (`BUSINESS_NEW_SUPER_X` -> ATOM_ISLAND_COMBINATION = 2) on OS 5.
             putInt("island.superx.priority", 5)
-            putInt("island.superx.islandType", 1)
+            putInt("island.superx.islandType", if (Build.VERSION.SDK_INT <= 35) 0 else 1)
             putInt("island.superx.islandShowType", 2)
             putBoolean("island.superx.permanent", false)
             putBoolean("island.superx.forceShow", false)

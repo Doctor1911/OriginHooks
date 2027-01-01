@@ -67,6 +67,8 @@ class LockIslandHook(
     @Volatile private var failedUntil: Long = 0L
     @Volatile private var unlockedSinceMs: Long = 0L
     @Volatile private var unlockAutoHidden: Boolean = false
+    @Volatile private var idleAutoHidden: Boolean = false
+    @Volatile private var idleTimerScheduled: Boolean = false
     @Volatile private var face: Int = FACE_IDLE
     @Volatile private var view: LockIslandView? = null
     @Volatile private var windowParams: WindowManager.LayoutParams? = null
@@ -74,6 +76,8 @@ class LockIslandHook(
     @Volatile private var currentOffsetY: Int = 0
     @Volatile private var autoHideUnlockedEnabled: Boolean = true
     @Volatile private var autoHideUnlockedMs: Long = DEFAULT_UNLOCKED_HOLD_MS
+    @Volatile private var autoHideIdleEnabled: Boolean = true
+    @Volatile private var autoHideIdleMs: Long = DEFAULT_IDLE_HIDE_MS
     @Volatile private var unlockHoldMs: Long = DEFAULT_UNLOCK_HOLD_MS
     @Volatile private var windowShown: Boolean = false
     @Volatile private var registeredReceiver: BroadcastReceiver? = null
@@ -130,7 +134,7 @@ class LockIslandHook(
             return@Runnable
         }
         if (holdingUnlocked) return@Runnable
-        if (unlockAutoHidden) {
+        if (unlockAutoHidden || idleAutoHidden) {
             unlocking = false
             view?.reset()
             setWindowShown(false)
@@ -153,6 +157,21 @@ class LockIslandHook(
         if (holdingUnlocked) return@Runnable
         if (face == FACE_UNLOCKED && !unlocking) {
             unlockAutoHidden = true
+            view?.show(LockIslandView.Mode.HIDDEN)
+            mainHandler.removeCallbacks(hardHide)
+            mainHandler.postDelayed(hardHide, HARD_HIDE_FALLBACK_MS)
+        }
+    }
+
+    private val autoHideIdle = Runnable {
+        idleTimerScheduled = false
+        if (cleanedUp || !enabled || !autoHideIdleEnabled) return@Runnable
+        if (unlocking || holdingUnlocked) return@Runnable
+        if (!showing || occluded) return@Runnable
+        val failActive = (face == FACE_FAILED || face == FACE_FAIL_ANIM) &&
+            SystemClock.uptimeMillis() < failedUntil
+        if (face != FACE_SCANNING && face != FACE_UNLOCKED && !failActive) {
+            idleAutoHidden = true
             view?.show(LockIslandView.Mode.HIDDEN)
             mainHandler.removeCallbacks(hardHide)
             mainHandler.postDelayed(hardHide, HARD_HIDE_FALLBACK_MS)
@@ -479,6 +498,8 @@ class LockIslandHook(
             key == HookPreferences.KEY_ISLAND_LOCK_EXPAND_MODE ||
             key == HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_UNLOCKED ||
             key == HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_SEC ||
+            key == HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_IDLE ||
+            key == HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_IDLE_SEC ||
             key == HookPreferences.KEY_ISLAND_LOCK_UNLOCK_HOLD_SEC ||
             key == HookPreferences.KEY_ISLAND_LOCK_OFFSET_Y
         if (!isToggle && !isConfig) return
@@ -488,16 +509,35 @@ class LockIslandHook(
         val newOffsetY = readOffsetY(app)
         val newAutoHideEnabled = readAutoHideUnlockedEnabled()
         val newAutoHideMs = readAutoHideUnlockedMs()
+        val newAutoHideIdleEnabled = readAutoHideIdleEnabled()
+        val newAutoHideIdleMs = readAutoHideIdleMs()
         val newUnlockHoldMs = readUnlockHoldMs()
         postMain {
             currentConfig = newConfig
             currentOffsetY = newOffsetY
             autoHideUnlockedEnabled = newAutoHideEnabled
             autoHideUnlockedMs = newAutoHideMs
+            autoHideIdleEnabled = newAutoHideIdleEnabled
+            autoHideIdleMs = newAutoHideIdleMs
             unlockHoldMs = newUnlockHoldMs
             if (!newAutoHideEnabled) {
                 mainHandler.removeCallbacks(autoHideUnlocked)
                 unlockAutoHidden = false
+            }
+            if (key == null ||
+                key == HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_IDLE ||
+                key == HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_IDLE_SEC
+            ) {
+                mainHandler.removeCallbacks(autoHideIdle)
+                idleTimerScheduled = false
+                idleAutoHidden = false
+            }
+            if (newUnlockHoldMs <= 0L && holdingUnlocked) {
+                holdingUnlocked = false
+                mainHandler.removeCallbacks(hideAfterUnlockHold)
+                view?.show(LockIslandView.Mode.HIDDEN)
+                mainHandler.removeCallbacks(hardHide)
+                mainHandler.postDelayed(hardHide, HARD_HIDE_FALLBACK_MS)
             }
             view?.applyConfig(newConfig)
             applyWindowOffset(newOffsetY)
@@ -534,6 +574,8 @@ class LockIslandHook(
             failedUntil = 0L
             unlockedSinceMs = 0L
             unlockAutoHidden = false
+            idleAutoHidden = false
+            idleTimerScheduled = false
             face = FACE_IDLE
             mainHandler.removeCallbacksAndMessages(null)
             val views = synchronized(faceViews) { faceViews.toList() }
@@ -659,11 +701,26 @@ class LockIslandHook(
         return sec * 1000L
     }
 
+    private fun readAutoHideIdleEnabled(): Boolean {
+        val prefs = runCatching { prefsProvider() }.getOrNull() ?: return true
+        return runCatching {
+            prefs.getBoolean(HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_IDLE, true)
+        }.getOrDefault(true)
+    }
+
+    private fun readAutoHideIdleMs(): Long {
+        val prefs = runCatching { prefsProvider() }.getOrNull() ?: return DEFAULT_IDLE_HIDE_MS
+        val sec = runCatching {
+            prefs.getInt(HookPreferences.KEY_ISLAND_LOCK_AUTO_HIDE_IDLE_SEC, 3)
+        }.getOrDefault(3).coerceIn(1, 15)
+        return sec * 1000L
+    }
+
     private fun readUnlockHoldMs(): Long {
         val prefs = runCatching { prefsProvider() }.getOrNull() ?: return DEFAULT_UNLOCK_HOLD_MS
         val sec = runCatching {
             prefs.getInt(HookPreferences.KEY_ISLAND_LOCK_UNLOCK_HOLD_SEC, 0)
-        }.getOrDefault(3).coerceIn(0, 30)
+        }.getOrDefault(0).coerceIn(0, 30)
         return sec * 1000L
     }
 
@@ -679,6 +736,8 @@ class LockIslandHook(
         currentOffsetY = readOffsetY(ctx)
         autoHideUnlockedEnabled = readAutoHideUnlockedEnabled()
         autoHideUnlockedMs = readAutoHideUnlockedMs()
+        autoHideIdleEnabled = readAutoHideIdleEnabled()
+        autoHideIdleMs = readAutoHideIdleMs()
         unlockHoldMs = readUnlockHoldMs()
         registerReceiver(ctx)
         return enabled
@@ -855,6 +914,7 @@ class LockIslandHook(
     private fun onKeyguard(nowShowing: Boolean, nowOccluded: Boolean, context: Context?) {
         if (cleanedUp) return
         val wasShowing = showing
+        val wasOccluded = occluded
         val locked = isKeyguardLocked(context)
         val effectiveShowing = if (nowShowing) locked != false else false
         if (nowShowing != effectiveShowing) {
@@ -892,6 +952,11 @@ class LockIslandHook(
                     mainHandler.removeCallbacks(finishUnlock)
                     mainHandler.removeCallbacks(hardHide)
                     mainHandler.removeCallbacks(hideAfterUnlockHold)
+                }
+                if ((!wasShowing || wasOccluded) && !nowOccluded) {
+                    idleAutoHidden = false
+                    idleTimerScheduled = false
+                    mainHandler.removeCallbacks(autoHideIdle)
                 }
                 update()
             }
@@ -990,6 +1055,24 @@ class LockIslandHook(
                 face == FACE_UNLOCKED -> LockIslandView.Mode.UNLOCKED
                 else -> LockIslandView.Mode.LOCKED
             }
+            if (mode == LockIslandView.Mode.LOCKED) {
+                if (autoHideIdleEnabled && idleAutoHidden) {
+                    if (windowShown && view?.mode != LockIslandView.Mode.HIDDEN) {
+                        view?.show(LockIslandView.Mode.HIDDEN)
+                    }
+                    return
+                }
+                ensureWindow()?.show(mode)
+                if (autoHideIdleEnabled && !idleTimerScheduled) {
+                    idleTimerScheduled = true
+                    mainHandler.removeCallbacks(autoHideIdle)
+                    mainHandler.postDelayed(autoHideIdle, autoHideIdleMs)
+                }
+                return
+            }
+            idleAutoHidden = false
+            idleTimerScheduled = false
+            mainHandler.removeCallbacks(autoHideIdle)
             if (mode == LockIslandView.Mode.UNLOCKED && unlockedSinceMs == 0L) {
                 unlockedSinceMs = SystemClock.uptimeMillis()
                 mainHandler.removeCallbacks(autoHideUnlocked)
@@ -1000,6 +1083,8 @@ class LockIslandHook(
             ensureWindow()?.show(mode)
             return
         }
+        idleTimerScheduled = false
+        mainHandler.removeCallbacks(autoHideIdle)
         if (!windowShown) return
         view?.show(LockIslandView.Mode.HIDDEN)
     }
@@ -1012,7 +1097,9 @@ class LockIslandHook(
             return
         }
         mainHandler.removeCallbacks(autoHideUnlocked)
-        if (unlockAutoHidden) {
+        mainHandler.removeCallbacks(autoHideIdle)
+        idleTimerScheduled = false
+        if (unlockAutoHidden || idleAutoHidden) {
             hideNow()
             return
         }
@@ -1058,6 +1145,7 @@ class LockIslandHook(
         mainHandler.removeCallbacks(hardHide)
         mainHandler.removeCallbacks(faceFailUpdate)
         mainHandler.removeCallbacks(autoHideUnlocked)
+        mainHandler.removeCallbacks(autoHideIdle)
         if (unlocking || windowShown || (view != null && view?.mode != LockIslandView.Mode.HIDDEN)) {
             module.log(Log.INFO, TAG, "hideNow (unlocking=$unlocking windowShown=$windowShown)")
         }
@@ -1065,6 +1153,8 @@ class LockIslandHook(
         holdingUnlocked = false
         unlockedSinceMs = 0L
         unlockAutoHidden = false
+        idleAutoHidden = false
+        idleTimerScheduled = false
         view?.reset()
         setWindowShown(false)
     }
@@ -1211,6 +1301,7 @@ class LockIslandHook(
         private const val FACE_FAIL_ANIM = 5
         private const val FAIL_HOLD_MS = 650L
         private const val DEFAULT_UNLOCKED_HOLD_MS = 3000L
+        private const val DEFAULT_IDLE_HIDE_MS = 3000L
         private const val DEFAULT_UNLOCK_HOLD_MS = 0L
         private const val HARD_HIDE_FALLBACK_MS = 950L
         private const val START_RETRY_MS = 500L

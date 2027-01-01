@@ -3,7 +3,7 @@
 
 Runs locally or inside GitHub Actions CI to catch common multi-AI pitfalls:
 1. Duplicate preference keys in HookPreferences.kt.
-2. Dangerous recursive force-delete (`rm -rf` / `rm -fr` / `rm -r -f`) in root/su code.
+2. Dangerous root commands (`rm -rf` variants and `dd` raw-block writes) in root/su code and bundled TempRoot ZIP scripts.
 3. New or modified `*Hook.kt` files missing `ExceptionMode.PROTECTIVE` or `cleanupForHotReload()`.
 """
 
@@ -13,13 +13,16 @@ import os
 import re
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 HOOK_HANDLERS_PREFIX = "app/src/main/java/com/originhooks/app/xposed/handlers/"
+TEMPROOT_ZIPS_PREFIX = "app/src/main/assets/temproot_modules/"
 HOOK_PREFS_PATH = ROOT / "app/src/main/java/com/originhooks/app/data/HookPreferences.kt"
 
 RM_RF_RE = re.compile(r"\brm\s+(?:-[a-zA-Z]*r[a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*r|-r\s+-f|-f\s+-r)\b")
+DD_CMD_RE = re.compile(r"(?:^|[;&|(\s\"'`])dd\s+(?:if|of|bs|ibs|obs|count|skip|seek|conv)=")
 PREF_KEY_RE = re.compile(r'const\s+val\s+(KEY_[A-Z0-9_]+)\s*=\s*"([^"]+)"')
 
 
@@ -59,18 +62,55 @@ def check_duplicate_pref_keys(errors: list[str]) -> None:
             seen[key_val] = const_name
 
 
-def check_root_rm_rf(changed: list[str], errors: list[str]) -> None:
+def _strip_shell_comments(text: str) -> str:
+    return "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+
+
+def check_root_safety(changed: list[str], errors: list[str]) -> None:
     targets = changed if changed else []
     for rel in targets:
-        if rel == "scripts/check_pr.py" or not rel.endswith((".kt", ".java", ".sh", ".py")):
+        if rel == "scripts/check_pr.py":
             continue
         path = ROOT / rel
         if not path.is_file():
             continue
+
+        if rel.startswith(TEMPROOT_ZIPS_PREFIX) and rel.endswith(".zip"):
+            try:
+                with zipfile.ZipFile(path) as zf:
+                    for info in zf.infolist():
+                        if info.is_dir() or not info.filename.endswith(".sh"):
+                            continue
+                        code = _strip_shell_comments(
+                            zf.read(info.filename).decode("utf-8", errors="ignore")
+                        )
+                        if RM_RF_RE.search(code):
+                            errors.append(
+                                f"{rel}::{info.filename}: contains `rm -rf` in a root/TempRoot module script — prohibited."
+                            )
+                        if DD_CMD_RE.search(code):
+                            errors.append(
+                                f"{rel}::{info.filename}: contains `dd` in a root/TempRoot module script — prohibited for TempRoot safety."
+                            )
+            except zipfile.BadZipFile:
+                errors.append(f"{rel}: invalid/corrupted ZIP archive.")
+            continue
+
+        if not rel.endswith((".kt", ".java", ".sh", ".py")):
+            continue
         text = path.read_text(encoding="utf-8", errors="ignore")
-        if RM_RF_RE.search(text) and ("su" in text or "RootShell" in text or "root" in text.lower()):
+        is_shell = rel.endswith(".sh")
+        has_root_ctx = is_shell or "su" in text or "RootShell" in text or "root" in text.lower()
+        if not has_root_ctx:
+            continue
+        scan_text = _strip_shell_comments(text) if is_shell else text
+        if RM_RF_RE.search(scan_text):
             errors.append(
                 f"{rel}: contains recursive force-delete (`rm -rf` variant) alongside root/su logic — prohibited."
+            )
+        if DD_CMD_RE.search(scan_text):
+            errors.append(
+                f"{rel}: contains `dd` command alongside root/su logic — prohibited for TempRoot safety."
             )
 
 
@@ -117,7 +157,7 @@ def main() -> int:
     warnings: list[str] = []
 
     check_duplicate_pref_keys(errors)
-    check_root_rm_rf(changed, errors)
+    check_root_safety(changed, errors)
     check_changed_hooks(changed, errors)
     check_version_bump_warning(changed, warnings)
 

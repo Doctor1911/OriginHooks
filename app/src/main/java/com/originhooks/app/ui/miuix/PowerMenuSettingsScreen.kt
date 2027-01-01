@@ -3,12 +3,10 @@ package com.originhooks.app.ui.miuix
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -35,19 +32,19 @@ import com.originhooks.app.OriginHooksApplication
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
-import top.yukonga.miuix.kmp.basic.BasicComponent
 import com.originhooks.app.ui.adaptive.Card
 import com.originhooks.app.ui.adaptive.HorizontalDivider
+import com.originhooks.app.ui.adaptive.Scaffold
+import com.originhooks.app.ui.adaptive.SmallTitle
+import com.originhooks.app.ui.adaptive.SwitchPreference
+import com.originhooks.app.ui.adaptive.TopAppBar
+import com.originhooks.app.ui.theme.originTopBarColor
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import com.originhooks.app.ui.adaptive.Scaffold
-import com.originhooks.app.ui.adaptive.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import com.originhooks.app.ui.theme.originTopBarColor
-import com.originhooks.app.ui.adaptive.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import com.originhooks.app.ui.adaptive.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -56,6 +53,7 @@ fun PowerMenuSettingsScreen(
     isSystemScopeGranted: Boolean,
     isSystemUiScopeGranted: Boolean,
     isSystemUiPluginScopeGranted: Boolean,
+    onToggleFeature: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -63,8 +61,8 @@ fun PowerMenuSettingsScreen(
     val service = OriginHooksApplication.currentService
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
 
-    var menuStyle by remember {
-        mutableStateOf(HookPreferences.getPowerMenuStyle(context, service))
+    var aospMenuEnabled by remember {
+        mutableStateOf(HookPreferences.isPowerAospMenuEnabled(context, service))
     }
     var sliderEnabled by remember {
         mutableStateOf(HookPreferences.isPowerSliderEnabled(context, service))
@@ -123,10 +121,11 @@ fun PowerMenuSettingsScreen(
             item {
                 SmallTitle(text = strings.bgNetStatusSection)
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SimpleStatusRow(
-                        label = strings.privacyStateLabel,
-                        value = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
-                        color = if (isFeatureEnabled) activeGreen else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    SwitchPreference(
+                        title = strings.featPowerMenuTitle,
+                        summary = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
+                        checked = isFeatureEnabled,
+                        onCheckedChange = onToggleFeature,
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     SimpleStatusRow(
@@ -135,9 +134,13 @@ fun PowerMenuSettingsScreen(
                         color = if (isSystemScopeGranted) activeGreen else warnAmber,
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    val uiReady = isSystemUiScopeGranted || isSystemUiPluginScopeGranted
+                    val uiReady = if (aospMenuEnabled) {
+                        isSystemUiScopeGranted
+                    } else {
+                        isSystemUiScopeGranted || isSystemUiPluginScopeGranted
+                    }
                     SimpleStatusRow(
-                        label = "SystemUI / SystemUIPlugin",
+                        label = if (aospMenuEnabled) "SystemUI (com.android.systemui)" else "SystemUI / SystemUIPlugin",
                         value = if (uiReady) strings.bgNetScopeReady else strings.bgNetScopeMissing,
                         color = if (uiReady) activeGreen else warnAmber,
                     )
@@ -145,137 +148,93 @@ fun PowerMenuSettingsScreen(
             }
 
             item {
-                SmallTitle(text = strings.powerMenuStyleSection)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    PowerMenuStyleOptionRow(
-                        title = strings.powerMenuStylePlusTitle,
-                        summary = strings.powerMenuStylePlusDesc,
-                        selected = menuStyle == HookPreferences.POWER_MENU_STYLE_PLUS,
-                        onClick = {
-                            menuStyle = HookPreferences.POWER_MENU_STYLE_PLUS
-                            HookPreferences.setPowerMenuStyle(
-                                context,
-                                service,
-                                HookPreferences.POWER_MENU_STYLE_PLUS,
-                            )
-                        },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    PowerMenuStyleOptionRow(
-                        title = strings.powerMenuStyleAospTitle,
-                        summary = strings.powerMenuStyleAospDesc,
-                        selected = menuStyle == HookPreferences.POWER_MENU_STYLE_AOSP,
-                        onClick = {
-                            menuStyle = HookPreferences.POWER_MENU_STYLE_AOSP
-                            HookPreferences.setPowerMenuStyle(
-                                context,
-                                service,
-                                HookPreferences.POWER_MENU_STYLE_AOSP,
-                            )
-                        },
-                    )
-                }
-            }
-
-            if (menuStyle == HookPreferences.POWER_MENU_STYLE_PLUS) {
-            item {
                 SmallTitle(text = strings.powerMenuOptionsSection)
                 Card(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
-                        title = strings.powerMenuSliderTitle,
-                        summary = strings.powerMenuSliderDesc,
-                        checked = sliderEnabled,
+                        title = strings.featAospPowerMenuTitle,
+                        summary = strings.featAospPowerMenuDesc,
+                        checked = aospMenuEnabled,
                         onCheckedChange = { checked ->
-                            sliderEnabled = checked
-                            HookPreferences.setPowerSliderEnabled(context, service, checked)
+                            aospMenuEnabled = checked
+                            HookPreferences.setPowerAospMenuEnabled(context, service, checked)
                         },
                     )
-                    if (sliderEnabled) {
+                    if (aospMenuEnabled) {
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        ) {
-                            Text(
-                                text = strings.powerMenuSliderTextTitle,
-                                style = MiuixTheme.textStyles.body1,
-                                fontWeight = FontWeight.Medium,
-                                color = MiuixTheme.colorScheme.onSurface,
+                        PowerSoftRebootLabelField(
+                            title = strings.powerMenuSliderTextTitle,
+                            value = sliderText,
+                            onValueChange = { next ->
+                                sliderText = next
+                                HookPreferences.setPowerSliderText(context, service, next)
+                            },
+                        )
+                    } else {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            title = strings.powerMenuSliderTitle,
+                            summary = strings.powerMenuSliderDesc,
+                            checked = sliderEnabled,
+                            onCheckedChange = { checked ->
+                                sliderEnabled = checked
+                                HookPreferences.setPowerSliderEnabled(context, service, checked)
+                            },
+                        )
+                        if (sliderEnabled) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            PowerSoftRebootLabelField(
+                                title = strings.powerMenuSliderTextTitle,
+                                value = sliderText,
+                                onValueChange = { next ->
+                                    sliderText = next
+                                    HookPreferences.setPowerSliderText(context, service, next)
+                                },
                             )
-                            Spacer(Modifier.height(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MiuixTheme.colorScheme.background)
-                                    .border(
-                                        1.dp,
-                                        MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
-                                        RoundedCornerShape(10.dp),
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                            ) {
-                                BasicTextField(
-                                    value = sliderText,
-                                    onValueChange = { next ->
-                                        sliderText = next
-                                        HookPreferences.setPowerSliderText(context, service, next)
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            SwitchPreference(
+                                title = strings.powerMenuBelowRebootTitle,
+                                summary = strings.powerMenuBelowRebootDesc,
+                                checked = belowReboot,
+                                onCheckedChange = { checked ->
+                                    belowReboot = checked
+                                    HookPreferences.setPowerSliderBelowReboot(context, service, checked)
+                                },
+                            )
+                            if (!belowReboot) {
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                SwitchPreference(
+                                    title = strings.powerMenuSpacingTitle,
+                                    summary = strings.powerMenuSpacingDesc,
+                                    checked = spacingEnabled,
+                                    onCheckedChange = { checked ->
+                                        spacingEnabled = checked
+                                        HookPreferences.setPowerSpacingEnabled(context, service, checked)
                                     },
-                                    singleLine = true,
-                                    textStyle = MiuixTheme.textStyles.body2.copy(
-                                        color = MiuixTheme.colorScheme.onSurface,
-                                    ),
-                                    cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SwitchPreference(
-                            title = strings.powerMenuBelowRebootTitle,
-                            summary = strings.powerMenuBelowRebootDesc,
-                            checked = belowReboot,
+                            title = strings.powerMenuLongPressTitle,
+                            summary = strings.powerMenuLongPressDesc,
+                            checked = longPressEnabled,
                             onCheckedChange = { checked ->
-                                belowReboot = checked
-                                HookPreferences.setPowerSliderBelowReboot(context, service, checked)
+                                longPressEnabled = checked
+                                HookPreferences.setPowerLongPressEnabled(context, service, checked)
                             },
                         )
-                        if (!belowReboot) {
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                            SwitchPreference(
-                                title = strings.powerMenuSpacingTitle,
-                                summary = strings.powerMenuSpacingDesc,
-                                checked = spacingEnabled,
-                                onCheckedChange = { checked ->
-                                    spacingEnabled = checked
-                                    HookPreferences.setPowerSpacingEnabled(context, service, checked)
-                                },
-                            )
-                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            title = strings.powerMenuHideSosTitle,
+                            summary = strings.powerMenuHideSosDesc,
+                            checked = hideSos,
+                            onCheckedChange = { checked ->
+                                hideSos = checked
+                                HookPreferences.setPowerHideSos(context, service, checked)
+                            },
+                        )
                     }
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    SwitchPreference(
-                        title = strings.powerMenuLongPressTitle,
-                        summary = strings.powerMenuLongPressDesc,
-                        checked = longPressEnabled,
-                        onCheckedChange = { checked ->
-                            longPressEnabled = checked
-                            HookPreferences.setPowerLongPressEnabled(context, service, checked)
-                        },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    SwitchPreference(
-                        title = strings.powerMenuHideSosTitle,
-                        summary = strings.powerMenuHideSosDesc,
-                        checked = hideSos,
-                        onCheckedChange = { checked ->
-                            hideSos = checked
-                            HookPreferences.setPowerHideSos(context, service, checked)
-                        },
-                    )
                 }
-            }
             }
 
             item {
@@ -295,39 +254,44 @@ fun PowerMenuSettingsScreen(
 }
 
 @Composable
-private fun PowerMenuStyleOptionRow(
+private fun PowerSoftRebootLabelField(
     title: String,
-    summary: String,
-    selected: Boolean,
-    onClick: () -> Unit,
+    value: String,
+    onValueChange: (String) -> Unit,
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.body1,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = summary,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
-        if (selected) {
-            Icon(
-                imageVector = AppIcons.Check,
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.primary,
+        Text(
+            text = title,
+            style = MiuixTheme.textStyles.body1,
+            fontWeight = FontWeight.Medium,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(8.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MiuixTheme.colorScheme.background)
+                .border(
+                    1.dp,
+                    MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
+                    RoundedCornerShape(10.dp),
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MiuixTheme.textStyles.body2.copy(
+                    color = MiuixTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

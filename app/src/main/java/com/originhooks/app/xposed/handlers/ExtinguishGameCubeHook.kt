@@ -99,6 +99,7 @@ class ExtinguishGameCubeHook(
             labelTv?.apply {
                 val baseLabel = localizedTileLabel()
                 text = if (quickTimerMin > 0) "$baseLabel\n(${formatTimerShort(quickTimerMin)})" else baseLabel
+                setTextColor(0xCCFFFFFF.toInt())
                 visibility = View.VISIBLE
                 setOnClickListener(onClick)
                 setOnLongClickListener(null)
@@ -109,6 +110,11 @@ class ExtinguishGameCubeHook(
         override fun clearTile(itemView: View) {
             GameCubeSidebarInjector.clearDefaultTileListeners(itemView)
         }
+
+        override fun customizeTitle(ctx: Context): String = localizedTileLabel()
+
+        override fun createCustomizeIcon(ctx: Context): Drawable =
+            ExtinguishTileIconDrawable(Color.WHITE, false)
     }
 
     fun install(cl: ClassLoader) {
@@ -139,6 +145,9 @@ class ExtinguishGameCubeHook(
         }
         reloadConfig()
         appContext?.let { applyLocalOverrides(it) }
+        if (key == HookPreferences.KEY_EXTINGUISH_GAMECUBE_BTN && showSidebarBtn) {
+            GameCubeSidebarInjector.unhideInCustomize(tileProvider.id)
+        }
         GameCubeSidebarInjector.notifyAllAdapters()
     }
 

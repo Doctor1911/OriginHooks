@@ -68,6 +68,7 @@ class PlayerLyricsHook(
         Thread(runnable, "OriginHooks-lyrics").apply { isDaemon = true }
     }
     private val pending = HashSet<String>()
+    private val lastAttemptMs = HashMap<String, Long>()
     private val found = object : LinkedHashMap<String, String>(16, 0.75f, true) {
         override fun removeEldestEntry(
             eldest: MutableMap.MutableEntry<String, String>?,
@@ -78,6 +79,7 @@ class PlayerLyricsHook(
     @Volatile private var hooks: Hooks? = null
     @Volatile private var serviceRef: WeakReference<Any>? = null
     private val registerHooked = AtomicBoolean(false)
+    private val executeHooked = AtomicBoolean(false)
     private val sessionFieldCache = java.util.concurrent.ConcurrentHashMap<Class<*>, Any>()
     private val loggedControllers = Collections.synchronizedSet(HashSet<String>())
 
@@ -126,10 +128,12 @@ class PlayerLyricsHook(
         runCatching { worker.shutdownNow() }
         hooks = null
         registerHooked.set(false)
+        executeHooked.set(false)
         sessionFieldCache.clear()
         loggedControllers.clear()
         synchronized(lock) {
             pending.clear()
+            lastAttemptMs.clear()
             found.clear()
             current = null
             currentOwner = 0
@@ -362,12 +366,16 @@ class PlayerLyricsHook(
 
     private fun captureService(service: Any?) {
         if (service == null || cleanedUp) return
-        if (serviceRef?.get() !== service) {
+        val isNew = serviceRef?.get() !== service
+        if (isNew) {
             serviceRef = WeakReference(service)
         }
         if (registerHooked.compareAndSet(false, true)) {
             runCatching { hookRegister(service) }
                 .onFailure { module.log(Log.WARN, TAG, "REGISTER_HOOK_ERROR ${it.message}") }
+        }
+        if (isNew && enabled) {
+            main.postDelayed({ resendOrFetchFromService(forceRetry = false) }, SETTLE_MS)
         }
     }
 
@@ -383,6 +391,7 @@ class PlayerLyricsHook(
             }
             .toList()
         val methods = LinkedHashSet<Method>()
+        val executeMethods = LinkedHashSet<Method>()
         for (value in binderValues) {
             for (cls in classHierarchy(value.javaClass)) {
                 for (method in cls.declaredMethods) {
@@ -392,9 +401,32 @@ class PlayerLyricsHook(
                         IInterface::class.java.isAssignableFrom(params[1])
                     ) {
                         methods.add(method)
+                    } else if (method.name == "execute" &&
+                        params.size == 2 &&
+                        params[0] == String::class.java &&
+                        params[1] == android.os.Bundle::class.java
+                    ) {
+                        executeMethods.add(method)
                     }
                 }
             }
+        }
+        if (executeHooked.compareAndSet(false, true) && executeMethods.isNotEmpty()) {
+            for (execMethod in executeMethods) {
+                runCatching {
+                    execMethod.isAccessible = true
+                    module.hook(execMethod)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept { chain ->
+                            val result = chain.proceed()
+                            if (!cleanedUp && enabled && chain.getArg(0) == ACTION_REQUEST_WHOLE_LRC) {
+                                main.post { resendOrFetchFromService(forceRetry = true) }
+                            }
+                            result
+                        }
+                }.onFailure { module.log(Log.WARN, TAG, "EXECUTE_HOOK_ERROR ${it.message}") }
+            }
+            module.log(Log.INFO, TAG, "Whole-lrc execute hook installed (${executeMethods.size})")
         }
         if (methods.size != 1) {
             module.log(
@@ -411,7 +443,7 @@ class PlayerLyricsHook(
             .intercept { chain ->
                 if (cleanedUp) return@intercept chain.proceed()
                 val result = chain.proceed()
-                main.postDelayed({ resend() }, REGISTER_RESEND_MS)
+                main.postDelayed({ resendOrFetchFromService(forceRetry = false) }, REGISTER_RESEND_MS)
                 result
             }
         module.log(Log.INFO, TAG, "Register hook installed on ${method.declaringClass.name}")
@@ -462,23 +494,58 @@ class PlayerLyricsHook(
         return Track(id, title, artist, album, duration)
     }
 
-    private fun request(owner: Any, track: Track) {
+    private fun request(owner: Any, track: Track, forceRetry: Boolean = false) {
         if (cleanedUp) return
         val startedAt = SystemClock.uptimeMillis()
         val ownerId = System.identityHashCode(owner)
         synchronized(lock) {
             val existing = current
-            if (existing?.id == track.id && currentOwner == ownerId) return
+            val cached = found[track.id]
+            val sameActive = existing?.id == track.id && currentOwner == ownerId
+            if (sameActive) {
+                if (cached != null) {
+                    if (forceRetry && cached.isNotEmpty()) {
+                        main.post { deliver(track.id, cached) }
+                    }
+                    return
+                }
+                if (track.id in pending) return
+                val lastTry = lastAttemptMs[track.id] ?: 0L
+                if (!forceRetry && startedAt - lastTry < RETRY_COOLDOWN_MS) return
+            }
             current = track
             currentOwner = ownerId
-            val cached = found[track.id]
             if (cached != null) {
-                main.postDelayed({ deliver(track.id, cached) }, SETTLE_MS)
+                main.postDelayed({ deliver(track.id, cached) }, if (forceRetry) 0L else SETTLE_MS)
             } else if (pending.add(track.id)) {
+                lastAttemptMs[track.id] = startedAt
                 runCatching { worker.execute { fetchAndDeliver(track, startedAt) } }
                     .onFailure { pending.remove(track.id) }
             }
         }
+    }
+
+    private fun resendOrFetchFromService(forceRetry: Boolean) {
+        if (cleanedUp || !enabled) return
+        val activeHooks = hooks ?: return
+        val service = serviceRef?.get() ?: return
+        val controller = activeHooks.serviceControllers.firstNotNullOfOrNull { field ->
+            val candidate = runCatching { field.get(service) }.getOrNull() ?: return@firstNotNullOfOrNull null
+            if (active(candidate)) candidate else null
+        }
+        val liveTrack = controller?.let { track(it) }
+        if (controller != null && liveTrack != null) {
+            val cached = synchronized(lock) { found[liveTrack.id] }
+            if (cached != null) {
+                if (cached.isNotEmpty()) {
+                    deliver(liveTrack.id, cached)
+                }
+                return
+            }
+            request(controller, liveTrack, forceRetry = forceRetry)
+            return
+        }
+        resend()
     }
 
     private fun fetchAndDeliver(track: Track, startedAt: Long) {
@@ -621,6 +688,22 @@ class PlayerLyricsHook(
         private val VERSION = Regex("\\s+[-–—]\\s+.*$")
         private val ARTISTS =
             Regex("\\s*(?:,|&|;|\\sfeat\\.?\\s|\\sft\\.?\\s|\\sx\\s)\\s*", RegexOption.IGNORE_CASE)
+        private val ARTIST_NOISE =
+            Regex("\\s*(?:-\\s*topic|official(?:\\s+channel|\\s+music)?|vevo)\\s*$", RegexOption.IGNORE_CASE)
+
+        private fun cleanArtistVariants(raw: String): List<String> {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return emptyList()
+            val out = LinkedHashSet<String>()
+            val strippedNoise = ARTIST_NOISE.replace(trimmed, "").trim()
+            if (strippedNoise.isNotEmpty()) out.add(strippedNoise)
+            out.add(trimmed)
+            val first = ARTISTS.split(strippedNoise.ifEmpty { trimmed })
+                .firstOrNull { it.isNotBlank() }
+                ?.trim()
+            if (!first.isNullOrEmpty()) out.add(first)
+            return out.toList()
+        }
 
         private fun titleVariants(raw: String): List<String> {
             val out = LinkedHashSet<String>()
@@ -662,35 +745,90 @@ class PlayerLyricsHook(
                 }
             }
             val durationSec = track.durationMs / 1000.0
+            val durationInt = (track.durationMs / 1000L).toInt()
             val titles = titleVariants(track.title)
-            val artists = linkedSetOf(
-                track.artist,
-                ARTISTS.split(track.artist).firstOrNull { it.isNotBlank() } ?: track.artist,
-            ).filter { it.isNotBlank() }
+            val artists = cleanArtistVariants(track.artist)
+
+            // 1. Fast exact /api/get when artist is present (single round-trip)
+            val primaryTitle = titles.firstOrNull().orEmpty()
+            val primaryArtist = artists.firstOrNull().orEmpty()
+            if (primaryTitle.isNotEmpty() && primaryArtist.isNotEmpty()) {
+                val getParams = ArrayList<Pair<String, String>>(3).apply {
+                    add("track_name" to primaryTitle)
+                    add("artist_name" to primaryArtist)
+                    if (durationInt > 10) add("duration" to durationInt.toString())
+                }
+                val exactBody = ask("get", getParams)
+                if (failed) return null
+                if (exactBody != null) {
+                    val exact = runCatching {
+                        val json = JSONObject(exactBody)
+                        if (json.optBoolean("instrumental")) "" else lrcOf(json)
+                    }.getOrNull()
+                    if (exact != null) return exact
+                }
+            }
+
+            // 2. Metadata-only /v2/search by track_name + artist_name
             for (title in titles.take(3)) {
                 for (artist in artists) {
-                    // /v2/search is metadata-only (small and fast); /search returns full
-                    // lyric bodies for every hit and can be hundreds of kilobytes.
                     val body = ask(
                         "v2/search",
                         listOf("track_name" to title, "artist_name" to artist),
                     )
                     if (failed) return null
                     if (body == null) continue
-                    val pick = bestSummary(JSONArray(body), durationSec) ?: continue
+                    val pick = runCatching { bestSummary(JSONArray(body), durationSec) }.getOrNull() ?: continue
                     if (pick.optBoolean("instrumental")) return ""
                     val id = pick.optLong("id", 0L)
                     if (id <= 0L) continue
                     val lyricsBody = ask("get/$id", emptyList())
                     if (failed) return null
                     if (lyricsBody != null) {
-                        val json = JSONObject(lyricsBody)
-                        if (json.optBoolean("instrumental")) return ""
-                        lrcOf(json)?.let { return it }
+                        val resolved = runCatching {
+                            val json = JSONObject(lyricsBody)
+                            if (json.optBoolean("instrumental")) "" else lrcOf(json)
+                        }.getOrNull()
+                        if (resolved != null) return resolved
                     }
                 }
             }
+
+            // 3. Fuzzy /search?q= fallback (handles blank artist, diacritics, channel names)
+            val queries = LinkedHashSet<String>().apply {
+                if (primaryTitle.isNotEmpty() && primaryArtist.isNotEmpty()) {
+                    add("$primaryTitle $primaryArtist")
+                }
+                for (t in titles.take(2)) add(t)
+            }
+            for (q in queries) {
+                val body = ask("search", listOf("q" to q))
+                if (failed) return null
+                if (body == null) continue
+                val pick = runCatching { bestFullItem(JSONArray(body), durationSec) }.getOrNull() ?: continue
+                if (pick.optBoolean("instrumental")) return ""
+                lrcOf(pick)?.let { return it }
+            }
             return ""
+        }
+
+        private fun bestFullItem(items: JSONArray, seconds: Double): JSONObject? {
+            var best: JSONObject? = null
+            var bestDiff = Double.MAX_VALUE
+            val limit = minOf(items.length(), 10)
+            for (i in 0 until limit) {
+                val item = items.optJSONObject(i) ?: continue
+                val instrumental = item.optBoolean("instrumental")
+                val hasSynced = !item.isNull("syncedLyrics") && item.optString("syncedLyrics").isNotBlank()
+                if (!instrumental && !hasSynced) continue
+                val d = item.optDouble("duration", 0.0)
+                val diff = if (seconds > 10.0 && d > 0.0) abs(d - seconds) else 0.0
+                if (best == null || diff < bestDiff) {
+                    best = item
+                    bestDiff = diff
+                }
+            }
+            return best
         }
 
         private fun bestSummary(items: JSONArray, seconds: Double): JSONObject? {
@@ -760,25 +898,28 @@ class PlayerLyricsHook(
         private const val LRC_EVENT = "com.vivo.musicwidgetmix.event.LrcUpdateEvent"
         private const val SONG_EVENT = "com.vivo.musicwidgetmix.event.SongInfoChangeEvent"
         private const val STATE_EVENT = "com.vivo.musicwidgetmix.event.StateChangeEvent"
+        private const val ACTION_REQUEST_WHOLE_LRC = "action_request_whole_lrc"
         private const val SETTLE_MS = 400L
         private const val REGISTER_RESEND_MS = 700L
+        private const val RETRY_COOLDOWN_MS = 8_000L
         private const val SUPPORTS_LYRICS = 8
         private val NO_SESSION_FIELD = Any()
     }
 }
 
 /**
- * Customizes Origin Player lyric font size across OriginOS 5, 6, and 7 in any host process
- * that inflates `com.vivo.musicwidgetmix` views (`com.vivo.musicwidgetmix`, `com.android.systemui`,
- * `com.vivo.systemuiplugin`, `com.vivo.sps`, `com.bbk.launcher2`).
+ * Customizes Origin Player lyric font size AND fixes Origin Player lyric visibility sync
+ * (`LockScreenMusicWidgetV1` & `IslandMusicWidget`) across OriginOS 5, 6, and 7 in any host
+ * process that inflates `com.vivo.musicwidgetmix` views (`com.vivo.musicwidgetmix`,
+ * `com.android.systemui`, `com.vivo.systemuiplugin`, `com.vivo.sps`, `com.bbk.launcher2`).
  *
- * Targets:
- * - Full scrolling lyric list: `com.vivo.musicwidgetmix.lrc.LyricListTextView`
- * - Compact single-line lyric: `com.vivo.musicwidgetmix.view.steep.MarqueeTextView` inside
- *   `MusicAnimTextView` whose view id entry name is `tv_lrc`.
- *
- * Scales proportionally from stock (`18 sp` = `1.0f` untouched) so active/inactive highlight
- * animations, flip cover screens, and OS 5/6/7 defaults stay consistent and restore cleanly.
+ * UI sync fixes:
+ * - Stock `LockScreenMusicWidgetV1` / `IslandMusicWidget` use a one-shot 3s timer (`msg 6` /
+ *   `msg 118`) to switch from Artist Name -> Lyrics; if async LRCLIB arrives after 3s or while
+ *   the shade/lockscreen is closed, `onLrcChanged` never re-triggers the switch and `msg 4`
+ *   stops polling while `mIsKeyguardShowing == false`.
+ * - Hooking `LockWidgetLrcHelper.setLrcString` + `LockScreenMusicWidgetV1.onKeyguardShowingStateChange`
+ *   / `onScreenStateChange` restarts `msg 4` and triggers `msg 6`/`118` whenever lyrics are ready.
  */
 class PlayerLyricsFontHook(
     private val module: XposedInterface,
@@ -790,6 +931,7 @@ class PlayerLyricsFontHook(
         HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_PLAYER_LYRICS)
 
     @Volatile private var activeScale: Float = 1f
+    @Volatile private var lyricsSyncEnabled: Boolean = false
     @Volatile private var cleanedUp: Boolean = false
     private val installed = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -803,9 +945,20 @@ class PlayerLyricsFontHook(
 
     private val trackedViews = Collections.synchronizedMap(WeakHashMap<TextView, StockFontSpec>())
     private val tvLrcIdCache = Collections.synchronizedMap(WeakHashMap<Resources, MutableMap<Int, Boolean>>())
+    private val installedPluginLoaders = Collections.synchronizedSet(
+        Collections.newSetFromMap(WeakHashMap<ClassLoader, Boolean>()),
+    )
+    private val lrcHelperLoaded = Collections.synchronizedMap(WeakHashMap<Any, Boolean>())
+    private val lastPullAtMs = Collections.synchronizedMap(WeakHashMap<Any, Long>())
+
+    @Volatile private var helperNoLyricField: Field? = null
+    @Volatile private var helperHandlerField: Field? = null
+    @Volatile private var helperLrcViewField: Field? = null
+    @Volatile private var helperStringFields: List<Field> = emptyList()
 
     fun install() {
         if (cleanedUp) return
+        activeInstance = this
         reloadConfig()
         if (!installed.compareAndSet(false, true)) return
         runCatching {
@@ -859,6 +1012,224 @@ class PlayerLyricsFontHook(
         }
     }
 
+    /** Installs UI lyric-sync hooks into a loaded `com.vivo.musicwidgetmix` plugin ClassLoader. */
+    fun installPlugin(pluginCl: ClassLoader) {
+        if (cleanedUp) return
+        activeInstance = this
+        reloadConfig()
+        if (!installedPluginLoaders.add(pluginCl)) return
+        runCatching { installPluginInternal(pluginCl) }
+            .onFailure { module.log(Log.WARN, TAG, "UI sync install failed: ${it.message}") }
+    }
+
+    /** Walks attached root views once so Hot Reload catches an already-inflated MusicWidgetMix plugin. */
+    @android.annotation.SuppressLint("PrivateApi", "BlockedPrivateApi")
+    fun discoverLiveMusicWidgetPlugin(onPluginFound: (ClassLoader) -> Unit) {
+        if (cleanedUp) return
+        runCatching {
+            val wmgCls = Class.forName("android.view.WindowManagerGlobal")
+            val wmg = wmgCls.getMethod("getInstance").invoke(null) ?: return
+            val mViewsField = wmgCls.getDeclaredField("mViews").apply { isAccessible = true }
+            val rawViews = mViewsField.get(wmg) as? List<*> ?: return
+            val roots = synchronized(wmg) { rawViews.filterIsInstance<View>() }
+            var foundCl: ClassLoader? = null
+            fun walk(v: View) {
+                if (foundCl != null) return
+                val n = v.javaClass.name
+                if (n == CLASS_LOCK_MUSIC_WIDGET_V1 || n == CLASS_ISLAND_MUSIC_WIDGET) {
+                    foundCl = v.javaClass.classLoader
+                    return
+                }
+                if (v is android.view.ViewGroup) {
+                    for (i in 0 until v.childCount) {
+                        val c = v.getChildAt(i) ?: continue
+                        walk(c)
+                        if (foundCl != null) return
+                    }
+                }
+            }
+            for (r in roots) walk(r)
+            foundCl?.let(onPluginFound)
+        }.onFailure { module.log(Log.WARN, TAG, "discoverLiveMusicWidgetPlugin failed: ${it.message}") }
+    }
+
+    private fun installPluginInternal(pluginCl: ClassLoader) {
+        val lockCls = runCatching { Class.forName(CLASS_LOCK_MUSIC_WIDGET_V1, false, pluginCl) }.getOrNull()
+        val islandCls = runCatching { Class.forName(CLASS_ISLAND_MUSIC_WIDGET, false, pluginCl) }.getOrNull()
+        val lrcHelperCls = runCatching {
+            (lockCls ?: islandCls)?.getDeclaredField("lrcHelper")?.type
+        }.getOrNull()
+
+        var hooked = 0
+        if (lrcHelperCls != null) {
+            cacheHelperFields(lrcHelperCls)
+            val setLrcMethod = lrcHelperCls.declaredMethods.firstOrNull { m ->
+                !java.lang.reflect.Modifier.isStatic(m.modifiers) &&
+                    m.returnType == Void.TYPE &&
+                    m.parameterCount == 4 &&
+                    m.parameterTypes[0] == String::class.java &&
+                    m.parameterTypes[1] == Boolean::class.javaPrimitiveType &&
+                    m.parameterTypes[2] == String::class.java &&
+                    m.parameterTypes[3] == String::class.java
+            }
+            if (setLrcMethod != null) {
+                setLrcMethod.isAccessible = true
+                module.hook(setLrcMethod)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val res = chain.proceed()
+                        val inst = activeInstance
+                        if (inst != null && !inst.cleanedUp) {
+                            runCatching {
+                                val helper = chain.thisObject
+                                val isMusicChanged = chain.getArg(1) as? Boolean ?: false
+                                val lrc = chain.getArg(2) as? String
+                                if (!lrc.isNullOrBlank()) {
+                                    inst.lrcHelperLoaded[helper] = true
+                                } else if (isMusicChanged) {
+                                    inst.lrcHelperLoaded[helper] = false
+                                }
+                                if (inst.lyricsSyncEnabled && !isMusicChanged && !lrc.isNullOrBlank()) {
+                                    inst.triggerWidgetSwitchAfterLrc(helper)
+                                }
+                            }
+                        }
+                        res
+                    }
+                hooked++
+            }
+        }
+
+        if (lockCls != null) {
+            for (methodName in listOf("onKeyguardShowingStateChange", "onScreenStateChange")) {
+                val m = runCatching {
+                    lockCls.getDeclaredMethod(methodName, Boolean::class.javaPrimitiveType)
+                }.getOrNull() ?: continue
+                m.isAccessible = true
+                module.hook(m)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val res = chain.proceed()
+                        val inst = activeInstance
+                        val showing = chain.getArg(0) as? Boolean ?: false
+                        if (inst != null && !inst.cleanedUp && inst.lyricsSyncEnabled && showing) {
+                            runCatching { inst.syncLockWidgetLyricsUi(chain.thisObject) }
+                        }
+                        res
+                    }
+                hooked++
+            }
+        }
+
+        if (hooked > 0) {
+            module.log(
+                Log.INFO,
+                TAG,
+                "Installed PlayerLyrics UI sync (helper=${lrcHelperCls?.name} hooks=$hooked)",
+            )
+        }
+    }
+
+    private fun cacheHelperFields(helperCls: Class<*>) {
+        helperNoLyricField = helperCls.declaredFields.firstOrNull { f ->
+            !java.lang.reflect.Modifier.isStatic(f.modifiers) &&
+                java.lang.reflect.Modifier.isPublic(f.modifiers) &&
+                f.type == Boolean::class.javaPrimitiveType
+        }?.apply { isAccessible = true }
+        helperHandlerField = helperCls.declaredFields.firstOrNull { f ->
+            !java.lang.reflect.Modifier.isStatic(f.modifiers) &&
+                Handler::class.java.isAssignableFrom(f.type)
+        }?.apply { isAccessible = true }
+        helperLrcViewField = helperCls.declaredFields.firstOrNull { f ->
+            !java.lang.reflect.Modifier.isStatic(f.modifiers) &&
+                View::class.java.isAssignableFrom(f.type)
+        }?.apply { isAccessible = true }
+        helperStringFields = helperCls.declaredFields.filter { f ->
+            !java.lang.reflect.Modifier.isStatic(f.modifiers) && f.type == String::class.java
+        }.onEach { it.isAccessible = true }
+    }
+
+    private fun isHelperNoLyric(helper: Any): Boolean =
+        runCatching { helperNoLyricField?.getBoolean(helper) == true }.getOrDefault(false)
+
+    private fun helperHasLyrics(helper: Any): Boolean {
+        if (lrcHelperLoaded[helper] == true) return true
+        return helperStringFields.any { f ->
+            val v = runCatching { f.get(helper) as? String }.getOrNull()
+            v != null && v.length > 16 && v.contains('[') && v.contains(']')
+        }
+    }
+
+    private fun triggerWidgetSwitchAfterLrc(helper: Any) {
+        if (isHelperNoLyric(helper)) return
+        val handler = runCatching { helperHandlerField?.get(helper) as? Handler }.getOrNull() ?: return
+        val lrcView = runCatching { helperLrcViewField?.get(helper) as? View }.getOrNull() ?: return
+        var p = lrcView.parent
+        var switchMsg = 0
+        while (p is View) {
+            when (p.javaClass.name) {
+                CLASS_LOCK_MUSIC_WIDGET_V1 -> {
+                    switchMsg = MSG_LOCK_SWITCH_TO_LRC
+                    break
+                }
+                CLASS_ISLAND_MUSIC_WIDGET -> {
+                    switchMsg = MSG_ISLAND_SWITCH_TO_LRC
+                    break
+                }
+            }
+            p = p.parent
+        }
+        if (switchMsg == 0) return
+        handler.removeMessages(MSG_UPDATE_LRC)
+        handler.sendEmptyMessage(MSG_UPDATE_LRC)
+        if (lrcView.visibility != View.VISIBLE && !handler.hasMessages(switchMsg)) {
+            handler.sendEmptyMessageDelayed(switchMsg, 120L)
+        }
+    }
+
+    private fun syncLockWidgetLyricsUi(widget: Any) {
+        val cls = widget.javaClass
+        val isPlaying = readBooleanField(cls, widget, "isPlaying")
+        val isKeyguardShowing = readBooleanField(cls, widget, "mIsKeyguardShowing")
+        if (!isPlaying || !isKeyguardShowing) return
+        val handler = readField(cls, widget, "mHandler") as? Handler ?: return
+        val helper = readField(cls, widget, "lrcHelper") ?: return
+        val lrcView = readField(cls, widget, "lrcTvText") as? View
+
+        if (!isHelperNoLyric(helper) && helperHasLyrics(helper)) {
+            handler.removeMessages(MSG_UPDATE_LRC)
+            handler.sendEmptyMessage(MSG_UPDATE_LRC)
+            if (lrcView != null && lrcView.visibility != View.VISIBLE) {
+                handler.removeMessages(MSG_LOCK_SWITCH_TO_LRC)
+                handler.sendEmptyMessageDelayed(MSG_LOCK_SWITCH_TO_LRC, 150L)
+            }
+        } else {
+            val now = SystemClock.uptimeMillis()
+            val lastPull = lastPullAtMs[widget] ?: 0L
+            if (now - lastPull >= PULL_COOLDOWN_MS) {
+                lastPullAtMs[widget] = now
+                handler.removeMessages(MSG_LOCK_REQUEST_LRC)
+                handler.sendEmptyMessageDelayed(MSG_LOCK_REQUEST_LRC, 150L)
+            }
+        }
+    }
+
+    private fun readField(cls: Class<*>, obj: Any, name: String): Any? = runCatching {
+        var cur: Class<*>? = cls
+        while (cur != null && cur != Any::class.java) {
+            val f = runCatching { cur.getDeclaredField(name) }.getOrNull()
+            if (f != null) {
+                f.isAccessible = true
+                return@runCatching f.get(obj)
+            }
+            cur = cur.superclass
+        }
+        null
+    }.getOrNull()
+
+    private fun readBooleanField(cls: Class<*>, obj: Any, name: String): Boolean =
+        readField(cls, obj, name) as? Boolean ?: false
+
     fun onRemotePrefsChanged(key: String?) {
         if (cleanedUp) return
         if (key != null &&
@@ -878,6 +1249,7 @@ class PlayerLyricsFontHook(
     fun cleanupForHotReload() {
         cleanedUp = true
         activeScale = 1f
+        lyricsSyncEnabled = false
         mainHandler.removeCallbacksAndMessages(null)
         val snapshot = synchronized(trackedViews) {
             val list = trackedViews.entries.map { it.key to it.value }
@@ -885,14 +1257,19 @@ class PlayerLyricsFontHook(
             list
         }
         synchronized(tvLrcIdCache) { tvLrcIdCache.clear() }
+        lrcHelperLoaded.clear()
+        lastPullAtMs.clear()
+        installedPluginLoaders.clear()
         if (snapshot.isNotEmpty()) {
             mainHandler.post { applyScaleToSnapshot(snapshot, 1f) }
         }
+        if (activeInstance === this) activeInstance = null
     }
 
     private fun reloadConfig() {
         if (cleanedUp) {
             activeScale = 1f
+            lyricsSyncEnabled = false
             return
         }
         val prefs = runCatching { prefsProvider() }.getOrNull() ?: return
@@ -901,6 +1278,7 @@ class PlayerLyricsFontHook(
         val fontSp = runCatching {
             prefs.getInt(HookPreferences.KEY_PLAYER_LYRICS_FONT_SP, DEFAULT_FONT_SP)
         }.getOrDefault(DEFAULT_FONT_SP).coerceIn(10, 28)
+        lyricsSyncEnabled = master && sub
         activeScale = if (master && sub && fontSp != DEFAULT_FONT_SP) {
             fontSp.toFloat() / DEFAULT_FONT_SP.toFloat()
         } else {
@@ -964,8 +1342,19 @@ class PlayerLyricsFontHook(
         private const val TAG = "OriginHooks/PlayerLyricsFont"
         private const val DEFAULT_FONT_SP = 18
         private const val FONT_CLAMP_WINDOW_NS = 15_000_000L
+        private const val MSG_LOCK_REQUEST_LRC = 2
+        private const val MSG_UPDATE_LRC = 4
+        private const val MSG_LOCK_SWITCH_TO_LRC = 6
+        private const val MSG_ISLAND_SWITCH_TO_LRC = 118
+        private const val PULL_COOLDOWN_MS = 5_000L
         private const val CLASS_LYRIC_LIST_TEXT_VIEW = "com.vivo.musicwidgetmix.lrc.LyricListTextView"
         private const val CLASS_MARQUEE_TEXT_VIEW = "com.vivo.musicwidgetmix.view.steep.MarqueeTextView"
         private const val CLASS_MUSIC_ANIM_TEXT_VIEW = "com.vivo.musicwidgetmix.view.steep.MusicAnimTextView"
+        private const val CLASS_LOCK_MUSIC_WIDGET_V1 =
+            "com.vivo.musicwidgetmix.view.steep.lockview.LockScreenMusicWidgetV1"
+        private const val CLASS_ISLAND_MUSIC_WIDGET =
+            "com.vivo.musicwidgetmix.view.steep.island.IslandMusicWidget"
+
+        @Volatile private var activeInstance: PlayerLyricsFontHook? = null
     }
 }

@@ -47,6 +47,7 @@ class UpslideEarlyBackSysServerHook(
     private val pollRunnable = Runnable { onPoll() }
 
     @Volatile private var cleanedUp = false
+    @Volatile private var cachedEnabled: Boolean? = null
     @Volatile private var recentAnimationState = RECENT_ANIMATION_DEFAULT
     @Volatile private var recentAnimationStateAt = 0L
     @Volatile private var lastLoggedAnimationState = -1
@@ -74,6 +75,7 @@ class UpslideEarlyBackSysServerHook(
             )
             return
         }
+        cachedEnabled = readEnabledFromPrefs()
         val stateOk = hookAnimationState(classLoader)
         val keyOk = hookPhoneWindowManager(classLoader)
         module.log(Log.DEBUG, TAG, "Install summary state=$stateOk key=$keyOk")
@@ -88,11 +90,12 @@ class UpslideEarlyBackSysServerHook(
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key == null || key == enabledKey) {
-            if (!isEnabled()) {
-                synchronized(lock) {
-                    pendingDownConsumed = false
-                }
+            val latest = readEnabledFromPrefs()
+            cachedEnabled = latest
+            if (latest == false) {
+                clearPendingState()
                 mainHandler.removeCallbacks(pollRunnable)
             }
         }
@@ -100,10 +103,21 @@ class UpslideEarlyBackSysServerHook(
 
     fun cleanupForHotReload() {
         cleanedUp = true
-        mainHandler.removeCallbacks(pollRunnable)
+        cachedEnabled = false
+        mainHandler.removeCallbacksAndMessages(null)
+        clearPendingState()
+        recentAnimationState = RECENT_ANIMATION_DEFAULT
+        recentAnimationStateAt = 0L
+        suppressDeferUntilUptime = 0L
+    }
+
+    private fun clearPendingState() {
         synchronized(lock) {
+            pendingDownTime = 0L
+            pendingSinceUptime = 0L
             pendingDownConsumed = false
         }
+        stableDefaultSinceUptime = 0L
     }
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
@@ -238,13 +252,16 @@ class UpslideEarlyBackSysServerHook(
             if (pendingDownTime > 0L) pendingSinceUptime else 0L
         }
         if (since <= 0L) return
+        // Check the hard timeout BEFORE isRecentsAnimating() so a stuck recents
+        // animation state still flushes at POLL_TIMEOUT_MS instead of waiting until
+        // STALE_STATE_MS.
+        if (now - since >= POLL_TIMEOUT_MS) {
+            reinjectPendingBack()
+            return
+        }
         if (isRecentsAnimating(now)) {
             stableDefaultSinceUptime = 0L
             mainHandler.postDelayed(pollRunnable, POLL_INTERVAL_MS)
-            return
-        }
-        if (now - since > POLL_TIMEOUT_MS) {
-            reinjectPendingBack()
             return
         }
         // The state can flicker to DEFAULT briefly mid-transition; require it
@@ -356,8 +373,14 @@ class UpslideEarlyBackSysServerHook(
     private fun isEnabled(): Boolean = enabledState() == true
 
     // null = prefs currently unavailable (transient read failure), distinct
-    // from an explicit false (feature toggled off).
-    private fun enabledState(): Boolean? = runCatching {
+    // from an explicit false (feature toggled off). Uses cached value on the
+    // hot input path and refreshes lazily if still null.
+    private fun enabledState(): Boolean? {
+        cachedEnabled?.let { return it }
+        return readEnabledFromPrefs()?.also { cachedEnabled = it }
+    }
+
+    private fun readEnabledFromPrefs(): Boolean? = runCatching {
         prefsProvider()?.getBoolean(enabledKey, false)
     }.getOrNull()
 

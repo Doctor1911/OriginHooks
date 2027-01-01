@@ -36,6 +36,7 @@ Multiple contributors and AI agents work in parallel. In these 5 shared files, *
   - Preserve boot-only system references via `exportState()`/`restoreState()` or live discovery (`WindowManagerGlobal` / `ActivityThread`) so Hot Reload takes effect immediately.
 - **Root Command Safety**:
   - NEVER write, suggest, or embed `rm -rf` (or `rm -fr`, `rm -r -f`) in any command, script, or module executed with `su` / root privileges.
+  - NEVER write, suggest, or embed `dd` (especially targeting raw block devices `/dev/block/*` or system/boot/persist partitions) in any command, script, or KSU/TempRoot module executed with `su` / root privileges — writing raw blocks under TempRoot (locked bootloader) can permanently hard-brick the device.
 
 ## 4. Checklist for Adding a New Feature
 1. Register `FEATURE_*` + `HookFeature` in `FeatureRegistry.kt`.

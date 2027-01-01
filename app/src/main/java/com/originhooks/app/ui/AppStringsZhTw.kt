@@ -125,8 +125,6 @@ object TraditionalChineseStrings : AppStrings {
     override val featLauncherHidePillDesc = "在主畫面平滑淡出底部導覽條，進入應用程式後自動恢復顯示。"
     override val featLauncherShakeTitle = "搖晃圖示物理掉落"
     override val featLauncherShakeDesc = "在主畫面搖晃手機讓圖示依 2D 重力掉落並支援拖曳碰撞，雙擊或再搖飛回原位。"
-    override val featLauncherIconPackTitle = "第三方圖示包與 Monet 主題圖示"
-    override val featLauncherIconPackDesc = "直接在 OriginOS 主畫面套用第三方圖示包或 Material You Monet 單色主題圖示。"
     override val featLauncherPixelHomeTitle = "Pixel 主畫面版面與搜尋列"
     override val featLauncherPixelHomeDesc = "抬升底欄與工作區並加入 Pixel 風格底部搜尋藥丸（Google、語音、Lens 與 AI 模式）。"
     override val featCenteredNotifClockTitle = "通知中心置中大時鐘"
@@ -223,6 +221,17 @@ object TraditionalChineseStrings : AppStrings {
     override val actionSoftRebootSubLabel = "點擊此處進行軟重啟"
     override val actionNeedRebootDialogTitle = "軟重啟"
     override val actionSoftRebootJokeMsg = "開啟 Root 管理器 - 點擊右上角 - 選擇「軟重啟」。這個按鈕只是點著玩的 :))"
+    override val homePendingApplyTitle = "有待生效的變更"
+    override val homePendingApplySubtitleFmt = "已變更 %d 項功能 — 套用後即可生效"
+    override val homePendingApplyRestartFmt = "重啟 %s"
+    override val homePendingApplyReboot = "需要重新啟動裝置"
+    override val homePendingApplyRestartAction = "重啟"
+    override val homePendingApplyRebootAction = "如何重啟"
+    override val homePendingApplyDismiss = "忽略"
+    override val lockIslandUnlockHoldTitle = "解鎖後保持顯示"
+    override val lockIslandUnlockHoldDescFmt = "解鎖後在畫面上保留靈動島鎖 %d 秒（設為 0 秒將立即隱藏）。"
+    override val lockIslandAutoHideIdleTitle = "鎖定畫面靜置時自動隱藏"
+    override val lockIslandAutoHideIdleDescFmt = "鎖定畫面未解鎖靜置 %d 秒後自動隱藏靈動島鎖，保持狀態列整潔。"
     override val cnGmsNeedRebootDialogMsg = "無需強制停止應用程式。\n\nPackageManagerService 僅在開機早期讀取一次 SystemConfig 特性，切換開關後重新啟動手機一次即可生效。"
 
     override val featAiHistoryTitle = "自訂通知中心 AI 按鈕"
@@ -572,6 +581,7 @@ object TraditionalChineseStrings : AppStrings {
 
     override val badgeNew = "新"
     override val badgeFix = "修復"
+    override val badgeUnstable = "不穩定"
     override val fcmLowBatteryStandbyTitle = "推播後低功耗待機模式"
     override val fcmLowBatteryStandbyDesc = "FCM 喚醒應用程式 20 秒後，若不在前景則自動設為 RARE 待機並清理背景程序以省電，同時保持 FLAG_STOPPED = false 以正常接收後續推播。"
     override val fcmPlayIntegrityWarning = "保護 Play Integrity (3/3 STRONG)：已將 com.google.android.gms 移出預設作用域。FCMFix 在系統框架 (system) 內即可 100% 生效，無需勾選 GMS。"
@@ -598,7 +608,35 @@ object TraditionalChineseStrings : AppStrings {
     override val updateDownloadBtn = "下載"
     override val creditsSection = "致謝與鳴謝"
     override val creditsIntro = "衷心感謝以下開源專案、模組及作者對 OriginHooks 的啟發與技術支援："
-    override val creditsList = "• OriginCTS (bonelag) — 畫圈搜尋、即時翻譯與浮層不透明度\n• MiCTS — CTS 觸發與 Pixel 偽裝\n• FCMFix — FCM 推播保活修復\n• FuckWB — Origin 工作台解鎖\n• NeOrigin (nefanizzz) — 原生 SuperX 原子島與第三方音樂播放器上島\n• OriginHooks-Fork (Vaccinator424) — 電源選單增強、雙卡訊號堆疊、3D 封面翻轉、通知中心空隙修補與 LSPosed 原子島通知\n• SukiSU Nova (SukiSU-Nova) — Material 3 Expressive 風格、主題工作室、動態桌布與貼紙靈感\n• DynamicAperture、Vivo Tool & Mooga — 多小視窗、通知與隱私控制\n• ViPER4Android / ViPERFX_RE (likelikeslike) — 適配 Vivo/iQOO 的 AIDL 與 HIDL 音效模組\n• vivo-iqoo-thermal-killer (huyzxr) — Vivo/iQOO 溫控與頻率解鎖最佳化\n• Miuix (YuKongA)、DexKit (LuckyPray)、Coil、libxposed API 102 (LSPosed)\n• bmquang (@bmquang) — 社群貢獻、自訂特效與動畫"
+    override val creditsList = "主要貢獻者：\n" +
+        "• @Vaccinator424 (OriginHooks-Fork) — OriginOS 5 適配維護、Workbench 保護、增強與 AOSP 電源選單、雙卡訊號堆疊、3D 封面翻轉、通知空隙修補、LSPosed 島通知、島上鎖屏圖示、平滑計時器、Yandex 導航、Goertzel 精確頻段音樂波與延遲、CRT 調校、OS 5 早期返回手勢修復、Neo10 OS 5 設定入口、NightPearl AOD、本機 .mlrc 歌詞與播放器歌詞、Google Feed、視窗特效、Cask 捲動、Cylinder 翻頁、搜尋預覽與 TempRoot 模組\n" +
+        "• @huyzxr — Thermal Killer v2.9.12-unlock、About Phone Studio 與 OriginOS 5/6 動態 R8 識別參考 (OriginGenie-OS6)\n" +
+        "• @wuhutakeoffyoo — 解鎖影片視效增強與插幀超分（SDR2HDR / Q1·Nova 影片 MEMC 與 AISR）及 OS 5 Heads-Up 診斷\n" +
+        "• @bmquang — 社群貢獻、自訂特效、動畫與預覽\n\n" +
+        "參考專案與開源模組：\n" +
+        "• OriginCTS (bonelag) & MiCTS (parallelcc) — 畫圈搜尋、即時翻譯與 Pixel 偽裝\n" +
+        "• FCMFix (kooritea) — FCM 推播喚醒與保活機制參考\n" +
+        "• FuckWB — Origin 工作台解鎖\n" +
+        "• NeOrigin (NeFaniZzz) — 原生 SuperX 原子島、邊緣/光暈/進度環特效、展開背景、系統事件、AOD 封面、第三方音樂上島與 KernelSU Anti-Magica 修復 (NeOrigin Non-Commercial License)\n" +
+        "• Extinguish (Moderpach) — OLED 硬體熄屏背景執行靈感\n" +
+        "• ColorIsland (victhorcaius) — 原子島光效與卡拉 OK 歌詞靈感\n" +
+        "• OriginCeiler (unvoid) — BBK 桌面套件、SystemUI 樣式（置中時鐘、Material 通知、AOSP/M3 音量條、Pop Out 按鍵）與 Freestyle / iOS 26 控制中心\n" +
+        "• OriginMediaFill (MallKeyyy, MIT) — 控制中心全幅專輯封面背景靈感\n" +
+        "• ClockTemplates (Endge) — 莫內氣泡與原生液態玻璃鎖屏時鐘範本\n" +
+        "• vivo-HighRefresh-NoRoot (AndroPlus-org) — Vivo 原生 RMS FixRate 鎖幀機制參考\n" +
+        "• NoStorageRestrict (DanGLVK) — SAF / DocumentsUI 解除 Android/data 與 obb 限制靈感\n" +
+        "• CorePatch (LSPosed) & AOSP (Apache 2.0) — 簽章與安裝驗證修補概念（Clean-room MIT 實作）\n" +
+        "• InxLocker (Chimioo) — 系統級 APK / Session 安裝程式鎖定概念（Clean-room MIT 實作）\n" +
+        "• ZeroXWare — 島上鎖屏圖示、負一屏 Google Feed 與 Origin 播放器歌詞架構\n" +
+        "• Z10-Vip (minhkhoi1516) — 第三方擴展音樂播放面板與解除安全音量限制參考\n" +
+        "• SukiSU Nova (SukiSU-Nova) — Material 3 Expressive 風格、主題工作室、動態桌布與貼紙靈感\n" +
+        "• Scene — 效能幀率記錄介面與 6 維度效能報告圖表靈感\n" +
+        "• Evolution X / AOSP — 經典 CRT ElectronBeam 熄屏著色器\n" +
+        "• DynamicAperture、Vivo Tool & Mooga — 多小視窗、通知與隱私控制參考\n" +
+        "• ViPER4Android / ViPERFX_RE (likelikeslike 等)、404Neko (vr.ko Killer) 與 酷安:怎又心存妄想 (基礎溫控模組) — Vivo/iQOO TempRoot 模組\n" +
+        "• LRCLIB (lrclib.net) — 開源同步歌詞 API\n\n" +
+        "核心開源函式庫：\n" +
+        "• libxposed API 102 (LSPosed)、Miuix (YuKongA)、DexKit (LuckyPray)、KavaRef (HighCapable)、libsu (topjohnwu)、AndroidHiddenApiBypass (LSPosed)、HiddenApiRefinePlugin (RikkaApps)、Coil、AndroidX Media3"
     override val tempRootSection = "臨時 Root"
     override val tempRootEntryTitle = "TempRoot 模組部署"
     override val tempRootEntryDesc = "將輔助模組部署至 /data/adb/modules（需要 su 權限）"
@@ -713,6 +751,8 @@ object TraditionalChineseStrings : AppStrings {
     override val islandGestureSection = "原子島手勢與靈敏度"
     override val islandSwipeSwitchTitle = "左右滑動切換原子島"
     override val islandSwipeSwitchDesc = "在主膠囊上左右滑動即可在多個音樂應用程式或即時事件間循環切換。"
+    override val islandTapSideSwitchTitle = "點擊副島切換主副位置"
+    override val islandTapSideSwitchDesc = "開啟後，點擊左側圓形副島會與主膠囊互換位置，而不是依預設展開卡片。"
     override val islandSwipeSensitivityTitle = "原子島滑動靈敏度"
     override val islandSwipeSensitivityDesc = "調高可縮短滑動距離並放寬橫向角度；調低可減少誤觸。"
     override val islandDurationTitle = "膠囊顯示時長"
@@ -728,24 +768,6 @@ object TraditionalChineseStrings : AppStrings {
     override val badgeAppsTitle = "單獨選擇應用程式"
     override val badgeDetailNote = "支援 OriginOS 5 與 6，即使已停用 Vivo ABE 背景服務也能精準同步圖示角標。"
 
-    override val featChatBubblesTitle = "聊天氣泡管理 (Chat Bubbles)"
-    override val featChatBubblesDesc = "全域開關或依應用程式控制聊天氣泡，防止已關閉的氣泡再次自動彈出，並修復橫幅通知與狀態列圖示偶發消失的問題（OS 5 & 6）。"
-    override val featChatBubblesLsposedHint = "需要 LSPosed • 作用域：系統框架 (system) 與 com.android.systemui"
-    override val bubbleEditorTitle = "聊天氣泡管理"
-    override val bubbleModeSection = "氣泡模式"
-    override val bubbleModeOffTitle = "完全關閉聊天氣泡"
-    override val bubbleModeOffDesc = "關閉系統 notification_bubbles 並清除 FLAG_BUBBLE，徹底修復自動彈出氣泡、無橫幅與狀態列不顯示圖示的問題。"
-    override val bubbleModeOnTitle = "開啟聊天氣泡（所有應用程式）"
-    override val bubbleModeOnDesc = "解鎖 OriginOS 陸版隱藏的氣泡總開關，使通知列氣泡按鈕正常生效。"
-    override val bubbleModePerAppTitle = "僅允許指定應用程式"
-    override val bubbleModePerAppDesc = "僅所選應用程式可使用氣泡，其餘應用程式全部停用。"
-    override val bubbleAppsTitle = "選擇允許氣泡的應用程式"
-    override val bubbleFixSection = "防自動彈出與通知修復"
-    override val bubbleNoAutoPopupTitle = "防止已關閉的氣泡自動再次彈出"
-    override val bubbleNoAutoPopupDesc = "新訊息不會自動重新彈出氣泡（通知列內的手動氣泡按鈕仍可正常點擊開啟）。"
-    override val bubbleKeepHunIconTitle = "保留橫幅通知與狀態列圖示"
-    override val bubbleKeepHunIconDesc = "移除 FLAG_SUPPRESS_NOTIFICATION 標記，避免橫幅通知與狀態列圖示被異常隱藏。"
-    override val bubbleDetailNote = "徹底解決聊天氣泡關閉後自動彈出以及橫幅/狀態列圖示偶發消失的問題（支援 OriginOS 5 & 6，切換即時生效）。"
 
     override val featMultiAudioTitle = "多應用程式同時播放音訊"
     override val featMultiAudioDesc = "允許數個應用程式同時發聲而不互相打斷（例如背景聽歌時滑 Facebook/TikTok 影片或玩遊戲不暫停，相容 OS 5 & 6）。"
@@ -1352,8 +1374,8 @@ object TraditionalChineseStrings : AppStrings {
     override val musicWaveBandwidthDesc = "How wide the band around the bar frequency is. 0% means a single frequency."
     override val musicWaveSensitivityTitle = "Sensitivity"
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
-    override val musicWaveDelayTitle = "Bar response delay"
-    override val musicWaveDelayDesc = "Low values make bars react and fall instantly with the sound; high values add lag and smoothing."
+    override val musicWaveDelayTitle = "長條反應延遲"
+    override val musicWaveDelayDesc = "較低數值會隨聲音即時跳動與回落；較高數值會增加延遲並讓動態更平滑。"
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"
@@ -1677,4 +1699,31 @@ object TraditionalChineseStrings : AppStrings {
     override val featUpslideEarlyBackTitle = "修正 OriginOS 5 過早返回滑動"
     override val featUpslideEarlyBackDesc = "在切換應用後約 1 秒內延遲左右邊緣的返回手勢，避免過早滑動在 predictive-back 回呼註冊前將應用關閉並退回桌面。僅適用於 OriginOS 5（Android 15）；不影響底部導覽列與一般手勢。"
     override val featUpslideEarlyBackLsposedHint = "需要 LSPosed • 作用域：UpSlide (system, com.vivo.upslide, com.android.systemui)"
+    override val featRecentsRamTitle = "最近任務角落記憶體顯示"
+    override val featRecentsRamDesc = "於 OriginOS 多工畫面角落即時顯示已用 / 總記憶體，支援右上、左上與底部角落、多種格式與樣式，滑掉應用後自動更新。"
+    override val featRecentsRamLsposedHint = "需要 LSPosed • 作用域：系統桌面 (com.bbk.launcher2)"
+    override val recentsRamPositionSection = "顯示位置"
+    override val recentsRamPosTopRight = "右上角"
+    override val recentsRamPosTopLeft = "左上角"
+    override val recentsRamPosBottomRight = "右下角"
+    override val recentsRamPosBottomLeft = "左下角"
+    override val recentsRamFormatSection = "顯示格式"
+    override val recentsRamFmtUsedTotal = "8.4 / 16 GB"
+    override val recentsRamFmtUsedTotalPct = "8.4 / 16 GB · 52%"
+    override val recentsRamFmtRamPrefix = "RAM 8.4 / 16 GB"
+    override val recentsRamFmtFreeTotal = "可用 7.6 / 16 GB"
+    override val recentsRamStyleSection = "外觀與行為"
+    override val recentsRamStylePill = "膠囊"
+    override val recentsRamStyleProgress = "進度條"
+    override val recentsRamStyleMinimal = "極簡"
+    override val recentsRamRoundTotalTitle = "總記憶體依標稱容量取整"
+    override val recentsRamRoundTotalDesc = "顯示裝置標稱記憶體（如 16 GB）而非核心可用值（如 15.1 GB）。"
+    override val recentsRamColorByLoadTitle = "依負載自動變色"
+    override val recentsRamColorByLoadDesc = "低於 70% 為綠色，70–85% 為琥珀色，85% 以上為紅色。"
+    override val recentsRamTuningSection = "大小與微調"
+    override val recentsRamTextSizeLabel = "字體大小"
+    override val recentsRamBgAlphaLabel = "背景不透明度"
+    override val recentsRamOffsetXLabel = "水平偏移"
+    override val recentsRamOffsetYLabel = "垂直偏移"
+    override val recentsRamNote = "變更即時生效，無需重啟桌面（支援 OriginOS 5 / 6 / 7）。底部位置會自動對齊清除按鈕旁並避開重疊。"
 }

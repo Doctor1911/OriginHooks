@@ -92,10 +92,14 @@ private val ORDERED_FORCE_STOP_PACKAGES = listOf(
     FeatureRegistry.PKG_SETTINGS,
     FeatureRegistry.PKG_VIVO_SMARTSHOT,
     FeatureRegistry.PKG_PACKAGE_INSTALLER,
+    FeatureRegistry.PKG_EXTERNAL_STORAGE,
+    FeatureRegistry.PKG_DOCUMENTSUI,
+    FeatureRegistry.PKG_GOOGLE_DOCUMENTSUI,
     FeatureRegistry.PKG_BBK_UPDATER,
     FeatureRegistry.PKG_VIVO_UPSLIDE,
     FeatureRegistry.PKG_VIVO_RECENTS,
     FeatureRegistry.PKG_VIVO_MOODCUBE,
+    FeatureRegistry.PKG_BBK_THEME,
     FeatureRegistry.PKG_GOOGLE_APP,
     FeatureRegistry.PKG_VIVO_SPS,
     FeatureRegistry.PKG_VIVO_DAEMON,
@@ -127,10 +131,14 @@ internal fun friendlyPackageLabel(pkg: String, strings: AppStrings): String = wh
     FeatureRegistry.PKG_SETTINGS -> strings.qfsPkgSettings
     FeatureRegistry.PKG_VIVO_SMARTSHOT -> strings.qfsPkgSmartShot
     FeatureRegistry.PKG_PACKAGE_INSTALLER -> strings.qfsPkgPackageInstaller
+    FeatureRegistry.PKG_EXTERNAL_STORAGE -> "External Storage"
+    FeatureRegistry.PKG_DOCUMENTSUI -> "Files (DocumentsUI)"
+    FeatureRegistry.PKG_GOOGLE_DOCUMENTSUI -> "Files (Google)"
     FeatureRegistry.PKG_BBK_UPDATER -> strings.qfsPkgSystemUpdate
     FeatureRegistry.PKG_VIVO_UPSLIDE -> strings.qfsPkgUpSlide
     FeatureRegistry.PKG_VIVO_RECENTS -> strings.qfsPkgRecents
     FeatureRegistry.PKG_VIVO_MOODCUBE -> "MoodCube"
+    FeatureRegistry.PKG_BBK_THEME -> "Themes"
     FeatureRegistry.PKG_GOOGLE_APP -> "Google"
     FeatureRegistry.PKG_VIVO_SPS -> "Vivo SPS"
     FeatureRegistry.PKG_VIVO_DAEMON -> "Vivo Daemon"

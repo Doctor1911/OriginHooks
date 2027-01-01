@@ -35,6 +35,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
+import android.widget.TextView
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
@@ -93,6 +94,8 @@ class FreestyleControlCenterHook(
 
     internal val mainHandler = Handler(Looper.getMainLooper())
 
+    private val os7Engine = Os7ControlCenterEngine(module, this, mainHandler)
+
     @Volatile
     private var freestyleEnabled = false
 
@@ -134,6 +137,7 @@ class FreestyleControlCenterHook(
     private var fixedRef = WeakReference<ViewGroup>(null)
     private var customRef = WeakReference<ViewGroup>(null)
     private var panelRef = WeakReference<ViewGroup>(null)
+    private var iotRef = WeakReference<View>(null)
 
     @Volatile
     private var scrollContainerClass: Class<*>? = null
@@ -177,6 +181,7 @@ class FreestyleControlCenterHook(
     private val labelDecors = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<TileDecor, Boolean>()))
     private val treeDecors = WeakHashMap<View, TreeDecor>()
     private val mediaDecors = WeakHashMap<View, MediaDecor>()
+    private val iotDecors = WeakHashMap<View, IotDecor>()
     private val seekBarCache = WeakHashMap<View, WeakReference<View>>()
     private val focusViewsCache = WeakHashMap<View, Pair<View, View>>()
     private val clipRadiusCache = WeakHashMap<View, Float>()
@@ -233,15 +238,33 @@ class FreestyleControlCenterHook(
 
     fun installPlugin(pluginClassLoader: ClassLoader) {
         refreshPrefs(notifyLayout = false)
-        val targetsList = listOf(TILE_LAYOUT, FIX_LAYOUT, CUSTOM_LAYOUT, SCROLL_CONTAINER, PANEL, TILE_VIEW, TILE_VIEW_IMPL, BLUETOOTH_TILE)
+        val targetsList = listOf(TILE_LAYOUT, FIX_LAYOUT, CUSTOM_LAYOUT, SCROLL_CONTAINER, PANEL, PANEL_ANIMATOR, TILE_VIEW, TILE_VIEW_IMPL, BLUETOOTH_TILE)
+        var legacyGridFound = false
+        var pluginQsPresent = false
         for (name in targetsList) {
             val cls = runCatching { Class.forName(name, false, pluginClassLoader) }.getOrNull() ?: continue
+            if (name == FIX_LAYOUT || name == CUSTOM_LAYOUT || name == PANEL) {
+                legacyGridFound = true
+            }
+            if (name == TILE_VIEW || name == PANEL_ANIMATOR) {
+                pluginQsPresent = true
+            }
             hookPluginClass(cls)
+        }
+        val os7Found = os7Engine.installPlugin(pluginClassLoader)
+        if (!legacyGridFound && !os7Found && pluginQsPresent) {
+            module.log(
+                Log.WARN,
+                TAG,
+                "Neither OS 5/6 VivoSuperQSPanel nor OS 7 VivoSuperQSContainer found in SystemUIPlugin",
+            )
         }
         // Hot Reload recovery: discover already-attached VivoSuperQSFixTileLayout / CustomTileLayout
         // so Freestyle / iOS 26 Control Center activates immediately on the next pull-down.
-        mainHandler.post {
-            if (!cleanedUp) discoverLiveGrids()
+        if (!os7Engine.detected) {
+            mainHandler.post {
+                if (!cleanedUp) discoverLiveGrids()
+            }
         }
     }
 
@@ -310,6 +333,7 @@ class FreestyleControlCenterHook(
             false,
         ) ?: false
         enabled = freestyleEnabled || isIosStyle
+        os7Engine.updatePrefs(freestyleEnabled, isIosStyle, notify = notifyLayout)
 
         val resetToken = prefs?.getLong(HookPreferences.KEY_FREESTYLE_RESET_TOKEN, 0L) ?: 0L
         val didReset = if (!resetTokenInitialized) {
@@ -369,6 +393,7 @@ class FreestyleControlCenterHook(
 
     fun cleanupForHotReload() {
         cleanedUp = true
+        os7Engine.cleanupForHotReload()
         mainHandler.removeCallbacksAndMessages(null)
         runCatching { tileWriteExecutor.shutdownNow() }
         val teardown = {
@@ -390,12 +415,14 @@ class FreestyleControlCenterHook(
             labelLayer = null
             runCatching { restoreAll() }
             runCatching { requestLayoutAll() }
+            iotRef = WeakReference(null)
             dragSpec = null
             dragViewRef.get()?.translationZ = 0f
             dragViewRef = WeakReference(null)
             tileDecors.clear()
             treeDecors.clear()
             mediaDecors.clear()
+            iotDecors.clear()
             seekBarCache.clear()
             focusViewsCache.clear()
             clipRadiusCache.clear()
@@ -483,25 +510,88 @@ class FreestyleControlCenterHook(
             }
             PANEL -> {
                 for (m in methods) {
-                    if (m.name != "showEdit") continue
+                    if (m.name == "showEdit") {
+                        runCatching {
+                            module.hook(m)
+                                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept { chain ->
+                                    val vg = chain.thisObject as? ViewGroup
+                                    if (!cleanedUp && vg != null) {
+                                        panelRef = WeakReference(vg)
+                                        ensureContext(vg.context)
+                                        if (freestyleEnabled && !passThroughEdit) {
+                                            val opened = runCatching { openEditor(vg) }.getOrDefault(false)
+                                            if (opened) return@intercept null
+                                        }
+                                    }
+                                    chain.proceed()
+                                }
+                        }
+                    } else if (m.name == "runCloseLinkCenterAnimator") {
+                        runCatching {
+                            module.hook(m)
+                                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept { chain ->
+                                    val vg = chain.thisObject as? ViewGroup
+                                    if (!cleanedUp && vg != null && isActive()) {
+                                        val iot = (runCatching {
+                                            findField(vg.javaClass, "mIotPluginViewContainer")?.get(vg) as? ViewGroup
+                                        }.getOrNull()) ?: (iotRef.get() as? ViewGroup)
+                                        if (iot != null) {
+                                            iotDecors[iot]?.restore()
+                                            iot.removeAllViews()
+                                            iot.visibility = View.GONE
+                                            iot.alpha = 1f
+                                            iot.scaleX = 1f
+                                            iot.scaleY = 1f
+                                            iot.translationY = 0f
+                                            viewRows.remove(iot)
+                                        }
+                                        runCatching { findField(vg.javaClass, "mIsIotShow")?.setBoolean(vg, false) }
+                                        customRef.get()?.translationY = 0f
+                                        targetSignature = ""
+                                        requestLayoutAll()
+                                        return@intercept null
+                                    }
+                                    chain.proceed()
+                                }
+                        }
+                    } else if (m.name == "addIotPluginView") {
+                        runCatching {
+                            module.hook(m)
+                                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept { chain ->
+                                    val res = chain.proceed()
+                                    if (!cleanedUp && isActive()) {
+                                        targetSignature = ""
+                                        requestLayoutAll()
+                                    }
+                                    res
+                                }
+                        }
+                    }
+                }
+                module.log(Log.INFO, TAG, "Hooked ${cls.simpleName}.showEdit/addIotPluginView/runCloseLinkCenterAnimator")
+            }
+            PANEL_ANIMATOR -> {
+                for (m in methods) {
+                    if (m.name != "executeIotExpandAnim") continue
                     runCatching {
                         module.hook(m)
                             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                             .intercept { chain ->
-                                val vg = chain.thisObject as? ViewGroup
-                                if (!cleanedUp && vg != null) {
-                                    panelRef = WeakReference(vg)
-                                    ensureContext(vg.context)
-                                    if (freestyleEnabled && !passThroughEdit) {
-                                        val opened = runCatching { openEditor(vg) }.getOrDefault(false)
-                                        if (opened) return@intercept null
-                                    }
+                                if (!cleanedUp && isActive()) {
+                                    // Freestyle controls Connect Center's height directly; prevent Vivo's
+                                    // stock expand animator from mutating mIotContainer.height or pushing
+                                    // mCustomTileLayout.topMargin downward.
+                                    requestLayoutAll()
+                                    return@intercept null
                                 }
                                 chain.proceed()
                             }
                     }
                 }
-                module.log(Log.INFO, TAG, "Hooked ${cls.simpleName}.showEdit")
+                module.log(Log.INFO, TAG, "Hooked ${cls.simpleName}.executeIotExpandAnim")
             }
             SCROLL_CONTAINER -> {
                 scrollContainerClass = cls
@@ -860,8 +950,30 @@ class FreestyleControlCenterHook(
         val out = ArrayList<Item>()
         val seen = HashSet<String>()
         readRecords(fixed, true, out, seen)
+        val container = fixed.parent as? FrameLayout
+        val iot = container?.let { findActiveIot(it) }
+        if (iot != null && seen.add(IOT_SPEC)) {
+            out.add(makeIotItem(iot))
+        }
         readRecords(custom, false, out, seen)
         return out
+    }
+
+    private fun makeIotItem(iot: View): Item {
+        val vm = vivoMetrics
+        val sz = nativeSizes.getOrPut(iot) {
+            val w = iot.layoutParams?.width?.takeIf { it > 0 }
+                ?: vm?.gridW
+                ?: iot.measuredWidth
+            val h = iot.measuredHeight.takeIf { it > 0 }
+                ?: iot.layoutParams?.height?.takeIf { it > 0 }
+                ?: vm?.cellH
+                ?: 0
+            intArrayOf(w, h)
+        }
+        if (sz[0] <= 0 && vm != null) sz[0] = vm.gridW
+        if (sz[1] <= 0 && vm != null) sz[1] = vm.cellH
+        return Item(IOT_SPEC, iot, FsKind.IOT, sz[0], sz[1], FsSize.S4x1, inFixed = false)
     }
 
     private fun readRecords(grid: ViewGroup, isFixed: Boolean, out: MutableList<Item>, seen: MutableSet<String>) {
@@ -1098,7 +1210,7 @@ class FreestyleControlCenterHook(
         plan(list)
         val isFixed = grid === fixedRef.get()
         for (item in list) {
-            if (item.inFixed != isFixed) continue
+            if (item.kind == FsKind.IOT || item.inFixed != isFixed) continue
             val rf = currentRect(item.spec) ?: continue
             val w = max(0, rf.width().roundToInt())
             val h = max(0, rf.height().roundToInt())
@@ -1128,7 +1240,7 @@ class FreestyleControlCenterHook(
         }
         wasActive = true
         for (item in items()) {
-            if (item.inFixed != isFixed) continue
+            if (item.kind == FsKind.IOT || item.inFixed != isFixed) continue
             val rf = currentRect(item.spec) ?: continue
             val w = max(0, rf.width().roundToInt())
             val h = max(0, rf.height().roundToInt())
@@ -1162,13 +1274,57 @@ class FreestyleControlCenterHook(
         }
     }
 
+    private fun isIotContainer(v: View): Boolean {
+        if (v.javaClass.name == IOT_CONTAINER) return true
+        if (v.id != View.NO_ID) {
+            val entry = runCatching { v.resources.getResourceEntryName(v.id) }.getOrNull()
+            if (entry == "connect_center_container") return true
+        }
+        return false
+    }
+
+    private fun findActiveIot(container: FrameLayout): View? {
+        val fixed = fixedRef.get()
+        val custom = customRef.get()
+        for (i in 0 until container.childCount) {
+            val child = container.getChildAt(i)
+            if (child === fixed || child === custom) continue
+            if (!isIotContainer(child)) continue
+            if (iotRef.get() !== child) iotRef = WeakReference(child)
+            val hasChild = ((child as? ViewGroup)?.childCount ?: 0) > 0
+            return if (child.visibility == View.VISIBLE && hasChild) child else null
+        }
+        return null
+    }
+
     private fun afterScrollMeasure(container: FrameLayout) {
         if (!isActive()) return
         val fixed = fixedRef.get() ?: return
         if (fixed.parent !== container) return
+        val list = items()
+        val m = metrics
+        var hasManagedIot = false
+        if (m != null && list.isNotEmpty()) {
+            plan(list)
+            val iotItem = list.firstOrNull { it.kind == FsKind.IOT }
+            if (iotItem != null) {
+                hasManagedIot = true
+                val rf = currentRect(iotItem.spec)
+                val w = max(0, rf?.width()?.roundToInt() ?: 0)
+                val h = max(0, rf?.height()?.roundToInt() ?: 0)
+                iotDecor(iotItem).apply(w, h, targetSizes[iotItem.spec])
+                if (iotItem.view.measuredWidth != w || iotItem.view.measuredHeight != h || iotItem.view.isLayoutRequested) {
+                    iotItem.view.measure(exactly(w), exactly(h))
+                }
+            }
+        }
         val topMargin = (fixed.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
         val editorExtra = if (isEditorOpen()) (96f * container.resources.displayMetrics.density).toInt() else 0
-        val iotH = findConnectCenter(container)?.takeIf { it.visibility == View.VISIBLE }?.measuredHeight ?: 0
+        val iotH = if (hasManagedIot) {
+            0
+        } else {
+            findConnectCenter(container)?.takeIf { it.visibility == View.VISIBLE }?.measuredHeight ?: 0
+        }
         setMeasured(
             container,
             container.measuredWidth,
@@ -1182,13 +1338,40 @@ class FreestyleControlCenterHook(
         val custom = customRef.get() ?: return
         if (fixed.parent !== container || custom.parent !== container) return
         custom.layout(fixed.left, fixed.top, fixed.left + custom.measuredWidth, fixed.top + custom.measuredHeight)
-        // OriginOS 5 positions the connection-center card from the native fixed-grid
-        // height (getMesureHeight()), which ignores our repacked grid height. Keep it
-        // right below the Freestyle grid so it no longer overlaps the tiles.
-        val iot = findConnectCenter(container)
-        if (iot != null && iot.visibility == View.VISIBLE) {
-            val top = fixed.top + fixed.height
-            iot.layout(iot.left, top, iot.left + iot.measuredWidth, top + iot.measuredHeight)
+        if (custom.translationY != 0f) {
+            custom.translationY = 0f
+        }
+        val m = metrics
+        val iotItem = if (m != null) items().firstOrNull { it.kind == FsKind.IOT } else null
+        if (iotItem != null && m != null) {
+            val rf = currentRect(iotItem.spec)
+            if (rf != null) {
+                val w = max(0, rf.width().roundToInt())
+                val h = max(0, rf.height().roundToInt())
+                val decor = iotDecor(iotItem)
+                if (iotItem.view.measuredWidth != w || iotItem.view.measuredHeight != h) {
+                    decor.apply(w, h, targetSizes[iotItem.spec])
+                    iotItem.view.measure(exactly(w), exactly(h))
+                }
+                val l = fixed.left + fixed.paddingLeft + rf.left.roundToInt()
+                val t = fixed.top + fixed.paddingTop + rf.top.roundToInt()
+                iotItem.view.layout(l, t, l + w, t + h)
+                decor.postLayoutFix(w, h)
+                if (w > 0 && h > 0) {
+                    trackRow(iotItem, m)
+                } else {
+                    viewRows.remove(iotItem.view)
+                }
+            }
+        } else {
+            // OriginOS 5 fallback: when the connection-center card isn't promoted into the
+            // Freestyle grid, keep it right below the repacked grid so it never overlaps tiles.
+            val iot = findConnectCenter(container)
+            if (iot != null && iot.visibility == View.VISIBLE) {
+                val top = fixed.top + fixed.height
+                iot.layout(iot.left, top, iot.left + iot.measuredWidth, top + iot.measuredHeight)
+            }
+            iotRef.get()?.let { viewRows.remove(it) }
         }
     }
 
@@ -1211,6 +1394,12 @@ class FreestyleControlCenterHook(
         for (i in 0 until custom.childCount) {
             val child = custom.getChildAt(i)
             if (child.visibility == View.VISIBLE && child.width > 0 && hit(child, x, y)) return false
+        }
+        val iot = iotRef.get()
+        if (iot != null && iot.parent === custom.parent && iot.visibility == View.VISIBLE && iot.width > 0 && iot.height > 0) {
+            val px = x + custom.left
+            val py = y + custom.top
+            if (hit(iot, px, py)) return true
         }
         val fx = x + custom.left - fixed.left
         val fy = y + custom.top - fixed.top
@@ -1243,7 +1432,9 @@ class FreestyleControlCenterHook(
                 fi.sortedWith(compareBy({ it.view.top / max(1, m.cellH / 2) }, { it.view.left }))
             }
         }
-        val ordered = fixedItems + list.filter { !it.inFixed }
+        val iotItems = list.filter { it.kind == FsKind.IOT }
+        val customItems = list.filter { !it.inFixed && it.kind != FsKind.IOT }
+        val ordered = fixedItems + iotItems + customItems
         val fl = FsLayout()
         for (item in ordered) {
             fl.order.add(item.spec)
@@ -1411,6 +1602,9 @@ class FreestyleControlCenterHook(
 
     private fun mediaDecor(item: Item): MediaDecor =
         mediaDecors.getOrPut(item.view) { MediaDecor(item) }
+
+    private fun iotDecor(item: Item): IotDecor =
+        iotDecors.getOrPut(item.view) { IotDecor(item.view) }
 
     private inner class TileDecor(
         val tile: View,
@@ -1589,6 +1783,98 @@ class FreestyleControlCenterHook(
         }
     }
 
+    private val marqueeFadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    }
+    private val marqueeFadeMatrix = Matrix()
+    private val marqueeRightFadeGrad = LinearGradient(
+        0f,
+        0f,
+        1f,
+        0f,
+        Color.BLACK,
+        Color.TRANSPARENT,
+        Shader.TileMode.CLAMP,
+    )
+    private val marqueeLeftFadeGrad = LinearGradient(
+        0f,
+        0f,
+        1f,
+        0f,
+        Color.TRANSPARENT,
+        Color.BLACK,
+        Shader.TileMode.CLAMP,
+    )
+
+    private fun drawMarqueeLineShared(
+        canvas: Canvas,
+        text: String,
+        paint: TextPaint,
+        x: Float,
+        baselineY: Float,
+        availW: Float,
+        density: Float,
+        nowMs: Long,
+        marqueeStartMs: Long,
+        allowScroll: Boolean,
+    ): Boolean {
+        val textW = paint.measureText(text)
+        if (textW <= availW + 0.5f) {
+            canvas.drawText(text, x, baselineY, paint)
+            return false
+        }
+
+        val fadeW = min(availW * 0.14f, 12f * density)
+        val fm = paint.fontMetrics
+        val layerTop = baselineY + fm.top - 1f
+        val layerBottom = baselineY + fm.bottom + 1f
+
+        val offset: Float
+        val gap = max(availW * 0.35f, 32f * density)
+        val cycle = textW + gap
+        if (allowScroll) {
+            val speedPxPerSec = 30f * density
+            val scrollMs = (cycle / speedPxPerSec * 1000f).toLong().coerceAtLeast(1000L)
+            val totalMs = MARQUEE_PAUSE_MS + scrollMs
+            val phase = (nowMs - marqueeStartMs).coerceAtLeast(0L) % totalMs
+            offset = if (phase < MARQUEE_PAUSE_MS) 0f else ((phase - MARQUEE_PAUSE_MS) / 1000f) * speedPxPerSec
+        } else {
+            offset = 0f
+        }
+
+        val layerSave = canvas.saveLayer(x, layerTop, x + availW, layerBottom, null)
+        canvas.clipRect(x, layerTop, x + availW, layerBottom)
+        canvas.drawText(text, x - offset, baselineY, paint)
+        if (allowScroll && offset > 0f) {
+            val secondX = x - offset + cycle
+            if (secondX < x + availW) {
+                canvas.drawText(text, secondX, baselineY, paint)
+            }
+        }
+
+        if (fadeW > 1f) {
+            // Soft right-edge fade
+            marqueeFadeMatrix.setScale(fadeW, 1f)
+            marqueeFadeMatrix.postTranslate(x + availW - fadeW, 0f)
+            marqueeRightFadeGrad.setLocalMatrix(marqueeFadeMatrix)
+            marqueeFadePaint.shader = marqueeRightFadeGrad
+            canvas.drawRect(x + availW - fadeW, layerTop, x + availW, layerBottom, marqueeFadePaint)
+
+            // Soft left-edge fade smoothly slides in once marquee begins scrolling
+            val leftFade = (offset / fadeW).coerceIn(0f, 1f)
+            if (leftFade > 0.01f) {
+                val leftStart = x - (1f - leftFade) * fadeW
+                marqueeFadeMatrix.setScale(fadeW, 1f)
+                marqueeFadeMatrix.postTranslate(leftStart, 0f)
+                marqueeLeftFadeGrad.setLocalMatrix(marqueeFadeMatrix)
+                marqueeFadePaint.shader = marqueeLeftFadeGrad
+                canvas.drawRect(x, layerTop, x + leftFade * fadeW, layerBottom, marqueeFadePaint)
+            }
+        }
+        canvas.restoreToCount(layerSave)
+        return allowScroll
+    }
+
     private inner class TileLabelDrawable(private val decor: TileDecor) : Drawable() {
         var grow = 0f
         var tall = 0f
@@ -1599,28 +1885,6 @@ class FreestyleControlCenterHook(
             typeface = if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 650, false) else Typeface.DEFAULT_BOLD
         }
         private val subtitlePaint = TextPaint(1)
-        private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-        }
-        private val fadeMatrix = Matrix()
-        private val rightFadeGrad = LinearGradient(
-            0f,
-            0f,
-            1f,
-            0f,
-            Color.BLACK,
-            Color.TRANSPARENT,
-            Shader.TileMode.CLAMP,
-        )
-        private val leftFadeGrad = LinearGradient(
-            0f,
-            0f,
-            1f,
-            0f,
-            Color.TRANSPARENT,
-            Color.BLACK,
-            Shader.TileMode.CLAMP,
-        )
 
         override fun draw(canvas: Canvas) {
             drawWithAlpha(canvas, decor.tile.alpha, SystemClock.uptimeMillis(), SystemClock.uptimeMillis(), allowScroll = false)
@@ -1679,7 +1943,7 @@ class FreestyleControlCenterHook(
             val subTop = yTop + titlePaint.textSize + gap
             val subBase = subTop + subtitlePaint.textSize * 0.92f
 
-            val titleMarquee = drawMarqueeLine(
+            val titleMarquee = drawMarqueeLineShared(
                 canvas = canvas,
                 text = label,
                 paint = titlePaint,
@@ -1691,7 +1955,7 @@ class FreestyleControlCenterHook(
                 marqueeStartMs = marqueeStartMs,
                 allowScroll = allowScroll,
             )
-            val subMarquee = drawMarqueeLine(
+            val subMarquee = drawMarqueeLineShared(
                 canvas = canvas,
                 text = sub,
                 paint = subtitlePaint,
@@ -1706,81 +1970,28 @@ class FreestyleControlCenterHook(
             return titleMarquee || subMarquee
         }
 
-        private fun drawMarqueeLine(
-            canvas: Canvas,
-            text: String,
-            paint: TextPaint,
-            x: Float,
-            baselineY: Float,
-            availW: Float,
-            density: Float,
-            nowMs: Long,
-            marqueeStartMs: Long,
-            allowScroll: Boolean,
-        ): Boolean {
-            val textW = paint.measureText(text)
-            if (textW <= availW + 0.5f) {
-                canvas.drawText(text, x, baselineY, paint)
-                return false
-            }
-
-            val fadeW = min(availW * 0.14f, 12f * density)
-            val fm = paint.fontMetrics
-            val layerTop = baselineY + fm.top - 1f
-            val layerBottom = baselineY + fm.bottom + 1f
-
-            val offset: Float
-            val gap = max(availW * 0.35f, 32f * density)
-            val cycle = textW + gap
-            if (allowScroll) {
-                val speedPxPerSec = 30f * density
-                val scrollMs = (cycle / speedPxPerSec * 1000f).toLong().coerceAtLeast(1000L)
-                val totalMs = MARQUEE_PAUSE_MS + scrollMs
-                val phase = (nowMs - marqueeStartMs).coerceAtLeast(0L) % totalMs
-                offset = if (phase < MARQUEE_PAUSE_MS) 0f else ((phase - MARQUEE_PAUSE_MS) / 1000f) * speedPxPerSec
-            } else {
-                offset = 0f
-            }
-
-            val layerSave = canvas.saveLayer(x, layerTop, x + availW, layerBottom, null)
-            canvas.clipRect(x, layerTop, x + availW, layerBottom)
-            canvas.drawText(text, x - offset, baselineY, paint)
-            if (allowScroll && offset > 0f) {
-                val secondX = x - offset + cycle
-                if (secondX < x + availW) {
-                    canvas.drawText(text, secondX, baselineY, paint)
-                }
-            }
-
-            if (fadeW > 1f) {
-                // Soft right-edge fade
-                fadeMatrix.setScale(fadeW, 1f)
-                fadeMatrix.postTranslate(x + availW - fadeW, 0f)
-                rightFadeGrad.setLocalMatrix(fadeMatrix)
-                fadePaint.shader = rightFadeGrad
-                canvas.drawRect(x + availW - fadeW, layerTop, x + availW, layerBottom, fadePaint)
-
-                // Soft left-edge fade smoothly slides in once marquee begins scrolling
-                val leftFade = (offset / fadeW).coerceIn(0f, 1f)
-                if (leftFade > 0.01f) {
-                    val leftStart = x - (1f - leftFade) * fadeW
-                    fadeMatrix.setScale(fadeW, 1f)
-                    fadeMatrix.postTranslate(leftStart, 0f)
-                    leftFadeGrad.setLocalMatrix(fadeMatrix)
-                    fadePaint.shader = leftFadeGrad
-                    canvas.drawRect(x, layerTop, x + leftFade * fadeW, layerBottom, fadePaint)
-                }
-            }
-            canvas.restoreToCount(layerSave)
-            return allowScroll
-        }
-
         override fun setAlpha(alpha: Int) = Unit
         override fun setColorFilter(colorFilter: ColorFilter?) = Unit
 
         @Deprecated("Deprecated in Java")
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
+
+    private class IotLabelSpec(
+        val alphaAnchor: View,
+        val tipsView: View,
+        val labelAlpha: Float,
+        val titleText: String,
+        val titleColor: Int,
+        val titleSizePx: Float,
+        val titleTypeface: Typeface?,
+        val titleAlpha: Float,
+        val subText: String?,
+        val subColor: Int,
+        val subSizePx: Float,
+        val subTypeface: Typeface?,
+        val subAlpha: Float,
+    )
 
     @SuppressLint("ViewConstructor")
     private inner class LabelLayer(context: Context) : View(context) {
@@ -1789,13 +2000,20 @@ class FreestyleControlCenterHook(
         private val inverse = Matrix()
         private val values = FloatArray(9)
         private val snapshotBuf = ArrayList<TileDecor>(8)
+        private val iotTitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+        private val iotSubPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
         private var signature = 0L
         private var wasPanelVisible = false
         private var marqueeStartMs = 0L
 
+        private fun activeIotSpec(): IotLabelSpec? {
+            val iot = iotRef.get() ?: return null
+            return iotDecors[iot]?.readLabelSpec()
+        }
+
         private val preDraw = ViewTreeObserver.OnPreDrawListener {
             if (visibility != VISIBLE) return@OnPreDrawListener true
-            if (labelDecors.isEmpty()) {
+            if (labelDecors.isEmpty() && activeIotSpec() == null) {
                 if (signature != 0L) {
                     signature = 0L
                     wasPanelVisible = false
@@ -1860,7 +2078,8 @@ class FreestyleControlCenterHook(
             val stopAt = parent as? View
             if (panelEffectiveAlpha(stopAt) <= 0.005f) return 0L
             fillSnapshot()
-            if (snapshotBuf.isEmpty()) return 0L
+            val iotSpec = activeIotSpec()
+            if (snapshotBuf.isEmpty() && iotSpec == null) return 0L
             toWindow(this, layerMatrix)
             var h = 17L
             for (i in 0 until snapshotBuf.size) {
@@ -1883,11 +2102,118 @@ class FreestyleControlCenterHook(
                     h = h * 31L + ((stateField(st, "state") as? Int) ?: 0)
                 }
             }
+            if (iotSpec != null && iotSpec.tipsView.isAttachedToWindow) {
+                val effAlpha = effectiveAlpha(iotSpec.alphaAnchor, stopAt) * iotSpec.labelAlpha
+                if (effAlpha > 0.005f) {
+                    toWindow(iotSpec.tipsView, tileMatrix)
+                    tileMatrix.getValues(values)
+                    for (f in values) h = h * 31L + (f * 100f).toLong()
+                    h = h * 31L + iotSpec.tipsView.width
+                    h = h * 31L + iotSpec.tipsView.height
+                    h = h * 31L + (effAlpha * 255f).toLong()
+                    h = h * 31L + iotSpec.titleText.hashCode()
+                    h = h * 31L + iotSpec.titleColor
+                    h = h * 31L + (iotSpec.titleSizePx * 10f).toLong()
+                    h = h * 31L + (iotSpec.titleAlpha * 255f).toLong()
+                    h = h * 31L + (iotSpec.subText?.hashCode() ?: 0)
+                    h = h * 31L + iotSpec.subColor
+                    h = h * 31L + (iotSpec.subSizePx * 10f).toLong()
+                    h = h * 31L + (iotSpec.subAlpha * 255f).toLong()
+                }
+            }
             return h
         }
 
+        private fun drawIotLabel(
+            canvas: Canvas,
+            spec: IotLabelSpec,
+            effAlpha: Float,
+            nowMs: Long,
+            marqueeStartMs: Long,
+            allowScroll: Boolean,
+        ): Boolean {
+            val tv = spec.tipsView
+            val x = tv.paddingLeft.toFloat()
+            val availW = (tv.width - tv.paddingLeft - tv.paddingRight).toFloat()
+            val boxH = tv.height.toFloat()
+            if (availW <= 4f || boxH <= 4f) return false
+
+            val titleA = (Color.alpha(spec.titleColor) * effAlpha * spec.titleAlpha).roundToInt().coerceIn(0, 255)
+            if (titleA <= 0) return false
+            iotTitlePaint.color = spec.titleColor
+            iotTitlePaint.alpha = titleA
+            iotTitlePaint.textSize = spec.titleSizePx
+            iotTitlePaint.typeface = spec.titleTypeface ?: Typeface.DEFAULT
+
+            val density = tv.resources.displayMetrics.density
+            val subText = spec.subText
+            if (subText == null) {
+                val fm = iotTitlePaint.fontMetrics
+                val baseY = (boxH / 2f) - ((fm.ascent + fm.descent) / 2f)
+                return drawMarqueeLineShared(
+                    canvas = canvas,
+                    text = spec.titleText,
+                    paint = iotTitlePaint,
+                    x = x,
+                    baselineY = baseY,
+                    availW = availW,
+                    density = density,
+                    nowMs = nowMs,
+                    marqueeStartMs = marqueeStartMs,
+                    allowScroll = allowScroll,
+                )
+            }
+
+            val subA = (Color.alpha(spec.subColor) * effAlpha * spec.subAlpha).roundToInt().coerceIn(0, 255)
+            iotSubPaint.color = spec.subColor
+            iotSubPaint.alpha = subA
+            iotSubPaint.textSize = spec.subSizePx
+            iotSubPaint.typeface = spec.subTypeface ?: Typeface.DEFAULT
+
+            val tfm = iotTitlePaint.fontMetrics
+            val sfm = iotSubPaint.fontMetrics
+            val titleH = tfm.descent - tfm.ascent
+            val subH = sfm.descent - sfm.ascent
+            val gap = 2f * density
+            val totalH = titleH + gap + subH
+            val topY = (boxH - totalH) / 2f
+            val titleBase = topY - tfm.ascent
+            val subBase = topY + titleH + gap - sfm.ascent
+
+            val titleMarquee = drawMarqueeLineShared(
+                canvas = canvas,
+                text = spec.titleText,
+                paint = iotTitlePaint,
+                x = x,
+                baselineY = titleBase,
+                availW = availW,
+                density = density,
+                nowMs = nowMs,
+                marqueeStartMs = marqueeStartMs,
+                allowScroll = allowScroll,
+            )
+            val subMarquee = if (subA > 0) {
+                drawMarqueeLineShared(
+                    canvas = canvas,
+                    text = subText,
+                    paint = iotSubPaint,
+                    x = x,
+                    baselineY = subBase,
+                    availW = availW,
+                    density = density,
+                    nowMs = nowMs,
+                    marqueeStartMs = marqueeStartMs,
+                    allowScroll = allowScroll,
+                )
+            } else {
+                false
+            }
+            return titleMarquee || subMarquee
+        }
+
         override fun onDraw(canvas: Canvas) {
-            if (labelDecors.isEmpty() || !isShown) {
+            val iotSpec = activeIotSpec()
+            if ((labelDecors.isEmpty() && iotSpec == null) || !isShown) {
                 wasPanelVisible = false
                 return
             }
@@ -1898,7 +2224,7 @@ class FreestyleControlCenterHook(
                 return
             }
             fillSnapshot()
-            if (snapshotBuf.isEmpty()) {
+            if (snapshotBuf.isEmpty() && iotSpec == null) {
                 wasPanelVisible = false
                 return
             }
@@ -1935,6 +2261,21 @@ class FreestyleControlCenterHook(
                     }
                 }
                 canvas.restoreToCount(save)
+            }
+            if (iotSpec != null && iotSpec.tipsView.isAttachedToWindow) {
+                val effAlpha = effectiveAlpha(iotSpec.alphaAnchor, stopAt) * iotSpec.labelAlpha
+                if (effAlpha > 0.005f) {
+                    toWindow(iotSpec.tipsView, tileMatrix)
+                    tileMatrix.postConcat(inverse)
+                    val save = canvas.save()
+                    canvas.concat(tileMatrix)
+                    withoutNightMode(canvas) {
+                        if (drawIotLabel(canvas, iotSpec, effAlpha, nowMs, marqueeStartMs, allowScroll)) {
+                            anyMarquee = true
+                        }
+                    }
+                    canvas.restoreToCount(save)
+                }
             }
             canvas.restoreToCount(outerSave)
             if (anyMarquee && !cleanedUp && visibility == VISIBLE && isAttachedToWindow && panelAlpha > 0.01f) {
@@ -2268,6 +2609,435 @@ class FreestyleControlCenterHook(
         }
     }
 
+    /**
+     * Resizes and adapts Vivo's Connect Center (VivoQSIOTContainer -> layout_control -> ControlLayout)
+     * across Freestyle sizes (1x1 icon pill, 2x1/2x2 compact pill, 3x1/4x1/4x2 full card) while
+     * synchronizing Vivo's live glass material corner radius and restoring cleanly on disable/Hot Reload.
+     */
+    private inner class IotDecor(private val container: View) {
+        private val origContainerW = container.layoutParams?.width ?: ViewGroup.LayoutParams.MATCH_PARENT
+        private val origContainerH = container.layoutParams?.height ?: ViewGroup.LayoutParams.WRAP_CONTENT
+        private val origContainerOutline: ViewOutlineProvider? = container.outlineProvider
+        private val origContainerClip = container.clipToOutline
+
+        private var cardRoot: View? = null
+        private var origCardW = ViewGroup.LayoutParams.MATCH_PARENT
+        private var origCardH = ViewGroup.LayoutParams.WRAP_CONTENT
+        private var origCardOutline: ViewOutlineProvider? = null
+        private var origCardClip = false
+        private var origMaterialRadius = -1f
+
+        private var controlLayout: View? = null
+        private var origControlW = ViewGroup.LayoutParams.MATCH_PARENT
+        private var origControlH = ViewGroup.LayoutParams.MATCH_PARENT
+
+        private var innerRoot: View? = null
+        private var origInnerW = ViewGroup.LayoutParams.MATCH_PARENT
+        private var origInnerH = ViewGroup.LayoutParams.MATCH_PARENT
+
+        private var stateView: View? = null
+        private var origPadStart = 0
+        private var origPadTop = 0
+        private var origPadEnd = 0
+        private var origPadBottom = 0
+
+        private var iconIv: View? = null
+        private var tipsView: View? = null
+        private var titleTv: TextView? = null
+        private var origTipsVis = View.VISIBLE
+        private var origTipsMarginStart = 0
+        private var origTipsMarginEnd = 0
+        private var searchBox: View? = null
+        private var origSearchVis = View.VISIBLE
+
+        private var currentRadius = 0f
+        private var outlineApplied = false
+        private var cardOutlineApplied = false
+        private var modified = false
+        private var hiddenByFreestyle = false
+        private var overlayLabelEnabled = false
+        private var labelAlpha = 0f
+        private var lastW = -1
+        private var lastH = -1
+        private var lastRadius = -1f
+
+        private fun syncChildren() {
+            val vg = container as? ViewGroup ?: return
+            val first = if (vg.childCount > 0) vg.getChildAt(0) else null
+            if (first !== cardRoot) {
+                cardRoot = first
+                cardOutlineApplied = false
+                if (first != null) {
+                    origCardW = first.layoutParams?.width ?: ViewGroup.LayoutParams.MATCH_PARENT
+                    origCardH = first.layoutParams?.height ?: ViewGroup.LayoutParams.WRAP_CONTENT
+                    origCardOutline = first.outlineProvider
+                    origCardClip = first.clipToOutline
+                    origMaterialRadius = readMaterialCornerRadius(first)
+                }
+                controlLayout = null
+            }
+            val cardVg = cardRoot as? ViewGroup
+            val ctrl = if (cardVg != null && cardVg.childCount > 0) {
+                findByIdName(cardVg, "control_layout") ?: cardVg.getChildAt(0)
+            } else {
+                null
+            }
+            if (ctrl !== controlLayout) {
+                controlLayout = ctrl
+                if (ctrl != null) {
+                    origControlW = ctrl.layoutParams?.width ?: ViewGroup.LayoutParams.MATCH_PARENT
+                    origControlH = ctrl.layoutParams?.height ?: ViewGroup.LayoutParams.MATCH_PARENT
+                    stateView = findByIdName(ctrl, "control_state_view")
+                    val firstInner = (ctrl as? ViewGroup)?.takeIf { it.childCount > 0 }?.getChildAt(0)
+                    innerRoot = firstInner?.takeIf { it !== stateView && it is ViewGroup }
+                    innerRoot?.let { ir ->
+                        origInnerW = ir.layoutParams?.width ?: ViewGroup.LayoutParams.MATCH_PARENT
+                        origInnerH = ir.layoutParams?.height ?: ViewGroup.LayoutParams.MATCH_PARENT
+                    }
+                    stateView?.let { sv ->
+                        origPadStart = sv.paddingStart
+                        origPadTop = sv.paddingTop
+                        origPadEnd = sv.paddingEnd
+                        origPadBottom = sv.paddingBottom
+                    }
+                    iconIv = stateView?.let { findByIdName(it, "control_connect_icon_iv") }
+                    tipsView = stateView?.let { findByIdName(it, "control_tips_view") }
+                    titleTv = tipsView?.let { findByIdName(it, "control_title") as? TextView }
+                    tipsView?.let { tv ->
+                        origTipsVis = tv.visibility
+                        val mlp = tv.layoutParams as? ViewGroup.MarginLayoutParams
+                        origTipsMarginStart = mlp?.marginStart ?: 0
+                        origTipsMarginEnd = mlp?.marginEnd ?: 0
+                    }
+                    searchBox = stateView?.let { findByIdName(it, "control_search_icon_layout") }
+                    searchBox?.let { origSearchVis = it.visibility }
+                } else {
+                    innerRoot = null
+                    stateView = null
+                    iconIv = null
+                    tipsView = null
+                    titleTv = null
+                    searchBox = null
+                }
+            }
+        }
+
+        fun apply(w: Int, h: Int, target: FsSize?) {
+            syncChildren()
+            val card = cardRoot
+            if (w <= 0 || h <= 0) {
+                if (!hiddenByFreestyle && card != null) {
+                    hiddenByFreestyle = true
+                    modified = true
+                    card.visibility = View.INVISIBLE
+                }
+                return
+            }
+            if (hiddenByFreestyle && card != null) {
+                hiddenByFreestyle = false
+                card.visibility = View.VISIBLE
+            }
+            val m = metrics ?: return
+            val base = min(m.cell, m.cellH).toFloat()
+            val radius = min(min(w, h) / 2f, base / 2f)
+            val lpMatches = container.layoutParams?.let { it.width == w && it.height == h } != false &&
+                card?.layoutParams?.let { it.width == w && it.height == h } != false &&
+                controlLayout?.layoutParams?.let { it.width == w && it.height == h } != false &&
+                innerRoot?.layoutParams?.let { it.width == w && it.height == h } != false
+            if (modified && lpMatches && lastW == w && lastH == h && abs(lastRadius - radius) < 0.5f) {
+                adaptInnerContent(w, m, target)
+                return
+            }
+            modified = true
+            lastW = w
+            lastH = h
+            lastRadius = radius
+            currentRadius = radius
+
+            container.layoutParams?.let {
+                it.width = w
+                it.height = h
+            }
+            card?.layoutParams?.let {
+                it.width = w
+                it.height = h
+            }
+            controlLayout?.layoutParams?.let {
+                it.width = w
+                it.height = h
+            }
+            innerRoot?.layoutParams?.let {
+                it.width = w
+                it.height = h
+            }
+
+            if (!outlineApplied) {
+                outlineApplied = true
+                container.outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        val r = currentRadius.coerceIn(0f, min(view.width, view.height) / 2f)
+                        outline.setRoundRect(0, 0, view.width, view.height, r)
+                    }
+                }
+                container.clipToOutline = true
+            }
+            container.invalidateOutline()
+
+            if (card != null) {
+                if (!cardOutlineApplied) {
+                    cardOutlineApplied = true
+                    card.outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: Outline) {
+                            val r = currentRadius.coerceIn(0f, min(view.width, view.height) / 2f)
+                            outline.setRoundRect(0, 0, view.width, view.height, r)
+                        }
+                    }
+                    card.clipToOutline = true
+                }
+                card.invalidateOutline()
+                applyMaterialCornerRadius(card, radius)
+            }
+
+            adaptInnerContent(w, m, target)
+            container.forceLayout()
+            card?.forceLayout()
+            controlLayout?.forceLayout()
+            innerRoot?.forceLayout()
+        }
+
+        private fun adaptInnerContent(w: Int, m: Metrics, target: FsSize?) {
+            val sv = stateView ?: return
+            val d = container.resources.displayMetrics.density
+            val isIconOnly = w <= m.cell + (m.gapH / 2)
+            val isCompact = !isIconOnly && w < m.w(3) - (m.gapH / 2)
+            val grown1 = ((w - m.cell).toFloat() / (m.w(2) - m.cell).coerceAtLeast(1)).coerceIn(0f, 1f)
+            if (labelLayer == null && isActive() && !cleanedUp) {
+                syncLabelLayer()
+            }
+            val useOverlay = labelLayer != null && !cleanedUp
+
+            when {
+                isIconOnly -> {
+                    if (sv.paddingStart != 0 || sv.paddingEnd != 0) {
+                        sv.setPaddingRelative(0, origPadTop, 0, origPadBottom)
+                    }
+                    tipsView?.let {
+                        if (it.visibility != View.GONE) it.visibility = View.GONE
+                        it.alpha = 0f
+                    }
+                    labelAlpha = 0f
+                    overlayLabelEnabled = false
+                    searchBox?.let {
+                        if (it.visibility != View.GONE) it.visibility = View.GONE
+                        it.alpha = 0f
+                    }
+                }
+                isCompact -> {
+                    val ps = (12f * d).roundToInt()
+                    val pe = (10f * d).roundToInt()
+                    if (sv.paddingStart != ps || sv.paddingEnd != pe) {
+                        sv.setPaddingRelative(ps, origPadTop, pe, origPadBottom)
+                    }
+                    tipsView?.let { tv ->
+                        if (tv.visibility != View.VISIBLE) tv.visibility = View.VISIBLE
+                        tv.alpha = if (useOverlay) 0f else grown1
+                        val mlp = tv.layoutParams as? ViewGroup.MarginLayoutParams
+                        val ms = (8f * d).roundToInt()
+                        val me = (6f * d).roundToInt()
+                        if (mlp != null && (mlp.marginStart != ms || mlp.marginEnd != me)) {
+                            mlp.marginStart = ms
+                            mlp.marginEnd = me
+                            tv.forceLayout()
+                        }
+                    }
+                    labelAlpha = grown1
+                    overlayLabelEnabled = useOverlay
+                    searchBox?.let { sb ->
+                        val hideSearch = target == FsSize.S2x1 || target == FsSize.S2x2 || w < m.w(3) - (m.gapH / 2)
+                        if (hideSearch) {
+                            if (sb.visibility != View.GONE) sb.visibility = View.GONE
+                            sb.alpha = 0f
+                        }
+                    }
+                }
+                else -> {
+                    if (sv.paddingStart != origPadStart || sv.paddingEnd != origPadEnd) {
+                        sv.setPaddingRelative(origPadStart, origPadTop, origPadEnd, origPadBottom)
+                    }
+                    tipsView?.let { tv ->
+                        if (tv.visibility != origTipsVis) tv.visibility = origTipsVis
+                        tv.alpha = if (useOverlay) 0f else 1f
+                        val mlp = tv.layoutParams as? ViewGroup.MarginLayoutParams
+                        if (mlp != null && (mlp.marginStart != origTipsMarginStart || mlp.marginEnd != origTipsMarginEnd)) {
+                            mlp.marginStart = origTipsMarginStart
+                            mlp.marginEnd = origTipsMarginEnd
+                            tv.forceLayout()
+                        }
+                    }
+                    labelAlpha = if (origTipsVis == View.VISIBLE) 1f else 0f
+                    overlayLabelEnabled = useOverlay
+                    searchBox?.let { sb ->
+                        if (sb.visibility != origSearchVis) sb.visibility = origSearchVis
+                        sb.alpha = 1f
+                    }
+                }
+            }
+        }
+
+        fun onLabelLayerReady() {
+            if (!modified || hiddenByFreestyle || labelAlpha <= 0.005f || cleanedUp) return
+            overlayLabelEnabled = true
+            tipsView?.let { if (it.alpha != 0f) it.alpha = 0f }
+        }
+
+        fun readLabelSpec(): IotLabelSpec? {
+            if (!modified || hiddenByFreestyle || !overlayLabelEnabled || labelAlpha <= 0.005f) return null
+            val sv = stateView ?: return null
+            if (sv.visibility != View.VISIBLE || !sv.isShown) return null
+            val tvBox = tipsView ?: return null
+            if (tvBox.visibility != View.VISIBLE || tvBox.width <= 0 || tvBox.height <= 0) return null
+            val title = titleTv ?: (findByIdName(tvBox, "control_title") as? TextView)?.also { titleTv = it }
+                ?: return null
+            val titleText = title.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            var subTv: TextView? = null
+            if (tvBox is ViewGroup) {
+                for (i in 0 until tvBox.childCount) {
+                    val child = tvBox.getChildAt(i)
+                    if (child !== title &&
+                        child is TextView &&
+                        child.visibility == View.VISIBLE &&
+                        child.alpha > 0.05f &&
+                        !child.text.isNullOrBlank()
+                    ) {
+                        subTv = child
+                        break
+                    }
+                }
+            }
+            return IotLabelSpec(
+                alphaAnchor = sv,
+                tipsView = tvBox,
+                labelAlpha = labelAlpha,
+                titleText = titleText,
+                titleColor = title.currentTextColor,
+                titleSizePx = title.textSize,
+                titleTypeface = title.typeface,
+                titleAlpha = title.alpha.coerceIn(0f, 1f),
+                subText = subTv?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() },
+                subColor = subTv?.currentTextColor ?: Color.TRANSPARENT,
+                subSizePx = subTv?.textSize ?: 0f,
+                subTypeface = subTv?.typeface,
+                subAlpha = subTv?.alpha?.coerceIn(0f, 1f) ?: 0f,
+            )
+        }
+
+        fun postLayoutFix(w: Int, h: Int) {
+            if (w <= 0 || h <= 0) return
+            val m = metrics ?: return
+            val iv = iconIv ?: return
+            val isIconOnly = w <= m.cell + (m.gapH / 2)
+            val tx = if (isIconOnly && iv.width > 0) {
+                (w - iv.width) / 2f - iv.left
+            } else {
+                0f
+            }
+            if (abs(iv.translationX - tx) > 0.2f) {
+                iv.translationX = tx
+            }
+            if (!isIconOnly && overlayLabelEnabled && labelLayer != null && !cleanedUp) {
+                tipsView?.let { if (it.alpha != 0f) it.alpha = 0f }
+            }
+        }
+
+        fun restore() {
+            if (!modified && !outlineApplied && !cardOutlineApplied) return
+            modified = false
+            hiddenByFreestyle = false
+            overlayLabelEnabled = false
+            labelAlpha = 0f
+            lastW = -1
+            lastH = -1
+            lastRadius = -1f
+
+            container.layoutParams?.let {
+                it.width = origContainerW
+                it.height = origContainerH
+            }
+            if (outlineApplied) {
+                outlineApplied = false
+                container.outlineProvider = origContainerOutline
+                container.clipToOutline = origContainerClip
+                container.invalidateOutline()
+            }
+            cardRoot?.let { card ->
+                card.visibility = View.VISIBLE
+                card.layoutParams?.let {
+                    it.width = origCardW
+                    it.height = origCardH
+                }
+                if (cardOutlineApplied) {
+                    cardOutlineApplied = false
+                    card.outlineProvider = origCardOutline
+                    card.clipToOutline = origCardClip
+                    card.invalidateOutline()
+                }
+                if (origMaterialRadius > 0f) {
+                    applyMaterialCornerRadius(card, origMaterialRadius)
+                }
+                card.forceLayout()
+            }
+            controlLayout?.let { ctrl ->
+                ctrl.layoutParams?.let {
+                    it.width = origControlW
+                    it.height = origControlH
+                }
+                ctrl.forceLayout()
+            }
+            innerRoot?.let { ir ->
+                ir.layoutParams?.let {
+                    it.width = origInnerW
+                    it.height = origInnerH
+                }
+                ir.forceLayout()
+            }
+            stateView?.setPaddingRelative(origPadStart, origPadTop, origPadEnd, origPadBottom)
+            iconIv?.translationX = 0f
+            tipsView?.let { tv ->
+                tv.visibility = origTipsVis
+                tv.alpha = 1f
+                (tv.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+                    it.marginStart = origTipsMarginStart
+                    it.marginEnd = origTipsMarginEnd
+                }
+            }
+            searchBox?.let { sb ->
+                sb.visibility = origSearchVis
+                sb.alpha = 1f
+            }
+            container.forceLayout()
+        }
+
+        private fun readMaterialCornerRadius(view: View): Float {
+            return runCatching {
+                val m = view.javaClass.methods.firstOrNull {
+                    it.name == "getMaterialCornerRadius" && it.parameterCount == 0
+                }
+                (m?.invoke(view) as? Number)?.toFloat() ?: -1f
+            }.getOrDefault(-1f)
+        }
+
+        private fun applyMaterialCornerRadius(view: View, radius: Float) {
+            runCatching {
+                val m = view.javaClass.methods.firstOrNull {
+                    it.name == "setMaterialCornerRadius" &&
+                        it.parameterCount == 1 &&
+                        (it.parameterTypes[0] == Float::class.javaPrimitiveType || it.parameterTypes[0] == Float::class.javaObjectType)
+                }
+                m?.invoke(view, radius)
+            }
+        }
+    }
+
     private fun restoreAll(detachViews: Boolean = true) {
         wasActive = false
         dragSpec = null
@@ -2279,6 +3049,7 @@ class FreestyleControlCenterHook(
             if (sz != null) runCatching { td.apply(sz[0], sz[1]) }
         }
         mediaDecors.values.toList().forEach { runCatching { it.restore(detachView = detachViews) } }
+        iotDecors.values.toList().forEach { runCatching { it.restore() } }
         for (item in items()) {
             item.view.translationY = 0f
             item.view.translationX = 0f
@@ -2286,6 +3057,11 @@ class FreestyleControlCenterHook(
                 findByIdName(item.view, "qs_focus_content_container")?.alpha = 1f
                 findByIdName(item.view, "zen_mode_container")?.translationX = 0f
             }
+        }
+        iotRef.get()?.let { iot ->
+            iot.translationY = 0f
+            iot.translationX = 0f
+            viewRows.remove(iot)
         }
         vivoSpringViews.clear()
         springRows.clear()
@@ -2310,8 +3086,10 @@ class FreestyleControlCenterHook(
             val layer = LabelLayer(host.context)
             host.addView(layer, host.indexOfChild(panel) + 1, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             labelLayer = layer
+            iotRef.get()?.let { iotDecors[it]?.onLabelLayerReady() }
         } else if (cur.visibility != View.VISIBLE) {
             cur.visibility = View.VISIBLE
+            iotRef.get()?.let { iotDecors[it]?.onLabelLayerReady() }
         }
     }
 
@@ -2522,11 +3300,22 @@ class FreestyleControlCenterHook(
         dragRect.set(base.left + dx, base.top + dy, base.right + dx, base.bottom + dy)
         val v = dragViewRef.get()
         val parent = v?.parent as? ViewGroup
-        if (v != null && parent != null && (parent === fixedRef.get() || parent === customRef.get())) {
+        val fixed = fixedRef.get()
+        if (v != null && parent != null && (parent === fixed || parent === customRef.get())) {
             val w = max(0, dragRect.width().roundToInt())
             val h = max(0, dragRect.height().roundToInt())
             val l = parent.paddingLeft + dragRect.left.roundToInt()
             val t = parent.paddingTop + dragRect.top.roundToInt()
+            v.layout(l, t, l + w, t + h)
+            editor?.let { ed ->
+                ed.markPositionsDirty()
+                ed.invalidate()
+            }
+        } else if (v != null && fixed != null && v === iotRef.get() && parent === fixed.parent) {
+            val w = max(0, dragRect.width().roundToInt())
+            val h = max(0, dragRect.height().roundToInt())
+            val l = fixed.left + fixed.paddingLeft + dragRect.left.roundToInt()
+            val t = fixed.top + fixed.paddingTop + dragRect.top.roundToInt()
             v.layout(l, t, l + w, t + h)
             editor?.let { ed ->
                 ed.markPositionsDirty()
@@ -2585,7 +3374,16 @@ class FreestyleControlCenterHook(
     internal fun reset() {
         val orderRef = if (isIosStyle) IOS_ORDER else DEFAULT_FIXED_ORDER
         val sorted = items().sortedWith(
-            compareBy({ !it.inFixed }, { if (it.inFixed) orderRef.indexOf(it.spec).let { i -> if (i >= 0) i else 99 } else 0 }),
+            compareBy(
+                {
+                    when {
+                        it.inFixed -> 0
+                        it.kind == FsKind.IOT -> 1
+                        else -> 2
+                    }
+                },
+                { if (it.inFixed) orderRef.indexOf(it.spec).let { i -> if (i >= 0) i else 99 } else 0 },
+            ),
         )
         if (sorted.isEmpty()) {
             layout = null
@@ -2760,6 +3558,9 @@ class FreestyleControlCenterHook(
         private const val CUSTOM_LAYOUT = "com.vivo.systemuiplugin.systemui.vivoqscenter.VivoSuperQSCustomTileLayout"
         private const val SCROLL_CONTAINER = "com.vivo.systemuiplugin.systemui.vivoqscenter.VivoSuperQSPanelScrollContainer"
         private const val PANEL = "com.vivo.systemuiplugin.systemui.vivoqscenter.VivoSuperQSPanel"
+        private const val PANEL_ANIMATOR = "com.vivo.systemuiplugin.systemui.vivoqscenter.SuperQSPanelAnimator"
+        private const val IOT_CONTAINER = "com.vivo.systemuiplugin.systemui.vivoqscenter.view.VivoQSIOTContainer"
+        internal const val IOT_SPEC = "connect_center"
         private const val TILE_VIEW = "com.vivo.systemuiplugin.systemui.qs.VivoQSTileView"
         private const val TILE_VIEW_IMPL = "com.vivo.systemuiplugin.systemui.qs.tileimpl.VivoSuperQSTileViewImpl"
         private const val BLUETOOTH_TILE = "com.vivo.systemuiplugin.systemui.qs.tiles.VivoBluetoothTile"

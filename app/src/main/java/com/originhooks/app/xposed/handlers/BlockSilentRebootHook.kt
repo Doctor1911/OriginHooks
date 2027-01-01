@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.impact.ImpactMetric
 import com.originhooks.app.model.FeatureRegistry
+import com.originhooks.app.xposed.diag.HookImpactReporter
 import io.github.libxposed.api.XposedInterface
 
 /**
@@ -101,6 +103,12 @@ class BlockSilentRebootHook(
                     val reason = chain.args.getOrNull(1) as? String
                     if (shouldBlockReason(reason)) {
                         module.log(Log.WARN, TAG, "Blocked PowerManagerService.reboot(reason=$reason)")
+                        HookImpactReporter.record(
+                            metricKey = ImpactMetric.SILENT_REBOOT_BLOCKED.key,
+                            cooldownMs = 5_000L,
+                            cooldownKey = "sr_reboot",
+                            urgent = true,
+                        )
                         return@intercept null
                     }
                     chain.proceed()
@@ -132,6 +140,12 @@ class BlockSilentRebootHook(
                     val reason = chain.args.getOrNull(1) as? String
                     if (shouldBlockReason(reason)) {
                         module.log(Log.WARN, TAG, "Blocked ShutdownThread.reboot(reason=$reason)")
+                        HookImpactReporter.record(
+                            metricKey = ImpactMetric.SILENT_REBOOT_BLOCKED.key,
+                            cooldownMs = 5_000L,
+                            cooldownKey = "sr_reboot",
+                            urgent = true,
+                        )
                         return@intercept null
                     }
                     chain.proceed()
@@ -178,6 +192,10 @@ class BlockSilentRebootHook(
         }.onFailure { err ->
             module.log(Log.ERROR, TAG, "Failed hooking SystemProperties in com.vivo.sps", err)
         }
+    }
+
+    fun cleanupForHotReload() {
+        enabled = false
     }
 
     companion object {

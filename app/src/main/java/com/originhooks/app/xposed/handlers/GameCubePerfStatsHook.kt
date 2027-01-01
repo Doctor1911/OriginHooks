@@ -37,6 +37,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.data.VivoBatteryPowerHelper
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
 import java.io.BufferedReader
@@ -85,6 +86,9 @@ class GameCubePerfStatsHook(
     )
     private val tempsEnabledKey = HookPreferences.featureEnabledKey(
         FeatureRegistry.FEATURE_GAMECUBE_PANEL_TEMPS,
+    )
+    private val perfBenchEnabledKey = HookPreferences.featureEnabledKey(
+        FeatureRegistry.FEATURE_PERF_BENCHMARK,
     )
 
     @Volatile
@@ -236,6 +240,13 @@ class GameCubePerfStatsHook(
 
     private fun tempsEnabled(): Boolean = runCatching {
         prefsProvider()?.getBoolean(tempsEnabledKey, false) == true
+    }.getOrDefault(false)
+
+    private fun perfRecStandaloneExpected(): Boolean = runCatching {
+        val prefs = prefsProvider() ?: return false
+        !tempsEnabled() &&
+            prefs.getBoolean(perfBenchEnabledKey, false) &&
+            prefs.getBoolean(HookPreferences.KEY_PERF_GAMECUBE_BTN, true)
     }.getOrDefault(false)
 
     private fun hookPanelLifecycle(classLoader: ClassLoader) {
@@ -1019,24 +1030,17 @@ class GameCubePerfStatsHook(
                 // small bypass/trickle currents such as -7000 µA (-7 mA).
                 val absMaDouble = kotlin.math.abs(rawUa.toLong()) / 1000.0
                 val absMa = absMaDouble.roundToInt()
-                if (!plugged && status == BatteryManager.BATTERY_STATUS_DISCHARGING && absMa >= 20) {
+                // Auto-calibrate ONLY when genuinely unplugged & discharging; hardware bypass
+                // charge reports plugged+CHARGING while discharging under load.
+                if (!plugged && status == BatteryManager.BATTERY_STATUS_DISCHARGING && absMa >= 50) {
                     chargingSignPositive = rawUa < 0
-                } else if (
-                    chargingSignPositive == null &&
-                    plugged &&
-                    status == BatteryManager.BATTERY_STATUS_CHARGING &&
-                    absMa >= 150
-                ) {
-                    chargingSignPositive = rawUa > 0
                 }
-                val posMeansCharging = chargingSignPositive
+                val posMeansCharging = chargingSignPositive ?: true
                 receivingCharge = when {
                     !plugged -> false
                     status == BatteryManager.BATTERY_STATUS_DISCHARGING ||
                         status == BatteryManager.BATTERY_STATUS_NOT_CHARGING -> false
-                    posMeansCharging != null -> if (posMeansCharging) rawUa > 0 else rawUa < 0
-                    status == BatteryManager.BATTERY_STATUS_CHARGING -> true
-                    else -> rawUa > 0
+                    else -> if (posMeansCharging) rawUa > 0 else rawUa < 0
                 }
                 signedMa = if (receivingCharge) absMa else -absMa
                 signedMaPrecise = if (receivingCharge) absMaDouble.toFloat() else -absMaDouble.toFloat()
@@ -1047,7 +1051,12 @@ class GameCubePerfStatsHook(
                 receivingCharge = plugged && sysfsMa > 0
             }
 
-            val voltV = if (voltageMv > 0) voltageMv / 1000f else 3.85f
+            val (effectiveVoltageMv, _) = VivoBatteryPowerHelper.resolveEffectiveVoltage(
+                context = ctx,
+                rawIntentVoltageMv = voltageMv,
+                batteryLevelPct = pct,
+            )
+            val voltV = if (effectiveVoltageMv > 0) effectiveVoltageMv / 1000f else 3.85f
             val watts = (signedMaPrecise / 1000f) * voltV
             val isBypass = plugged &&
                 status != BatteryManager.BATTERY_STATUS_FULL &&
@@ -1063,7 +1072,7 @@ class GameCubePerfStatsHook(
                     batCharging = receivingCharge && !isBypass
                     batPlugged = plugged
                     batBypass = isBypass
-                    batVoltageMv = voltageMv
+                    batVoltageMv = effectiveVoltageMv
                     batCurrentMa = signedMa
                     batWatts = watts
                     val ts = SystemClock.elapsedRealtime()
@@ -1667,6 +1676,12 @@ class GameCubePerfStatsHook(
                 panel.postDelayed({ injectStats(panel, attempt + 1) }, 250L)
                 return
             }
+            val recRow = if (tempsRow == null) content.findViewWithTag<View>(PERF_REC_ROW_TAG) else null
+            if (tempsRow == null && perfRecStandaloneExpected() && recRow == null && attempt < 6) {
+                panel.postDelayed({ injectStats(panel, attempt + 1) }, 250L)
+                return
+            }
+            val topInjectedRow = tempsRow ?: recRow
 
             val density = ctx.resources.displayMetrics.density
             fun dp(v: Float): Int = (v * density).toInt().coerceAtLeast(1)
@@ -1744,11 +1759,11 @@ class GameCubePerfStatsHook(
                 // mode bar) and re-anchor the group container below our block.
                 val groupLp = group.layoutParams ?: return
                 val lp = cloneParams(group) ?: return
-                val anchorId = tempsRow?.let { row ->
+                val anchorId = topInjectedRow?.let { row ->
                     if (row.id == 0) row.id = View.generateViewId()
                     row.id
                 } ?: modeId
-                if (tempsRow != null) {
+                if (topInjectedRow != null) {
                     retargetTopAnchor(lp, groupLp, modeId, anchorId)
                 }
                 lp.width = ViewGroup.LayoutParams.MATCH_PARENT
@@ -2215,6 +2230,7 @@ class GameCubePerfStatsHook(
         private const val TAG = "OriginHooks/PerfStats"
         private const val BLOCK_TAG = "oh_perf_stats_block"
         private const val TEMP_ROW_TAG = "oh_panel_temps_row"
+        private const val PERF_REC_ROW_TAG = "oh_perf_rec_standalone_row"
         private const val UPDATE_INTERVAL_MS = 1000L
         private const val LAYER_RESCAN_MS = 5_000L
         private const val LAYER_RETRY_COOLDOWN_MS = 2_000L

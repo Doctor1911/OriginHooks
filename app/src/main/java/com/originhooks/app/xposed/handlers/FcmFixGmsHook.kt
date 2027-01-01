@@ -19,6 +19,7 @@ import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 /**
@@ -38,27 +39,45 @@ class FcmFixGmsHook(
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_FCM_FIX)
 
+    @Volatile private var cleanedUp: Boolean = false
     @Volatile private var gmsContext: Context? = null
     @Volatile private var alarmOuterField: Field? = null
     @Volatile private var alarmTypeStringField: Field? = null
     @Volatile private var timerHookInstalled: Boolean = false
+    @Volatile private var watchdogExecutor: ScheduledExecutorService? = null
 
-    private val watchdogExecutor by lazy {
-        Executors.newSingleThreadScheduledExecutor { runnable ->
-            Thread(runnable, "OriginHooks-FcmWatchdog").apply { isDaemon = true }
+    private fun getOrCreateWatchdogExecutor(): ScheduledExecutorService? {
+        if (cleanedUp) return null
+        watchdogExecutor?.takeIf { !it.isShutdown }?.let { return it }
+        return synchronized(this) {
+            if (cleanedUp) return@synchronized null
+            watchdogExecutor?.takeIf { !it.isShutdown } ?: Executors.newSingleThreadScheduledExecutor { runnable ->
+                Thread(runnable, "OriginHooks-FcmWatchdog").apply { isDaemon = true }
+            }.also { watchdogExecutor = it }
         }
     }
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
     fun install(classLoader: ClassLoader, processName: String) {
+        cleanedUp = false
         hookGcmDiagnosticsButton(classLoader)
         hookGcmServiceAndTimer(classLoader, processName)
     }
 
+    fun cleanupForHotReload() {
+        cleanedUp = true
+        gmsContext = null
+        synchronized(this) {
+            runCatching { watchdogExecutor?.shutdownNow() }
+            watchdogExecutor = null
+        }
+    }
+
     private fun isGmsFixActive(): Boolean = runCatching {
+        if (cleanedUp) return false
         val prefs = prefsProvider() ?: return false
         prefs.getBoolean(enabledKey, false) &&
-            prefs.getBoolean(HookPreferences.KEY_FCM_GMS_FIX, true)
+            prefs.getBoolean(HookPreferences.KEY_FCM_GMS_FIX, false)
     }.getOrDefault(false)
 
     private fun getHeartbeatMs(): Long = runCatching {
@@ -83,6 +102,7 @@ class FcmFixGmsHook(
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
                         val res = chain.proceed()
+                        if (cleanedUp) return@intercept res
                         val ctx = (chain.thisObject as? Context)?.applicationContext
                             ?: (chain.thisObject as? Context)
                         if (ctx != null) {
@@ -236,26 +256,28 @@ class FcmFixGmsHook(
                     val triggerField = pickLatestTimestampField(timerObj, longFields)
                     if (triggerField != null) {
                         val delayMs = (timeoutMs + 5_000L).coerceAtMost(30 * 60_000L)
-                        watchdogExecutor.schedule(
-                            {
-                                runCatching {
-                                    if (!isGmsFixActive()) return@runCatching
-                                    val triggerAt = triggerField.getLong(timerObj)
-                                    if (triggerAt != 0L && triggerAt - SystemClock.elapsedRealtime() < -60_000L) {
-                                        gmsContext?.sendBroadcast(
-                                            Intent(FcmFixSystemHook.ACTION_GCM_RECONNECT),
-                                        )
-                                        module.log(
-                                            Log.INFO,
-                                            TAG,
-                                            "Stale $alarmType detected; sent GCM_RECONNECT",
-                                        )
+                        runCatching {
+                            getOrCreateWatchdogExecutor()?.schedule(
+                                {
+                                    runCatching {
+                                        if (cleanedUp || !isGmsFixActive()) return@runCatching
+                                        val triggerAt = triggerField.getLong(timerObj)
+                                        if (triggerAt != 0L && triggerAt - SystemClock.elapsedRealtime() < -60_000L) {
+                                            gmsContext?.sendBroadcast(
+                                                Intent(FcmFixSystemHook.ACTION_GCM_RECONNECT),
+                                            )
+                                            module.log(
+                                                Log.INFO,
+                                                TAG,
+                                                "Stale $alarmType detected; sent GCM_RECONNECT",
+                                            )
+                                        }
                                     }
-                                }
-                            },
-                            delayMs,
-                            TimeUnit.MILLISECONDS,
-                        )
+                                },
+                                delayMs,
+                                TimeUnit.MILLISECONDS,
+                            )
+                        }
                     }
                 }
 

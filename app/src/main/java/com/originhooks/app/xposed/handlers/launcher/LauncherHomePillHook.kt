@@ -142,7 +142,8 @@ class LauncherHomePillHook(
 
         // 1. Primary in-process detection (OS 5 / OS 6 / OS 7):
         //    Hook HomeIndicatorController methods taking (Bundle), which receive `topClassName`
-        //    directly from WindowManagerService on every app <-> Home transition.
+        //    (WindowManager attrs title: "com.bbk.launcher2/com.bbk.launcher2.Launcher"),
+        //    `topPkgName`, and `isLauncherTop` directly from VivoDisplayPolicyImpl.
         runCatching {
             val ctrlCls = Class.forName(CONTROLLER_CLASS, false, classLoader)
             for (m in ctrlCls.declaredMethods) {
@@ -153,16 +154,7 @@ class LauncherHomePillHook(
                         if (!cleanedUp) {
                             captureIndicatorFromController(chain.thisObject)
                             val bundle = chain.args.firstOrNull() as? Bundle
-                            val topClass = bundle?.getString("topClassName")
-                                ?: bundle?.getString("topActivityName")
-                                ?: bundle?.getString("componentName")
-                            val topPkg = bundle?.getString("topPackageName")
-                                ?: bundle?.getString("packageName")
-                            val atHome = when {
-                                !topClass.isNullOrBlank() -> isLauncherClassName(topClass) || topClass.startsWith(FeatureRegistry.PKG_BBK_LAUNCHER)
-                                !topPkg.isNullOrBlank() -> topPkg == FeatureRegistry.PKG_BBK_LAUNCHER
-                                else -> null
-                            }
+                            val atHome = resolveAtHomeFromBundle(bundle)
                             if (atHome != null && onHome != atHome) {
                                 onHome = atHome
                                 mainHandler.post {
@@ -177,25 +169,28 @@ class LauncherHomePillHook(
             }
         }
 
-        // 2. Discover HomeIndicatorView whenever UpSlide attaches/recreates it (rotation/fold/style change)
+        // 2. Discover HomeIndicatorView whenever UpSlide attaches/recreates it (rotation/fold/insets/style)
         runCatching {
             val m = View::class.java.getDeclaredMethod("onAttachedToWindow")
             module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val res = chain.proceed()
                 val view = chain.thisObject as? View
-                if (!cleanedUp && view != null && isHomeIndicatorView(view)) {
-                    indicatorRef = WeakReference(view)
-                    wireUpslide(view.context.applicationContext)
-                    mainHandler.post { if (!cleanedUp) applyPillVisibility(animated = false) }
+                if (!cleanedUp && view != null && isPillVisualView(view)) {
+                    val indicator = findAncestorIndicatorView(view)
+                    if (indicator != null) {
+                        indicatorRef = WeakReference(indicator)
+                        wireUpslide(indicator.context.applicationContext)
+                        mainHandler.post { if (!cleanedUp) applyPillVisibility(animated = false) }
+                    }
                 }
                 res
             }
             hookCount++
         }
 
-        // 3. Intercept setAlpha & setAlphaNoInvalidation on HomeIndicatorView, HomeIndicatorContainer,
-        //    and IndicatorImageView so UpSlide's own Indicator.resetAlpha() / ViewPropertyAnimator.alpha(1f)
-        //    cannot resurrect the pill on Home.
+        // 3. Intercept setAlpha, setAlphaNoInvalidation & setVisibility on HomeIndicatorView,
+        //    HomeIndicatorContainer, and IndicatorImageView so UpSlide's own animations/resets
+        //    cannot resurrect the pill while on Home.
         runCatching {
             val m = View::class.java.getDeclaredMethod("setAlpha", Float::class.javaPrimitiveType)
             module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
@@ -237,7 +232,7 @@ class LauncherHomePillHook(
             val m = View::class.java.getDeclaredMethod("setVisibility", Int::class.javaPrimitiveType)
             module.hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
                 val view = chain.thisObject as? View
-                if (!cleanedUp && !internalAlpha && view != null && isPillVisualView(view)) {
+                if (!cleanedUp && !internalAlpha && view != null && isPillContainerView(view)) {
                     if (isHomeIndicatorView(view)) {
                         indicatorRef = WeakReference(view)
                         wireUpslide(view.context.applicationContext)
@@ -297,6 +292,8 @@ class LauncherHomePillHook(
             upslideAppRef = null
             val pill = indicatorRef?.get()
             indicatorRef = null
+            enabled = false
+            onHome = false
             val restoreBlock = {
                 runCatching {
                     currentAnimator?.cancel()
@@ -332,14 +329,63 @@ class LauncherHomePillHook(
         activity.packageName == FeatureRegistry.PKG_BBK_LAUNCHER &&
             isLauncherClassName(activity.javaClass.name)
 
-    private fun isLauncherClassName(name: String): Boolean =
-        name.startsWith("com.bbk.launcher2.Launcher") ||
-            name.startsWith("com.bbk.launcher2.launcher.Launcher") ||
-            name == FeatureRegistry.PKG_BBK_LAUNCHER
+    private fun resolveAtHomeFromBundle(bundle: Bundle?): Boolean? {
+        if (bundle == null) return null
+        val topClass = bundle.getString("topClassName")
+            ?: bundle.getString("topActivityName")
+            ?: bundle.getString("componentName")
+        if (!topClass.isNullOrBlank()) {
+            return isLauncherClassName(topClass)
+        }
+        if (bundle.containsKey("isLauncherTop")) {
+            return bundle.getBoolean("isLauncherTop", false)
+        }
+        val topPkg = bundle.getString("topPkgName")
+            ?: bundle.getString("topPackageName")
+            ?: bundle.getString("packageName")
+        if (!topPkg.isNullOrBlank()) {
+            return topPkg == FeatureRegistry.PKG_BBK_LAUNCHER
+        }
+        return null
+    }
+
+    private fun isLauncherClassName(name: String): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        if (trimmed == FeatureRegistry.PKG_BBK_LAUNCHER) return true
+        val slashIdx = trimmed.indexOf('/')
+        if (slashIdx > 0) {
+            val pkgPart = trimmed.substring(0, slashIdx)
+            val clsPart = trimmed.substring(slashIdx + 1)
+            if (pkgPart != FeatureRegistry.PKG_BBK_LAUNCHER) return false
+            return clsPart == ".Launcher" ||
+                clsPart.startsWith("com.bbk.launcher2.Launcher") ||
+                clsPart.startsWith("com.bbk.launcher2.launcher.Launcher") ||
+                clsPart.endsWith(".Launcher")
+        }
+        return trimmed.startsWith("com.bbk.launcher2.Launcher") ||
+            trimmed.startsWith("com.bbk.launcher2.launcher.Launcher")
+    }
+
+    private fun findAncestorIndicatorView(view: View): View? {
+        var cur: Any? = view
+        while (cur is View) {
+            if (isHomeIndicatorView(cur)) return cur
+            cur = cur.parent
+        }
+        return null
+    }
 
     private fun isHomeIndicatorView(view: View): Boolean {
         val name = view.javaClass.name
         return name == INDICATOR_CLASS || name.endsWith(".HomeIndicatorView")
+    }
+
+    private fun isPillContainerView(view: View): Boolean {
+        val name = view.javaClass.name
+        return name == INDICATOR_CLASS ||
+            name.endsWith(".HomeIndicatorView") ||
+            name.endsWith(".HomeIndicatorContainer")
     }
 
     private fun isPillVisualView(view: View): Boolean {
@@ -508,41 +554,32 @@ class LauncherHomePillHook(
     private fun setPillAlphaDirect(indicator: View, alpha: Float) {
         internalAlpha = true
         try {
-            indicator.alpha = alpha
-            applyAlphaToPillChildren(indicator, alpha)
             val shouldHide = enabled && onHome && alpha <= 0.01f
             val targetVis = if (shouldHide) View.INVISIBLE else View.VISIBLE
-            if (indicator.visibility != targetVis) {
+            if (indicator.visibility != View.GONE && indicator.visibility != targetVis) {
                 indicator.visibility = targetVis
             }
-            applyVisibilityToPillChildren(indicator, targetVis)
+            indicator.alpha = alpha
+            applyStateToPillChildren(indicator, alpha, targetVis)
         } finally {
             internalAlpha = false
         }
     }
 
-    private fun applyAlphaToPillChildren(view: View, alpha: Float) {
+    private fun applyStateToPillChildren(view: View, alpha: Float, visibility: Int) {
         if (view is ViewGroup) {
             for (i in 0 until view.childCount) {
                 val c = view.getChildAt(i)
                 val name = c.javaClass.name
-                if (name.endsWith(".HomeIndicatorContainer") || name.endsWith(".IndicatorImageView")) {
+                if (name.endsWith(".HomeIndicatorContainer")) {
+                    c.alpha = alpha
+                    if (c.visibility != View.GONE && c.visibility != visibility) {
+                        c.visibility = visibility
+                    }
+                } else if (name.endsWith(".IndicatorImageView")) {
                     c.alpha = alpha
                 }
-                if (c is ViewGroup) applyAlphaToPillChildren(c, alpha)
-            }
-        }
-    }
-
-    private fun applyVisibilityToPillChildren(view: View, visibility: Int) {
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                val c = view.getChildAt(i)
-                val name = c.javaClass.name
-                if (name.endsWith(".HomeIndicatorContainer") || name.endsWith(".IndicatorImageView")) {
-                    if (c.visibility != visibility) c.visibility = visibility
-                }
-                if (c is ViewGroup) applyVisibilityToPillChildren(c, visibility)
+                if (c is ViewGroup) applyStateToPillChildren(c, alpha, visibility)
             }
         }
     }

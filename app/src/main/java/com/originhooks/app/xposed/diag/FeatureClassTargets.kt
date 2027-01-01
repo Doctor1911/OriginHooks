@@ -92,6 +92,9 @@ object FeatureClassTargets {
             "com.vivo.gamecube.assistantui.AssistantView",
             "com.vivo.gamecube.service.GameAssistantService",
         )
+        FeatureRegistry.FEATURE_PERF_BENCHMARK -> listOf(
+            "com.vivo.gameassistant.homegui.sideslide.panels.performance.common.panel.PerformancePanelPanelView",
+        )
         FeatureRegistry.FEATURE_GAMECUBE_UNLOCK -> listOf(
             "com.vivo.gameassistant.utils.e0",
             "com.vivo.gameassistant.utils.z0",
@@ -153,6 +156,7 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_SETTINGS_HOME_ENTRY -> listOf(
             "com.vivo.settings.settingslib.drawer.Tile",
             "com.vivo.settings.dashboard.DashboardRecyclerAdapter",
+            "com.vivo.settings.dashboard.DashboardAdapter",
             "com.vivo.settings.dashboard.DashboardData",
         )
         FeatureRegistry.FEATURE_DUAL_SIM_SIGNAL_STACK -> listOf(
@@ -176,6 +180,8 @@ object FeatureClassTargets {
             "com.vivo.aod.manager.AodMediaManager",
             "com.vivo.aod.widget.AodMusicView",
             "com.vivo.nightpearl.view.ScreenOffClockView",
+            "com.vivo.aod_keyguard.view.AodKeyguardViewContainer",
+            "com.vivo.aod_keyguard.view.GradientFrameLayout",
             "com.vivo.musicwidgetmix.service.MusicWidgetMixService",
             "com.vivo.musicwidgetmix.utils.d",
         )
@@ -187,6 +193,9 @@ object FeatureClassTargets {
             "com.vivo.fingerprint.fswappy.VkRootView",
             "com.vivo.fingerprint.fswappy.VkImageView",
             "com.vivo.fingerprint.fswappy.Renderer",
+            "com.android.keyguard.vivo.bouncer.global.bio.widget.fp.BaseFpAnimActionView",
+            "com.android.keyguard.vivo.global.bio.widget.fp.BaseFpAnimActionView",
+            "com.android.systemui.biometrics.vivo.VivoGlobalAuthFpView",
         )
         FeatureRegistry.FEATURE_ISLAND_GLOW -> listOf(
             "com.vivo.island.view.DynamicCapsuleContainer",
@@ -234,8 +243,13 @@ object FeatureClassTargets {
             "com.android.server.locksettings.LockSettingsService",
         )
         FeatureRegistry.FEATURE_FCM_FIX -> listOf(
-            "com.android.server.am.VivoBringupController",
+            "com.android.server.am.BroadcastController",
+            "com.android.server.am.ActivityManagerService",
+            "com.android.server.am.VivoBroadcastQueueModernImpl",
+            "com.android.server.am.firewall.VivoBringupController",
             "com.android.server.am.FreezeStateHelperImpl",
+            "com.android.server.job.VivoJobSchedulerServiceImpl",
+            "com.android.server.am.VivoFcmGoldPassSupervisor",
             "com.android.server.notification.NotificationManagerService",
         )
         FeatureRegistry.FEATURE_BLOCK_DOMESTIC_PROMPTS -> listOf(
@@ -273,12 +287,6 @@ object FeatureClassTargets {
         FeatureRegistry.FEATURE_UNIVERSAL_BADGE -> listOf(
             "com.android.server.notification.NotificationManagerService",
             "com.android.server.notification.VivoNotificationManagerServiceImpl",
-        )
-        FeatureRegistry.FEATURE_CHAT_BUBBLES -> listOf(
-            "com.android.server.notification.BubbleExtractor",
-            "com.android.server.notification.PreferencesHelper",
-            "com.android.systemui.statusbar.notification.row.NotificationContentView",
-            "com.android.systemui.wmshell.BubblesManager",
         )
         FeatureRegistry.FEATURE_HIDE_ROTATION_SUGGESTION -> listOf(
             "com.android.server.wm.DisplayRotation",
@@ -340,15 +348,14 @@ object FeatureClassTargets {
             "com.bbk.launcher2.ui.Workspace",
             "com.bbk.launcher2.ui.hotseat.Hotseat",
         )
-        FeatureRegistry.FEATURE_LAUNCHER_ICON_PACK -> listOf(
-            "com.android.launcher3.icons.BitmapInfo",
-            "com.bbk.launcher2.launcherIcon.data.iconcache.IconManager",
-            "com.bbk.launcher2.icon.data.iconcache.IconManager",
-            "com.bbk.launcher2.data.iconcache.IconManager",
-        )
         FeatureRegistry.FEATURE_LAUNCHER_PIXEL_HOME -> listOf(
             "com.bbk.launcher2.ui.Workspace",
             "com.bbk.launcher2.ui.hotseat.Hotseat",
+        )
+        FeatureRegistry.FEATURE_RECENTS_RAM_INFO -> listOf(
+            "com.android.quickstep.recents.plugin.RecentsPluginHub",
+            "com.vivo.recents.views.RecentsView",
+            "com.vivo.recents.actions.RecentsBottomActionsController",
         )
         FeatureRegistry.FEATURE_CENTERED_NOTIF_CLOCK -> listOf(
             "com.vivo.systemuiplugin.systemui.statusbar.header.VivoQSHeader",
@@ -371,11 +378,36 @@ object FeatureClassTargets {
             "com.vivo.systemuiplugin.systemui.vivoqscenter.VivoSuperQSTileLayout",
             "com.vivo.systemuiplugin.systemui.vivoqscenter.VivoSuperQSFixTileLayout",
             "com.vivo.systemuiplugin.systemui.vivoqscenter.VivoSuperQSCustomTileLayout",
+            "com.vivo.systemuiplugin.systemui.vivoqscenter.mvvm.VivoSuperQSContainer",
+            "com.vivo.systemuiplugin.systemui.vivoqscenter.view.VivoSuperQSHeader",
+            "com.vivo.systemuiplugin.systemui.vivoqscenter.view.VivoQsMixMusicContainer",
+            "com.vivo.systemuiplugin.systemui.qs.utils.VivoEffectHelper",
+        )
+        FeatureRegistry.FEATURE_CC_MEDIA_ART_FILL -> listOf(
+            "com.vivo.systemuiplugin.systemui.vivoqscenter.media.controller.VivoMusicWidgetManager",
+        )
+        FeatureRegistry.FEATURE_NO_STORAGE_RESTRICT -> listOf(
+            "com.android.server.StorageManagerService",
+            "com.android.externalstorage.ExternalStorageProvider",
+            "com.android.documentsui.ActivityConfig",
+        )
+        FeatureRegistry.FEATURE_REFRESH_RATE_LOCK -> listOf(
+            "com.vivo.services.rms.RMServer",
+            "com.android.server.wm.ActivityTaskManagerService",
+            "com.android.server.wm.DisplayContent",
+        )
+        FeatureRegistry.FEATURE_LOCKSCREEN_CLOCK_TEMPLATES -> listOf(
+            "com.vivo.systemuiplugin.keyguard.time.style.TimeComponent",
+            "com.vivo.systemuiplugin.keyguard.settings.customization.TimeConfigEditor",
+            "com.vivo.systemuiplugin.keyguard.theme.ThemeEditorKeyguardPluginImpl",
+            "com.vivo.systemuiplugin.keyguard.settings.preview.time.view.TimeConfigTitleView",
         )
         FeatureRegistry.FEATURE_CORE_PATCH -> listOf(
+            "com.android.server.pm.InstallPackageHelper",
             "com.android.server.pm.PackageManagerServiceUtils",
             "com.android.server.pm.ReconcilePackageUtils",
             "com.android.server.pm.VerifyingSession",
+            "com.android.internal.pm.pkg.parsing.ParsingPackageUtils",
             "android.util.apk.ApkSignatureVerifier",
         )
         FeatureRegistry.FEATURE_INSTALLER_LOCKER -> listOf(

@@ -825,7 +825,12 @@ class KeyguardBouncerElasticHook(
     }
 
     private fun restoreVivoPinKeys(pinView: View, keyFields: Array<Field>) {
-        pendingLayeredAppear.remove(pinView)
+        val pending = pendingLayeredAppear.remove(pinView)
+        if (pending != null) {
+            for (row in pending.rows) {
+                for (k in row) restoreViewVisualState(k)
+            }
+        }
         for (f in keyFields) {
             val k = runCatching { f.get(pinView) as? View }.getOrNull() ?: continue
             restoreViewVisualState(k)

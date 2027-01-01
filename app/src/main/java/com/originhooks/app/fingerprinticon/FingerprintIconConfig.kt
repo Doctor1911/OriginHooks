@@ -33,6 +33,7 @@ data class FingerprintIconConfig(
     val aodAlpha: Int = DEFAULT_AOD_ALPHA,
     val aodTintEnabled: Boolean = false,
     val aodTintColor: Int = DEFAULT_AOD_TINT_COLOR,
+    val applyBiometricPrompt: Boolean = true,
     val isGif: Boolean = false,
     val gifDelayMs: Int = DEFAULT_GIF_DELAY_MS,
     val updateToken: Long = 0L,
@@ -127,6 +128,7 @@ data class FingerprintIconConfig(
         const val KEY_AOD_ALPHA = "fp_icon_aod_alpha"
         const val KEY_AOD_TINT_ENABLED = "fp_icon_aod_tint_enabled"
         const val KEY_AOD_TINT_COLOR = "fp_icon_aod_tint_color"
+        const val KEY_APPLY_BIOMETRIC_PROMPT = "fp_icon_apply_biometric_prompt"
         const val KEY_IS_GIF = "fp_icon_is_gif"
         const val KEY_GIF_DELAY_MS = "fp_icon_gif_delay_ms"
         const val KEY_UPDATE_TOKEN = "fp_icon_update_token"

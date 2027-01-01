@@ -125,8 +125,6 @@ object IndonesianStrings : AppStrings {
     override val featLauncherHidePillDesc = "Sembunyikan pil navigasi bawah dengan mulus di Layar Utama, tetap tampil di dalam aplikasi."
     override val featLauncherShakeTitle = "Fisika Ikon Goyang"
     override val featLauncherShakeDesc = "Goyangkan ponsel di beranda untuk menjatuhkan ikon dengan gravitasi dan fisika 2D."
-    override val featLauncherIconPackTitle = "Icon Pack & Ikon Tema Monet"
-    override val featLauncherIconPackDesc = "Terapkan Icon Pack pihak ketiga atau ikon tema Material You Monet langsung di OriginOS Launcher."
     override val featLauncherPixelHomeTitle = "Tata Letak Pixel & Bilah Pencarian"
     override val featLauncherPixelHomeDesc = "Naikkan dock dan tambahkan bilah pencarian bawah bergaya Google Pixel."
     override val featCenteredNotifClockTitle = "Jam Tengah Pusat Notifikasi"
@@ -223,6 +221,17 @@ object IndonesianStrings : AppStrings {
     override val actionSoftRebootSubLabel = "Ketuk di sini untuk soft reboot"
     override val actionNeedRebootDialogTitle = "Soft Reboot"
     override val actionSoftRebootJokeMsg = "Buka manajer root Anda - pojok kanan atas - pilih Soft Reboot. Tombol ini cuma buat iseng :))"
+    override val homePendingApplyTitle = "Perubahan menunggu diterapkan"
+    override val homePendingApplySubtitleFmt = "%d fitur diubah — terapkan agar berlaku"
+    override val homePendingApplyRestartFmt = "Mulai ulang %s"
+    override val homePendingApplyReboot = "Perlu mulai ulang perangkat"
+    override val homePendingApplyRestartAction = "Mulai ulang"
+    override val homePendingApplyRebootAction = "Cara reboot"
+    override val homePendingApplyDismiss = "Tutup"
+    override val lockIslandUnlockHoldTitle = "Tetap tampil setelah terbuka"
+    override val lockIslandUnlockHoldDescFmt = "Tampilkan pulau terbuka selama %d dtk setelah membuka kunci (0 dtk langsung sembunyikan)."
+    override val lockIslandAutoHideIdleTitle = "Sembunyikan otomatis saat diam"
+    override val lockIslandAutoHideIdleDescFmt = "Sembunyikan pulau kunci otomatis setelah %d dtk jika tidak membuka kunci agar layar rapi."
     override val cnGmsNeedRebootDialogMsg = "Tidak perlu memaksa berhenti aplikasi untuk fitur ini.\n\nPackageManagerService membaca fitur SystemConfig sekali saat awal boot. Setelah menyalakan atau mematikan Buka CN GMS, reboot perangkat sekali agar perubahan diterapkan."
 
     override val featAiHistoryTitle = "Ubah Tombol AI Pusat Notifikasi"
@@ -572,6 +581,7 @@ object IndonesianStrings : AppStrings {
 
     override val badgeNew = "Baru"
     override val badgeFix = "Perbaikan"
+    override val badgeUnstable = "Tidak stabil"
     override val fcmLowBatteryStandbyTitle = "Hemat baterai (tidur setelah push diterima)"
     override val fcmLowBatteryStandbyDesc = "20 detik setelah menerima notifikasi, jika aplikasi tidak dibuka, aplikasi akan ditidurkan kembali demi menghemat baterai namun tetap bangun untuk pesan dan panggilan berikutnya."
     override val fcmPlayIntegrityWarning = "Perlindungan Play Integrity (3/3): Biarkan Google Play Services tidak dicentang di LSPosed agar Play Integrity tidak hilang."
@@ -598,7 +608,35 @@ object IndonesianStrings : AppStrings {
     override val updateDownloadBtn = "Unduh"
     override val creditsSection = "Kredit & Penghargaan"
     override val creditsIntro = "Terima kasih khusus kepada proyek sumber terbuka, modul, dan pembuat yang di-port atau dirujuk dalam OriginHooks:"
-    override val creditsList = "• OriginCTS (bonelag) — Circle to Search & Live Translate\n• MiCTS — Peluncuran CTS & spoof Pixel\n• FCMFix — Hook pengiriman push FCM\n• FuckWB — Pembuka Origin Workbench\n• NeOrigin (nefanizzz) — Native SuperX Atomic Island & Music Island pihak ketiga\n• OriginHooks-Fork (Vaccinator424) — Menu Daya Plus, tumpukan sinyal Dual SIM, balik sampul 3D, tambalan celah notifikasi & notifikasi LSPosed di Island\n• SukiSU Nova (SukiSU-Nova) — Inspirasi UI Material 3 Expressive, Studio Tema, wallpaper dinamis & stiker\n• DynamicAperture, Vivo Tool & Mooga — Multi-freeform, notifikasi & kontrol privasi\n• ViPER4Android / ViPERFX_RE (likelikeslike) — Modul audio AIDL & HIDL optimal untuk Vivo/iQOO\n• vivo-iqoo-thermal-killer (huyzxr) — Peningkatan buka kunci termal & frekuensi Vivo/iQOO\n• Miuix (YuKongA), DexKit (LuckyPray), Coil, libxposed API 102 (LSPosed)\n• bmquang (@bmquang) — community contributions, custom effects & animations"
+    override val creditsList = "Kontributor:\n" +
+        "• @Vaccinator424 (OriginHooks-Fork) — Dukungan OriginOS 5 & guard Workbench, Menu Daya Plus & AOSP, tumpukan sinyal Dual SIM, balik sampul 3D, tambalan celah notifikasi, notifikasi LSPosed, Lock Island, timer mulus, Yandex Maps, visualizer Goertzel & delay, tuning CRT, fix gestur kembali awal OS 5, entri Setelan Neo10, NightPearl AOD, lirik .mlrc/Player Lyrics, Google Feed, Window/Cask/Cylinder FX, pencarian, pratinjau & modul TempRoot\n" +
+        "• @huyzxr — Thermal Killer v2.9.12-unlock, About Phone Studio & referensi pencarian R8 OriginOS 5/6 (OriginGenie-OS6)\n" +
+        "• @wuhutakeoffyoo — Pembuka peningkatan tampilan video (SDR2HDR / Q1/Nova MEMC & AISR) & diagnostik Heads-Up OS 5\n" +
+        "• @bmquang — Kontribusi komunitas, efek kustom, animasi & pratinjau\n\n" +
+        "Modul & Sumber Referensi:\n" +
+        "• OriginCTS (bonelag) & MiCTS (parallelcc) — Circle to Search, Live Translate & spoof Pixel\n" +
+        "• FCMFix (kooritea) — Referensi arsitektur pengiriman push & bangun FCM\n" +
+        "• FuckWB — Pembuka Origin Workbench\n" +
+        "• NeOrigin (NeFaniZzz) — Native SuperX Atomic Island, efek tepi/aura/ring, latar diperluas, event sistem, AOD, Music Island & fix KernelSU Anti-Magica (NeOrigin Non-Commercial License)\n" +
+        "• Extinguish (Moderpach) — Inspirasi layar mati OLED asli saat latar belakang\n" +
+        "• ColorIsland (victhorcaius) — Inspirasi kilau Island & bilah lirik Karaoke\n" +
+        "• OriginCeiler (unvoid) — Paket BBK Launcher, gaya SystemUI (jam tengah, notifikasi Material, volume AOSP/M3, Pop Out Buttons) & Pusat Kontrol Freestyle / iOS 26\n" +
+        "• OriginMediaFill (MallKeyyy, MIT) — Inspirasi latar sampul album penuh di Pusat Kontrol\n" +
+        "• ClockTemplates (Endge) — Template jam layar kunci Monet Bubble & Liquid Glass\n" +
+        "• vivo-HighRefresh-NoRoot (AndroPlus-org) — Referensi mesin kunci refresh rate Vivo RMS FixRate\n" +
+        "• NoStorageRestrict (DanGLVK) — Inspirasi pembuka pembatasan SAF / DocumentsUI Android/data & obb\n" +
+        "• CorePatch (LSPosed) & AOSP (Apache 2.0) — Konsep tambalan tanda tangan & instalasi paket (clean-room MIT)\n" +
+        "• InxLocker (Chimioo) — Konsep pengunci pemasang APK/Session seluruh sistem (clean-room MIT)\n" +
+        "• ZeroXWare — Arsitektur Lock Island, Google Feed & lirik Origin Player\n" +
+        "• Z10-Vip (minhkhoi1516) — Referensi panel pemutar musik diperluas & buka batas volume aman\n" +
+        "• SukiSU Nova (SukiSU-Nova) — Inspirasi Material 3 Expressive, Studio Tema, wallpaper dinamis & stiker\n" +
+        "• Scene — Inspirasi UI benchmark performa & laporan 6 grafik FPS\n" +
+        "• Evolution X / AOSP — Shader layar mati CRT ElectronBeam klasik\n" +
+        "• DynamicAperture, Vivo Tool & Mooga — Multi-freeform, notifikasi & kontrol privasi\n" +
+        "• ViPER4Android / ViPERFX_RE (likelikeslike dkk.), 404Neko (vr.ko Killer) & 酷安:怎又心存妄想 (Thermal Killer) — Modul TempRoot untuk vivo/iQOO\n" +
+        "• LRCLIB (lrclib.net) — API lirik tersinkronisasi sumber terbuka\n\n" +
+        "Pustaka Sumber Terbuka Inti:\n" +
+        "• libxposed API 102 (LSPosed), Miuix (YuKongA), DexKit (LuckyPray), KavaRef (HighCapable), libsu (topjohnwu), AndroidHiddenApiBypass (LSPosed), HiddenApiRefinePlugin (RikkaApps), Coil, AndroidX Media3"
     override val tempRootSection = "TempRoot"
     override val tempRootEntryTitle = "Modul TempRoot"
     override val tempRootEntryDesc = "Pasang modul bantu ke /data/adb/modules (memerlukan su)"
@@ -713,6 +751,8 @@ object IndonesianStrings : AppStrings {
     override val islandGestureSection = "Gestur & Sensitivitas Island"
     override val islandSwipeSwitchTitle = "Geser Kiri/Kanan untuk Ganti Island"
     override val islandSwipeSwitchDesc = "Geser horizontal langsung pada pil utama untuk berganti antar aplikasi musik atau acara aktif."
+    override val islandTapSideSwitchTitle = "Ketuk Gelembung Samping untuk Tukar"
+    override val islandTapSideSwitchDesc = "Jika aktif, mengetuk gelembung samping akan menukarnya ke pil utama alih-alih membuka kartunya."
     override val islandSwipeSensitivityTitle = "Sensitivitas Geser Island"
     override val islandSwipeSensitivityDesc = "Tingkatkan untuk jarak geser lebih pendek dan sudut lebih lebar; turunkan untuk mencegah geser tak sengaja."
     override val islandDurationTitle = "Durasi tampilan kapsul"
@@ -728,24 +768,6 @@ object IndonesianStrings : AppStrings {
     override val badgeAppsTitle = "Pilih aplikasi tertentu"
     override val badgeDetailNote = "Berfungsi di OriginOS 5 & 6, bahkan jika layanan telemetri latar belakang Vivo ABE dinonaktifkan."
 
-    override val featChatBubblesTitle = "Kontrol Gelembung Obrolan"
-    override val featChatBubblesDesc = "Nyalakan/matikan gelembung obrolan secara global atau per aplikasi; mencegah gelembung yang sudah ditutup muncul lagi serta memperbaiki banner atau ikon bilah status yang hilang."
-    override val featChatBubblesLsposedHint = "Perlu LSPosed • Scope: System Framework (system) & com.android.systemui"
-    override val bubbleEditorTitle = "Gelembung Obrolan"
-    override val bubbleModeSection = "Mode Gelembung Obrolan"
-    override val bubbleModeOffTitle = "Nonaktifkan Gelembung Obrolan sepenuhnya"
-    override val bubbleModeOffDesc = "Mematikan gelembung obrolan di seluruh sistem untuk memperbaiki gelembung tak diinginkan, pop-up hilang, dan ikon bilah status hilang secara permanen."
-    override val bubbleModeOnTitle = "Aktifkan Gelembung Obrolan (semua aplikasi)"
-    override val bubbleModeOnDesc = "Mengizinkan penggunaan tombol gelembung notifikasi di semua aplikasi obrolan."
-    override val bubbleModePerAppTitle = "Izinkan hanya aplikasi terpilih"
-    override val bubbleModePerAppDesc = "Hanya aplikasi terpilih yang dapat menampilkan gelembung obrolan; aplikasi lain dinonaktifkan."
-    override val bubbleAppsTitle = "Pilih aplikasi gelembung aktif"
-    override val bubbleFixSection = "Perbaikan Gelembung & Notifikasi"
-    override val bubbleNoAutoPopupTitle = "Cegah gelembung yang ditutup terbuka lagi otomatis"
-    override val bubbleNoAutoPopupDesc = "Pesan baru tidak akan memunculkan gelembung otomatis setelah Anda menutupnya (tombol gelembung manual di notifikasi tetap berfungsi)."
-    override val bubbleKeepHunIconTitle = "Pertahankan banner pop-up & ikon bilah status"
-    override val bubbleKeepHunIconDesc = "Mencegah banner notifikasi dan ikon bilah status menghilang secara tiba-tiba."
-    override val bubbleDetailNote = "Memperbaiki gelembung obrolan yang sudah ditutup muncul kembali dan notifikasi yang kadang menghilang dari bilah status (OS 5 & 6, langsung berlaku)."
 
     override val featMultiAudioTitle = "Pemutaran Audio Multi-Aplikasi"
     override val featMultiAudioDesc = "Biarkan musik latar tetap berputar sambil menggulir video Facebook/TikTok atau bermain game tanpa saling menjeda."
@@ -1352,8 +1374,8 @@ object IndonesianStrings : AppStrings {
     override val musicWaveBandwidthDesc = "How wide the band around the bar frequency is. 0% means a single frequency."
     override val musicWaveSensitivityTitle = "Sensitivity"
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
-    override val musicWaveDelayTitle = "Bar response delay"
-    override val musicWaveDelayDesc = "Low values make bars react and fall instantly with the sound; high values add lag and smoothing."
+    override val musicWaveDelayTitle = "Jeda respons batang"
+    override val musicWaveDelayDesc = "Nilai rendah membuat batang bereaksi dan turun seketika; nilai tinggi menambah jeda dan kehalusan."
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"
@@ -1677,4 +1699,31 @@ object IndonesianStrings : AppStrings {
     override val featUpslideEarlyBackTitle = "Perbaiki Geser Kembali Dini di OriginOS 5"
     override val featUpslideEarlyBackDesc = "Menunda gestur kembali dari tepi kiri/kanan sekitar 1 detik setelah berpindah aplikasi agar geseran terlalu dini tidak menutup aplikasi ke peluncur sebelum callback predictive-back terdaftar. Hanya OriginOS 5 (Android 15); bilah bawah dan gestur normal tidak terpengaruh."
     override val featUpslideEarlyBackLsposedHint = "Perlu LSPosed • Scope: UpSlide (system, com.vivo.upslide, com.android.systemui)"
+    override val featRecentsRamTitle = "Info RAM di Sudut Recents"
+    override val featRecentsRamDesc = "Menampilkan RAM terpakai / total secara langsung di sudut layar Recents OriginOS (4 sudut, berbagai format & gaya, pembaruan instan)."
+    override val featRecentsRamLsposedHint = "Perlu LSPosed • Scope: Peluncur (com.bbk.launcher2)"
+    override val recentsRamPositionSection = "Posisi Sudut"
+    override val recentsRamPosTopRight = "Atas Kanan"
+    override val recentsRamPosTopLeft = "Atas Kiri"
+    override val recentsRamPosBottomRight = "Bawah Kanan"
+    override val recentsRamPosBottomLeft = "Bawah Kiri"
+    override val recentsRamFormatSection = "Format Tampilan"
+    override val recentsRamFmtUsedTotal = "8.4 / 16 GB"
+    override val recentsRamFmtUsedTotalPct = "8.4 / 16 GB · 52%"
+    override val recentsRamFmtRamPrefix = "RAM 8.4 / 16 GB"
+    override val recentsRamFmtFreeTotal = "Tersedia 7.6 / 16 GB"
+    override val recentsRamStyleSection = "Tampilan & Perilaku"
+    override val recentsRamStylePill = "Kapsul"
+    override val recentsRamStyleProgress = "Bar RAM"
+    override val recentsRamStyleMinimal = "Minimalis"
+    override val recentsRamRoundTotalTitle = "Bulatkan total RAM spesifikasi"
+    override val recentsRamRoundTotalDesc = "Menampilkan RAM spesifikasi (mis. 16 GB) alih-alih kapasitas kernel (15.1 GB)."
+    override val recentsRamColorByLoadTitle = "Warna sesuai beban RAM"
+    override val recentsRamColorByLoadDesc = "Hijau (<70%), kuning (70–85%), atau merah (≥85%) sesuai pemakaian."
+    override val recentsRamTuningSection = "Ukuran & Posisi Halus"
+    override val recentsRamTextSizeLabel = "Ukuran teks"
+    override val recentsRamBgAlphaLabel = "Opasitas latar"
+    override val recentsRamOffsetXLabel = "Geser horizontal"
+    override val recentsRamOffsetYLabel = "Geser vertikal"
+    override val recentsRamNote = "Perubahan langsung berlaku tanpa memulai ulang Peluncur (OriginOS 5 / 6 / 7). Posisi bawah sejajar otomatis di samping tombol Bersihkan semua."
 }

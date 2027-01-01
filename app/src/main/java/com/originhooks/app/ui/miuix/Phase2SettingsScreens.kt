@@ -740,6 +740,9 @@ fun IslandAllAppsSettingsScreen(
     var swipeSwitchEnabled by remember {
         mutableStateOf(HookPreferences.isIslandSwipeSwitchEnabled(context, service))
     }
+    var tapSideSwitchEnabled by remember {
+        mutableStateOf(HookPreferences.isIslandTapSideSwitchEnabled(context, service))
+    }
     var swipeSensitivityPct by remember {
         mutableIntStateOf(HookPreferences.getIslandSwipeSensitivity(context, service))
     }
@@ -1415,6 +1418,16 @@ fun IslandAllAppsSettingsScreen(
                         onCheckedChange = { checked ->
                             swipeSwitchEnabled = checked
                             HookPreferences.setIslandSwipeSwitchEnabled(context, service, checked)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.islandTapSideSwitchTitle,
+                        summary = strings.islandTapSideSwitchDesc,
+                        checked = tapSideSwitchEnabled,
+                        onCheckedChange = { checked ->
+                            tapSideSwitchEnabled = checked
+                            HookPreferences.setIslandTapSideSwitchEnabled(context, service, checked)
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -2238,192 +2251,6 @@ fun UniversalBadgeSettingsScreen(
 }
 
 @Composable
-fun ChatBubblesSettingsScreen(
-    isFeatureEnabled: Boolean,
-    isSystemScopeGranted: Boolean,
-    isSystemUiScopeGranted: Boolean,
-    onToggleFeature: (Boolean) -> Unit,
-    onBack: () -> Unit,
-) {
-    val context = LocalContext.current
-    val strings = LocalAppStrings.current
-    val service = OriginHooksApplication.currentService
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-
-    var showAppPicker by remember { mutableStateOf(false) }
-    var mode by remember {
-        mutableStateOf(HookPreferences.getBubbleMode(context, service))
-    }
-    var appList by remember {
-        mutableStateOf(HookPreferences.getBubbleAppList(context, service))
-    }
-    var noAutoPopup by remember {
-        mutableStateOf(HookPreferences.isBubbleNoAutoPopup(context, service))
-    }
-    var keepHunIcon by remember {
-        mutableStateOf(HookPreferences.isBubbleKeepHunIcon(context, service))
-    }
-
-    if (showAppPicker) {
-        MultiAppPickerSubScreen(
-            title = strings.bubbleAppsTitle,
-            searchHint = strings.fcmSearchHint,
-            selectedPackages = appList,
-            loadApps = { ctx -> scanAllUserAndSelectedApps(ctx, appList) },
-            onTogglePackage = { pkg, checked ->
-                val updated = if (checked) appList + pkg else appList - pkg
-                appList = updated
-                HookPreferences.setBubbleAppList(context, service, updated)
-            },
-            onBack = { showAppPicker = false },
-        )
-        return
-    }
-
-    BackHandler(onBack = onBack)
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                color = originTopBarColor(),
-                title = strings.bubbleEditorTitle,
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = AppIcons.Back,
-                            contentDescription = strings.back,
-                            tint = MiuixTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 12.dp,
-                bottom = innerPadding.calculateBottomPadding() + 20.dp,
-                start = 12.dp,
-                end = 12.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                SmallTitle(text = strings.bgNetStatusSection)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    SwitchPreference(
-                        title = strings.privacyStateLabel,
-                        summary = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
-                        checked = isFeatureEnabled,
-                        onCheckedChange = onToggleFeature,
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    SimpleStatusRow(
-                        label = FeatureRegistry.PKG_SYSTEM,
-                        value = if (isSystemScopeGranted) strings.bgNetScopeReady else strings.bgNetScopeMissing,
-                        color = if (isSystemScopeGranted) Color(0xFF2E9E5B) else Color(0xFFD97706),
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    SimpleStatusRow(
-                        label = FeatureRegistry.PKG_SYSTEMUI,
-                        value = if (isSystemUiScopeGranted) strings.bgNetScopeReady else strings.bgNetScopeMissing,
-                        color = if (isSystemUiScopeGranted) Color(0xFF2E9E5B) else Color(0xFFD97706),
-                    )
-                }
-            }
-
-            item {
-                SmallTitle(text = strings.bubbleModeSection)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    BubbleModeOptionRow(
-                        title = strings.bubbleModeOffTitle,
-                        summary = strings.bubbleModeOffDesc,
-                        selected = mode == HookPreferences.BUBBLE_MODE_OFF,
-                        onClick = {
-                            mode = HookPreferences.BUBBLE_MODE_OFF
-                            HookPreferences.setBubbleMode(context, service, HookPreferences.BUBBLE_MODE_OFF)
-                        },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    BubbleModeOptionRow(
-                        title = strings.bubbleModeOnTitle,
-                        summary = strings.bubbleModeOnDesc,
-                        selected = mode == HookPreferences.BUBBLE_MODE_ON,
-                        onClick = {
-                            mode = HookPreferences.BUBBLE_MODE_ON
-                            HookPreferences.setBubbleMode(context, service, HookPreferences.BUBBLE_MODE_ON)
-                        },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    BubbleModeOptionRow(
-                        title = strings.bubbleModePerAppTitle,
-                        summary = strings.bubbleModePerAppDesc,
-                        selected = mode == HookPreferences.BUBBLE_MODE_PER_APP,
-                        onClick = {
-                            mode = HookPreferences.BUBBLE_MODE_PER_APP
-                            HookPreferences.setBubbleMode(context, service, HookPreferences.BUBBLE_MODE_PER_APP)
-                        },
-                    )
-                    if (mode == HookPreferences.BUBBLE_MODE_PER_APP) {
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        AppPickerEntryRow(
-                            title = strings.bubbleAppsTitle,
-                            summary = strings.appPickerTapToManage,
-                            valueText = "${appList.size} ${strings.fcmSelectedSuffix}",
-                            onClick = { showAppPicker = true },
-                        )
-                    }
-                }
-            }
-
-            if (mode != HookPreferences.BUBBLE_MODE_OFF) {
-                item {
-                    SmallTitle(text = strings.bubbleFixSection)
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        SwitchPreference(
-                            title = strings.bubbleNoAutoPopupTitle,
-                            summary = strings.bubbleNoAutoPopupDesc,
-                            checked = noAutoPopup,
-                            onCheckedChange = { checked ->
-                                noAutoPopup = checked
-                                HookPreferences.setBubbleNoAutoPopup(context, service, checked)
-                            },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SwitchPreference(
-                            title = strings.bubbleKeepHunIconTitle,
-                            summary = strings.bubbleKeepHunIconDesc,
-                            checked = keepHunIcon,
-                            onCheckedChange = { checked ->
-                                keepHunIcon = checked
-                                HookPreferences.setBubbleKeepHunIcon(context, service, checked)
-                            },
-                        )
-                    }
-                }
-            }
-
-            item {
-                SmallTitle(text = strings.otaNoteSection)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    BasicComponent {
-                        Text(
-                            text = strings.bubbleDetailNote,
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun HideDeviceAdminsSettingsScreen(
     isFeatureEnabled: Boolean,
     isSystemScopeGranted: Boolean,
@@ -2529,58 +2356,6 @@ fun HideDeviceAdminsSettingsScreen(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BubbleModeOptionRow(
-    title: String,
-    summary: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.body1,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = summary,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .border(
-                    width = 2.dp,
-                    color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.outline,
-                    shape = RoundedCornerShape(11.dp),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MiuixTheme.colorScheme.primary),
-                )
             }
         }
     }

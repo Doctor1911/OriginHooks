@@ -89,17 +89,17 @@ class UpslideEarlyBackFixHook(
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key == null || key == enabledKey) {
             if (!isEnabled()) {
-                mainHandler.post { flushBuffered() }
+                mainHandler.post { if (!cleanedUp) flushBuffered() }
             }
         }
     }
 
     fun cleanupForHotReload() {
         cleanedUp = true
-        mainHandler.removeCallbacks(flushRunnable)
-        mainHandler.removeCallbacks(animEndFlushRunnable)
+        mainHandler.removeCallbacksAndMessages(null)
         synchronized(lock) {
             bufferedView = null
             bufferedEvents.forEach { runCatching { it.recycle() }.getOrNull() }
@@ -111,6 +111,10 @@ class UpslideEarlyBackFixHook(
         lastTransitionUptime = 0L
         lastTransitionKey = null
         launcherAnimEndedUptime = 0L
+        sysUiReadyCache = false
+        sysUiReadyCheckedAt = 0L
+        touchMethod = null
+        touchInvoker = null
     }
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")

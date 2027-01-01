@@ -19,7 +19,11 @@ com.vivo.gamecube
 com.vivo.gamewatch
 com.android.camera
 com.android.packageinstaller
+com.android.externalstorage
+com.android.documentsui
+com.google.android.documentsui
 com.vivo.moodcube
+com.bbk.theme
 me.yuki.fina
 me.weishu.kernelsu
 com.rifsxd.ksunext

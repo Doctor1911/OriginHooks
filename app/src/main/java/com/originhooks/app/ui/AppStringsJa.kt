@@ -125,8 +125,6 @@ object JapaneseStrings : AppStrings {
     override val featLauncherHidePillDesc = "ホーム画面では下部のジェスチャーバーを滑らかに非表示にし、アプリ内では表示します。"
     override val featLauncherShakeTitle = "シェイク物理アイコン落下"
     override val featLauncherShakeDesc = "スマホを振るとアイコンが 2D 物理演算で落下・衝突します。ダブルタップまたは再シェイクで元に戻ります。"
-    override val featLauncherIconPackTitle = "アイコンパック & Monet テーマアイコン"
-    override val featLauncherIconPackDesc = "サードパーティ製アイコンパックや Material You Monet テーマアイコンを OriginOS ランチャーに適用します。"
     override val featLauncherPixelHomeTitle = "Pixel ホームレイアウト & 検索バー"
     override val featLauncherPixelHomeDesc = "ドックとワークスペースを少し上げ、下部に Pixel 風 Google 検索バーを追加します。"
     override val featCenteredNotifClockTitle = "通知センター中央大時計"
@@ -223,6 +221,17 @@ object JapaneseStrings : AppStrings {
     override val actionSoftRebootSubLabel = "ここをタップしてソフト再起動"
     override val actionNeedRebootDialogTitle = "ソフト再起動"
     override val actionSoftRebootJokeMsg = "Root マネージャーを開き、右上のメニューから「ソフト再起動」を選んでください。このボタンはお遊び用です :))"
+    override val homePendingApplyTitle = "適用待ちの変更"
+    override val homePendingApplySubtitleFmt = "%d 件の機能が変更されました — 適用して反映"
+    override val homePendingApplyRestartFmt = "%s を再起動"
+    override val homePendingApplyReboot = "端末の再起動が必要です"
+    override val homePendingApplyRestartAction = "再起動"
+    override val homePendingApplyRebootAction = "再起動方法"
+    override val homePendingApplyDismiss = "閉じる"
+    override val lockIslandUnlockHoldTitle = "ロック解除後も表示を維持"
+    override val lockIslandUnlockHoldDescFmt = "ロック解除後、アイランドを %d 秒間表示したままにします（0 秒ですぐ非表示）。"
+    override val lockIslandAutoHideIdleTitle = "待機時に自動で非表示"
+    override val lockIslandAutoHideIdleDescFmt = "ロック解除しないまま %d 秒経過するとアイランドを自動で非表示にして画面をすっきり保ちます。"
     override val cnGmsNeedRebootDialogMsg = "この機能にアプリの強制停止は不要です。\n\nPackageManagerService は起動初期に 1 回だけ SystemConfig の機能を読み込みます。CN GMS 解放をオン／オフした後、変更を反映するため端末を 1 回再起動してください。"
 
     override val featAiHistoryTitle = "通知センター AI ボタンのカスタマイズ"
@@ -572,6 +581,7 @@ object JapaneseStrings : AppStrings {
 
     override val badgeNew = "新機能"
     override val badgeFix = "修正"
+    override val badgeUnstable = "不安定"
     override val fcmLowBatteryStandbyTitle = "省電力モード（通知受信後にスリープ）"
     override val fcmLowBatteryStandbyDesc = "通知受信から 20 秒後にアプリを開かなければ再度スリープさせてバッテリーを節約しつつ、次のメッセージや着信では再び起床します。"
     override val fcmPlayIntegrityWarning = "Play Integrity (3/3) 保護: Play Integrity を失わないよう、LSPosed で Google Play 開発者サービスのチェックは外したままにしてください。"
@@ -598,7 +608,35 @@ object JapaneseStrings : AppStrings {
     override val updateDownloadBtn = "ダウンロード"
     override val creditsSection = "クレジット & 謝辞"
     override val creditsIntro = "OriginHooks で移植・参考にしたオープンソースプロジェクト、モジュール、作者の皆様に深く感謝いたします:"
-    override val creditsList = "• OriginCTS (bonelag) — かこって検索 & リアルタイム翻訳\n• MiCTS — CTS 起動 & Pixel 偽装\n• FCMFix — FCM プッシュ通知フック\n• FuckWB — Origin Workbench 解放\n• NeOrigin (nefanizzz) — ネイティブ SuperX Atomic Island & サードパーティ音楽アイランド\n• OriginHooks-Fork (Vaccinator424) — 電源メニュー拡張、デュアルSIM信号スタック、3Dジャケット反転、通知センター余白パッチ & LSPosed アイランド通知\n• SukiSU Nova (SukiSU-Nova) — Material 3 Expressive UI、テーマスタジオ、動画壁紙 & ステッカーの着想\n• DynamicAperture、Vivo Tool & Mooga — マルチフリーフォーム、通知 & プライバシー制御\n• ViPER4Android / ViPERFX_RE (likelikeslike) — Vivo/iQOO 向け最適化 AIDL・HIDL オーディオモジュール\n• vivo-iqoo-thermal-killer (huyzxr) — Vivo/iQOO サーマル・クロック制御解除の改善\n• Miuix (YuKongA)、DexKit (LuckyPray)、Coil、libxposed API 102 (LSPosed)\n• bmquang (@bmquang) — community contributions, custom effects & animations"
+    override val creditsList = "コントリビューター:\n" +
+        "• @Vaccinator424 (OriginHooks-Fork) — OriginOS 5 対応・Workbench 保護、電源メニュー拡張/AOSP、デュアルSIM信号スタック、3Dジャケット反転、通知余白パッチ、LSPosed通知、Lock Island、滑らかなタイマー、Yandex Maps、Goertzel ビジュアライザー、CRT 調整、OS 5 戻るジェスチャー修正、Neo10 設定項目、NightPearl AOD、.mlrc/Player Lyrics、Google Feed、Window/Cask/Cylinder FX、検索・プレビュー & TempRoot モジュール\n" +
+        "• @huyzxr — Thermal Killer v2.9.12-unlock、About Phone Studio & OriginOS 5/6 R8 動的探索 (OriginGenie-OS6)\n" +
+        "• @wuhutakeoffyoo — 動画画質向上ロック解除 (SDR2HDR / Q1・Nova MEMC & AISR) & OS 5 Heads-Up 診断\n" +
+        "• @bmquang — コミュニティ貢献、カスタムエフェクト・アニメーション & プレビュー\n\n" +
+        "参考プロジェクト・モジュール:\n" +
+        "• OriginCTS (bonelag) & MiCTS (parallelcc) — かこって検索、リアルタイム翻訳 & Pixel 偽装\n" +
+        "• FCMFix (kooritea) — FCM プッシュ配信・ウェイクアップ機構参考\n" +
+        "• FuckWB — Origin Workbench 解放\n" +
+        "• NeOrigin (NeFaniZzz) — ネイティブ SuperX Atomic Island、エッジ/オーラ/リング演出、背景、システムイベント、AOD、音楽アイランド & KernelSU Anti-Magica 修正 (NeOrigin Non-Commercial License)\n" +
+        "• Extinguish (Moderpach) — OLED 画面オフバックグラウンド実行の着想\n" +
+        "• ColorIsland (victhorcaius) — アイランド発光 & カラオケ歌詞バーの着想\n" +
+        "• OriginCeiler (unvoid) — BBK Launcher 群、SystemUI スタイル (中央時計、Material 通知、AOSP/M3 音量、Pop Out Buttons) & Freestyle / iOS 26 コントロールセンター\n" +
+        "• OriginMediaFill (MallKeyyy, MIT) — コントロールセンター全面ジャケット背景の着想\n" +
+        "• ClockTemplates (Endge) — Monet Bubble & Liquid Glass ロック画面時計テンプレート\n" +
+        "• vivo-HighRefresh-NoRoot (AndroPlus-org) — Vivo RMS FixRate リフレッシュレート固定機構参考\n" +
+        "• NoStorageRestrict (DanGLVK) — SAF / DocumentsUI の Android/data・obb 制限解除の着想\n" +
+        "• CorePatch (LSPosed) & AOSP (Apache 2.0) — パッケージ署名・インストール検証回避の概念 (Clean-room MIT)\n" +
+        "• InxLocker (Chimioo) — システム全体 APK/Session インストーラー固定の概念 (Clean-room MIT)\n" +
+        "• ZeroXWare — Lock Island、Google Feed & Origin Player 歌詞アーキテクチャ\n" +
+        "• Z10-Vip (minhkhoi1516) — 拡張音楽パネル & 安全音量制限解除の参考\n" +
+        "• SukiSU Nova (SukiSU-Nova) — Material 3 Expressive UI、テーマスタジオ、動画壁紙 & ステッカーの着想\n" +
+        "• Scene — パフォーマンス計測 UI & 6チャート FPS レポートの着想\n" +
+        "• Evolution X / AOSP — クラシック CRT ElectronBeam 画面オフシェーダー\n" +
+        "• DynamicAperture、Vivo Tool & Mooga — マルチフリーフォーム、通知 & プライバシー制御\n" +
+        "• ViPER4Android / ViPERFX_RE (likelikeslike 他)、404Neko (vr.ko Killer) & 酷安:怎又心存妄想 (Thermal Killer) — Vivo/iQOO 用 TempRoot モジュール\n" +
+        "• LRCLIB (lrclib.net) — オープンソース同期歌詞 API\n\n" +
+        "主要オープンソースライブラリ:\n" +
+        "• libxposed API 102 (LSPosed)、Miuix (YuKongA)、DexKit (LuckyPray)、KavaRef (HighCapable)、libsu (topjohnwu)、AndroidHiddenApiBypass (LSPosed)、HiddenApiRefinePlugin (RikkaApps)、Coil、AndroidX Media3"
     override val tempRootSection = "TempRoot"
     override val tempRootEntryTitle = "TempRoot モジュール"
     override val tempRootEntryDesc = "補助モジュールを /data/adb/modules に配置します（su 必須）"
@@ -713,6 +751,8 @@ object JapaneseStrings : AppStrings {
     override val islandGestureSection = "Island ジェスチャー・感度"
     override val islandSwipeSwitchTitle = "左右スワイプで Island 切替"
     override val islandSwipeSwitchDesc = "メインカプセルを左右にスワイプして再生中の音楽アプリやイベントを切り替えます。"
+    override val islandTapSideSwitchTitle = "サブ島タップでメインと入替"
+    override val islandTapSideSwitchDesc = "オンにすると、横の円形サブ島をタップした際にカード展開の代わりにメインと入れ替えます。"
     override val islandSwipeSensitivityTitle = "Island スワイプ感度"
     override val islandSwipeSensitivityDesc = "上げると短い距離・広い角度で反応し、下げると誤スワイプを防ぎます。"
     override val islandDurationTitle = "カプセル表示時間"
@@ -728,24 +768,6 @@ object JapaneseStrings : AppStrings {
     override val badgeAppsTitle = "特定のアプリを選択"
     override val badgeDetailNote = "Vivo ABE バックグラウンドテレメトリが無効な場合でも、OriginOS 5 と 6 の両方で動作します。"
 
-    override val featChatBubblesTitle = "チャットバブル制御"
-    override val featChatBubblesDesc = "チャットバブルをシステム全体またはアプリ別にオン／オフでき、閉じたバブルの再出現や通知バナー／ステータスバーアイコンの消失を修正します。"
-    override val featChatBubblesLsposedHint = "LSPosed 必須 • スコープ: システムフレームワーク (system) & com.android.systemui"
-    override val bubbleEditorTitle = "チャットバブル"
-    override val bubbleModeSection = "チャットバブルモード"
-    override val bubbleModeOffTitle = "チャットバブルを完全に無効化"
-    override val bubbleModeOffDesc = "システム全体でチャットバブルをオフにし、意図しないバブル表示やポップアップ通知・ステータスバーアイコンの欠落を恒久的に防ぎます。"
-    override val bubbleModeOnTitle = "チャットバブルを有効化（全アプリ）"
-    override val bubbleModeOnDesc = "すべてのチャットアプリで通知のバブルボタンを利用できるようにします。"
-    override val bubbleModePerAppTitle = "選択したアプリのみ許可"
-    override val bubbleModePerAppDesc = "選択したアプリのみチャットバブルを表示でき、その他のアプリは無効になります。"
-    override val bubbleAppsTitle = "バブルを許可するアプリを選択"
-    override val bubbleFixSection = "バブル & 通知の修正"
-    override val bubbleNoAutoPopupTitle = "閉じたバブルの自動再表示を防止"
-    override val bubbleNoAutoPopupDesc = "一度閉じたバブルが新着メッセージで勝手に開かないようにします（通知上の手動バブルボタンは引き続き機能します）。"
-    override val bubbleKeepHunIconTitle = "ポップアップバナー & ステータスバーアイコンを維持"
-    override val bubbleKeepHunIconDesc = "通知バナーやステータスバーアイコンが意図せず消える現象を防ぎます。"
-    override val bubbleDetailNote = "閉じたチャットバブルが勝手に再表示される問題や、ステータスバーから通知が突然消える問題を修正します（OS 5 & 6、即時反映）。"
 
     override val featMultiAudioTitle = "マルチアプリ同時音声再生"
     override val featMultiAudioDesc = "Facebook / TikTok 動画の閲覧やゲームプレイ中でも、お互いを一時停止させずにバックグラウンド音楽を再生し続けます。"
@@ -1352,8 +1374,8 @@ object JapaneseStrings : AppStrings {
     override val musicWaveBandwidthDesc = "How wide the band around the bar frequency is. 0% means a single frequency."
     override val musicWaveSensitivityTitle = "Sensitivity"
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
-    override val musicWaveDelayTitle = "Bar response delay"
-    override val musicWaveDelayDesc = "Low values make bars react and fall instantly with the sound; high values add lag and smoothing."
+    override val musicWaveDelayTitle = "バーの応答遅延"
+    override val musicWaveDelayDesc = "低い値では音に合わせて即座に反応・下降し、高い値では遅延と滑らかさが増します。"
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"
@@ -1677,4 +1699,31 @@ object JapaneseStrings : AppStrings {
     override val featUpslideEarlyBackTitle = "OriginOS 5 の早すぎる戻るスワイプを修正"
     override val featUpslideEarlyBackDesc = "アプリ切り替え直後の約 1 秒間、左右端からの戻るジェスチャーを遅延させ、predictive-back コールバック登録前に早期スワイプでアプリがランチャーへ閉じられるのを防ぎます。OriginOS 5 (Android 15) 専用。下部バーと通常のジェスチャーには影響しません。"
     override val featUpslideEarlyBackLsposedHint = "LSPosed 必須 • スコープ: UpSlide (system, com.vivo.upslide, com.android.systemui)"
+    override val featRecentsRamTitle = "最近使ったアプリ隅の RAM 表示"
+    override val featRecentsRamDesc = "OriginOS のマルチタスク画面の隅に使用中 / 合計 RAM をリアルタイム表示します。4 隅配置・各種書式・スタイル対応。"
+    override val featRecentsRamLsposedHint = "LSPosed 必須 • スコープ: ランチャー (com.bbk.launcher2)"
+    override val recentsRamPositionSection = "表示位置"
+    override val recentsRamPosTopRight = "右上"
+    override val recentsRamPosTopLeft = "左上"
+    override val recentsRamPosBottomRight = "右下"
+    override val recentsRamPosBottomLeft = "左下"
+    override val recentsRamFormatSection = "表示形式"
+    override val recentsRamFmtUsedTotal = "8.4 / 16 GB"
+    override val recentsRamFmtUsedTotalPct = "8.4 / 16 GB · 52%"
+    override val recentsRamFmtRamPrefix = "RAM 8.4 / 16 GB"
+    override val recentsRamFmtFreeTotal = "空き 7.6 / 16 GB"
+    override val recentsRamStyleSection = "外観と動作"
+    override val recentsRamStylePill = "ピル"
+    override val recentsRamStyleProgress = "バー付き"
+    override val recentsRamStyleMinimal = "ミニマル"
+    override val recentsRamRoundTotalTitle = "合計 RAM を公称値に丸める"
+    override val recentsRamRoundTotalDesc = "カーネル利用可能値 (例: 15.1 GB) の代わりに公称容量 (例: 16 GB) を表示します。"
+    override val recentsRamColorByLoadTitle = "負荷に応じて色を変更"
+    override val recentsRamColorByLoadDesc = "使用率に応じて緑 (<70%)・黄 (70–85%)・赤 (≥85%) に変化します。"
+    override val recentsRamTuningSection = "サイズと位置調整"
+    override val recentsRamTextSizeLabel = "文字サイズ"
+    override val recentsRamBgAlphaLabel = "背景の不透明度"
+    override val recentsRamOffsetXLabel = "横方向オフセット"
+    override val recentsRamOffsetYLabel = "縦方向オフセット"
+    override val recentsRamNote = "変更はランチャー再起動なしで即時反映されます (OriginOS 5 / 6 / 7 対応)。下部配置は全消去ボタン横に自動整列します。"
 }

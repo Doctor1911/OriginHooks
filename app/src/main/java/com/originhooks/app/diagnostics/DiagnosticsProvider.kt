@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
 import com.originhooks.app.BuildConfig
+import com.originhooks.app.impact.ImpactStore
+import com.originhooks.app.perf.PerfSessionStore
 import com.originhooks.app.xposed.diag.HookDiagnosticTracker
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,7 +31,12 @@ class DiagnosticsProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         val payload = extras?.getString(HookDiagnosticTracker.EXTRA_PAYLOAD) ?: return null
-        if (payload.length > MAX_PAYLOAD_CHARS) return null
+        val maxLen = if (method == HookDiagnosticTracker.METHOD_PERF_SESSION) {
+            MAX_PERF_PAYLOAD_CHARS
+        } else {
+            MAX_PAYLOAD_CHARS
+        }
+        if (payload.length > maxLen) return null
         return when (method) {
             HookDiagnosticTracker.METHOD_REPORT -> {
                 val accepted = DiagnosticsProbeSession.acceptReport(arg, payload)
@@ -38,6 +45,16 @@ class DiagnosticsProvider : ContentProvider() {
             HookDiagnosticTracker.METHOD_CHECKIN -> {
                 val ctx = context ?: return null
                 val accepted = DiagCheckinStore.acceptCheckin(ctx, Binder.getCallingUid(), arg, payload)
+                if (accepted) Bundle().apply { putBoolean("ok", true) } else null
+            }
+            HookDiagnosticTracker.METHOD_IMPACT -> {
+                val ctx = context ?: return null
+                val accepted = ImpactStore.acceptBatch(ctx, Binder.getCallingUid(), arg, payload)
+                if (accepted) Bundle().apply { putBoolean("ok", true) } else null
+            }
+            HookDiagnosticTracker.METHOD_PERF_SESSION -> {
+                val ctx = context ?: return null
+                val accepted = PerfSessionStore.acceptIncomingSession(ctx, Binder.getCallingUid(), arg, payload)
                 if (accepted) Bundle().apply { putBoolean("ok", true) } else null
             }
             else -> null
@@ -59,6 +76,7 @@ class DiagnosticsProvider : ContentProvider() {
 
     companion object {
         private const val MAX_PAYLOAD_CHARS = 196_608
+        private const val MAX_PERF_PAYLOAD_CHARS = 450_000
     }
 }
 

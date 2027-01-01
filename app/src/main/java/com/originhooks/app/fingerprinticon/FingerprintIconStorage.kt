@@ -57,6 +57,7 @@ object FingerprintIconStorage {
         aodAlpha = prefs.getInt(FingerprintIconConfig.KEY_AOD_ALPHA, FingerprintIconConfig.DEFAULT_AOD_ALPHA),
         aodTintEnabled = prefs.getBoolean(FingerprintIconConfig.KEY_AOD_TINT_ENABLED, false),
         aodTintColor = prefs.getInt(FingerprintIconConfig.KEY_AOD_TINT_COLOR, FingerprintIconConfig.DEFAULT_AOD_TINT_COLOR),
+        applyBiometricPrompt = prefs.getBoolean(FingerprintIconConfig.KEY_APPLY_BIOMETRIC_PROMPT, true),
         isGif = prefs.getBoolean(FingerprintIconConfig.KEY_IS_GIF, false),
         gifDelayMs = prefs.getInt(FingerprintIconConfig.KEY_GIF_DELAY_MS, FingerprintIconConfig.DEFAULT_GIF_DELAY_MS),
         updateToken = prefs.getLong(FingerprintIconConfig.KEY_UPDATE_TOKEN, 0L),
@@ -261,6 +262,7 @@ object FingerprintIconStorage {
                 .putInt(FingerprintIconConfig.KEY_AOD_ALPHA, updated.aodAlpha)
                 .putBoolean(FingerprintIconConfig.KEY_AOD_TINT_ENABLED, updated.aodTintEnabled)
                 .putInt(FingerprintIconConfig.KEY_AOD_TINT_COLOR, updated.aodTintColor)
+                .putBoolean(FingerprintIconConfig.KEY_APPLY_BIOMETRIC_PROMPT, updated.applyBiometricPrompt)
                 .putBoolean(FingerprintIconConfig.KEY_IS_GIF, updated.isGif)
                 .putInt(FingerprintIconConfig.KEY_GIF_DELAY_MS, updated.gifDelayMs)
                 .putLong(FingerprintIconConfig.KEY_UPDATE_TOKEN, updated.updateToken)

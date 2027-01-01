@@ -157,6 +157,7 @@ data class OriginHooksActions(
     val onPinWorkbenchShortcut: () -> Unit,
     val onForceStopPackages: (List<String>) -> Unit,
     val onApplyPendingPackages: (List<String>, Set<String>) -> Unit = { _, _ -> },
+    val onDismissPendingApply: () -> Unit = {},
     val onChangeThemeMode: (ThemeMode) -> Unit,
     val onChangeUseMonet: (Boolean) -> Unit,
     val onChangeLanguage: (AppLanguage) -> Unit,
@@ -183,6 +184,7 @@ data class OriginHooksActions(
     val onRequestBackupImport: () -> Unit,
     val onConfirmBackupRestore: () -> Unit,
     val onDismissBackupRestore: () -> Unit,
+    val onReplayWelcome: () -> Unit = {},
 )
 
 @Composable
@@ -192,7 +194,10 @@ fun OriginHooksApp() {
     val coroutineScope = rememberCoroutineScope()
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var openFeatureSettingsId by rememberSaveable { mutableStateOf<String?>(null) }
+    var featureSettingsStackRaw by rememberSaveable { mutableStateOf("") }
+    val openFeatureSettingsId = featureSettingsStackRaw
+        .substringAfterLast('\n')
+        .ifEmpty { null }
     var updateAvailable by remember { mutableStateOf<ReleaseInfo?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateStatusMessage by remember { mutableStateOf<String?>(null) }
@@ -832,15 +837,29 @@ fun OriginHooksApp() {
     )
 
     val actions = OriginHooksActions(
-        onSelectTab = { selectedTab = it },
+        onSelectTab = {
+            selectedTab = it
+            featureSettingsStackRaw = ""
+        },
         onOpenFeatureSettings = { featureId ->
             val feature = FeatureRegistry.findById(featureId)
-            if (feature != null && feature.badge != FeatureBadge.NONE && featureId !in seenBadgeFeatureIds) {
+            if (feature != null &&
+                (feature.badge == FeatureBadge.NEW || feature.badge == FeatureBadge.FIX) &&
+                featureId !in seenBadgeFeatureIds
+            ) {
                 seenBadgeFeatureIds = HookPreferences.markBadgeSeen(context, featureId)
             }
-            openFeatureSettingsId = featureId
+            val cur = featureSettingsStackRaw
+            val top = cur.substringAfterLast('\n')
+            if (top != featureId) {
+                featureSettingsStackRaw = if (cur.isEmpty()) featureId else "$cur\n$featureId"
+            }
         },
-        onCloseFeatureSettings = { openFeatureSettingsId = null },
+        onCloseFeatureSettings = {
+            val cur = featureSettingsStackRaw
+            val sep = cur.lastIndexOf('\n')
+            featureSettingsStackRaw = if (sep > 0) cur.substring(0, sep) else ""
+        },
         onRefresh = { refreshState(OriginHooksApplication.currentService) },
         onToggleFeature = { featureId, enabled ->
             val feature = FeatureRegistry.findById(featureId)
@@ -850,6 +869,12 @@ fun OriginHooksApp() {
                 HookPreferences.isFeatureSupportedOnCurrentOs(feature)
             ) {
                 HookPreferences.setFeatureEnabled(context, svc, featureId, enabled)
+                com.originhooks.app.ui.home.CompanionEventBus.emitFeatureToggle(
+                    featureId = feature.id,
+                    featureTitle = feature.titleProvider(strings),
+                    category = feature.category,
+                    enabled = enabled,
+                )
             }
             refreshState(svc)
         },
@@ -1058,6 +1083,10 @@ fun OriginHooksApp() {
                     }
                 }
             }
+        },
+        onDismissPendingApply = {
+            HookPreferences.clearAllPendingApplyFeatureIds(context)
+            pendingApplyFeatureIds = emptySet()
         },
         onForceStopPackages = { packages ->
             val clean = packages.filter { it.isNotBlank() }.distinct()

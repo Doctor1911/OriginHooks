@@ -92,7 +92,9 @@ class UpslideEarlyBackSysUiHook(
         val backOk = hookBackAnimation(classLoader)
         module.log(Log.DEBUG, TAG, "Install summary recents=$recentsOk back=$backOk")
         if (recentsOk && backOk) {
-            writeReadySetting()
+            if (isEnabled()) {
+                writeReadySetting()
+            }
         } else {
             module.log(
                 Log.WARN,
@@ -104,22 +106,32 @@ class UpslideEarlyBackSysUiHook(
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key == null || key == enabledKey) {
-            if (!isEnabled()) {
+            if (isEnabled()) {
+                ensureReadySetting()
+            } else {
                 clearReadySetting()
-                mainHandler.post { flushBuffered("disabled") }
+                synchronized(lock) { recentsActiveCount = 0 }
+                mainHandler.post { if (!cleanedUp) flushBuffered("disabled") }
             }
         }
     }
 
     fun cleanupForHotReload() {
         cleanedUp = true
-        mainHandler.removeCallbacks(fallbackFlushRunnable)
+        mainHandler.removeCallbacksAndMessages(null)
         synchronized(lock) {
             bufferedImpl = null
             bufferedCalls.clear()
             recentsActiveCount = 0
         }
+        motionMethod = null
+        triggerMethod = null
+        thresholdMethod = null
+        motionInvoker = null
+        triggerInvoker = null
+        thresholdInvoker = null
         clearReadySetting()
     }
 
@@ -177,7 +189,7 @@ class UpslideEarlyBackSysUiHook(
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
                         val result = chain.proceed()
-                        if (!cleanedUp && isEnabled()) onRecentsFinished()
+                        if (!cleanedUp) onRecentsFinished()
                         result
                     }
                 module.log(Log.INFO, TAG, "Installed recents finishInner hook")
@@ -189,7 +201,7 @@ class UpslideEarlyBackSysUiHook(
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
                         val result = chain.proceed()
-                        if (!cleanedUp && isEnabled()) {
+                        if (!cleanedUp && isRecentsActive()) {
                             // finish() only queues finishInner on the handler executor;
                             // queue our flush behind it on the same executor.
                             postAfterFinishInner(chain.thisObject)
@@ -226,6 +238,7 @@ class UpslideEarlyBackSysUiHook(
     }
 
     private fun onRecentsFinished() {
+        if (cleanedUp) return
         val becameIdle = synchronized(lock) {
             if (recentsActiveCount > 0) recentsActiveCount--
             recentsActiveCount == 0
@@ -338,6 +351,12 @@ class UpslideEarlyBackSysUiHook(
         val impl: Any
         val calls: List<QueuedCall>
         synchronized(lock) {
+            // Reset recentsActiveCount on timeout/disable so an aborted or merged
+            // recents transition that never triggers finishInner cannot permanently
+            // wedge recentsActiveCount > 0 and delay all future back swipes.
+            if (reason == "timeout" || reason == "disabled") {
+                recentsActiveCount = 0
+            }
             impl = bufferedImpl ?: return
             calls = ArrayList(bufferedCalls)
             bufferedImpl = null
@@ -423,8 +442,12 @@ class UpslideEarlyBackSysUiHook(
     }
 
     private fun writeReadySetting() {
+        val ctx = currentApplicationContext()
+        if (ctx == null) {
+            module.log(Log.DEBUG, TAG, "Deferring SystemUI ready setting until Application is available")
+            return
+        }
         val result = runCatching {
-            val ctx = currentApplicationContext() ?: error("no application context")
             Settings.Global.putInt(
                 ctx.contentResolver,
                 UpslideEarlyBackFixHook.SYSUI_READY_SETTING_KEY,
@@ -435,7 +458,7 @@ class UpslideEarlyBackSysUiHook(
             readySettingWritten = true
             module.log(Log.DEBUG, TAG, "Wrote SystemUI early-back ready setting")
         } else {
-            module.log(Log.ERROR, TAG, "Failed to write SystemUI ready setting", result.exceptionOrNull())
+            module.log(Log.WARN, TAG, "Failed to write SystemUI ready setting", result.exceptionOrNull())
         }
     }
 

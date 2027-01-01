@@ -81,7 +81,12 @@ class PowerMenuHook(
 
     fun onRemotePrefsChanged(key: String?) {
         if (cleanedUp) return
-        if (key == null || key == enabledKey || key == HookPreferences.KEY_POWER_MENU_STYLE) {
+        if (key == null ||
+            key == enabledKey ||
+            key == HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_AOSP_POWER_MENU) ||
+            key == HookPreferences.KEY_POWER_AOSP_MENU_ENABLED ||
+            key == HookPreferences.KEY_POWER_MENU_STYLE
+        ) {
             module.log(Log.INFO, TAG, "Power menu config updated (enabled=${isEnabled()})")
         }
     }
@@ -459,9 +464,8 @@ class SoftRebootFrameworkHook(
     private var receiver: BroadcastReceiver? = null
 
     private fun isEnabled(): Boolean = runCatching {
-        val prefs = prefsProvider()
-        HookPreferences.isPowerMenuFeatureEnabled(prefs) &&
-            HookPreferences.resolvePowerMenuStyle(prefs) == HookPreferences.POWER_MENU_STYLE_PLUS
+        // Active for BOTH Power Menu+ and AOSP Power Menu (which also replaces Emergency with Soft Reboot).
+        HookPreferences.isPowerMenuFeatureEnabled(prefsProvider())
     }.getOrDefault(false)
 
     fun install(classLoader: ClassLoader) {
@@ -553,7 +557,12 @@ class SoftRebootFrameworkHook(
 
     fun onRemotePrefsChanged(key: String?) {
         if (cleanedUp) return
-        if (key == null || key == enabledKey || key == HookPreferences.KEY_POWER_MENU_STYLE) {
+        if (key == null ||
+            key == enabledKey ||
+            key == HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_AOSP_POWER_MENU) ||
+            key == HookPreferences.KEY_POWER_AOSP_MENU_ENABLED ||
+            key == HookPreferences.KEY_POWER_MENU_STYLE
+        ) {
             tryRegister(resolveFrameworkContext())
         }
     }

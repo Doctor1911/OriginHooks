@@ -1,6 +1,5 @@
 package com.originhooks.app.ui.miuix
 
-import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -21,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +32,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.originhooks.app.OriginHooksApplication
 import com.originhooks.app.data.HookPreferences
@@ -49,8 +46,6 @@ import com.originhooks.app.ui.adaptive.SmallTitle
 import com.originhooks.app.ui.adaptive.SwitchPreference
 import com.originhooks.app.ui.adaptive.TopAppBar
 import com.originhooks.app.ui.theme.originTopBarColor
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -76,34 +71,6 @@ private val ACCENT_SWATCHES = listOf(
     0xFF22C55E.toInt(),
     0xFF06B6D4.toInt(),
 )
-
-private data class InstalledIconPack(
-    val packageName: String,
-    val label: String,
-)
-
-private fun queryInstalledIconPacks(context: Context): List<InstalledIconPack> {
-    val pm = context.packageManager
-    val actions = listOf(
-        "org.adw.launcher.THEMES",
-        "com.novalauncher.THEME",
-        "com.teslacoilsw.launcher.THEME",
-        "com.anddoes.launcher.THEME",
-        "com.gau.go.launcherex.theme",
-        "com.fede.launcher.THEME_ICONPACK",
-    )
-    val seen = LinkedHashMap<String, InstalledIconPack>()
-    for (action in actions) {
-        val list = runCatching { pm.queryIntentActivities(Intent(action), 0) }.getOrDefault(emptyList())
-        for (ri in list) {
-            val pkg = ri.activityInfo?.packageName ?: continue
-            if (seen.containsKey(pkg)) continue
-            val label = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(pkg)
-            seen[pkg] = InstalledIconPack(pkg, label)
-        }
-    }
-    return seen.values.sortedBy { it.label.lowercase() }
-}
 
 @Composable
 private fun LauncherSliderRow(
@@ -587,316 +554,6 @@ fun LauncherShakePhysicsSettingsScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-// =========================================================================
-// 5. Third-Party Icon Packs & Material You Monet Icons Settings
-// =========================================================================
-@Composable
-fun LauncherIconPackSettingsScreen(
-    isFeatureEnabled: Boolean,
-    onToggleFeature: (Boolean) -> Unit,
-    onForceStop: (List<String>) -> Unit,
-    onBack: () -> Unit,
-) {
-    val context = LocalContext.current
-    val strings = LocalAppStrings.current
-    val service = OriginHooksApplication.currentService
-    val hasLauncherScope = HookPreferences.getGrantedScopes(service).contains(FeatureRegistry.PKG_BBK_LAUNCHER)
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-
-    var installedPacks by remember { mutableStateOf<List<InstalledIconPack>>(emptyList()) }
-    var selectedPack by remember { mutableStateOf(HookPreferences.getLauncherIconPackPkg(context, service)) }
-    var packScale by remember { mutableIntStateOf(HookPreferences.getLauncherIconPackScale(context, service)) }
-    var packMono by remember { mutableStateOf(HookPreferences.isLauncherIconPackMono(context, service)) }
-    var packInvert by remember { mutableStateOf(HookPreferences.isLauncherIconPackInvert(context, service)) }
-    var packRecolor by remember { mutableStateOf(HookPreferences.isLauncherIconPackRecolor(context, service)) }
-    var packMask by remember { mutableStateOf(HookPreferences.isLauncherIconPackMask(context, service)) }
-    var packTint by remember { mutableIntStateOf(HookPreferences.getLauncherIconPackTint(context, service)) }
-
-    var monetEnabled by remember { mutableStateOf(HookPreferences.isLauncherMonetEnabled(context, service)) }
-    var monetScale by remember { mutableIntStateOf(HookPreferences.getLauncherMonetScale(context, service)) }
-    var monetInvert by remember { mutableStateOf(HookPreferences.isLauncherMonetInvert(context, service)) }
-    var monetColor by remember { mutableIntStateOf(HookPreferences.getLauncherMonetColor(context, service)) }
-
-    LaunchedEffect(Unit) {
-        installedPacks = withContext(Dispatchers.IO) { queryInstalledIconPacks(context) }
-    }
-
-    BackHandler(onBack = onBack)
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                color = originTopBarColor(),
-                title = strings.featLauncherIconPackTitle,
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(AppIcons.Back, contentDescription = strings.back, tint = MiuixTheme.colorScheme.onSurface)
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-            )
-        },
-        bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MiuixTheme.colorScheme.surface)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                TextButton(
-                    text = strings.genieForceStopLauncher,
-                    onClick = { onForceStop(listOf(FeatureRegistry.PKG_BBK_LAUNCHER)) },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 12.dp,
-                bottom = innerPadding.calculateBottomPadding() + 20.dp,
-                start = 12.dp,
-                end = 12.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                SmallTitle(text = strings.bgNetStatusSection)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    SwitchPreference(
-                        title = strings.featLauncherIconPackTitle,
-                        summary = if (isFeatureEnabled) strings.ssStateOn else strings.ssStateOff,
-                        checked = isFeatureEnabled,
-                        onCheckedChange = onToggleFeature,
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    SimpleStatusRow(
-                        label = FeatureRegistry.PKG_BBK_LAUNCHER,
-                        value = if (hasLauncherScope) strings.bgNetScopeReady else strings.bgNetScopeMissing,
-                        color = if (hasLauncherScope) ACTIVE_GREEN else WARN_AMBER,
-                    )
-                }
-            }
-
-            item {
-                SmallTitle(text = strings.launcherIconPackSection)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    IconPackSelectRow(
-                        title = strings.launcherIconPackNone,
-                        subtitle = strings.launcherIconPackNoneDesc,
-                        selected = selectedPack.isBlank(),
-                        onClick = {
-                            selectedPack = ""
-                            HookPreferences.setLauncherIconPackPkg(context, service, "")
-                        },
-                    )
-                    if (installedPacks.isEmpty()) {
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        BasicComponent {
-                            Text(
-                                text = strings.launcherIconPackEmpty,
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    } else {
-                        installedPacks.forEach { pack ->
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                            IconPackSelectRow(
-                                title = pack.label,
-                                subtitle = pack.packageName,
-                                selected = selectedPack == pack.packageName,
-                                onClick = {
-                                    selectedPack = pack.packageName
-                                    HookPreferences.setLauncherIconPackPkg(context, service, pack.packageName)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (selectedPack.isNotBlank()) {
-                item {
-                    SmallTitle(text = strings.launcherIconPackOptionsSection)
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        LauncherSliderRow(
-                            title = strings.launcherIconPackScaleTitle,
-                            valueText = "$packScale%",
-                            value = packScale.toFloat(),
-                            range = HookPreferences.LAUNCHER_ICON_PACK_SCALE_MIN.toFloat()..HookPreferences.LAUNCHER_ICON_PACK_SCALE_MAX.toFloat(),
-                            onValueChange = { v ->
-                                val s = ((v / 5f).roundToInt() * 5)
-                                    .coerceIn(HookPreferences.LAUNCHER_ICON_PACK_SCALE_MIN, HookPreferences.LAUNCHER_ICON_PACK_SCALE_MAX)
-                                packScale = s
-                                HookPreferences.setLauncherIconPackScale(context, service, s)
-                            },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SwitchPreference(
-                            title = strings.launcherIconPackMaskTitle,
-                            summary = strings.launcherIconPackMaskDesc,
-                            checked = packMask,
-                            onCheckedChange = {
-                                packMask = it
-                                HookPreferences.setLauncherIconPackMask(context, service, it)
-                            },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SwitchPreference(
-                            title = strings.launcherIconPackMonoTitle,
-                            summary = strings.launcherIconPackMonoDesc,
-                            checked = packMono,
-                            onCheckedChange = {
-                                packMono = it
-                                HookPreferences.setLauncherIconPackMono(context, service, it)
-                            },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SwitchPreference(
-                            title = strings.launcherIconPackInvertTitle,
-                            checked = packInvert,
-                            onCheckedChange = {
-                                packInvert = it
-                                HookPreferences.setLauncherIconPackInvert(context, service, it)
-                            },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SwitchPreference(
-                            title = strings.launcherIconPackRecolorTitle,
-                            summary = strings.launcherIconPackRecolorDesc,
-                            checked = packRecolor,
-                            onCheckedChange = {
-                                packRecolor = it
-                                HookPreferences.setLauncherIconPackRecolor(context, service, it)
-                            },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        ColorSwatchRow(
-                            title = strings.launcherIconPackTintTitle,
-                            defaultLabel = strings.launcherColorDefault,
-                            selectedColor = packTint,
-                            onSelect = { c ->
-                                packTint = c
-                                HookPreferences.setLauncherIconPackTint(context, service, c)
-                            },
-                        )
-                    }
-                }
-            }
-
-            item {
-                SmallTitle(text = strings.launcherMonetSection)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    SwitchPreference(
-                        title = strings.launcherMonetToggleTitle,
-                        summary = strings.launcherMonetToggleDesc,
-                        checked = monetEnabled,
-                        onCheckedChange = {
-                            monetEnabled = it
-                            HookPreferences.setLauncherMonetEnabled(context, service, it)
-                        },
-                    )
-                    if (monetEnabled) {
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        LauncherSliderRow(
-                            title = strings.launcherMonetScaleTitle,
-                            valueText = "$monetScale%",
-                            value = monetScale.toFloat(),
-                            range = HookPreferences.LAUNCHER_MONET_SCALE_MIN.toFloat()..HookPreferences.LAUNCHER_MONET_SCALE_MAX.toFloat(),
-                            onValueChange = { v ->
-                                val s = ((v / 2f).roundToInt() * 2)
-                                    .coerceIn(HookPreferences.LAUNCHER_MONET_SCALE_MIN, HookPreferences.LAUNCHER_MONET_SCALE_MAX)
-                                monetScale = s
-                                HookPreferences.setLauncherMonetScale(context, service, s)
-                            },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SwitchPreference(
-                            title = strings.launcherMonetInvertTitle,
-                            checked = monetInvert,
-                            onCheckedChange = {
-                                monetInvert = it
-                                HookPreferences.setLauncherMonetInvert(context, service, it)
-                            },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        ColorSwatchRow(
-                            title = strings.launcherMonetColorTitle,
-                            defaultLabel = strings.launcherColorDynamic,
-                            selectedColor = monetColor,
-                            onSelect = { c ->
-                                monetColor = c
-                                HookPreferences.setLauncherMonetColor(context, service, c)
-                            },
-                        )
-                    }
-                }
-            }
-
-            item {
-                SmallTitle(text = strings.otaNoteSection)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    BasicComponent {
-                        Text(
-                            text = strings.launcherIconPackNote,
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun IconPackSelectRow(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.body1,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (selected) {
-            Icon(
-                imageVector = AppIcons.Check,
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
         }
     }
 }

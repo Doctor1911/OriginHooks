@@ -35,7 +35,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.impact.ImpactMetric
 import com.originhooks.app.model.FeatureRegistry
+import com.originhooks.app.xposed.diag.HookImpactReporter
 import io.github.libxposed.api.XposedInterface
 import org.json.JSONArray
 import org.json.JSONObject
@@ -515,6 +517,11 @@ class IslandLyricStripHook(
         if (key == currentTrackKey) return
         currentTrackKey = key
         currentLyrics = emptyList()
+        HookImpactReporter.record(
+            metricKey = ImpactMetric.ISLAND_TRACKS.key,
+            cooldownMs = 5_000L,
+            cooldownKey = "island_track",
+        )
         module.log(Log.INFO, TAG, "updateMetadata title='$title' artist='$artist' album='$album' duration=$durationSec")
 
         val art = runCatching {
@@ -866,18 +873,15 @@ class IslandLyricStripHook(
             canvas.clipRect(clipLeft, pillRect.top, clipRight, pillRect.bottom)
             canvas.drawText(activeText, textX, mainBaseline, baseTextPaint)
 
-            // Karaoke highlighted fill only when the lyric source actually provides
-            // per-word/letter timings; plain line-timed LRC must render uniformly without
-            // a synthetic left-to-right "fake karaoke" sweep.
-            if (hasWordTiming) {
-                activeTextPaint.color = blendWithWhite(accent, 0.35f)
-                val fillRight = min(clipRight, textX + headOffset)
-                if (fillRight > clipLeft) {
-                    canvas.save()
-                    canvas.clipRect(clipLeft, pillRect.top, fillRight, pillRect.bottom)
-                    canvas.drawText(activeText, textX, mainBaseline, activeTextPaint)
-                    canvas.restore()
-                }
+            // Karaoke highlighted fill: exact per-word timing for .mlrc sources,
+            // smooth line-duration sweep for standard line-timed LRC / LRCLIB.
+            activeTextPaint.color = blendWithWhite(accent, 0.35f)
+            val fillRight = min(clipRight, textX + headOffset)
+            if (fillRight > clipLeft) {
+                canvas.save()
+                canvas.clipRect(clipLeft, pillRect.top, fillRight, pillRect.bottom)
+                canvas.drawText(activeText, textX, mainBaseline, activeTextPaint)
+                canvas.restore()
             }
             canvas.restore()
 

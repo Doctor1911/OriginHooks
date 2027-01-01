@@ -24,6 +24,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
@@ -967,13 +968,34 @@ object GameCubePanelHost {
                 setId(1, android.R.id.progress)
             }
             setPadding(dpPx(8f), dpPx(8f), dpPx(8f), dpPx(8f))
-            // Prevent EdgeSlideLayout from hijacking horizontal slider drags and closing GameCube sidebar
+            // Only lock parent interception once horizontal drag exceeds slop so vertical scrolling never jumps value
+            val dragSlop = (ViewConfiguration.get(ctx).scaledTouchSlop * 0.5f).coerceAtLeast(4f * dp)
+            var downX = 0f
+            var downY = 0f
+            var horizontalLocked = false
             setOnTouchListener { v, ev ->
                 when (ev.actionMasked) {
-                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
-                        v.parent?.requestDisallowInterceptTouchEvent(true)
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = ev.x
+                        downY = ev.y
+                        horizontalLocked = false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!horizontalLocked) {
+                            val dx = kotlin.math.abs(ev.x - downX)
+                            val dy = kotlin.math.abs(ev.y - downY)
+                            if (dx > dragSlop && dx > dy) {
+                                horizontalLocked = true
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (horizontalLocked) {
+                            horizontalLocked = false
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
                 }
                 false
             }

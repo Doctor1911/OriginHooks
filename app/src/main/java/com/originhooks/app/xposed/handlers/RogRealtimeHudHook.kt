@@ -40,6 +40,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.data.VivoBatteryPowerHelper
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
 import java.io.BufferedReader
@@ -132,6 +133,9 @@ class RogRealtimeHudHook(
         override fun clearTile(itemView: View) {
             GameCubeSidebarInjector.clearDefaultTileListeners(itemView)
         }
+        override fun customizeTitle(ctx: Context): String = "ROG Info"
+        override fun createCustomizeIcon(ctx: Context): Drawable =
+            RogTileIconDrawable(Color.WHITE, false, resolveAccentColor())
     }
 
     private var savedPortraitX: Int = Int.MIN_VALUE
@@ -294,6 +298,9 @@ class RogRealtimeHudHook(
             }
             reloadConfig()
             appContext?.let { applyLocalOverrides(it) }
+            if (key == HookPreferences.KEY_ROG_HUD_SIDEBAR_BTN && showSidebarBtn) {
+                GameCubeSidebarInjector.unhideInCustomize(rogTileProvider.id)
+            }
             if (key == HookPreferences.KEY_ROG_HUD_STYLE) {
                 persistStyle(hudStyle)
             }
@@ -331,7 +338,7 @@ class RogRealtimeHudHook(
         }.getOrNull().orEmpty().ifEmpty { HookPreferences.ROG_THEME_RED }
         hudRgbSpeed = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_RGB_SPEED, 5) }.getOrDefault(5).coerceIn(1, 10)
         hudOpacity = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_OPACITY, 78) }.getOrDefault(78).coerceIn(20, 95)
-        hudScale = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_SCALE, 100) }.getOrDefault(100).coerceIn(60, 130)
+        hudScale = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_SCALE, 100) }.getOrDefault(100).coerceIn(30, 130)
         refreshMs = runCatching { prefs.getInt(HookPreferences.KEY_ROG_HUD_REFRESH_MS, 1000) }.getOrDefault(1000).coerceIn(500, 3000)
         touchThrough = runCatching { prefs.getBoolean(HookPreferences.KEY_ROG_HUD_TOUCH_THROUGH, false) }.getOrDefault(false)
         powerUnit = runCatching {
@@ -622,6 +629,7 @@ class RogRealtimeHudHook(
 
         labelTv?.apply {
             text = if (active) "ROG Info\n(${shortStyleTag()})" else "ROG Info"
+            setTextColor(if (active) Color.WHITE else 0xCCFFFFFF.toInt())
             visibility = View.VISIBLE
             setOnClickListener(onTileTap)
             setOnLongClickListener(null)
@@ -767,7 +775,7 @@ class RogRealtimeHudHook(
             GameCubePanelHost.createSliderRow(
                 ctx = ctx,
                 title = tr("Kích thước HUD", "HUD scale", "界面缩放", "Масштаб HUD"),
-                minVal = 60,
+                minVal = 30,
                 maxVal = 130,
                 step = 5,
                 initialVal = hudScale,
@@ -1140,7 +1148,7 @@ class RogRealtimeHudHook(
             hudOpacity = sp.getInt(ov(HookPreferences.KEY_ROG_HUD_OPACITY), hudOpacity).coerceIn(20, 95)
         }
         if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_SCALE))) {
-            hudScale = sp.getInt(ov(HookPreferences.KEY_ROG_HUD_SCALE), hudScale).coerceIn(60, 130)
+            hudScale = sp.getInt(ov(HookPreferences.KEY_ROG_HUD_SCALE), hudScale).coerceIn(30, 130)
         }
         if (sp.contains(ov(HookPreferences.KEY_ROG_HUD_REFRESH_MS))) {
             refreshMs = sp.getInt(ov(HookPreferences.KEY_ROG_HUD_REFRESH_MS), refreshMs).coerceIn(500, 3000)
@@ -2158,29 +2166,27 @@ class RogRealtimeHudHook(
         val absMa = absMaDouble.roundToInt()
         if (absMa == 0) return (0f to 0)
         if (batFull && batPlugged && absMa < 5) return (0f to 0)
-        // Auto-calibrate kernel current sign polarity from unambiguous discharge/charge states
-        // so bypass charging / 100% discharge always shows negative current even if plugged in.
-        if (!batPlugged && batStatus == BatteryManager.BATTERY_STATUS_DISCHARGING && absMa >= 20) {
+        // Auto-calibrate kernel current sign polarity ONLY when genuinely unplugged and
+        // discharging. Never calibrate from plugged+CHARGING because hardware bypass charge
+        // (disable_charge=1) reports status=CHARGING while discharging under load.
+        // Default follows AOSP Health HAL spec: positive = charging, negative = discharging.
+        if (!batPlugged && batStatus == BatteryManager.BATTERY_STATUS_DISCHARGING && absMa >= 50) {
             chargingSignPositive = rawNow < 0
-        } else if (
-            chargingSignPositive == null &&
-            batPlugged &&
-            batStatus == BatteryManager.BATTERY_STATUS_CHARGING &&
-            absMa >= 150
-        ) {
-            chargingSignPositive = rawNow > 0
         }
-        val posMeansCharging = chargingSignPositive
+        val posMeansCharging = chargingSignPositive ?: true
         val isReceivingCharge = when {
             !batPlugged -> false
             batStatus == BatteryManager.BATTERY_STATUS_DISCHARGING ||
                 batStatus == BatteryManager.BATTERY_STATUS_NOT_CHARGING -> false
-            posMeansCharging != null -> if (posMeansCharging) rawNow > 0 else rawNow < 0
-            batStatus == BatteryManager.BATTERY_STATUS_CHARGING -> true
-            else -> rawNow > 0
+            else -> if (posMeansCharging) rawNow > 0 else rawNow < 0
         }
         val signedMa = if (isReceivingCharge) absMa else -absMa
-        val voltV = if (batVoltageMv > 0) batVoltageMv / 1000f else 3.85f
+        val (effectiveVoltageMv, _) = VivoBatteryPowerHelper.resolveEffectiveVoltage(
+            context = ctx,
+            rawIntentVoltageMv = batVoltageMv,
+            batteryLevelPct = batLevel,
+        )
+        val voltV = if (effectiveVoltageMv > 0) effectiveVoltageMv / 1000f else 3.85f
         val signedMaPrecise = if (isReceivingCharge) absMaDouble.toFloat() else -absMaDouble.toFloat()
         val watts = (signedMaPrecise / 1000f) * voltV
         return watts to signedMa
@@ -2372,7 +2378,7 @@ class RogRealtimeHudHook(
             this.theme = theme
             this.rgbSpeed = rgbSpeed.coerceIn(1, 10)
             this.opacityPercent = opacityPercent.coerceIn(20, 95)
-            this.scalePercent = scalePercent.coerceIn(60, 130)
+            this.scalePercent = scalePercent.coerceIn(30, 130)
             this.powerUnit = powerUnit
             this.showTime = showTime
             this.showFps = showFps

@@ -64,17 +64,17 @@ import kotlin.math.sin
 internal enum class OriginScene {
     TouchDot, ScreenshotTouches, FlagSecure, BgNetRestrict, UnlockGms, OtaBlock, AiHistory, WifiFlow,
     DevNotif, CircleSearch, FcmFix, Clipboard, LauncherUnlock, DomesticPrompts, CallBanner, Workbench,
-    PowerMenu, Freeform, Privacy, PerAppHeadsup, StrongAuth, Recents, Island, Badge, ChatBubbles,
+    PowerMenu, Freeform, Privacy, PerAppHeadsup, StrongAuth, Recents, Island, Badge,
     AudioFocus, LockNotif, StatusBar, FlashNotif, Installer, ChargeBypass, Accessibility, HdrBoost,
     PinPad, SafeVolume, WindowEffects, SettingsCask, HomeCylinder, Graviboard, StatusBarDoubleTap, PlayerLyrics,
-    YandexMapsIsland, GoogleFeed, SoftRebootSlide, AospVolumePanel, AospPowerMenu, IslandBluetooth, IslandFlashlight,
+    YandexMapsIsland, GoogleFeed, SoftRebootSlide, AospVolumePanel, IslandBluetooth, IslandFlashlight,
     IslandLock, SystemFont, PowerMenuPlus, IslandLsposedNotif, NotifGapFix, SettingsHomeEntry, DualSimSignalStack,
     ExtinguishScreenOff, HideDeviceAdmins, HideRotationSuggestion, IslandAodMusic, IslandGlow, IslandLyricStrip,
     IslandSystemEvents, GenieAnim, CorePatch, InstallerLocker, VolteVowifi,
-    MusicCoverFlip, CustomFingerprint, ElasticBouncer, LauncherIconSize, HideHomePill, IconPack, PixelHome,
+    MusicCoverFlip, CustomFingerprint, ElasticBouncer, LauncherIconSize, HideHomePill, PixelHome,
     CenteredNotifClock, MaterialNotifications, PopOutButtons, ControlCenter, Ios26ControlCenter, LockscreenLiquid,
-    LowBatteryUnlock,
-    VideoDisplayEnhance,
+    LowBatteryUnlock, VideoDisplayEnhance, ControlCenterMediaArtFill, NoStorageRestrict, RefreshRateLock,
+    LockscreenClockTemplates, PerfBenchmark, UpslideEarlyBack, RecentsRamInfo,
     Generic,
 }
 
@@ -109,7 +109,6 @@ internal fun originSceneFor(featureId: String): OriginScene? = when (featureId) 
     "recents_stealth" -> OriginScene.Recents
     "island_all_apps" -> OriginScene.Island
     "universal_badge" -> OriginScene.Badge
-    "chat_bubbles" -> OriginScene.ChatBubbles
     "multi_audio_focus" -> OriginScene.AudioFocus
     "keep_lockscreen_notif" -> OriginScene.LockNotif
     "custom_status_bar" -> OriginScene.StatusBar
@@ -152,7 +151,6 @@ internal fun originSceneFor(featureId: String): OriginScene? = when (featureId) 
     "launcher_icon_size" -> OriginScene.LauncherIconSize
     "launcher_hide_home_pill" -> OriginScene.HideHomePill
     "launcher_shake_physics" -> OriginScene.Graviboard
-    "launcher_icon_pack" -> OriginScene.IconPack
     "launcher_pixel_home" -> OriginScene.PixelHome
     "centered_notif_clock" -> OriginScene.CenteredNotifClock
     "material_notifications" -> OriginScene.MaterialNotifications
@@ -163,6 +161,13 @@ internal fun originSceneFor(featureId: String): OriginScene? = when (featureId) 
     "lockscreen_liquid_theme" -> OriginScene.LockscreenLiquid
     "low_battery_unlock" -> OriginScene.LowBatteryUnlock
     "video_display_enhance" -> OriginScene.VideoDisplayEnhance
+    "cc_media_art_fill" -> OriginScene.ControlCenterMediaArtFill
+    "no_storage_restrict" -> OriginScene.NoStorageRestrict
+    "refresh_rate_lock" -> OriginScene.RefreshRateLock
+    "lockscreen_clock_templates" -> OriginScene.LockscreenClockTemplates
+    "perf_benchmark" -> OriginScene.PerfBenchmark
+    "upslide_early_back_fix" -> OriginScene.UpslideEarlyBack
+    "recents_ram_info" -> OriginScene.RecentsRamInfo
     else -> OriginScene.Generic
 }
 
@@ -873,7 +878,6 @@ private fun DrawScope.renderOriginScene(scene: OriginScene, t: Float, W: Float, 
         OriginScene.Recents -> sceneORecents(t, W, H, tm, lang, clock)
         OriginScene.Island -> sceneOIsland(t, W, H, tm, lang, clock)
         OriginScene.Badge -> sceneOBadge(t, W, H, tm, lang, clock)
-        OriginScene.ChatBubbles -> sceneOChatBubbles(t, W, H, tm, lang, clock)
         OriginScene.AudioFocus -> sceneOAudioFocus(t, W, H, tm, lang, clock)
         OriginScene.LockNotif -> sceneOLockNotif(t, W, H, tm, lang, clock)
         OriginScene.StatusBar -> sceneOStatusBar(t, W, H, tm, lang, clock)
@@ -894,7 +898,6 @@ private fun DrawScope.renderOriginScene(scene: OriginScene, t: Float, W: Float, 
         OriginScene.GoogleFeed -> sceneOGoogleFeed(t, W, H, tm, lang, clock)
         OriginScene.SoftRebootSlide -> sceneOSoftRebootSlide(t, W, H, tm, lang, clock)
         OriginScene.AospVolumePanel -> sceneOAospVolumePanel(t, W, H, tm, lang, clock)
-        OriginScene.AospPowerMenu -> sceneOAospPowerMenu(t, W, H, tm, lang, clock)
         OriginScene.IslandBluetooth -> sceneOIslandBluetooth(t, W, H, tm, lang, clock)
         OriginScene.IslandFlashlight -> sceneOIslandFlashlight(t, W, H, tm, lang, clock)
         OriginScene.IslandLock -> sceneOIslandLock(t, W, H, tm, lang, clock)
@@ -920,7 +923,6 @@ private fun DrawScope.renderOriginScene(scene: OriginScene, t: Float, W: Float, 
         OriginScene.ElasticBouncer -> sceneOElasticBouncer(t, W, H, tm, lang, clock)
         OriginScene.LauncherIconSize -> sceneOLauncherIconSize(t, W, H, tm, lang, clock)
         OriginScene.HideHomePill -> sceneOHideHomePill(t, W, H, tm, lang, clock)
-        OriginScene.IconPack -> sceneOIconPack(t, W, H, tm, lang, clock)
         OriginScene.PixelHome -> sceneOPixelHome(t, W, H, tm, lang, clock)
         OriginScene.CenteredNotifClock -> sceneOCenteredNotifClock(t, W, H, tm, lang, clock)
         OriginScene.MaterialNotifications -> sceneOMaterialNotifications(t, W, H, tm, lang, clock)
@@ -930,6 +932,13 @@ private fun DrawScope.renderOriginScene(scene: OriginScene, t: Float, W: Float, 
         OriginScene.LockscreenLiquid -> sceneOLockscreenLiquid(t, W, H, tm, lang, clock)
         OriginScene.LowBatteryUnlock -> sceneOLowBatteryUnlock(t, W, H, tm, lang, clock)
         OriginScene.VideoDisplayEnhance -> sceneOVideoDisplayEnhance(t, W, H, tm, lang, clock)
+        OriginScene.ControlCenterMediaArtFill -> sceneOControlCenterMediaArtFill(t, W, H, tm, lang, clock)
+        OriginScene.NoStorageRestrict -> sceneONoStorageRestrict(t, W, H, tm, lang, clock)
+        OriginScene.RefreshRateLock -> sceneORefreshRateLock(t, W, H, tm, lang, clock)
+        OriginScene.LockscreenClockTemplates -> sceneOLockscreenClockTemplates(t, W, H, tm, lang, clock)
+        OriginScene.PerfBenchmark -> sceneOPerfBenchmark(t, W, H, tm, lang, clock)
+        OriginScene.UpslideEarlyBack -> sceneOUpslideEarlyBack(t, W, H, tm, lang, clock)
+        OriginScene.RecentsRamInfo -> sceneORecentsRamInfo(t, W, H, tm, lang, clock)
         OriginScene.Generic -> sceneOGeneric(t, W, H, tm, lang, clock)
     }
 }
@@ -2075,46 +2084,6 @@ private fun DrawScope.sceneOBadge(t: Float, W: Float, H: Float, tm: TextMeasurer
         }
     }
     oPillChip(tm, pv(lang, "Бейджи для всех приложений", "Badges for every app", "Huy hiệu cho mọi ứng dụng", "所有应用角标"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, pseg(t, 0.5f, 0.66f) * 0.95f, check = true)
-}
-
-private fun DrawScope.sceneOChatBubbles(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
-    oWallpaper(W, H)
-    oStatusBar(tm, clock, t, notifSlots = listOf(AppSlot.Messages))
-    oHomeGrid(tm, t, W, H, dim = 0.32f)
-    oDock(tm, H, iconAlpha = 0.8f)
-
-    val open = easeOut(pseg(t, 0.28f, 0.5f)) * (1f - easeInOut(pseg(t, 0.82f, 0.95f)))
-    // Floating chat bubble.
-    val bob = sin(t * 4f * PI).toFloat() * 6f
-    val bx = 1108f - open * 300f
-    val by = 330f + bob
-    if (open > 0.15f) {
-        val cw = 560f * ((open - 0.15f) / 0.85f).coerceIn(0f, 1f)
-        val cx = 1180f - cw
-        val cy = by - 110f
-        rrect(Color.Black.copy(alpha = 0.28f), cx + 4f, cy + 10f, cw, 230f, 48f)
-        rrect(Color(0xFF232326), cx, cy, cw, 230f, 48f, 0.97f)
-        rstroke(Color(0x22FFFFFF), cx, cy, cw, 230f, 48f, 2f)
-        if (cw > 360f) {
-            pIcon(tm, AppSlot.Messages, cx + 64f, cy + 60f, 58f)
-            txt(tm, OriginPreviewAssets.label(AppSlot.Messages), cx + 104f, cy + 40f, 32f, OC_TEXT, FontWeight.SemiBold, maxWidth = 360f)
-            rrect(Color(0xFF2C2C2E), cx + 24f, cy + 108f, cw - 48f, 56f, 26f)
-            txt(tm, pv(lang, "Привет! Как дела?", "Hey! How are you?", "Chào bạn! Khỏe không?", "你好！最近怎么样？"), cx + 46f, cy + 122f, 27f, OC_TEXT, maxWidth = cw - 88f)
-            txt(tm, pv(lang, "Ответить…", "Reply…", "Trả lời…", "回复…"), cx + 30f, cy + 182f, 25f, OC_MUTED)
-        }
-    }
-    // Bubble itself.
-    val bubbleR = 66f * (1f - 0.35f * open)
-    drawCircle(Color.Black.copy(alpha = 0.25f), radius = bubbleR + 2f, center = Offset(bx + 3f, by + 6f))
-    drawCircle(Color.White, radius = bubbleR, center = Offset(bx, by))
-    pIcon(tm, AppSlot.Messages, bx, by, bubbleR * 1.28f)
-    val badgePop = easeOut(pseg(t, 0.1f, 0.24f))
-    if (badgePop > 0.01f) {
-        drawCircle(OC_RED, radius = 20f * badgePop, center = Offset(bx + bubbleR * 0.72f, by - bubbleR * 0.72f))
-        txtC(tm, "1", bx + bubbleR * 0.72f, by - bubbleR * 0.72f - 13f * badgePop, 24f * badgePop, Color.White, FontWeight.Bold)
-    }
-    drawCircle(OC_GREEN.copy(alpha = 0.2f + 0.12f * pwave(t, 2f)), radius = bubbleR + 12f, center = Offset(bx, by), style = Stroke(4f))
-    oPillChip(tm, pv(lang, "Чат-пузырь поверх приложений", "Chat bubble over apps", "Bong bóng chat nổi trên ứng dụng", "应用上层聊天气泡"), 460f, H - 48f, Color(0xFF222226), OC_GREEN, pseg(t, 0.48f, 0.64f) * 0.95f, check = true)
 }
 
 private fun DrawScope.oMediaCard(tm: TextMeasurer, t: Float, slot: AppSlot, title: String, x: Float, y: Float, w: Float, h: Float, seed: Float) {
@@ -3773,67 +3742,6 @@ private fun DrawScope.sceneOAospVolumePanel(t: Float, W: Float, H: Float, tm: Te
     oPillChip(tm, pv(lang, "Панель громкости AOSP / Material 3", "AOSP Monet & Material 3 volume bar", "Thanh âm lượng AOSP / Material 3", "AOSP / Material 3 音量条"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, pseg(t, 0.35f, 0.55f) * 0.96f, check = true)
 }
 
-private fun DrawScope.sceneOAospPowerMenu(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
-    // Stock Android 15/16 AOSP Material You centered 2x2 GlobalActionsDialogLite grid.
-    oWallpaper(W, H, dim = 0.64f)
-    oStatusBar(tm, clock, t, notifSlots = emptyList())
-    oHomeGrid(tm, t, W, H, dim = 0.28f, startY = 300f, rowStep = 124f, iconSize = 86f, showLabels = false)
-    val enter = easeOut(pseg(t, 0.04f, 0.24f))
-    rrect(Color.Black.copy(alpha = 0.54f * enter), 0f, 0f, W, H)
-
-    val cardW = 396f
-    val cardH = 176f
-    val gapX = 28f
-    val gapY = 28f
-    val startX = 630f - cardW - gapX / 2f
-    val startY = 176f
-    val tiles = listOf(
-        Triple(Color(0xFFF2B8B5), Color(0xFF601410), pv(lang, "Экстренный вызов", "Emergency", "Khẩn cấp", "紧急呼叫")),
-        Triple(Color(0xFF2B2F3A), Color(0xFFE2E6F0), pv(lang, "Заблокировать", "Lockdown", "Khóa ngay", "立即锁定")),
-        Triple(Color(0xFF2B2F3A), Color(0xFFE2E6F0), pv(lang, "Выключить", "Power off", "Tắt nguồn", "关机")),
-        Triple(Color(0xFF2B2F3A), Color(0xFFE2E6F0), pv(lang, "Перезагрузить", "Restart", "Khởi động lại", "重启")),
-    )
-    val scale = 0.90f + 0.10f * enter
-    tiles.forEachIndexed { idx, (bg, fg, label) ->
-        val col = idx % 2
-        val row = idx / 2
-        val x = startX + col * (cardW + gapX)
-        val y = startY + row * (cardH + gapY)
-        val cx = x + cardW / 2f
-        val cy = y + cardH / 2f
-        val w = cardW * scale
-        val h = cardH * scale
-        val pressed = idx == 2 && t in 0.44f..0.58f
-        val tileBg = if (pressed) Color(0xFF3E4454) else bg
-        rrect(Color.Black.copy(alpha = 0.26f * enter), cx - w / 2f + 4f, cy - h / 2f + 8f, w, h, 46f, enter)
-        rrect(tileBg, cx - w / 2f, cy - h / 2f, w, h, 46f, 0.98f * enter)
-        val iy = cy - 22f
-        when (idx) {
-            0 -> {
-                // Emergency star / cross glyph.
-                drawLine(fg, Offset(cx, iy - 22f), Offset(cx, iy + 22f), 6f, StrokeCap.Round, alpha = enter)
-                drawLine(fg, Offset(cx - 19f, iy - 11f), Offset(cx + 19f, iy + 11f), 6f, StrokeCap.Round, alpha = enter)
-                drawLine(fg, Offset(cx - 19f, iy + 11f), Offset(cx + 19f, iy - 11f), 6f, StrokeCap.Round, alpha = enter)
-            }
-            1 -> {
-                oLockShape(cx, iy + 2f, 38f, fg, enter)
-            }
-            2 -> {
-                drawArc(fg, -60f, 280f, false, Offset(cx - 19f, iy - 19f), Size(38f, 38f), style = Stroke(5.5f, cap = StrokeCap.Round), alpha = enter)
-                drawLine(fg, Offset(cx, iy - 23f), Offset(cx, iy - 4f), 5.5f, StrokeCap.Round, alpha = enter)
-            }
-            else -> {
-                drawArc(fg, -60f, 280f, false, Offset(cx - 19f, iy - 19f), Size(38f, 38f), style = Stroke(5.5f, cap = StrokeCap.Round), alpha = enter)
-                drawLine(fg, Offset(cx + 13f, iy - 21f), Offset(cx + 22f, iy - 13f), 5.5f, StrokeCap.Round, alpha = enter)
-                drawLine(fg, Offset(cx + 13f, iy - 21f), Offset(cx + 8f, iy - 8f), 5.5f, StrokeCap.Round, alpha = enter)
-            }
-        }
-        txtC(tm, label, cx, cy + 20f, 28f, fg, FontWeight.SemiBold, enter, maxWidth = w - 32f)
-    }
-
-    oPillChip(tm, pv(lang, "Меню питания AOSP (Material You)", "Stock AOSP Material You power menu", "Menu nguồn AOSP (Material You)", "原生 AOSP Material You 电源菜单"), 630f, H - 46f, Color(0xFF222226), OC_GREEN, pseg(t, 0.42f, 0.58f) * 0.96f, check = true)
-}
-
 private fun DrawScope.sceneOIslandBluetooth(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
     oWallpaper(W, H, dim = 0.42f)
     oStatusBar(tm, clock, t, notifSlots = emptyList(), islandAlpha = 0f)
@@ -4966,41 +4874,6 @@ private fun DrawScope.sceneOHideHomePill(t: Float, W: Float, H: Float, tm: TextM
     oPillChip(tm, chip, 630f, 132f, Color(0xFF222226), OC_GREEN, 0.95f, check = true)
 }
 
-private fun DrawScope.sceneOIconPack(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
-    oWallpaper(W, H, dim = 0.10f)
-    oStatusBar(tm, clock, t, notifSlots = listOf(AppSlot.Messages))
-    val m = 0.5f - 0.5f * cos(t * 2f * PI.toFloat()).toFloat()
-    val modeLabel = if (m < 0.5f) "Icon Pack · Aurora" else "Material You · Monet"
-    rrect(Color(0xFF222226), 300f, 110f, 660f, 72f, 36f, 0.94f)
-    txtC(tm, modeLabel, 630f, 125f, 27f, if (m < 0.5f) Color(0xFFB7D2FF) else OC_GREEN, FontWeight.SemiBold, 0.96f)
-    val cellW = (VW - 120f) / 4f
-    val rows = listOf(
-        listOf(AppSlot.Messages, AppSlot.Browser, AppSlot.Gallery, AppSlot.Camera),
-        listOf(AppSlot.Music, AppSlot.Settings, AppSlot.Clock, AppSlot.Weather),
-    )
-    rows.forEachIndexed { r, row ->
-        row.forEachIndexed { c, slot ->
-            val cx = 60f + cellW * c + cellW / 2f
-            val cy = 286f + r * 128f
-            val s = 1f - 0.14f * m
-            withTransform({ scale(s, s, pivot = Offset(cx, cy)) }) {
-                pIcon(tm, slot, cx, cy, 100f, 1f - m)
-            }
-            if (m > 0.01f) {
-                val ms = 0.82f + 0.18f * m
-                withTransform({ scale(ms, ms, pivot = Offset(cx, cy)) }) {
-                    drawCircle(Color(0xFF20222A), radius = 50f, center = Offset(cx, cy), alpha = m)
-                    drawCircle(Color(slot.color), radius = 42f, center = Offset(cx, cy), alpha = 0.92f * m)
-                    txtC(tm, slot.glyph, cx, cy - 25f, 44f, Color.White, FontWeight.Bold, m)
-                }
-            }
-            txtC(tm, OriginPreviewAssets.label(slot), cx, cy + 54f, 24f, Color.White, FontWeight.Medium, 0.95f, maxWidth = cellW - 18f, shadow = true)
-        }
-    }
-    oDock(tm, H, cy = H - 110f)
-    oPillChip(tm, pv(lang, "Пак иконок и Material You Monet", "Icon packs & Material You Monet", "Gói biểu tượng & Monet", "第三方图标包与 Monet 主题图标"), 630f, H - 28f, Color(0xFF222226), OC_GREEN, 0.95f, check = true)
-}
-
 private fun DrawScope.sceneOPixelHome(t: Float, W: Float, H: Float, tm: TextMeasurer, lang: String, clock: String) {
     oWallpaper(W, H, dim = 0.08f)
     oStatusBar(tm, clock, t, notifSlots = listOf(AppSlot.Messages))
@@ -5666,6 +5539,1109 @@ private fun DrawScope.sceneOVideoDisplayEnhance(t: Float, W: Float, H: Float, tm
         OC_GREEN,
         pseg(t, 0.48f, 0.66f) * 0.96f,
         size = 26f,
+        check = true,
+    )
+}
+
+private fun DrawScope.sceneOControlCenterMediaArtFill(
+    t: Float,
+    W: Float,
+    H: Float,
+    tm: TextMeasurer,
+    lang: String,
+    clock: String,
+) {
+    // OriginOS Control Center 2x2 Media Tile morphing from small stock thumbnail to full-bleed album art.
+    oWallpaper(W, H, dim = 0.62f, topShade = 0.28f)
+    val fill = pseg(t, 0.14f, 0.38f)
+    val cross = pseg(t, 0.62f, 0.80f)
+
+    // Left stock Connectivity 2x2 tile for authentic Control Center context.
+    val tileY = 104f
+    val tileSize = 428f
+    val leftX = 158f
+    val rightX = 674f
+    rrect(Color(0x521E2029), leftX, tileY, tileSize, tileSize, 56f)
+    rstroke(Color(0x28FFFFFF), leftX, tileY, tileSize, tileSize, 56f, 2f)
+    drawCircle(Color(0xFF1A82FF), radius = 64f, center = Offset(leftX + 114f, tileY + 116f))
+    oWifiArc(leftX + 114f, tileY + 132f, 34f, Color.White)
+    drawCircle(Color(0xFF2B2E38), radius = 64f, center = Offset(leftX + 314f, tileY + 116f))
+    oSignalBars(leftX + 292f, tileY + 136f, 44f, 36f, OC_TEXT)
+    drawCircle(Color(0xFF1A82FF), radius = 64f, center = Offset(leftX + 114f, tileY + 312f))
+    oPvBluetooth(leftX + 114f, tileY + 312f, 26f, Color.White)
+    drawCircle(Color(0xFF2B2E38), radius = 64f, center = Offset(leftX + 314f, tileY + 312f))
+    oPvFlashlight(leftX + 314f, tileY + 312f, 26f, OC_MUTED)
+
+    // Right 2x2 Media Tile (full-bleed album art crossfading between two vibrant covers).
+    val cardClip = Path().apply {
+        addRoundRect(RoundRect(Rect(rightX, tileY, rightX + tileSize, tileY + tileSize), CornerRadius(56f, 56f)))
+    }
+    clipPath(cardClip) {
+        // Stock dark glass background
+        drawRect(Color(0x70222430), Offset(rightX, tileY), Size(tileSize, tileSize))
+
+        // Full-bleed album art #1 (warm sunset vinyl)
+        if (fill > 0.01f) {
+            val a1 = fill * (1f - cross)
+            if (a1 > 0.01f) {
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFFFF6B4A).copy(alpha = a1),
+                            Color(0xFF9B2C8A).copy(alpha = a1),
+                            Color(0xFF1C1D42).copy(alpha = a1),
+                        ),
+                        start = Offset(rightX, tileY),
+                        end = Offset(rightX + tileSize, tileY + tileSize),
+                    ),
+                    topLeft = Offset(rightX, tileY),
+                    size = Size(tileSize, tileSize),
+                )
+                drawCircle(
+                    color = Color(0xFFFFD166).copy(alpha = 0.82f * a1),
+                    radius = 96f,
+                    center = Offset(rightX + tileSize * 0.64f, tileY + tileSize * 0.34f),
+                )
+                drawOval(
+                    color = Color(0x66120B2E).copy(alpha = 0.55f * a1),
+                    topLeft = Offset(rightX - 40f, tileY + tileSize * 0.56f),
+                    size = Size(tileSize + 80f, tileSize * 0.6f),
+                )
+            }
+            // Full-bleed album art #2 (emerald/cyan aurora track after crossfade)
+            val a2 = fill * cross
+            if (a2 > 0.01f) {
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF0EA5E9).copy(alpha = a2),
+                            Color(0xFF10B981).copy(alpha = a2),
+                            Color(0xFF0F172A).copy(alpha = a2),
+                        ),
+                        start = Offset(rightX, tileY),
+                        end = Offset(rightX + tileSize, tileY + tileSize),
+                    ),
+                    topLeft = Offset(rightX, tileY),
+                    size = Size(tileSize, tileSize),
+                )
+                drawCircle(
+                    color = Color(0xFFA7F3D0).copy(alpha = 0.65f * a2),
+                    radius = 112f,
+                    center = Offset(rightX + tileSize * 0.36f, tileY + tileSize * 0.30f),
+                )
+            }
+            // Dark gradient scrim for crisp foreground legibility
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0x28000000).copy(alpha = 0.25f * fill),
+                        Color(0x66000000).copy(alpha = 0.45f * fill),
+                        Color(0xAA000000).copy(alpha = 0.68f * fill),
+                    ),
+                    startY = tileY,
+                    endY = tileY + tileSize,
+                ),
+                topLeft = Offset(rightX, tileY),
+                size = Size(tileSize, tileSize),
+            )
+        }
+
+        // Stock small corner thumbnail (fades out as full-bleed hides thumbnail)
+        val thumbAlpha = 1f - fill
+        if (thumbAlpha > 0.02f) {
+            rrect(Color(0xFFFF6B4A), rightX + 34f, tileY + 34f, 114f, 114f, 24f, thumbAlpha)
+            drawCircle(
+                Color(0xFFFFD166).copy(alpha = 0.9f * thumbAlpha),
+                radius = 30f,
+                center = Offset(rightX + 91f, tileY + 91f),
+            )
+        }
+
+        // Output device dot top-right
+        drawCircle(Color(0x44FFFFFF), radius = 22f, center = Offset(rightX + tileSize - 54f, tileY + 56f))
+        drawCircle(Color.White, radius = 8f, center = Offset(rightX + tileSize - 54f, tileY + 56f))
+
+        // Song title & artist
+        val trackTitle = if (cross > 0.5f) "Midnight Aurora" else "Golden Horizon"
+        val artist = if (cross > 0.5f) "Synthwave • Hi-Res" else "Origin Sound • 4:3 Trim"
+        txt(tm, trackTitle, rightX + 34f, tileY + 236f, 34f, Color.White, FontWeight.Bold, maxWidth = tileSize - 68f)
+        txt(tm, artist, rightX + 34f, tileY + 282f, 24f, Color(0xCCFFFFFF), FontWeight.Medium, maxWidth = tileSize - 68f)
+
+        // Prev / Pause / Next transport controls
+        val ctrlY = tileY + 364f
+        val cx = rightX + tileSize / 2f
+        val prevP = Path().apply {
+            moveTo(cx - 104f, ctrlY)
+            lineTo(cx - 72f, ctrlY - 20f)
+            lineTo(cx - 72f, ctrlY + 20f)
+            close()
+        }
+        drawPath(prevP, Color.White)
+        rrect(Color.White, cx - 112f, ctrlY - 18f, 6f, 36f, 3f)
+        rrect(Color.White, cx - 16f, ctrlY - 22f, 11f, 44f, 4f)
+        rrect(Color.White, cx + 5f, ctrlY - 22f, 11f, 44f, 4f)
+        val nextP = Path().apply {
+            moveTo(cx + 104f, ctrlY)
+            lineTo(cx + 72f, ctrlY - 20f)
+            lineTo(cx + 72f, ctrlY + 20f)
+            close()
+        }
+        drawPath(nextP, Color.White)
+        rrect(Color.White, cx + 106f, ctrlY - 18f, 6f, 36f, 3f)
+    }
+    rstroke(Color(0x33FFFFFF), rightX, tileY, tileSize, tileSize, 56f, 2.5f)
+
+    oPillChip(
+        tm,
+        pv(
+            lang,
+            "Обложка на всю плитку · Hi-Res и обрезка 4:3",
+            "Full-bleed album art · Hi-Res & 4:3 trim",
+            "Bìa nhạc tràn viền · Hi-Res & cắt viền 4:3",
+            "全铺专辑封面 · 高清匹配与 4:3 裁边",
+        ),
+        630f,
+        H - 42f,
+        Color(0xFF222226),
+        OC_GREEN,
+        fill * 0.96f,
+        size = 26f,
+        check = true,
+    )
+}
+
+private fun DrawScope.sceneONoStorageRestrict(
+    t: Float,
+    W: Float,
+    H: Float,
+    tm: TextMeasurer,
+    lang: String,
+    clock: String,
+) {
+    // SAF / DocumentsUI picker unlocking Android/data, Android/obb, and Download folders.
+    oWallpaper(W, H, dim = 0.68f, topShade = 0.25f)
+    val unlock = easeOut(pseg(t, 0.24f, 0.52f))
+    val blockAlpha = (1f - unlock).coerceIn(0f, 1f)
+
+    val cardX = 110f
+    val cardY = 64f
+    val cardW = W - 220f
+    val cardH = H - 156f
+    rrect(Color(0xEE181A20), cardX, cardY, cardW, cardH, 44f)
+    rstroke(if (unlock > 0.5f) OC_GREEN.copy(alpha = 0.45f * unlock) else OC_LINE, cardX, cardY, cardW, cardH, 44f, 2f)
+
+    // Top path header (DocumentsUI breadcrumb)
+    rrect(OC_CARD2, cardX + 28f, cardY + 26f, cardW - 56f, 64f, 20f)
+    txt(
+        tm,
+        "Internal  ›  Android  ›  data",
+        cardX + 54f,
+        cardY + 42f,
+        26f,
+        OC_TEXT,
+        FontWeight.SemiBold,
+        maxWidth = cardW - 290f,
+    )
+    // Status tag inside header
+    val tagW = 186f
+    val tagX = cardX + cardW - 28f - tagW - 14f
+    val tagColor = if (unlock > 0.5f) OC_GREEN else OC_RED
+    rrect(tagColor.copy(alpha = 0.22f), tagX, cardY + 38f, tagW, 40f, 20f)
+    txtC(
+        tm,
+        if (unlock > 0.5f) {
+            pv(lang, "Открыто", "Unlocked", "Đã mở", "已解锁")
+        } else {
+            pv(lang, "Скрыто", "Blocked", "Bị chặn", "已限制")
+        },
+        tagX + tagW / 2f,
+        cardY + 46f,
+        22f,
+        tagColor,
+        FontWeight.Bold,
+    )
+
+    // Folder rows (Android/data, Android/obb, Download)
+    val folders = listOf(
+        Triple("Android/data", pv(lang, "Файлы приложений", "App private data", "Dữ liệu ứng dụng", "应用数据目录"), OC_BLUE),
+        Triple("Android/obb", pv(lang, "Кэш и ресурсы игр", "Game OBB packages", "Gói tài nguyên game", "游戏数据包"), OC_PURPLE),
+        Triple("Download", pv(lang, "Корневая папка загрузок", "Downloads root folder", "Thư mục gốc tải xuống", "下载根目录"), OC_TEAL),
+    )
+    val rowStartY = cardY + 114f
+    val rowH = 74f
+    val rowGap = 14f
+    folders.forEachIndexed { idx, (name, sub, accent) ->
+        val u = easeOut(pseg(t, 0.26f + idx * 0.07f, 0.48f + idx * 0.07f))
+        val ry = rowStartY + idx * (rowH + rowGap)
+        rrect(OC_CARD, cardX + 28f, ry, cardW - 56f, rowH, 22f, 0.96f)
+        if (u > 0.02f) {
+            rrect(accent, cardX + 28f, ry, cardW - 56f, rowH, 22f, 0.08f * u)
+        }
+        // Folder icon
+        val fx = cardX + 52f
+        val fy = ry + 18f
+        val folderTint = if (u > 0.5f) accent else OC_MUTED
+        rrect(folderTint, fx, fy + 8f, 44f, 30f, 8f, 0.55f + 0.45f * u)
+        rrect(folderTint, fx, fy + 2f, 22f, 12f, 5f, 0.55f + 0.45f * u)
+
+        txt(tm, name, fx + 64f, ry + 13f, 25f, OC_TEXT, FontWeight.SemiBold, 0.58f + 0.42f * u)
+        txt(tm, sub, fx + 64f, ry + 43f, 20f, OC_MUTED, FontWeight.Normal, 0.85f)
+
+        // Right icon: red X -> green checkmark
+        val cx = cardX + cardW - 66f
+        val cy = ry + rowH / 2f
+        drawCircle(
+            if (u > 0.5f) OC_GREEN.copy(alpha = 0.22f) else OC_RED.copy(alpha = 0.20f),
+            radius = 18f,
+            center = Offset(cx, cy),
+        )
+        if (u > 0.5f) {
+            oCheck(cx, cy, 16f, OC_GREEN, stroke = 4f, alpha = u)
+        } else {
+            oCross(cx, cy, 13f, OC_RED, stroke = 3.5f, alpha = 1f - u)
+        }
+    }
+
+    // Bottom SAF action bar: Red restriction banner morphs into active blue "USE THIS FOLDER" button
+    val barY = cardY + cardH - 96f
+    val barW = cardW - 56f
+    if (blockAlpha > 0.02f) {
+        rrect(OC_RED.copy(alpha = 0.20f), cardX + 28f, barY, barW, 68f, 24f, blockAlpha)
+        rstroke(OC_RED.copy(alpha = 0.55f), cardX + 28f, barY, barW, 68f, 24f, 2f, blockAlpha)
+        txtC(
+            tm,
+            pv(
+                lang,
+                "Нельзя использовать эту папку для защиты конфиденциальности",
+                "Can't use this folder to protect your privacy",
+                "Không thể dùng thư mục này để bảo vệ quyền riêng tư",
+                "为保护您的隐私，无法使用此文件夹",
+            ),
+            cardX + cardW / 2f,
+            barY + 20f,
+            22f,
+            OC_RED,
+            FontWeight.SemiBold,
+            blockAlpha,
+            maxWidth = barW - 36f,
+        )
+    }
+    if (unlock > 0.02f) {
+        rrect(OC_BLUE, cardX + 28f, barY, barW, 68f, 24f, unlock)
+        txtC(
+            tm,
+            pv(
+                lang,
+                "ИСПОЛЬЗОВАТЬ ЭТУ ПАПКУ",
+                "USE THIS FOLDER",
+                "SỬ DỤNG THƯ MỤC NÀY",
+                "使用此文件夹",
+            ),
+            cardX + cardW / 2f,
+            barY + 19f,
+            25f,
+            Color.White,
+            FontWeight.Bold,
+            unlock,
+            maxWidth = barW - 36f,
+        )
+    }
+
+    oPillChip(
+        tm,
+        pv(
+            lang,
+            "Прямой доступ + SAF · Android/data, obb, X-plore, MT, RAR",
+            "Direct + SAF · Android/data, obb for X-plore, MT, RAR",
+            "Trực tiếp + SAF · Mở Android/data, obb cho X-plore, MT, RAR",
+            "直接访问 + SAF · 为文件管理器解锁 Android/data 与 obb",
+        ),
+        630f,
+        H - 42f,
+        Color(0xFF222226),
+        OC_GREEN,
+        pseg(t, 0.44f, 0.62f) * 0.96f,
+        size = 26f,
+        check = true,
+    )
+}
+
+private fun DrawScope.sceneORefreshRateLock(
+    t: Float,
+    W: Float,
+    H: Float,
+    tm: TextMeasurer,
+    lang: String,
+    clock: String,
+) {
+    // Vivo RMS FixRate live refresh rate lock preview cycling 60 -> 90 -> 120 -> 144 Hz with scope pills.
+    oWallpaper(W, H, dim = 0.66f, topShade = 0.28f)
+
+    val rates = listOf(60, 90, 120, 144)
+    val stepIdx = when {
+        t < 0.22f -> 0
+        t < 0.45f -> 1
+        t < 0.68f -> 2
+        else -> 3
+    }
+    val activeHz = rates[stepIdx]
+    val activeAccent = when (stepIdx) {
+        0 -> OC_MUTED
+        1 -> OC_TEAL
+        2 -> OC_BLUE
+        else -> OC_GREEN
+    }
+
+    val cardX = 110f
+    val cardY = 62f
+    val cardW = W - 220f
+    val cardH = H - 154f
+    rrect(Color(0xEE181A22), cardX, cardY, cardW, cardH, 44f)
+    rstroke(activeAccent.copy(alpha = 0.55f), cardX, cardY, cardW, cardH, 44f, 2.5f)
+
+    // Left hero live Hz gauge
+    val gaugeX = cardX + 36f
+    val gaugeY = cardY + 34f
+    val gaugeW = 410f
+    val gaugeH = 220f
+    rrect(OC_CARD, gaugeX, gaugeY, gaugeW, gaugeH, 32f)
+    rrect(activeAccent, gaugeX, gaugeY, gaugeW, gaugeH, 32f, 0.12f)
+    txt(
+        tm,
+        pv(lang, "ЧАСТОТА ЭКРАНА", "DISPLAY RATE", "TẦN SỐ QUÉT", "屏幕刷新率"),
+        gaugeX + 30f,
+        gaugeY + 26f,
+        21f,
+        OC_MUTED,
+        FontWeight.SemiBold,
+    )
+    txt(
+        tm,
+        "$activeHz",
+        gaugeX + 30f,
+        gaugeY + 62f,
+        96f,
+        activeAccent,
+        FontWeight.Bold,
+        mono = true,
+    )
+    txt(
+        tm,
+        "Hz",
+        gaugeX + 236f,
+        gaugeY + 114f,
+        40f,
+        OC_TEXT,
+        FontWeight.SemiBold,
+    )
+    txt(
+        tm,
+        "FixRate · DC1P Safe",
+        gaugeX + 30f,
+        gaugeY + 174f,
+        21f,
+        OC_GREEN,
+        FontWeight.Medium,
+    )
+
+    // Right motion fluidity track (visualizes higher frame cadence at 144Hz)
+    val trackX = gaugeX + gaugeW + 24f
+    val trackW = cardW - 36f * 2 - gaugeW - 24f
+    rrect(OC_CARD, trackX, gaugeY, trackW, gaugeH, 32f)
+    txt(
+        tm,
+        pv(lang, "Плавность кадров", "Frame Motion", "Độ mượt khung hình", "帧率流畅度"),
+        trackX + 28f,
+        gaugeY + 26f,
+        22f,
+        OC_TEXT,
+        FontWeight.SemiBold,
+    )
+    val barInnerX = trackX + 28f
+    val barInnerW = trackW - 56f
+    val orbY = gaugeY + 124f
+    // Track rail
+    rrect(OC_CARD3, barInnerX, orbY - 5f, barInnerW, 10f, 5f)
+    // Motion cadence ticks (denser at higher Hz)
+    val tickCount = when (stepIdx) {
+        0 -> 7
+        1 -> 11
+        2 -> 15
+        else -> 21
+    }
+    val phase = ((t * (1.2f + stepIdx * 0.45f)) % 1f)
+    val orbX = barInnerX + 24f + (barInnerW - 48f) * (0.5f - 0.5f * kotlin.math.cos(phase * 2f * kotlin.math.PI).toFloat())
+    for (i in 0 until tickCount) {
+        val tx = barInnerX + (barInnerW * i) / (tickCount - 1).coerceAtLeast(1)
+        val dist = kotlin.math.abs(tx - orbX)
+        val glow = (1f - dist / 140f).coerceIn(0f, 1f)
+        rrect(
+            activeAccent,
+            tx - 3f,
+            orbY - 14f - glow * 16f,
+            6f,
+            28f + glow * 32f,
+            3f,
+            0.22f + glow * 0.78f,
+        )
+    }
+    drawCircle(activeAccent.copy(alpha = 0.28f), radius = 30f, center = Offset(orbX, orbY))
+    drawCircle(activeAccent, radius = 16f, center = Offset(orbX, orbY))
+    txt(
+        tm,
+        pv(lang, "Мгновенно · Без перезагрузки", "Instant · No reboot", "Áp dụng ngay · Không cần khởi động lại", "即时生效 · 无需重启"),
+        trackX + 28f,
+        gaugeY + 174f,
+        20f,
+        OC_MUTED,
+        FontWeight.Normal,
+    )
+
+    // Hz chip row (Auto / 60 / 90 / 120 / 144)
+    val chipsY = gaugeY + gaugeH + 24f
+    val chipLabels = listOf(pv(lang, "Авто", "Auto", "Tự động", "自动"), "60 Hz", "90 Hz", "120 Hz", "144 Hz")
+    val chipGap = 14f
+    val chipW = (cardW - 72f - chipGap * 4f) / 5f
+    chipLabels.forEachIndexed { idx, label ->
+        val selected = idx == stepIdx + 1
+        val cx = cardX + 36f + idx * (chipW + chipGap)
+        rrect(if (selected) activeAccent else OC_CARD2, cx, chipsY, chipW, 64f, 20f)
+        txtC(
+            tm,
+            label,
+            cx + chipW / 2f,
+            chipsY + 18f,
+            24f,
+            if (selected) Color.White else OC_TEXT,
+            if (selected) FontWeight.Bold else FontWeight.Medium,
+        )
+    }
+
+    // App scope bar (All Apps / Blacklist / Whitelist)
+    val scopeY = chipsY + 86f
+    val scopes = listOf(
+        pv(lang, "Все приложения", "All Apps", "Mọi ứng dụng", "全部应用"),
+        pv(lang, "Чёрный список", "Blacklist", "Danh sách đen", "黑名单"),
+        pv(lang, "Белый список", "Whitelist", "Danh sách trắng", "白名单"),
+    )
+    val activeScope = ((t * 3f).toInt()).coerceIn(0, 2)
+    val scopeW = (cardW - 72f - 28f) / 3f
+    scopes.forEachIndexed { idx, label ->
+        val sel = idx == activeScope
+        val sx = cardX + 36f + idx * (scopeW + 14f)
+        rrect(if (sel) OC_BLUE.copy(alpha = 0.24f) else OC_CARD, sx, scopeY, scopeW, 56f, 18f)
+        rstroke(if (sel) OC_BLUE else OC_LINE, sx, scopeY, scopeW, 56f, 18f, 2f)
+        txtC(
+            tm,
+            label,
+            sx + scopeW / 2f,
+            scopeY + 15f,
+            22f,
+            if (sel) OC_BLUE else OC_MUTED,
+            if (sel) FontWeight.Bold else FontWeight.Medium,
+            maxWidth = scopeW - 16f,
+        )
+    }
+
+    oPillChip(
+        tm,
+        pv(
+            lang,
+            "RMS FixRate · 60 / 90 / 120 / 144 Hz · По приложениям",
+            "RMS FixRate · 60 / 90 / 120 / 144 Hz · Per-app scope",
+            "RMS FixRate · 60 / 90 / 120 / 144 Hz · Theo ứng dụng",
+            "RMS FixRate · 60/90/120/144Hz · 支持黑白名单",
+        ),
+        630f,
+        H - 42f,
+        Color(0xFF222226),
+        OC_GREEN,
+        0.96f,
+        size = 26f,
+        check = true,
+    )
+}
+
+private fun DrawScope.sceneOLockscreenClockTemplates(
+    t: Float,
+    W: Float,
+    H: Float,
+    tm: TextMeasurer,
+    lang: String,
+    clock: String,
+) {
+    // OriginOS Lockscreen Clock Templates morphing between Monet Bubbles & Liquid Glass with 3-tab Editor bar.
+    oWallpaper(W, H, dim = 0.48f, topShade = 0.22f)
+    val toGlass = easeOut(pseg(t, 0.44f, 0.60f))
+    val bubbleAlpha = (1f - toGlass).coerceIn(0f, 1f)
+    val glassAlpha = toGlass.coerceIn(0f, 1f)
+
+    // Top date line
+    txtC(
+        tm,
+        pv(lang, "Чт, 31 дек", "Thu, Dec 31", "Thứ 5, 31 thg 12", "12月31日 周四"),
+        W / 2f,
+        62f,
+        28f,
+        Color.White.copy(alpha = 0.88f),
+        FontWeight.Medium,
+    )
+
+    // Phase 1: Monet Bubble stacked clock (Zephyr / Stretch)
+    if (bubbleAlpha > 0.02f) {
+        val bx = W / 2f
+        val topY = 112f
+        val pillCol1 = Color(0xFF93C5FD)
+        val pillCol2 = Color(0xFFC4B5FD)
+        // Soft outer glow behind bubble digits
+        drawCircle(pillCol1.copy(alpha = 0.20f * bubbleAlpha), radius = 148f, center = Offset(bx - 70f, topY + 120f))
+        drawCircle(pillCol2.copy(alpha = 0.20f * bubbleAlpha), radius = 148f, center = Offset(bx + 70f, topY + 190f))
+        txtC(tm, "15", bx - 16f, topY, 152f, Color(0xFF1E293B), FontWeight.Black, bubbleAlpha * 0.65f)
+        txtC(tm, "15", bx - 22f, topY - 4f, 152f, pillCol1, FontWeight.Black, bubbleAlpha)
+        txtC(tm, "51", bx + 22f, topY + 114f, 152f, Color(0xFF1E293B), FontWeight.Black, bubbleAlpha * 0.65f)
+        txtC(tm, "51", bx + 16f, topY + 110f, 152f, pillCol2, FontWeight.Black, bubbleAlpha)
+    }
+
+    // Phase 2: Liquid Glass overlapping digits with frost rim-light (Cascade / Overlap)
+    if (glassAlpha > 0.02f) {
+        val gx = W / 2f
+        val topY = 108f
+        // Frosted glass slab backdrop accent
+        rrect(Color(0x40FFFFFF), gx - 168f, topY + 12f, 336f, 266f, 52f, glassAlpha * 0.35f)
+        rstroke(Color(0x88FFFFFF), gx - 168f, topY + 12f, 336f, 266f, 52f, 2.5f, glassAlpha * 0.65f)
+        txtC(tm, "08", gx - 32f, topY + 4f, 150f, Color(0xCCEEF6FF), FontWeight.Bold, glassAlpha)
+        txtC(tm, "36", gx + 34f, topY + 112f, 150f, Color(0xAAFFFFFF), FontWeight.Bold, glassAlpha)
+    }
+
+    // Bottom OriginOS Lockscreen Editor sheet with 3rd "More" tab highlighted
+    val sheetX = 116f
+    val sheetW = W - 232f
+    val sheetY = H - 252f
+    val sheetH = 166f
+    rrect(Color(0xE8171920), sheetX, sheetY, sheetW, sheetH, 36f)
+    rstroke(OC_LINE, sheetX, sheetY, sheetW, sheetH, 36f, 2f)
+
+    // 3-tab segmented bar: Classic | Custom | More
+    val tabLabels = listOf(
+        pv(lang, "Классика", "Classic", "Cổ điển", "经典"),
+        pv(lang, "Свои", "Custom", "Tùy chỉnh", "自定义"),
+        pv(lang, "Больше", "More", "Thêm", "更多"),
+    )
+    val tabBarX = sheetX + 26f
+    val tabBarY = sheetY + 18f
+    val tabBarW = sheetW - 52f
+    val tabW = tabBarW / 3f
+    rrect(OC_CARD2, tabBarX, tabBarY, tabBarW, 48f, 24f)
+    rrect(OC_BLUE, tabBarX + tabW * 2f + 4f, tabBarY + 4f, tabW - 8f, 40f, 20f)
+    tabLabels.forEachIndexed { idx, label ->
+        txtC(
+            tm,
+            label,
+            tabBarX + idx * tabW + tabW / 2f,
+            tabBarY + 11f,
+            21f,
+            if (idx == 2) Color.White else OC_MUTED,
+            if (idx == 2) FontWeight.Bold else FontWeight.Medium,
+        )
+    }
+
+    // Mini template cards row inside editor sheet
+    val cardNames = listOf(
+        pv(lang, "Зефир", "Zephyr", "Kẹo dẻo", "棉花糖"),
+        pv(lang, "Тянучка", "Stretch", "Kéo giãn", "拉伸"),
+        pv(lang, "Каскад", "Cascade", "Thác đổ", "层叠"),
+        pv(lang, "Волна", "Wave", "Sóng lượn", "波浪"),
+    )
+    val activeCard = if (glassAlpha > 0.5f) 2 else 0
+    val cardGap = 14f
+    val miniW = (tabBarW - cardGap * 3f) / 4f
+    val miniY = tabBarY + 62f
+    cardNames.forEachIndexed { idx, name ->
+        val sel = idx == activeCard
+        val mx = tabBarX + idx * (miniW + cardGap)
+        rrect(if (sel) OC_BLUE.copy(alpha = 0.24f) else OC_CARD, mx, miniY, miniW, 74f, 18f)
+        rstroke(if (sel) OC_BLUE else OC_LINE, mx, miniY, miniW, 74f, 18f, 2f)
+        txtC(
+            tm,
+            if (idx < 2) "15" else "08",
+            mx + miniW / 2f,
+            miniY + 8f,
+            28f,
+            if (idx < 2) Color(0xFF93C5FD) else Color(0xE0EEF6FF),
+            FontWeight.Bold,
+        )
+        txtC(
+            tm,
+            name,
+            mx + miniW / 2f,
+            miniY + 44f,
+            18f,
+            if (sel) Color.White else OC_MUTED,
+            if (sel) FontWeight.SemiBold else FontWeight.Normal,
+            maxWidth = miniW - 12f,
+        )
+    }
+
+    oPillChip(
+        tm,
+        pv(
+            lang,
+            "Вкладка «Больше» · Пузыри Monet, Жидкое стекло и AOD",
+            "'More' tab · Monet Bubbles, Liquid Glass & smooth AOD",
+            "Tab «Thêm» · Bong bóng Monet, Kính lỏng & AOD mượt",
+            "「更多」标签 · 气泡 Monet、液态玻璃与丝滑息屏",
+        ),
+        630f,
+        H - 42f,
+        Color(0xFF222226),
+        OC_GREEN,
+        0.96f,
+        size = 26f,
+        check = true,
+    )
+}
+
+private fun DrawScope.sceneOPerfBenchmark(
+    t: Float,
+    W: Float,
+    H: Float,
+    tm: TextMeasurer,
+    lang: String,
+    clock: String,
+) {
+    // Dark Scene-style report backdrop
+    drawRect(Color(0xFF0E131B), Offset.Zero, Size(W, H))
+
+    // Top status & floating REC pill
+    val pulse = 0.5f + 0.5f * sin(t * 2f * PI.toFloat() * 2f)
+    drawRoundRect(Color(0xFF171E2A), Offset(28f, 22f), Size(W - 56f, 92f), CornerRadius(22f, 22f))
+    txtC(tm, "119.4", 120f, 32f, 36f, Color(0xFF34D399), FontWeight.Bold)
+    txtC(tm, "AVG FPS", 120f, 76f, 18f, OC_MUTED, FontWeight.SemiBold)
+    txtC(tm, "42.3°C", 340f, 34f, 32f, Color(0xFFF59E0B), FontWeight.Bold)
+    txtC(tm, "SOC", 340f, 76f, 18f, OC_MUTED, FontWeight.SemiBold)
+    txtC(tm, "3.82W", 560f, 34f, 32f, Color(0xFF38BDF8), FontWeight.Bold)
+    txtC(tm, "POWER", 560f, 76f, 18f, OC_MUTED, FontWeight.SemiBold)
+
+    // Pulsing floating FPS capsule pill on top-right
+    val pillX = W - 246f
+    val pillY = 38f
+    drawRoundRect(Color(0xE0DC2626), Offset(pillX, pillY), Size(200f, 56f), CornerRadius(28f, 28f))
+    drawCircle(
+        color = Color.White.copy(alpha = 0.55f + 0.45f * pulse),
+        radius = 8f,
+        center = Offset(pillX + 28f, pillY + 28f),
+    )
+    txtC(tm, "120 · 01:14", pillX + 114f, pillY + 13f, 23f, Color.White, FontWeight.Bold)
+
+    // Animated FPS & Temp dual-line chart panel
+    val chartX = 28f
+    val chartY = 132f
+    val chartW = W - 56f
+    val chartH = 220f
+    drawRoundRect(Color(0xFF171E2A), Offset(chartX, chartY), Size(chartW, chartH), CornerRadius(24f, 24f))
+    for (g in 1..3) {
+        val gy = chartY + chartH * (g / 4f)
+        drawLine(Color.White.copy(alpha = 0.08f), Offset(chartX + 24f, gy), Offset(chartX + chartW - 24f, gy), 1.5f)
+    }
+    val fpsPath = Path()
+    val tempPath = Path()
+    val steps = 26
+    for (i in 0..steps) {
+        val frac = i.toFloat() / steps
+        val x = chartX + 28f + (chartW - 56f) * frac
+        val phase = frac * 7.5f + t * 2f * PI.toFloat()
+        val fpsY = chartY + 46f + sin(phase) * 14f + sin(phase * 2.3f) * 6f
+        val tmpY = chartY + chartH - 58f - frac * 22f + cos(phase * 0.7f) * 5f
+        if (i == 0) {
+            fpsPath.moveTo(x, fpsY)
+            tempPath.moveTo(x, tmpY)
+        } else {
+            fpsPath.lineTo(x, fpsY)
+            tempPath.lineTo(x, tmpY)
+        }
+    }
+    drawPath(fpsPath, Color(0xFF34D399), style = Stroke(width = 4.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(tempPath, Color(0xFFF59E0B), style = Stroke(width = 3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+    // Animated Frame Time blue spikes card
+    val ftY = chartY + chartH + 16f
+    val ftH = 128f
+    drawRoundRect(Color(0xFF171E2A), Offset(chartX, ftY), Size(chartW, ftH), CornerRadius(22f, 22f))
+    val bars = 38
+    for (i in 0 until bars) {
+        val frac = i.toFloat() / (bars - 1)
+        val bx = chartX + 30f + (chartW - 60f) * frac
+        val spike = ((sin(frac * 14f + t * 6.28f) + 1f) * 0.5f)
+        val tall = if ((i + (t * 8).toInt()) % 11 == 0) 0.78f else 0.18f + spike * 0.24f
+        val bh = (ftH - 34f) * tall
+        drawLine(
+            color = if (tall > 0.6f) Color(0xFFF59E0B) else Color(0xFF3B82F6),
+            start = Offset(bx, ftY + ftH - 16f),
+            end = Offset(bx, ftY + ftH - 16f - bh),
+            strokeWidth = 5.5f,
+            cap = StrokeCap.Round,
+        )
+    }
+
+    oPillChip(
+        tm,
+        pv(
+            lang,
+            "GameCube · Запись FPS, Frame Time, CPU/GPU, Power и PNG-отчёт",
+            "GameCube tile · FPS, Frame Time, CPU/GPU, Power & PNG Report",
+            "Nút GameCube · Ghi FPS, Frame Time, CPU/GPU, Công suất & Xuất PNG",
+            "游戏魔盒按钮 · 帧率、帧时间、CPU/GPU、功耗与 PNG 报告",
+        ),
+        630f,
+        H - 42f,
+        Color(0xFF222226),
+        OC_GREEN,
+        0.96f,
+        size = 24f,
+        check = true,
+    )
+}
+
+private fun DrawScope.sceneOUpslideEarlyBack(
+    t: Float,
+    W: Float,
+    H: Float,
+    tm: TextMeasurer,
+    lang: String,
+    clock: String,
+) {
+    // Dark card split: Left = Stock OS 5 early swipe closes to Launcher; Right = OriginHooks defers & navigates in-app
+    drawRect(Color(0xFF10131A), Offset.Zero, Size(W, H))
+
+    val padX = 30f
+    val topY = 24f
+    val gap = 24f
+    val cardW = (W - padX * 2f - gap) / 2f
+    val cardH = H - topY - 96f
+
+    // Phase timeline across t in [0, 1]:
+    // 0.00..0.28: early edge-back swipe enters from left edge
+    // 0.28..0.60: stock drops to launcher | fixed buffers ("Hold") waiting for transition finish
+    // 0.60..0.92: fixed replays back smoothly inside app (Page 2 -> Page 1)
+    val swipeP = ((t - 0.05f) / 0.23f).coerceIn(0f, 1f)
+    val holdP = ((t - 0.28f) / 0.30f).coerceIn(0f, 1f)
+    val replayP = ((t - 0.58f) / 0.30f).coerceIn(0f, 1f)
+
+    // --- LEFT PANEL: Stock OriginOS 5 (Closes to Home) ---
+    val lx = padX
+    drawRoundRect(Color(0xFF1A1E28), Offset(lx, topY), Size(cardW, cardH), CornerRadius(26f, 26f))
+    txtC(
+        tm,
+        pv(lang, "Сток OriginOS 5", "Stock OriginOS 5", "Gốc OriginOS 5", "原生 OriginOS 5"),
+        lx + cardW / 2f,
+        topY + 18f,
+        24f,
+        Color(0xFFF87171),
+        FontWeight.Bold,
+    )
+
+    // Mini screen inside left panel: home grid revealed as app shrinks away
+    val scrPad = 24f
+    val scrY = topY + 62f
+    val scrW = cardW - scrPad * 2f
+    val scrH = cardH - 122f
+    val lScrX = lx + scrPad
+    drawRoundRect(Color(0xFF121620), Offset(lScrX, scrY), Size(scrW, scrH), CornerRadius(20f, 20f))
+    // Launcher icon dots underneath
+    for (row in 0..1) {
+        for (col in 0..3) {
+            val ix = lScrX + 46f + col * ((scrW - 92f) / 3f)
+            val iy = scrY + 52f + row * 68f
+            drawRoundRect(
+                color = Color(0xFF334155).copy(alpha = 0.55f + 0.45f * holdP),
+                topLeft = Offset(ix - 18f, iy - 18f),
+                size = Size(36f, 36f),
+                cornerRadius = CornerRadius(10f, 10f),
+            )
+        }
+    }
+    // Shrinking app window exiting to launcher on early swipe
+    val shrink = holdP * 0.58f
+    val appW = scrW * (1f - shrink)
+    val appH = scrH * (1f - shrink)
+    val appX = lScrX + (scrW - appW) / 2f
+    val appY = scrY + (scrH - appH) / 2f + holdP * 22f
+    drawRoundRect(
+        color = Color(0xFF283247).copy(alpha = (1f - holdP * 0.72f).coerceAtLeast(0.18f)),
+        topLeft = Offset(appX, appY),
+        size = Size(appW, appH),
+        cornerRadius = CornerRadius(18f, 18f),
+    )
+    // Left-edge swipe pill + arrow on left screen
+    val lArrowX = lScrX + 10f + swipeP * 44f
+    val arrowMidY = scrY + scrH * 0.52f
+    drawRoundRect(
+        color = Color(0xCCEF4444),
+        topLeft = Offset(lScrX + 4f, arrowMidY - 26f),
+        size = Size(18f + swipeP * 38f, 52f),
+        cornerRadius = CornerRadius(24f, 24f),
+    )
+    txtC(tm, "‹", lArrowX, arrowMidY - 17f, 30f, Color.White, FontWeight.Bold)
+    txtC(
+        tm,
+        pv(lang, "✕ Вылет на рабочий стол", "✕ Closes to Launcher", "✕ Văng ra Màn hình chính", "✕ 直接退回桌面"),
+        lx + cardW / 2f,
+        topY + cardH - 44f,
+        21f,
+        Color(0xFFFCA5A5),
+        FontWeight.SemiBold,
+    )
+
+    // --- RIGHT PANEL: OriginHooks Deferral (In-App Back) ---
+    val rx = padX + cardW + gap
+    drawRoundRect(Color(0xFF1A1E28), Offset(rx, topY), Size(cardW, cardH), CornerRadius(26f, 26f))
+    txtC(
+        tm,
+        pv(lang, "OriginHooks · Задержка", "OriginHooks · Deferred", "OriginHooks · Trì hoãn", "OriginHooks · 延迟重放"),
+        rx + cardW / 2f,
+        topY + 18f,
+        24f,
+        OC_GREEN,
+        FontWeight.Bold,
+    )
+
+    val rScrX = rx + scrPad
+    drawRoundRect(Color(0xFF1E293B), Offset(rScrX, scrY), Size(scrW, scrH), CornerRadius(20f, 20f))
+    // Underlying Page 1 card revealed smoothly during replay
+    drawRoundRect(
+        color = Color(0xFF263449),
+        topLeft = Offset(rScrX + 16f, scrY + 16f),
+        size = Size(scrW - 32f, scrH - 32f),
+        cornerRadius = CornerRadius(14f, 14f),
+    )
+    txtC(tm, "Page 1", rScrX + scrW / 2f, scrY + scrH * 0.42f, 24f, OC_GREEN, FontWeight.Bold)
+
+    // Top Page 2 card slides right cleanly on replay (stays in-app!)
+    val slideX = replayP * (scrW * 0.85f)
+    val page2Alpha = (1f - replayP * 0.9f).coerceAtLeast(0f)
+    if (page2Alpha > 0.05f) {
+        drawRoundRect(
+            color = Color(0xFF334155).copy(alpha = page2Alpha),
+            topLeft = Offset(rScrX + 16f + slideX, scrY + 16f),
+            size = Size((scrW - 32f - slideX).coerceAtLeast(16f), scrH - 32f),
+            cornerRadius = CornerRadius(14f, 14f),
+        )
+        if (replayP < 0.55f) {
+            txtC(
+                tm,
+                "Page 2",
+                rScrX + scrW / 2f + slideX * 0.4f,
+                scrY + scrH * 0.42f,
+                24f,
+                Color.White.copy(alpha = page2Alpha),
+                FontWeight.Bold,
+            )
+        }
+    }
+
+    // Left-edge swipe pill + amber Hold badge while waiting for transition finish
+    val rArrowX = rScrX + 10f + swipeP * 44f
+    val pillColor = if (replayP > 0.05f) OC_GREEN else Color(0xCCF59E0B)
+    drawRoundRect(
+        color = pillColor,
+        topLeft = Offset(rScrX + 4f, arrowMidY - 26f),
+        size = Size(18f + swipeP * 38f, 52f),
+        cornerRadius = CornerRadius(24f, 24f),
+    )
+    txtC(tm, "‹", rArrowX, arrowMidY - 17f, 30f, Color.White, FontWeight.Bold)
+
+    if (holdP > 0.05f && replayP < 0.25f) {
+        val badgeW = 210f
+        val badgeX = rScrX + (scrW - badgeW) / 2f
+        val badgeY = scrY + scrH - 52f
+        drawRoundRect(Color(0xE6D97706), Offset(badgeX, badgeY), Size(badgeW, 38f), CornerRadius(19f, 19f))
+        txtC(
+            tm,
+            pv(lang, "Буфер ~1с...", "Buffering...", "Giữ cử chỉ...", "缓冲等待..."),
+            rScrX + scrW / 2f,
+            badgeY + 6f,
+            20f,
+            Color.White,
+            FontWeight.SemiBold,
+        )
+    }
+
+    txtC(
+        tm,
+        pv(lang, "✓ Назад внутри приложения", "✓ In-App Back Preserved", "✓ Quay lại đúng trong app", "✓ 正常返回应用内上一页"),
+        rx + cardW / 2f,
+        topY + cardH - 44f,
+        21f,
+        OC_GREEN,
+        FontWeight.SemiBold,
+    )
+
+    oPillChip(
+        tm,
+        pv(
+            lang,
+            "OriginOS 5 · Отложенный повтор раннего свайпа «Назад» (UpSlide + SystemUI)",
+            "OriginOS 5 · Defers early edge-back & KEYCODE_BACK until transition ends",
+            "OriginOS 5 · Giữ cử chỉ vuốt ngược sớm cho đến khi chuyển cảnh xong",
+            "OriginOS 5 · 延迟过早返回手势至过渡动画结束再重放",
+        ),
+        630f,
+        H - 42f,
+        Color(0xFF222226),
+        OC_GREEN,
+        0.96f,
+        size = 24f,
+        check = true,
+    )
+}
+
+private fun DrawScope.sceneORecentsRamInfo(
+    t: Float,
+    W: Float,
+    H: Float,
+    tm: TextMeasurer,
+    lang: String,
+    clock: String,
+) {
+    // Blurred dark OriginOS Recents wallpaper backdrop
+    drawRect(Color(0xFF101521), Offset.Zero, Size(W, H))
+    oWallThumb(0f, 0f, W, H, 0f)
+    drawRect(Color(0x990D111A), Offset.Zero, Size(W, H))
+
+    // Animated card swipe-up cycle (ram drops as a card is dismissed)
+    val swipeP = ((t - 0.30f) / 0.32f).coerceIn(0f, 1f)
+    val easeSwipe = swipeP * swipeP * (3f - 2f * swipeP)
+    val recoverP = ((t - 0.78f) / 0.18f).coerceIn(0f, 1f)
+    val activeClear = if (recoverP > 0f) 1f - recoverP else easeSwipe
+
+    // Stacked Recents cards
+    val cardW = 248f
+    val cardH = 356f
+    val centerX = W * 0.5f - cardW * 0.5f
+    val baseY = 128f
+
+    // Left background card
+    drawRoundRect(
+        color = Color(0xFF1E293B).copy(alpha = 0.78f),
+        topLeft = Offset(centerX - 186f, baseY + 34f),
+        size = Size(cardW * 0.86f, cardH * 0.86f),
+        cornerRadius = CornerRadius(28f, 28f),
+    )
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.14f),
+        topLeft = Offset(centerX - 186f, baseY + 34f),
+        size = Size(cardW * 0.86f, cardH * 0.86f),
+        cornerRadius = CornerRadius(28f, 28f),
+        style = Stroke(width = 2f),
+    )
+
+    // Right background card
+    drawRoundRect(
+        color = Color(0xFF233047).copy(alpha = 0.86f),
+        topLeft = Offset(centerX + 196f, baseY + 26f),
+        size = Size(cardW * 0.88f, cardH * 0.88f),
+        cornerRadius = CornerRadius(28f, 28f),
+    )
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.16f),
+        topLeft = Offset(centerX + 196f, baseY + 26f),
+        size = Size(cardW * 0.88f, cardH * 0.88f),
+        cornerRadius = CornerRadius(28f, 28f),
+        style = Stroke(width = 2f),
+    )
+
+    // Center foreground card (lifts upward on swipe)
+    val liftY = -activeClear * 170f
+    val cardAlpha = (1f - activeClear * 0.88f).coerceIn(0.08f, 1f)
+    drawRoundRect(
+        color = Color(0xFF2B3A55).copy(alpha = cardAlpha),
+        topLeft = Offset(centerX, baseY + liftY),
+        size = Size(cardW, cardH),
+        cornerRadius = CornerRadius(32f, 32f),
+    )
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.24f * cardAlpha),
+        topLeft = Offset(centerX, baseY + liftY),
+        size = Size(cardW, cardH),
+        cornerRadius = CornerRadius(32f, 32f),
+        style = Stroke(width = 2.4f),
+    )
+    // Mini header icon + app bar inside front card
+    drawCircle(
+        color = Color(0xFF38BDF8).copy(alpha = cardAlpha),
+        radius = 18f,
+        center = Offset(centerX + 36f, baseY + liftY + 34f),
+    )
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.30f * cardAlpha),
+        topLeft = Offset(centerX + 66f, baseY + liftY + 24f),
+        size = Size(112f, 18f),
+        cornerRadius = CornerRadius(9f, 9f),
+    )
+
+    // Bottom Clear-All circle
+    val clearCy = H - 102f
+    drawCircle(Color(0x38FFFFFF), radius = 32f, center = Offset(W * 0.5f, clearCy))
+    drawCircle(Color(0x55FFFFFF), radius = 32f, center = Offset(W * 0.5f, clearCy), style = Stroke(width = 2f))
+    txtC(tm, "×", W * 0.5f, clearCy - 20f, 34f, Color.White, FontWeight.Medium)
+
+    // Top-right corner Frosted Liquid Glass RAM pill (matches Clear-All button)
+    val usedGb = 9.2f - activeClear * 1.6f
+    val ratio = (usedGb / 16f).coerceIn(0.2f, 0.95f)
+    val ramColor = if (ratio >= 0.54f) Color(0xFFFBBF24) else OC_GREEN
+    val ramLabel = String.format(java.util.Locale.US, "%.1f / 16 GB", usedGb)
+    val pillW = 244f
+    val pillH = 66f
+    val pillX = W - pillW - 38f
+    val pillY = 34f
+    drawRoundRect(
+        brush = Brush.linearGradient(
+            listOf(Color(0x4CEAF2FF), Color(0x2CD6E4FA)),
+            start = Offset(pillX, pillY),
+            end = Offset(pillX + pillW, pillY + pillH),
+        ),
+        topLeft = Offset(pillX, pillY),
+        size = Size(pillW, pillH),
+        cornerRadius = CornerRadius(33f, 33f),
+    )
+    drawRoundRect(
+        brush = Brush.linearGradient(
+            listOf(Color(0x88FFFFFF), Color(0x26FFFFFF), Color(0x5CFFFFFF)),
+            start = Offset(pillX, pillY),
+            end = Offset(pillX + pillW, pillY + pillH),
+        ),
+        topLeft = Offset(pillX, pillY),
+        size = Size(pillW, pillH),
+        cornerRadius = CornerRadius(33f, 33f),
+        style = Stroke(width = 2.2f),
+    )
+    drawCircle(ramColor, radius = 8f, center = Offset(pillX + 28f, pillY + 26f))
+    txtC(tm, ramLabel, pillX + 134f, pillY + 10f, 24f, Color.White, FontWeight.SemiBold)
+    // Slim usage bar inside pill
+    val barX = pillX + 22f
+    val barY = pillY + 48f
+    val barW = pillW - 44f
+    drawRoundRect(Color(0x3DFFFFFF), Offset(barX, barY), Size(barW, 6f), CornerRadius(3f, 3f))
+    drawRoundRect(ramColor, Offset(barX, barY), Size(barW * ratio, 6f), CornerRadius(3f, 3f))
+
+    // Time stamp subtle top-left
+    txtC(tm, clock, 92f, 44f, 26f, Color.White.copy(alpha = 0.65f), FontWeight.SemiBold)
+
+    oPillChip(
+        tm,
+        pv(
+            lang,
+            "RAM в углу меню недавних · 4 угла, стиль и живое обновление",
+            "Live Recents RAM badge · 4 corners, styles & instant swipe update",
+            "RAM góc màn hình Đa nhiệm · 4 góc, nhiều kiểu & tự cập nhật",
+            "最近任务角落内存显示 · 4 角落位置、多样式与实时刷新",
+        ),
+        630f,
+        H - 42f,
+        Color(0xFF222226),
+        OC_GREEN,
+        0.96f,
+        size = 24f,
         check = true,
     )
 }

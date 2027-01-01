@@ -50,6 +50,8 @@ private val REBOOT_REQUIRED_FEATURE_IDS = setOf(
     FeatureRegistry.FEATURE_UNIVERSAL_BADGE,
     FeatureRegistry.FEATURE_MULTI_AUDIO_FOCUS,
     FeatureRegistry.FEATURE_FLASH_NOTIF,
+    FeatureRegistry.FEATURE_SYSTEM_FONT,
+    FeatureRegistry.FEATURE_NO_STORAGE_RESTRICT,
 )
 
 /**
@@ -168,6 +170,7 @@ fun PendingApplyCard(
     pendingIds: Set<String>,
     grantedScopes: Set<String>,
     onForceStopPackages: (List<String>, Set<String>) -> Unit,
+    onDismiss: () -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
     val entries = remember(features, pendingIds, grantedScopes, strings) {
@@ -199,18 +202,35 @@ fun PendingApplyCard(
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                MaterialText(
-                    text = strings.homePendingApplyTitle,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = titleColor,
-                )
-                Spacer(Modifier.height(2.dp))
-                MaterialText(
-                    text = strings.homePendingApplySubtitleFmt.format(visiblePendingCount),
-                    fontSize = 12.sp,
-                    color = bodyColor,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        MaterialText(
+                            text = strings.homePendingApplyTitle,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = titleColor,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        MaterialText(
+                            text = strings.homePendingApplySubtitleFmt.format(visiblePendingCount),
+                            fontSize = 12.sp,
+                            color = bodyColor,
+                        )
+                    }
+                    MaterialTextButton(
+                        onClick = onDismiss,
+                        colors = MaterialButtonDefaults.textButtonColors(contentColor = bodyColor),
+                    ) {
+                        MaterialText(
+                            text = strings.homePendingApplyDismiss,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
                 entries.forEach { entry ->
                     Spacer(Modifier.height(10.dp))
                     Row(
@@ -253,18 +273,30 @@ fun PendingApplyCard(
     } else {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                Text(
-                    text = strings.homePendingApplyTitle,
-                    style = MiuixTheme.textStyles.body1,
-                    fontWeight = FontWeight.SemiBold,
-                    color = titleColor,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = strings.homePendingApplySubtitleFmt.format(visiblePendingCount),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = bodyColor,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.homePendingApplyTitle,
+                            style = MiuixTheme.textStyles.body1,
+                            fontWeight = FontWeight.SemiBold,
+                            color = titleColor,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = strings.homePendingApplySubtitleFmt.format(visiblePendingCount),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = bodyColor,
+                        )
+                    }
+                    TextButton(
+                        text = strings.homePendingApplyDismiss,
+                        onClick = onDismiss,
+                        colors = ButtonDefaults.textButtonColors(),
+                    )
+                }
                 entries.forEach { entry ->
                     Spacer(Modifier.height(10.dp))
                     Row(

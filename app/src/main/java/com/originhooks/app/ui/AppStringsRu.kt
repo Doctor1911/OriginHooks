@@ -125,8 +125,6 @@ object RussianStrings : AppStrings {
     override val featLauncherHidePillDesc = "Плавно скрывает нижнюю полосу навигации на рабочем столе и возвращает её в приложениях."
     override val featLauncherShakeTitle = "Физика падения иконок при встряхивании"
     override val featLauncherShakeDesc = "Встряхните телефон на главном экране, чтобы иконки упали с 2D-физикой и гравитацией."
-    override val featLauncherIconPackTitle = "Сторонние наборы иконок и Monet"
-    override val featLauncherIconPackDesc = "Применяйте сторонние Icon Pack или тематические иконки Material You Monet в OriginOS Launcher."
     override val featLauncherPixelHomeTitle = "Макет Pixel и строка поиска"
     override val featLauncherPixelHomeDesc = "Приподнимает док и добавляет нижнюю поисковую строку в стиле Google Pixel."
     override val featCenteredNotifClockTitle = "Часы по центру в шторке уведомлений"
@@ -136,8 +134,7 @@ object RussianStrings : AppStrings {
     override val featAospVolumeBarTitle = "Панель громкости AOSP"
     override val featAospVolumeBarDesc = "Заменяет панель громкости vivo на стандартный VolumeDialogImpl с акцентом Monet."
     override val featAospPowerMenuTitle = "Меню питания AOSP"
-    override val featAospPowerMenuDesc = "Заменяет меню питания vivo на стандартное меню Android (AOSP). Переключается сразу, без перезапуска SystemUI."
-    override val featAospPowerMenuLsposedHint = "Включите область System UI (com.android.systemui). Применяется сразу."
+    override val featAospPowerMenuDesc = "Меню питания Android (AOSP) по центру экрана, мягкая перезагрузка вместо экстренного вызова и сохранение отпечатка при блокировке."
     override val featMaterialVolumeTitle = "Диалог громкости Material 3"
     override val featMaterialVolumeDesc = "Сегментированный ползунок Material 3 Expressive с адаптивными светлой и тёмной темами."
     override val featPopOutButtonsTitle = "Анимация боковых кнопок Pop Out"
@@ -233,6 +230,7 @@ object RussianStrings : AppStrings {
     override val homePendingApplyReboot = "Требуется перезагрузка устройства"
     override val homePendingApplyRestartAction = "Перезапустить"
     override val homePendingApplyRebootAction = "Как перезагрузить"
+    override val homePendingApplyDismiss = "Скрыть"
     override val sysUiRestartCooldownFmt = "Подождите %d с перед повторным перезапуском System UI, чтобы не включился безопасный режим LSPosed."
     override val cnGmsNeedRebootDialogMsg = "Остановка приложений не требуется.\n\nPackageManagerService читает SystemConfig один раз при старте. После изменения просто перезагрузите смартфон."
 
@@ -583,6 +581,7 @@ object RussianStrings : AppStrings {
 
     override val badgeNew = "Новое"
     override val badgeFix = "Fix"
+    override val badgeUnstable = "Нестабильно"
     override val fcmLowBatteryStandbyTitle = "Энергосберегающий сон после FCM"
     override val fcmLowBatteryStandbyDesc = "Через 20 с после FCM-уведомления неактивное приложение переводится в режим RARE Standby и выгружается из фона, сохраняя FLAG_STOPPED = false."
     override val fcmPlayIntegrityWarning = "Защита Play Integrity (3/3 STRONG): com.google.android.gms убран из области по умолчанию. FCMFix полностью работает в system без хука GMS."
@@ -609,7 +608,35 @@ object RussianStrings : AppStrings {
     override val updateDownloadBtn = "Скачать"
     override val creditsSection = "Благодарности"
     override val creditsIntro = "Спасибо проектам с открытым исходным кодом и авторам, наработки которых использованы в OriginHooks:"
-    override val creditsList = "• OriginCTS (bonelag) — Circle to Search и Live Translate\n• MiCTS — запуск CTS и спуфинг Pixel\n• FCMFix — исправление пушей FCM\n• FuckWB — разблокировка Origin Workbench\n• NeOrigin (nefanizzz) — нативный SuperX Atomic Island и музыкальный остров для сторонних плееров\n• OriginHooks-Fork (Vaccinator424) — расширенное меню питания, стек сигнала 2 SIM, 3D-переворот обложки, патч отступов уведомлений и уведомления LSPosed на Острове\n• SukiSU Nova (SukiSU-Nova) — вдохновение для Material 3 Expressive, Студии тем, живых обоев и стикеров\n• DynamicAperture, Vivo Tool и Mooga — многооконность, уведомления и приватность\n• ViPER4Android / ViPERFX_RE (likelikeslike) — аудиомодули AIDL и HIDL для Vivo/iQOO\n• vivo-iqoo-thermal-killer (huyzxr) — доработки снятия термоограничений Vivo/iQOO\n• Miuix (YuKongA), DexKit (LuckyPray), Coil, libxposed API 102 (LSPosed)\n• bmquang (@bmquang) — вклад сообщества, кастомные эффекты и анимации"
+    override val creditsList = "Участники:\n" +
+        "• @Vaccinator424 (OriginHooks-Fork) — поддержка OriginOS 5 и защита Workbench, расширенное и AOSP меню питания, стек сигнала 2 SIM, 3D-переворот обложки, патч отступов, уведомления LSPosed, Замок на Острове, плавный таймер, Яндекс Карты, визуализатор Goertzel с задержкой, тюнинг CRT, фикс раннего жеста «Назад» (OS 5), пункт Настроек Neo10 OS 5, NightPearl AOD, тексты .mlrc / Player Lyrics, Google Feed, эффекты окон, Cask Scroll, Cylinder FX, поиск, превью и модули TempRoot\n" +
+        "• @huyzxr — Thermal Killer v2.9.12-unlock, About Phone Studio и архитектура R8-поиска OriginOS 5/6 (OriginGenie-OS6)\n" +
+        "• @wuhutakeoffyoo — разблокировка улучшения видео (SDR2HDR / Q1/Nova MEMC и AISR) и диагностика Heads-Up на OS 5\n" +
+        "• @bmquang — вклад сообщества, кастомные эффекты, анимации и превью\n\n" +
+        "Модули и источники вдохновения:\n" +
+        "• OriginCTS (bonelag) и MiCTS (parallelcc) — Circle to Search, Live Translate и спуфинг Pixel\n" +
+        "• FCMFix (kooritea) — архитектура доставки push-уведомлений FCM\n" +
+        "• FuckWB — разблокировка Origin Workbench\n" +
+        "• NeOrigin (NeFaniZzz) — SuperX Atomic Island, эффекты свечения/ауры/прогресса, фон, системные события, AOD, музыкальный остров и фикс KernelSU Anti-Magica (NeOrigin Non-Commercial License)\n" +
+        "• Extinguish (Moderpach) — идея аппаратного выключения OLED-экрана\n" +
+        "• ColorIsland (victhorcaius) — идея подсветки Острова и караоке-текстов\n" +
+        "• OriginCeiler (unvoid) — набор BBK Launcher, стили SystemUI (часы по центру, Material-уведомления, громкость AOSP/M3, Pop Out Buttons) и Freestyle / iOS 26 Control Center\n" +
+        "• OriginMediaFill (MallKeyyy, MIT) — полноэкранная обложка в центре управления\n" +
+        "• ClockTemplates (Endge) — шаблоны часов экрана блокировки Monet Bubble и Liquid Glass\n" +
+        "• vivo-HighRefresh-NoRoot (AndroPlus-org) — механизм фиксации герцовки Vivo RMS FixRate\n" +
+        "• NoStorageRestrict (DanGLVK) — обход ограничений SAF / DocumentsUI для Android/data и obb\n" +
+        "• CorePatch (LSPosed) и AOSP (Apache 2.0) — концепция патча подписей пакетов (clean-room MIT)\n" +
+        "• InxLocker (Chimioo) — концепция блокировки системного установщика APK/Session (clean-room MIT)\n" +
+        "• ZeroXWare — архитектура Замка на Острове, Google Feed и текстов в Origin Player\n" +
+        "• Z10-Vip (minhkhoi1516) — расширенная панель плеера и снятие лимита безопасной громкости\n" +
+        "• SukiSU Nova (SukiSU-Nova) — вдохновение Material 3 Expressive, Студии тем, живых обоев и стикеров\n" +
+        "• Scene — вдохновение интерфейса замера FPS и отчёта с 6 графиками производительности\n" +
+        "• Evolution X / AOSP — классический шейдер выключения экрана CRT ElectronBeam\n" +
+        "• DynamicAperture, Vivo Tool и Mooga — многооконность, уведомления и приватность\n" +
+        "• ViPER4Android / ViPERFX_RE (likelikeslike и др.), 404Neko (vr.ko Killer) и 酷安:怎又心存妄想 (Thermal Killer) — модули TempRoot для vivo/iQOO\n" +
+        "• LRCLIB (lrclib.net) — открытый API синхронизированных текстов песен\n\n" +
+        "Открытые библиотеки:\n" +
+        "• libxposed API 102 (LSPosed), Miuix (YuKongA), DexKit (LuckyPray), KavaRef (HighCapable), libsu (topjohnwu), AndroidHiddenApiBypass (LSPosed), HiddenApiRefinePlugin (RikkaApps), Coil, AndroidX Media3"
     override val tempRootSection = "TempRoot"
     override val tempRootEntryTitle = "Модули TempRoot"
     override val tempRootEntryDesc = "Развёртывание модулей в /data/adb/modules (требуется su)"
@@ -724,6 +751,8 @@ object RussianStrings : AppStrings {
     override val islandGestureSection = "Жесты и чувствительность Island"
     override val islandSwipeSwitchTitle = "Свайп влево/вправо для смены Island"
     override val islandSwipeSwitchDesc = "Горизонтальный свайп по основной капсуле переключает активные музыкальные приложения или события."
+    override val islandTapSideSwitchTitle = "Нажатие на мини-остров для смены"
+    override val islandTapSideSwitchDesc = "При включении нажатие на круглый мини-остров меняет его местами с основным вместо раскрытия карточки."
     override val islandSwipeSensitivityTitle = "Чувствительность свайпа Island"
     override val islandSwipeSensitivityDesc = "Увеличьте для более короткого свайпа и широкого угла; уменьшите для защиты от случайных свайпов."
     override val islandDurationTitle = "Длительность показа капсулы"
@@ -740,24 +769,6 @@ object RussianStrings : AppStrings {
     override val badgeAppsTitle = "Выбрать отдельные приложения"
     override val badgeDetailNote = "Поддерживаются OriginOS 5 и 6, работает даже при отключённой службе Vivo ABE."
 
-    override val featChatBubblesTitle = "Управление пузырями чата (Bubbles)"
-    override val featChatBubblesDesc = "Полное включение/отключение или выбор приложений для пузырей чата; убирает самопроизвольные пузыри и чинит всплывающие уведомления и иконки в строке состояния (OS 5 и 6)."
-    override val featChatBubblesLsposedHint = "Требуется LSPosed • Области: System Framework (system) и com.android.systemui"
-    override val bubbleEditorTitle = "Пузыри чата"
-    override val bubbleModeSection = "Режим пузырей чата"
-    override val bubbleModeOffTitle = "Полностью отключить пузыри"
-    override val bubbleModeOffDesc = "Отключает notification_bubbles и снимает FLAG_BUBBLE. Устраняет самопроизвольные пузыри и пропавшие уведомления/иконки."
-    override val bubbleModeOnTitle = "Включить пузыри (все приложения)"
-    override val bubbleModeOnDesc = "Разблокирует скрытый переключатель пузырей чата на OriginOS CN."
-    override val bubbleModePerAppTitle = "Только выбранные приложения"
-    override val bubbleModePerAppDesc = "Пузыри разрешены только для выбранных приложений; для остальных отключены."
-    override val bubbleAppsTitle = "Выбрать приложения для пузырей"
-    override val bubbleFixSection = "Защита от автооткрытия и фикс уведомлений"
-    override val bubbleNoAutoPopupTitle = "Не открывать закрытые пузыри повторно"
-    override val bubbleNoAutoPopupDesc = "Новые сообщения не будут сами открывать пузырь (кнопка пузыря в шторке остаётся рабочей)."
-    override val bubbleKeepHunIconTitle = "Сохранять всплывающие уведомления и иконки"
-    override val bubbleKeepHunIconDesc = "Снимает FLAG_SUPPRESS_NOTIFICATION, чтобы иконки в строке состояния и Heads-Up не скрывались."
-    override val bubbleDetailNote = "Устраняет повторное появление закрытых пузырей чата и пропавшие уведомления в строке состояния (OriginOS 5 и 6, применяется сразу)."
 
     override val featMultiAudioTitle = "Одновременное воспроизведение звука"
     override val featMultiAudioDesc = "Позволяет нескольким приложениям воспроизводить звук одновременно без паузы (например, музыка в фоне при просмотре видео в Facebook/TikTok или в играх — OS 5 и 6)."
@@ -1225,11 +1236,6 @@ object RussianStrings : AppStrings {
     override val featPowerMenuTitle = "Меню питания (AOSP / Power Menu+)"
     override val featPowerMenuDesc = "Одна функция с выбором стиля: родное меню Power Menu+ (ползунок Soft Reboot, удержание, скрытие SOS) или стандартное меню AOSP. Переключается сразу."
     override val featPowerMenuLsposedHint = "Требуется LSPosed • Область: System Framework (system) и System UI (com.android.systemui / com.vivo.systemuiplugin)"
-    override val powerMenuStyleSection = "Стиль меню питания"
-    override val powerMenuStylePlusTitle = "Power Menu+ (Soft Reboot)"
-    override val powerMenuStylePlusDesc = "Родное меню питания Vivo с ползунком Soft Reboot, быстрым вызовом удержанием и скрытием SOS."
-    override val powerMenuStyleAospTitle = "Меню питания AOSP"
-    override val powerMenuStyleAospDesc = "Стандартное системное меню Android. Переключается сразу, без перезапуска SystemUI."
     override val powerMenuOptionsSection = "Параметры меню питания"
     override val powerMenuSliderTitle = "Ползунок Soft Reboot"
     override val powerMenuSliderDesc = "Преобразует встроенный ползунок обновления в мягкую перезагрузку."
@@ -1596,6 +1602,8 @@ object RussianStrings : AppStrings {
     override val lockIslandAutoHideTitle = "Скрывать на экране блокировки после разблокировки"
     override val lockIslandAutoHideDescFmt = "Если включено «Оставаться на экране блокировки после разблокировки по лицу», автоматически скрывать замок через %d с."
     override val lockIslandAutoHideDelayTitle = "Задержка скрытия"
+    override val lockIslandAutoHideIdleTitle = "Автоскрытие при бездействии"
+    override val lockIslandAutoHideIdleDescFmt = "Автоматически скрывать замок в островке через %d с без разблокировки для чистоты экрана."
     override val lockIslandUnlockHoldTitle = "Оставлять после разблокировки"
     override val lockIslandUnlockHoldDescFmt = "Держать разблокированный замок в островке ещё %d с после разблокировки (0 с — скрыть сразу)."
     override val lockIslandPositionSection = "Выравнивание по вертикали"
@@ -1761,4 +1769,31 @@ object RussianStrings : AppStrings {
     override val featUpslideEarlyBackTitle = "Исправление раннего свайпа «Назад» в OriginOS 5"
     override val featUpslideEarlyBackDesc = "Задерживает свайпы «Назад» от левого/правого края примерно на 1 с после смены приложения, чтобы слишком ранний свайп не закрывал приложение в лаунчер до регистрации обработчика predictive-back. Только OriginOS 5 (Android 15); нижняя панель и обычные жесты не затрагиваются."
     override val featUpslideEarlyBackLsposedHint = "Требуется LSPosed • Область: UpSlide (system, com.vivo.upslide, com.android.systemui)"
+    override val featRecentsRamTitle = "ОЗУ в углу меню недавних"
+    override val featRecentsRamDesc = "Показывает используемую / общую ОЗУ в углу экрана недавних приложений OriginOS — выбор любого угла, форматы, стили и живое обновление."
+    override val featRecentsRamLsposedHint = "Требуется LSPosed • Область: Лаунчер (com.bbk.launcher2)"
+    override val recentsRamPositionSection = "Положение в углу"
+    override val recentsRamPosTopRight = "Сверху справа"
+    override val recentsRamPosTopLeft = "Сверху слева"
+    override val recentsRamPosBottomRight = "Снизу справа"
+    override val recentsRamPosBottomLeft = "Снизу слева"
+    override val recentsRamFormatSection = "Формат отображения"
+    override val recentsRamFmtUsedTotal = "8.4 / 16 GB"
+    override val recentsRamFmtUsedTotalPct = "8.4 / 16 GB · 52%"
+    override val recentsRamFmtRamPrefix = "RAM 8.4 / 16 GB"
+    override val recentsRamFmtFreeTotal = "Своб. 7.6 / 16 GB"
+    override val recentsRamStyleSection = "Внешний вид"
+    override val recentsRamStylePill = "Капсула"
+    override val recentsRamStyleProgress = "Полоса"
+    override val recentsRamStyleMinimal = "Минимализм"
+    override val recentsRamRoundTotalTitle = "Округлять общий объём ОЗУ"
+    override val recentsRamRoundTotalDesc = "Показывать номинальный объём (напр. 16 GB) вместо доступного ядру (15.1 GB)."
+    override val recentsRamColorByLoadTitle = "Цвет по нагрузке ОЗУ"
+    override val recentsRamColorByLoadDesc = "Зелёный (<70%), жёлтый (70–85%), красный (≥85%)."
+    override val recentsRamTuningSection = "Размер и смещение"
+    override val recentsRamTextSizeLabel = "Размер текста"
+    override val recentsRamBgAlphaLabel = "Непрозрачность фона"
+    override val recentsRamOffsetXLabel = "Смещение по горизонтали"
+    override val recentsRamOffsetYLabel = "Смещение по вертикали"
+    override val recentsRamNote = "Изменения применяются мгновенно без перезапуска лаунчера (OriginOS 5 / 6 / 7). Нижние углы автоматически выравниваются рядом с кнопкой очистки."
 }

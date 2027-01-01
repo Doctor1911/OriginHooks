@@ -460,6 +460,29 @@ internal class FreestyleGalleryView(
                     FsVectorGlyphs.draw(canvas, g, cx, rect.centerY(), cr * 0.95f, Color.WHITE)
                 }
             }
+            FsKind.IOT -> {
+                val wide = rect.width() > rect.height() * 1.4f
+                val ix = if (wide) rect.left + cell * 0.48f else rect.centerX()
+                val iy = rect.centerY()
+                val iconSize = cell * 0.42f
+                FsVectorGlyphs.draw(canvas, "connect_center", ix, iy, iconSize, Color.WHITE)
+                if (wide) {
+                    val showSearch = rect.width() > cell * 2.5f
+                    plateTitle.textSize = 0.18f * cell
+                    val tx = ix + cell * 0.44f
+                    val rightReserve = if (showSearch) cell * 0.85f else cell * 0.22f
+                    val maxW = (rect.right - tx - rightReserve).coerceAtLeast(8f)
+                    val title = TextUtils.ellipsize(e.title, plateTitle, maxW, TextUtils.TruncateAt.END).toString()
+                    canvas.drawText(title, tx, rect.centerY() - (plateTitle.descent() + plateTitle.ascent()) / 2f, plateTitle)
+                    if (showSearch) {
+                        val sr = cell * 0.28f
+                        val sx = rect.right - cell * 0.44f
+                        fill.color = 0x33FFFFFF
+                        canvas.drawCircle(sx, rect.centerY(), sr, fill)
+                        FsVectorGlyphs.draw(canvas, "search", sx, rect.centerY(), sr * 1.05f, Color.WHITE)
+                    }
+                }
+            }
             else -> {
                 val icon = e.icon ?: vivo.icons[e.spec]?.also { it.colorFilter = whiteTint }
                 val wide = rect.width() > rect.height() * 1.4f

@@ -64,10 +64,13 @@ import com.originhooks.app.model.ThemePaletteStyleOption
 import com.originhooks.app.theme.ThemeMediaStorage
 import com.originhooks.app.ui.AppIcons
 import com.originhooks.app.ui.LocalAppStrings
+import com.originhooks.app.ui.home.CompanionMood
+import com.originhooks.app.ui.home.HeroCompanionMascot
 import com.originhooks.app.ui.theme.HomeCardStickerLayer
 import com.originhooks.app.ui.theme.LocalCardAlpha
 import com.originhooks.app.ui.theme.LocalCustomTextColor
 import com.originhooks.app.ui.theme.LocalHasCustomBackground
+import com.originhooks.app.ui.theme.LocalIsDarkTheme
 import com.originhooks.app.ui.theme.MediaSurfaceLayer
 import com.originhooks.app.ui.theme.parseHexToComposeColor
 import com.originhooks.app.ui.theme.rememberResolvedThemeBundle
@@ -663,15 +666,6 @@ private fun ThemeStudioLivePreview(
         isDark -> Color(0xFFD6C29A)
         else -> Color(0xFF8A5D12)
     }
-    val heroRingColor = if (settings.hasHeroBackground) {
-        Color.White.copy(alpha = 0.55f)
-    } else when {
-        isMaterial -> heroTitleColor.copy(alpha = 0.32f)
-        isHealthy && isDark -> Color(0xFF3CC97F).copy(alpha = 0.72f)
-        isHealthy -> Color(0xFF22A05D).copy(alpha = 0.55f)
-        isDark -> Color(0xFFE5B962)
-        else -> Color(0xFFD99622).copy(alpha = 0.65f)
-    }
 
     MaterialTheme(colorScheme = previewBundle.materialColorScheme) {
         MiuixTheme(controller = previewBundle.controller) {
@@ -801,38 +795,19 @@ private fun ThemeStudioLivePreview(
                         )
                     }
 
-                    if (!settings.hideHomeDecor) {
-                        Canvas(
-                            modifier = Modifier
-                                .size(92.dp)
-                                .align(Alignment.BottomEnd)
-                                .offset(x = 12.dp, y = 14.dp),
-                        ) {
-                            val strokeW = 7.dp.toPx()
-                            val radius = (size.minDimension - strokeW) / 2f
-                            val center = Offset(size.width / 2f, size.height / 2f)
-                            drawCircle(
-                                color = heroRingColor,
-                                radius = radius,
-                                center = center,
-                                style = Stroke(width = strokeW),
-                            )
-                            val path = androidx.compose.ui.graphics.Path().apply {
-                                moveTo(center.x - radius * 0.36f, center.y + radius * 0.02f)
-                                lineTo(center.x - radius * 0.08f, center.y + radius * 0.30f)
-                                lineTo(center.x + radius * 0.40f, center.y - radius * 0.24f)
-                            }
-                            drawPath(
-                                path = path,
-                                color = heroRingColor,
-                                style = Stroke(
-                                    width = strokeW,
-                                    cap = StrokeCap.Round,
-                                    join = StrokeJoin.Round,
-                                ),
-                            )
-                        }
-                    }
+                    val previewPetDp = (68f * (settings.heroMascotSizePct.coerceIn(60, 160) / 100f))
+                        .coerceIn(44f, 94f).dp
+                    HeroCompanionMascot(
+                        style = settings.heroMascotStyle,
+                        mood = if (isLsposedActive) CompanionMood.HAPPY else CompanionMood.INACTIVE,
+                        isDark = isDark,
+                        hasHeroMedia = settings.hasHeroBackground,
+                        size = previewPetDp,
+                        interactive = false,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 8.dp, bottom = 4.dp),
+                    )
 
                     Column(
                         modifier = Modifier
@@ -1707,6 +1682,51 @@ private fun HomeCardPanel(
                 summary = strings.tsHideHomeDecorDesc,
                 checked = settings.hideHomeDecor,
                 onCheckedChange = { onUpdateSettings(settings.copy(hideHomeDecor = it)) },
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = strings.tsHeroMascotTitle,
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = strings.tsHeroMascotDesc,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            StudioSliderRow(
+                label = strings.tsHeroMascotSizeTitle,
+                valueText = "${settings.heroMascotSizePct}%",
+                value = settings.heroMascotSizePct.toFloat(),
+                valueRange = 60f..160f,
+                onValueChange = { raw ->
+                    val v = ((raw / 5f).roundToInt() * 5).coerceIn(60, 160)
+                    if (v != settings.heroMascotSizePct) {
+                        onUpdateSettings(settings.copy(heroMascotSizePct = v))
+                    }
+                },
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            StudioSliderRow(
+                label = strings.tsHeroMascotFlingTitle,
+                valueText = "${settings.heroMascotFlingSensitivityPct}%",
+                value = settings.heroMascotFlingSensitivityPct.toFloat(),
+                valueRange = 50f..200f,
+                onValueChange = { raw ->
+                    val v = ((raw / 5f).roundToInt() * 5).coerceIn(50, 200)
+                    if (v != settings.heroMascotFlingSensitivityPct) {
+                        onUpdateSettings(settings.copy(heroMascotFlingSensitivityPct = v))
+                    }
+                },
             )
         }
 

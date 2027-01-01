@@ -23,6 +23,8 @@ object HookDiagnosticTracker {
     const val PROVIDER_AUTHORITY = "io.github.doctor1911.originhooks.diagnostics"
     const val METHOD_REPORT = "report"
     const val METHOD_CHECKIN = "checkin"
+    const val METHOD_IMPACT = "impact"
+    const val METHOD_PERF_SESSION = "perf_session"
     const val EXTRA_PAYLOAD = "payload"
 
     private const val MAX_HOOK_NAMES = 48
@@ -420,7 +422,10 @@ object HookDiagnosticTracker {
         }
     }
 
-    private fun resolveProcessContext(): Context? {
+    internal fun currentPackageTag(): String =
+        if (isSystemServer) "system" else packageName.ifBlank { processName }
+
+    internal fun resolveProcessContext(): Context? {
         return runCatching {
             val atCls = Class.forName("android.app.ActivityThread")
             if (!isSystemServer) {

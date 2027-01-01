@@ -74,6 +74,8 @@ object BackupRestoreManager {
         "theme_custom_home_title",
         "theme_hide_home_subtitle",
         "theme_hide_home_decor",
+        "theme_hero_mascot_size_pct",
+        "theme_hero_mascot_fling_pct",
         "theme_floating_bottom_bar",
         "theme_show_new_fix_badges",
         "theme_features_grid_layout",

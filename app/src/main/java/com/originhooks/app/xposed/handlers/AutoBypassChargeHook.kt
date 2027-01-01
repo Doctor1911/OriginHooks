@@ -17,7 +17,9 @@ import android.provider.Settings
 import android.util.Log
 import com.originhooks.app.data.BypassScheduleRule
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.impact.ImpactMetric
 import com.originhooks.app.model.FeatureRegistry
+import com.originhooks.app.xposed.diag.HookImpactReporter
 import io.github.libxposed.api.XposedInterface
 import java.io.File
 import java.io.FileOutputStream
@@ -69,6 +71,8 @@ class AutoBypassChargeHook(
     @Volatile private var configLoaded: Boolean = false
     @Volatile private var alarmSyncedOnce: Boolean = false
     @Volatile private var lastRawScheduleRules: String? = null
+    @Volatile private var bypassSessionStartedElapsedMs: Long = 0L
+    @Volatile private var lastPublishedBypassActive: Boolean? = null
     @Volatile private var tornDown: Boolean = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -186,12 +190,16 @@ class AutoBypassChargeHook(
         activeCutoffMode?.let { out["bypass_active_mode"] = it }
         out["bypass_last_level"] = lastObservedLevel
         out["bypass_last_plugged"] = lastObservedPlugged
+        if (bypassSessionStartedElapsedMs > 0L) {
+            out["bypass_session_started_ms"] = bypassSessionStartedElapsedMs
+        }
     }
 
     fun restoreState(saved: Map<*, *>) {
         activeCutoffMode = saved["bypass_active_mode"] as? String
         lastObservedLevel = (saved["bypass_last_level"] as? Int) ?: -1
         lastObservedPlugged = (saved["bypass_last_plugged"] as? Boolean) ?: false
+        bypassSessionStartedElapsedMs = (saved["bypass_session_started_ms"] as? Long) ?: 0L
         reloadConfig()
         mainHandler.post {
             publishNodeAccessState()
@@ -546,6 +554,71 @@ class AutoBypassChargeHook(
     }
 
     private fun evaluateBypassState(level: Int, plugged: Boolean) {
+        val wasActive = activeCutoffMode != null
+        try {
+            evaluateBypassStateInternal(level, plugged)
+        } finally {
+            syncBypassImpactAndFlag(wasActive)
+        }
+    }
+
+    private fun syncBypassImpactAndFlag(wasActive: Boolean) {
+        val nowActive = activeCutoffMode != null
+        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+        if (!wasActive && nowActive) {
+            bypassSessionStartedElapsedMs = nowElapsed
+            HookImpactReporter.record(
+                metricKey = ImpactMetric.BYPASS_SESSIONS.key,
+                urgent = true,
+            )
+        } else if (wasActive && nowActive) {
+            val started = bypassSessionStartedElapsedMs
+            if (started <= 0L) {
+                bypassSessionStartedElapsedMs = nowElapsed
+            } else {
+                val elapsedMs = nowElapsed - started
+                if (elapsedMs >= 60_000L) {
+                    val wholeMins = (elapsedMs / 60_000L).coerceAtMost(240L)
+                    bypassSessionStartedElapsedMs = started + wholeMins * 60_000L
+                    HookImpactReporter.record(
+                        metricKey = ImpactMetric.BYPASS_MINUTES.key,
+                        delta = wholeMins,
+                    )
+                }
+            }
+        } else if (wasActive && !nowActive) {
+            val started = bypassSessionStartedElapsedMs
+            if (started > 0L) {
+                val elapsedMs = nowElapsed - started
+                val wholeMins = (elapsedMs / 60_000L).coerceAtMost(240L)
+                if (wholeMins > 0L) {
+                    HookImpactReporter.record(
+                        metricKey = ImpactMetric.BYPASS_MINUTES.key,
+                        delta = wholeMins,
+                        urgent = true,
+                    )
+                }
+            }
+            bypassSessionStartedElapsedMs = 0L
+        }
+        publishBypassActiveFlag(nowActive)
+    }
+
+    private fun publishBypassActiveFlag(active: Boolean) {
+        if (lastPublishedBypassActive == active) return
+        val ctx = getSystemContext() ?: return
+        val token = Binder.clearCallingIdentity()
+        try {
+            Settings.Global.putString(ctx.contentResolver, SETTING_BYPASS_ACTIVE, if (active) "1" else "0")
+            lastPublishedBypassActive = active
+        } catch (_: Throwable) {
+            // ignore during early boot
+        } finally {
+            Binder.restoreCallingIdentity(token)
+        }
+    }
+
+    private fun evaluateBypassStateInternal(level: Int, plugged: Boolean) {
         // Always refresh from RemotePreferences (in-memory map) so targetPercent / rules
         // can never stay stale if an IPC preference-change callback is missed after Hot Reload.
         reloadConfig()
@@ -879,6 +952,7 @@ class AutoBypassChargeHook(
         private const val PROP_VIVO_GAME_BYPASS_FLAG = "persist.vivo.game_bypass_charge_flag"
         private val BOOTSTRAP_RETRY_DELAYS_MS = longArrayOf(20_000L, 40_000L, 60_000L)
         const val SETTING_NODE_STATE = "originhooks_bypass_node_state"
+        const val SETTING_BYPASS_ACTIVE = "originhooks_bypass_active"
         const val STATE_READY = "ready"
         const val STATE_PARTIAL = "partial"
         const val STATE_DENIED = "denied"

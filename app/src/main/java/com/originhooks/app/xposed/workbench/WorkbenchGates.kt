@@ -458,21 +458,41 @@ internal object WorkbenchGates {
         prefsProvider: () -> SharedPreferences?,
     ) {
         if (!isSupported() || !isEnabled(prefsProvider)) return
-        runCatching {
-            val cls = Class.forName("com.vivo.settings.utils.DeviceUtils", false, classLoader)
-            val method = cls.declaredMethods.firstOrNull { it.name == "isFoldable" && it.parameterCount == 0 }
-                ?: return@runCatching
-            method.isAccessible = true
-            module.hook(method).intercept { chain ->
-                if (isEnabled(prefsProvider) && isWorkbenchSettingsCaller()) {
-                    true
-                } else {
-                    chain.proceed()
-                }
+        val candidates = listOf(
+            "com.vivo.settings.utils.DeviceUtils" to "isFoldable", // OriginOS 5 / 6
+            "com.originui.core.utils.VDeviceUtils" to "isFold",    // OriginOS 7
+        )
+        var hookedAny = false
+        for ((className, methodName) in candidates) {
+            runCatching {
+                val cls = Class.forName(className, false, classLoader)
+                val method = cls.declaredMethods.firstOrNull {
+                    it.name == methodName && it.parameterCount == 0
+                } ?: return@runCatching
+                method.isAccessible = true
+                module.hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        if (isEnabled(prefsProvider) && isWorkbenchSettingsCaller()) {
+                            true
+                        } else {
+                            chain.proceed()
+                        }
+                    }
+                hookedAny = true
+                module.log(
+                    Log.INFO,
+                    TAG,
+                    "Hooked ${cls.simpleName}.$methodName() (scoped to Workbench Settings only)",
+                )
             }
-            module.log(Log.INFO, TAG, "Hooked DeviceUtils.isFoldable() (scoped to Workbench Settings only)")
-        }.onFailure { err ->
-            module.log(Log.WARN, TAG, "DeviceUtils.isFoldable hook skipped: ${err.message}")
+        }
+        if (!hookedAny) {
+            module.log(
+                Log.WARN,
+                TAG,
+                "DeviceUtils.isFoldable / VDeviceUtils.isFold hook skipped: neither class found",
+            )
         }
     }
 

@@ -79,6 +79,8 @@ fun LockIslandSettingsScreen(
     var expandMode by remember { mutableStateOf(HookPreferences.getIslandLockExpandMode(context, service)) }
     var autoHideUnlocked by remember { mutableStateOf(HookPreferences.isIslandLockAutoHideUnlocked(context, service)) }
     var autoHideSec by remember { mutableIntStateOf(HookPreferences.getIslandLockAutoHideSec(context, service)) }
+    var autoHideIdle by remember { mutableStateOf(HookPreferences.isIslandLockAutoHideIdle(context, service)) }
+    var autoHideIdleSec by remember { mutableIntStateOf(HookPreferences.getIslandLockAutoHideIdleSec(context, service)) }
     var unlockHoldSec by remember { mutableIntStateOf(HookPreferences.getIslandLockUnlockHoldSec(context, service)) }
     var offsetY by remember { mutableIntStateOf(HookPreferences.getIslandLockOffsetY(context, service)) }
     var previewMode by remember { mutableStateOf(LockIslandView.Mode.SCANNING) }
@@ -463,10 +465,79 @@ fun LockIslandSettingsScreen(
                 }
             }
 
-            // 4.5 Post-unlock visibility & auto-hide after staying on lockscreen
+            // 4.5 Post-unlock visibility & auto-hide on lockscreen
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SmallTitle(text = strings.lockIslandUnlockBehaviorSection)
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            SwitchPreference(
+                                title = strings.lockIslandAutoHideIdleTitle,
+                                summary = String.format(strings.lockIslandAutoHideIdleDescFmt, autoHideIdleSec),
+                                checked = autoHideIdle,
+                                onCheckedChange = { checked ->
+                                    autoHideIdle = checked
+                                    HookPreferences.setIslandLockAutoHideIdle(context, service, checked)
+                                },
+                            )
+                            AnimatedVisibility(visible = autoHideIdle) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = strings.lockIslandAutoHideDelayTitle,
+                                            style = MiuixTheme.textStyles.body1,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MiuixTheme.colorScheme.onSurface,
+                                        )
+                                        val idlePresets = listOf(2, 3, 5, 8)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            idlePresets.forEach { sec ->
+                                                val selected = autoHideIdleSec == sec
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(
+                                                            if (selected) {
+                                                                MiuixTheme.colorScheme.primary
+                                                            } else {
+                                                                MiuixTheme.colorScheme.surfaceContainerHigh
+                                                            },
+                                                        )
+                                                        .clickable {
+                                                            autoHideIdleSec = sec
+                                                            HookPreferences.setIslandLockAutoHideIdleSec(context, service, sec)
+                                                        }
+                                                        .padding(vertical = 8.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(
+                                                        text = "${sec}s",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                        color = if (selected) {
+                                                            MiuixTheme.colorScheme.onPrimary
+                                                        } else {
+                                                            MiuixTheme.colorScheme.onSurface
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier

@@ -40,6 +40,7 @@ import android.widget.FrameLayout
 import android.widget.RelativeLayout
 import android.widget.TextView
 import com.originhooks.app.data.HookPreferences
+import com.originhooks.app.data.VivoBatteryPowerHelper
 import com.originhooks.app.model.FeatureRegistry
 import com.originhooks.app.util.VietnameseLunarCalendar
 import io.github.libxposed.api.XposedInterface
@@ -213,7 +214,6 @@ class CustomStatusBarHook(
     @Volatile private var effectiveCapacityUah: Double = 0.0
     @Volatile private var cachedSysfsChargeFullMah: Double = 0.0
     @Volatile private var cachedSysfsChargeFullMs: Long = 0L
-    @Volatile private var batteryCurrentIsMicroAmp: Boolean = false
     @Volatile private var chargingSignPositive: Boolean? = null
     @Volatile private var tornDown: Boolean = false
     @Volatile private var leftPlainText: String = ""
@@ -441,7 +441,7 @@ class CustomStatusBarHook(
         out["sb_tint"] = lastClockTintColor
         if (defaultClockTextSizePx > 0f) out["sb_clock_base_px"] = defaultClockTextSizePx
         out["sb_rgb_phase"] = rgbAccumPhase
-        chargingSignPositive?.let { out["sb_charge_sign_pos"] = it }
+        chargingSignPositive?.let { out["sb_charge_sign_pos_v3"] = it }
     }
 
     fun restoreState(saved: Map<*, *>) {
@@ -453,7 +453,7 @@ class CustomStatusBarHook(
         (saved["sb_tint"] as? Int)?.let { lastClockTintColor = it }
         (saved["sb_clock_base_px"] as? Float)?.let { if (it > 0f) defaultClockTextSizePx = it }
         (saved["sb_rgb_phase"] as? Float)?.let { rgbAccumPhase = it }
-        (saved["sb_charge_sign_pos"] as? Boolean)?.let { chargingSignPositive = it }
+        (saved["sb_charge_sign_pos_v3"] as? Boolean)?.let { chargingSignPositive = it }
         mainHandler.post {
             if (!tornDown) {
                 syncBatteryReceiverState()
@@ -2361,7 +2361,8 @@ class CustomStatusBarHook(
         val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
-        val voltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
+        val rawVoltage = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
+        val voltageMv = if (rawVoltage > 100_000) rawVoltage / 1000 else rawVoltage
         val rawLevel = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val rawScale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
         val nativeSocDecimal = intent.getIntExtra("soc_decimal", 0)
@@ -2748,25 +2749,11 @@ class CustomStatusBarHook(
     }
 
     private fun parseCurrentNowMa(rawCurr: Int, isCharging: Boolean): Double {
-        val currAbs = abs(rawCurr)
-        if (currAbs == 0 || rawCurr == Int.MIN_VALUE) return 0.0
-        // Once the kernel reports >= 25,000, latch µA unit permanently so low idle / trickle
-        // currents (e.g. 15,000 µA = 15 mA) are NEVER misread as 15,000 mA (1000x spike)!
-        if (currAbs >= 25_000) {
-            batteryCurrentIsMicroAmp = true
-        }
-        val ma = if (batteryCurrentIsMicroAmp) {
-            currAbs / 1_000.0
-        } else {
-            // Unlatched: guard against bogus >8A discharge or >25A charge spikes
-            val maxReasonable = if (isCharging) 25_000.0 else 8_000.0
-            if (currAbs.toDouble() > maxReasonable) {
-                batteryCurrentIsMicroAmp = true
-                currAbs / 1_000.0
-            } else {
-                currAbs.toDouble()
-            }
-        }
+        if (rawCurr == 0 || rawCurr == Int.MIN_VALUE) return 0.0
+        // Android Health HAL / BatteryManager.BATTERY_PROPERTY_CURRENT_NOW always reports in µA
+        // on API 29+ (OriginOS 5, 6 & 7). Never skip /1000 for small values like -7000 µA (-7 mA)
+        // during hardware bypass or trickle charging (avoids 1000x power spikes after Hot Reload).
+        val ma = abs(rawCurr.toLong()) / 1_000.0
         return ma.coerceIn(0.0, if (isCharging) 25_000.0 else 8_000.0)
     }
 
@@ -2922,28 +2909,35 @@ class CustomStatusBarHook(
                 runCatching {
                     val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
                     val rawCurr = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
-                    // Auto-calibrate kernel current sign polarity from unambiguous states so
-                    // 100% trickle charge shows ⚡ while 100%/bypass discharge shows - (matching AIDA64).
-                    if (rawCurr != 0 && rawCurr != Int.MIN_VALUE) {
-                        if (!isPlugged && lastBatteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING) {
-                            chargingSignPositive = rawCurr < 0
-                        } else if (chargingSignPositive == null && isCharging && isPlugged && abs(rawCurr) > 150) {
-                            chargingSignPositive = rawCurr > 0
-                        }
+                    val hasCurr = rawCurr != 0 && rawCurr != Int.MIN_VALUE
+                    val absMa = if (hasCurr) abs(rawCurr.toLong()) / 1_000.0 else 0.0
+                    // Auto-calibrate kernel current sign polarity ONLY when genuinely unplugged and
+                    // discharging (physically unambiguous). Never calibrate from plugged+CHARGING
+                    // because hardware bypass charge (disable_charge=1) reports status=CHARGING
+                    // while discharging hundreds of mA under load, which would poison polarity.
+                    // Default follows AOSP Health HAL spec: positive = charging, negative = discharging.
+                    if (hasCurr && !isPlugged && lastBatteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING && absMa >= 50.0) {
+                        chargingSignPositive = rawCurr < 0
                     }
                     val posMeansCharging = chargingSignPositive ?: true
                     val isReceivingCharge = when {
                         !isPlugged -> false
-                        rawCurr != 0 && rawCurr != Int.MIN_VALUE ->
-                            if (posMeansCharging) rawCurr > 0 else rawCurr < 0
+                        lastBatteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING ||
+                            lastBatteryStatus == BatteryManager.BATTERY_STATUS_NOT_CHARGING -> false
+                        hasCurr -> if (posMeansCharging) rawCurr > 0 else rawCurr < 0
                         else -> isCharging
                     }
                     val ma = parseCurrentNowMa(rawCurr, isReceivingCharge)
                     if (ma > 0.5) {
                         val maInt = ma.roundToInt()
+                        val (effectiveVoltageMv, _) = VivoBatteryPowerHelper.resolveEffectiveVoltage(
+                            context = ctx,
+                            rawIntentVoltageMv = lastVoltageMv,
+                            batteryLevelPct = lastBatteryLevel,
+                        )
                         val volts = when {
-                            lastVoltageMv > 1000 -> lastVoltageMv / 1000.0
-                            lastVoltageMv > 0 -> lastVoltageMv.toDouble()
+                            effectiveVoltageMv > 1000 -> effectiveVoltageMv / 1000.0
+                            effectiveVoltageMv > 0 -> effectiveVoltageMv.toDouble()
                             else -> 4.0
                         }
                         val watts = (ma / 1000.0) * volts
