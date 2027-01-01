@@ -26,6 +26,7 @@ import android.view.WindowManager
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -82,6 +83,9 @@ class LockIslandHook(
         Collections.newSetFromMap(WeakHashMap<ClassLoader, Boolean>()),
     )
     private val hookedFaceTypes = Collections.synchronizedSet(
+        Collections.newSetFromMap(WeakHashMap<Class<*>, Boolean>()),
+    )
+    private val hookedNativeIslandTypes = Collections.synchronizedSet(
         Collections.newSetFromMap(WeakHashMap<Class<*>, Boolean>()),
     )
     private val faceViews = Collections.synchronizedSet(
@@ -334,18 +338,31 @@ class LockIslandHook(
         val controllerCls = runCatching {
             Class.forName(NATIVE_ISLAND_CONTROLLER, false, classLoader)
         }.getOrNull() ?: return
+        if (!hookedNativeIslandTypes.add(controllerCls)) return
         val stateCls = runCatching {
             Class.forName(NATIVE_ISLAND_STATE, false, classLoader)
-        }.getOrNull() ?: return
+        }.getOrNull() ?: run {
+            hookedNativeIslandTypes.remove(controllerCls)
+            return
+        }
         val keyguardField = runCatching {
             stateCls.getDeclaredField("mKeyguardShowing").apply { isAccessible = true }
-        }.getOrNull() ?: return
+        }.getOrNull() ?: run {
+            hookedNativeIslandTypes.remove(controllerCls)
+            return
+        }
         val contextField = runCatching {
             controllerCls.getDeclaredField("mContext").apply { isAccessible = true }
-        }.getOrNull() ?: return
+        }.getOrNull() ?: run {
+            hookedNativeIslandTypes.remove(controllerCls)
+            return
+        }
         val islandField = runCatching {
             controllerCls.getDeclaredField("mIslandView").apply { isAccessible = true }
-        }.getOrNull() ?: return
+        }.getOrNull() ?: run {
+            hookedNativeIslandTypes.remove(controllerCls)
+            return
+        }
         val visibleField = runCatching {
             controllerCls.getDeclaredField("mVisible").apply { isAccessible = true }
         }.getOrNull()
@@ -367,15 +384,21 @@ class LockIslandHook(
                     .intercept { chain ->
                         val res = chain.proceed()
                         if (cleanedUp) return@intercept res
-                        val controller = chain.thisObject
+                        val controller = chain.thisObject ?: return@intercept res
                         val ctx = runCatching { contextField.get(controller) as? Context }.getOrNull()
                         if (ctx != null) start(ctx)
                         val island = runCatching { islandField.get(controller) as? View }.getOrNull()
                             ?: return@intercept res
                         if (applyMethod != null && currentStateField != null) {
-                            val state = runCatching { currentStateField.get(controller) }.getOrNull()
+                            val controllerRef = WeakReference(controller)
                             nativeIslandReapply = {
-                                runCatching { applyMethod.invoke(controller, state) }
+                                val ctrl = controllerRef.get()
+                                if (ctrl != null) {
+                                    val freshState = runCatching { currentStateField.get(ctrl) }.getOrNull()
+                                    if (freshState != null) {
+                                        runCatching { applyMethod.invoke(ctrl, freshState) }
+                                    }
+                                }
                             }
                         }
                         val locked = runCatching { keyguardField.getBoolean(null) }.getOrDefault(false)
@@ -396,6 +419,8 @@ class LockIslandHook(
         }
         if (hooked > 0) {
             module.log(Log.INFO, TAG, "LockIsland native island hide hook installed ($hooked hooks)")
+        } else {
+            hookedNativeIslandTypes.remove(controllerCls)
         }
     }
 
@@ -487,11 +512,14 @@ class LockIslandHook(
             if (oldReceiver != null) {
                 runCatching { app?.unregisterReceiver(oldReceiver) }
             }
+            val reapplyNative = nativeIslandReapply
             nativeIslandReapply = null
+            runCatching { reapplyNative?.invoke() }
             started.set(false)
             installedSystemUi.set(false)
             installedPluginLoaders.clear()
             hookedFaceTypes.clear()
+            hookedNativeIslandTypes.clear()
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             cleanup.run()

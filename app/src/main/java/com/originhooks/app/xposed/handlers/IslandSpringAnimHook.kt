@@ -53,6 +53,7 @@ class IslandSpringAnimHook(
 ) {
     private val enabledKey = HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_ISLAND_ALL_APPS)
 
+    @Volatile private var cleanedUp: Boolean = false
     @Volatile private var featureEnabled: Boolean = false
     @Volatile private var springEnabled: Boolean = true
     @Volatile private var contentSwitchAnimEnabled: Boolean = true
@@ -84,11 +85,13 @@ class IslandSpringAnimHook(
     private val methodCache = Collections.synchronizedMap(HashMap<String, Method?>())
 
     fun install(classLoader: ClassLoader) {
+        cleanedUp = false
         reloadConfig()
         tryHookIn(classLoader)
     }
 
     fun cleanupForHotReload() {
+        cleanedUp = true
         featureEnabled = false
         springEnabled = false
         contentSwitchAnimEnabled = false
@@ -119,6 +122,7 @@ class IslandSpringAnimHook(
     }
 
     fun onRemotePrefsChanged(key: String?) {
+        if (cleanedUp) return
         if (key == null ||
             key == enabledKey ||
             key == HookPreferences.KEY_ISLAND_OS7_SPRING ||
@@ -136,6 +140,7 @@ class IslandSpringAnimHook(
         val prefs = prefsProvider()
         if (prefs == null) {
             featureEnabled = false
+            cancelAllTimerRolls()
             return
         }
         featureEnabled = runCatching { prefs.getBoolean(enabledKey, false) }.getOrDefault(false)
@@ -151,7 +156,7 @@ class IslandSpringAnimHook(
             it == HookPreferences.ISLAND_TIMER_STYLE_SMOOTH ||
                 it == HookPreferences.ISLAND_TIMER_STYLE_CLASSIC
         } ?: HookPreferences.ISLAND_TIMER_STYLE_SMOOTH
-        if (newTimerStyle != timerStyle) {
+        if (!featureEnabled || !contentSwitchAnimEnabled || newTimerStyle != timerStyle) {
             timerStyle = newTimerStyle
             cancelAllTimerRolls()
         }
@@ -216,13 +221,15 @@ class IslandSpringAnimHook(
                         val incoming = (chain.getArg(0) as? CharSequence)?.toString()?.trim().orEmpty()
                         val previousVisible = view?.text?.toString()?.trim().orEmpty()
                         val res = chain.proceed()
-                        if (view != null) {
+                        if (view != null && !cleanedUp) {
                             val currentVisible = view.text?.toString()?.trim().orEmpty()
                             if (isRunningChronometer(view)) {
                                 // Live timer ticks are handled separately so the content-switch
                                 // morph never makes the whole countdown fade out every second.
-                                if (isSetText) {
+                                if (isSetText && isContentSwitchActive()) {
                                     onChronometerTextChanged(view, previousVisible, currentVisible)
+                                } else {
+                                    cancelTimerRoll(view)
                                 }
                                 lastTextByView[view] = currentVisible
                             } else if (isContentSwitchActive()) {
@@ -278,6 +285,9 @@ class IslandSpringAnimHook(
         } ?: false
 
     private fun onChronometerTextChanged(view: TextView, oldText: String, newText: String) {
+        if (cleanedUp || !isContentSwitchActive() || Looper.myLooper() != Looper.getMainLooper()) {
+            return
+        }
         if (timerStyle != HookPreferences.ISLAND_TIMER_STYLE_SMOOTH) {
             cancelTimerRoll(view)
             return
