@@ -1355,6 +1355,8 @@ object ChineseStrings : AppStrings {
     override val musicWaveBandwidthDesc = "柱频率附近波段的宽度。0% 表示单个频率。"
     override val musicWaveSensitivityTitle = "灵敏度"
     override val musicWaveSensitivityDesc = "调整柱对音乐的反应强度。"
+    override val musicWaveDelayTitle = "柱响应延迟"
+    override val musicWaveDelayDesc = "低值：柱随声音即时反应和下降；高值：反应有延迟且更平滑。"
     override val musicWaveStyleTitle = "可视化样式"
     override val musicWaveStyleDesc = "可视化形状：柱状、线条、圆形或圆点。"
     override val musicWaveStyleBars = "柱状"

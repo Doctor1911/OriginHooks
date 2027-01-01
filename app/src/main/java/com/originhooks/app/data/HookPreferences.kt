@@ -174,6 +174,7 @@ object HookPreferences {
     const val KEY_MUSIC_WAVE_BANDWIDTH_PCT = "music_wave_bandwidth_pct"
     const val KEY_MUSIC_WAVE_SENSITIVITY_PCT = "music_wave_sensitivity_pct"
     const val KEY_MUSIC_WAVE_STYLE = "music_wave_style"
+    const val KEY_MUSIC_WAVE_DELAY_MS = "music_wave_delay_ms"
     const val KEY_BADGE_ALL_APPS = "badge_all_apps"
     const val KEY_BADGE_APP_LIST = "badge_app_list"
     const val KEY_BUBBLE_MODE = "bubble_mode"
@@ -1662,6 +1663,19 @@ object HookPreferences {
         KEY_MUSIC_WAVE_SENSITIVITY_PCT,
         MusicWaveTuning.sanitizeSensitivity(percent),
     )
+
+    fun getMusicIslandVisualizerDelayMs(context: Context, service: XposedService?): Int =
+        MusicWaveTuning.sanitizeDelayMs(
+            readIntPref(
+                context,
+                service,
+                KEY_MUSIC_WAVE_DELAY_MS,
+                MusicWaveTuning.DEFAULT_DELAY_MS,
+            ),
+        )
+
+    fun setMusicIslandVisualizerDelayMs(context: Context, service: XposedService?, ms: Int) =
+        writeIntPref(context, service, KEY_MUSIC_WAVE_DELAY_MS, MusicWaveTuning.sanitizeDelayMs(ms))
 
     fun getMusicIslandVisualizerStyle(context: Context, service: XposedService?): Int =
         MusicWaveTuning.sanitizeStyle(
