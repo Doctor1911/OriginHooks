@@ -10,6 +10,7 @@ import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
+import java.lang.reflect.Modifier
 
 /**
  * Feature #23 (com.android.systemui): OS 7-inspired Per-App Heads-Up Banner Blocker.
@@ -128,8 +129,10 @@ class PerAppHeadsUpBlockHook(
         for (clsName in hunCandidates) {
             runCatching {
                 val hunCls = Class.forName(clsName, false, classLoader)
+                if (hunCls.isInterface) return@runCatching
                 for (m in hunCls.declaredMethods) {
                     if (m.name == "showNotification" &&
+                        !Modifier.isAbstract(m.modifiers) &&
                         m.parameterCount >= 1 &&
                         m.parameterTypes[0].isAssignableFrom(entryCls)
                     ) {
