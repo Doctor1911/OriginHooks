@@ -50,7 +50,7 @@ class LockIslandView(
     )
 
     private val u: Float = anchor.unit
-    private val restWidth = 112f * u
+    private val restWidth = 104f * u
     private val restHeight = 32f * u
     private val bigWidth = 156f * u
     private val bigHeight = 42f * u
@@ -61,8 +61,11 @@ class LockIslandView(
     private val expBigHeightNoBar = 66f * u
     private val expBigHeightWithBar = 74f * u
 
-    private val topY = anchor.cy - (restHeight / 2f)
-    private val expTopY = anchor.cy - (expRestHeight / 2f)
+    // Keep the pill fully inside the overlay window: on some cutouts anchor.cy is
+    // close to the status-bar top edge, which makes (cy - restHeight/2) negative
+    // and clips the top of the lock capsule (including the compact lock shackle).
+    private val topY = max(anchor.cy - (restHeight / 2f), 8f * u)
+    private val expTopY = max(anchor.cy - (expRestHeight / 2f), 8f * u)
 
     private val widthSpring = Spring(anchor.hole, 320f, 0.74f)
     private val heightSpring = Spring(anchor.hole, 320f, 0.74f)
@@ -106,7 +109,6 @@ class LockIslandView(
         textSize = 11f * u
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
     }
-    private val path = Path()
     private val arcRect = RectF()
     private val clipRect = RectF()
     private val clipPath = Path()
@@ -458,7 +460,7 @@ class LockIslandView(
             val scale = (0.18f * contentAlpha) + 0.82f
             val offset = 0.6f * h
             val lockX = cx + offset + shake
-            drawLock(canvas, lockX, centerY, ((7f * grow) + 10f) * u * scale, contentAlpha, GLYPH)
+            drawLock(canvas, lockX, centerY, ((7f * grow) + 11f) * u * scale, contentAlpha, GLYPH)
 
             val ringValue = ringSpring.value.coerceIn(0f, 1f)
             val ringAlpha = contentAlpha * ringValue
@@ -618,15 +620,22 @@ class LockIslandView(
             val maxTextW = (right - textX - 14f * u).coerceAtLeast(40f * u)
             val (rawTitle, rawSub) = localizedLabels()
             val title = TextUtils.ellipsize(rawTitle, titlePaint, maxTextW, TextUtils.TruncateAt.END).toString()
-            val sub = TextUtils.ellipsize(rawSub, subPaint, maxTextW, TextUtils.TruncateAt.END).toString()
+            val hasSub = rawSub.isNotBlank()
+            val sub = if (hasSub) {
+                TextUtils.ellipsize(rawSub, subPaint, maxTextW, TextUtils.TruncateAt.END).toString()
+            } else {
+                ""
+            }
 
             titlePaint.color = Color.WHITE
             titlePaint.alpha = (250f * textAlpha).toInt()
-            canvas.drawText(title, textX, badgeY - 2f * u, titlePaint)
+            canvas.drawText(title, textX, if (hasSub) badgeY - 2f * u else badgeY + 4.5f * u, titlePaint)
 
-            subPaint.color = accentColor
-            subPaint.alpha = (235f * textAlpha).toInt()
-            canvas.drawText(sub, textX, badgeY + 12f * u, subPaint)
+            if (hasSub) {
+                subPaint.color = accentColor
+                subPaint.alpha = (235f * textAlpha).toInt()
+                canvas.drawText(sub, textX, badgeY + 12f * u, subPaint)
+            }
         }
 
         // 4. Optional sweeping scan progress bar along the bottom edge
@@ -675,33 +684,94 @@ class LockIslandView(
     }
 
     private fun localizedLabels(): Pair<String, String> {
-        val lang = Locale.getDefault().language.lowercase(Locale.ROOT)
+        val locale = Locale.getDefault()
+        val lang = locale.language.lowercase(Locale.ROOT)
+        val country = locale.country.uppercase(Locale.ROOT)
+        val script = locale.script.lowercase(Locale.ROOT)
+        val zhTw = lang == "zh" &&
+            (country == "TW" || country == "HK" || country == "MO" || script == "hant")
         return when (mode) {
-            Mode.UNLOCKED -> when (lang) {
-                "vi" -> "Đã mở khóa" to "Đã mở khóa trên Đảo"
-                "zh" -> "已解锁" to "灵动岛锁已打开"
-                "ru" -> "Разблокировано" to "Замок в Острове открыт"
-                else -> "Unlocked" to "Island lock opened"
+            Mode.UNLOCKED -> when {
+                lang == "ru" -> "Разблокировано" to ""
+                lang == "uk" -> "Розблоковано" to ""
+                lang == "vi" -> "Đã mở khóa" to ""
+                zhTw -> "已解鎖" to ""
+                lang == "zh" -> "已解锁" to ""
+                lang == "ja" -> "ロック解除済み" to ""
+                lang == "ko" -> "잠금 해제됨" to ""
+                lang == "es" -> "Desbloqueado" to ""
+                lang == "pt" -> "Desbloqueado" to ""
+                lang == "id" -> "Terbuka" to ""
+                lang == "th" -> "ปลดล็อกแล้ว" to ""
+                else -> "Unlocked" to ""
             }
-            Mode.FAILED -> when (lang) {
-                "vi" -> "Không nhận diện được" to "Thử lại hoặc dùng vân tay"
-                "zh" -> "面部识别失败" to "请重试或使用指纹"
-                "ru" -> "Лицо не распознано" to "Повторите попытку"
+            Mode.FAILED -> when {
+                lang == "ru" -> "Лицо не распознано" to "Повторите попытку"
+                lang == "uk" -> "Обличчя не розпізнано" to "Спробуйте ще раз"
+                lang == "vi" -> "Không nhận diện được" to "Thử lại hoặc dùng vân tay"
+                zhTw -> "臉部辨識失敗" to "請重試或使用指紋"
+                lang == "zh" -> "面部识别失败" to "请重试或使用指纹"
+                lang == "ja" -> "顔が認識されません" to "もう一度お試しください"
+                lang == "ko" -> "얼굴을 인식하지 못했습니다" to "다시 시도하세요"
+                lang == "es" -> "Rostro no reconocido" to "Inténtalo de nuevo"
+                lang == "pt" -> "Rosto não reconhecido" to "Tente novamente"
+                lang == "id" -> "Wajah tidak dikenali" to "Coba lagi"
+                lang == "th" -> "จดจำใบหน้าไม่สำเร็จ" to "ลองอีกครั้ง"
                 else -> "Face not recognized" to "Try again"
             }
-            Mode.SCANNING -> when (lang) {
-                "vi" -> "Đang quét khuôn mặt" to "Khóa trên Đảo"
-                "zh" -> "正在扫描面部" to "灵动岛锁定"
-                "ru" -> "Сканирование лица" to "Замок в Острове"
-                else -> "Scanning face" to "Island lock"
+            Mode.SCANNING -> when {
+                lang == "ru" -> "Сканирование лица" to ""
+                lang == "uk" -> "Сканування обличчя" to ""
+                lang == "vi" -> "Đang quét khuôn mặt" to ""
+                zhTw -> "正在掃描臉部" to ""
+                lang == "zh" -> "正在扫描面部" to ""
+                lang == "ja" -> "顔をスキャン中" to ""
+                lang == "ko" -> "얼굴 스캔 중" to ""
+                lang == "es" -> "Escaneando rostro" to ""
+                lang == "pt" -> "Escaneando rosto" to ""
+                lang == "id" -> "Memindai wajah" to ""
+                lang == "th" -> "กำลังสแกนใบหน้า" to ""
+                else -> "Scanning face" to ""
             }
-            else -> when (lang) {
-                "vi" -> "Face Unlock" to "Khóa trên Đảo"
-                "zh" -> "人脸解锁" to "灵动岛锁定"
-                "ru" -> "Face Unlock" to "Замок в Острове"
-                else -> "Face Unlock" to "Island lock"
+            else -> when {
+                lang == "ru" -> "Разблокировка по лицу" to ""
+                lang == "uk" -> "Розблокування за обличчям" to ""
+                lang == "vi" -> "Mở khóa khuôn mặt" to ""
+                zhTw -> "臉部解鎖" to ""
+                lang == "zh" -> "人脸解锁" to ""
+                lang == "ja" -> "顔認証でロック解除" to ""
+                lang == "ko" -> "얼굴 잠금 해제" to ""
+                lang == "es" -> "Desbloqueo facial" to ""
+                lang == "pt" -> "Desbloqueio facial" to ""
+                lang == "id" -> "Buka kunci wajah" to ""
+                lang == "th" -> "ปลดล็อกด้วยใบหน้า" to ""
+                else -> "Face Unlock" to ""
             }
         }
+    }
+
+    // Draws a round-capped line segment as a filled rounded rect. Some OEM dark-mode
+    // pipelines darken near-white drawPath/drawOval/drawCircle output while leaving
+    // drawRoundRect fills untouched, so glyphs are composed from capsules instead.
+    private fun drawCapsule(
+        canvas: Canvas,
+        x0: Float,
+        y0: Float,
+        x1: Float,
+        y1: Float,
+        thickness: Float,
+        paint: Paint,
+    ) {
+        val dx = x1 - x0
+        val dy = y1 - y0
+        val len = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        val halfT = thickness / 2f
+        val halfLen = max(len / 2f, halfT)
+        canvas.save()
+        canvas.translate((x0 + x1) / 2f, (y0 + y1) / 2f)
+        canvas.rotate((Math.atan2(dy.toDouble(), dx.toDouble()) * 180.0 / Math.PI).toFloat())
+        canvas.drawRoundRect(-halfLen, -halfT, halfLen, halfT, halfT, halfT, paint)
+        canvas.restore()
     }
 
     private fun drawCheckmark(
@@ -721,18 +791,21 @@ class LockIslandView(
         val x2 = cx + size * 0.68f
         val y2 = cy - size * 0.44f
 
-        stroke.color = Color.WHITE
-        stroke.alpha = (255f * alpha).toInt()
-        stroke.strokeWidth = strokeWidthPx
-        path.reset()
-        path.moveTo(x0, y0)
+        fill.shader = null
+        fill.color = Color.WHITE
+        fill.alpha = (255f * alpha).toInt()
         val firstSeg = (p / 0.42f).coerceIn(0f, 1f)
-        path.lineTo(x0 + (x1 - x0) * firstSeg, y0 + (y1 - y0) * firstSeg)
+        if (firstSeg > 0f) {
+            val ex = x0 + (x1 - x0) * firstSeg
+            val ey = y0 + (y1 - y0) * firstSeg
+            drawCapsule(canvas, x0, y0, ex, ey, strokeWidthPx, fill)
+        }
         if (p > 0.42f) {
             val secondSeg = ((p - 0.42f) / 0.58f).coerceIn(0f, 1f)
-            path.lineTo(x1 + (x2 - x1) * secondSeg, y1 + (y2 - y1) * secondSeg)
+            val ex = x1 + (x2 - x1) * secondSeg
+            val ey = y1 + (y2 - y1) * secondSeg
+            drawCapsule(canvas, x1, y1, ex, ey, strokeWidthPx, fill)
         }
-        canvas.drawPath(path, stroke)
     }
 
     private fun drawLock(
@@ -752,32 +825,28 @@ class LockIslandView(
         val left = x + shackleRadius
         val shackleTop = (bodyTop - (0.15f * size)) - ((0.16f * size) * openValue)
         val lineEndY = (0.08f * size) + bodyTop
-
-        stroke.color = color
-        val a = (255f * alpha).toInt()
-        stroke.alpha = a
-        stroke.strokeWidth = 0.145f * size
-        path.reset()
-        path.moveTo(left, lineEndY)
-        path.lineTo(left, shackleTop)
-        for (i in 1 until 15) {
-            val angle = (i * Math.PI.toFloat()) / 14f
-            path.lineTo(
-                (((x + (cos(angle) * shackleRadius)) - left) * cosOpen) + left,
-                shackleTop - (sin(angle) * shackleRadius),
-            )
-        }
-        val rightEnd = left + (((x - shackleRadius) - left) * cosOpen)
         val corner = 0.12f * size
-        path.lineTo(
-            rightEnd,
-            lineEndY + (((shackleTop + corner) - lineEndY) * openValue.coerceIn(0f, 1f)),
-        )
-        canvas.drawPath(path, stroke)
 
         fill.shader = null
         fill.color = color
-        fill.alpha = a
+        fill.alpha = (255f * alpha).toInt()
+        val thick = 0.145f * size
+        drawCapsule(canvas, left, lineEndY, left, shackleTop, thick, fill)
+        var px = left
+        var py = shackleTop
+        for (i in 1 until 15) {
+            val angle = (i * Math.PI.toFloat()) / 14f
+            val nx = (((x + (cos(angle) * shackleRadius)) - left) * cosOpen) + left
+            val ny = shackleTop - (sin(angle) * shackleRadius)
+            drawCapsule(canvas, px, py, nx, ny, thick, fill)
+            px = nx
+            py = ny
+        }
+        val rightEnd = left + (((x - shackleRadius) - left) * cosOpen)
+        val rightEndY = lineEndY +
+            (((shackleTop + corner) - lineEndY) * openValue.coerceIn(0f, 1f))
+        drawCapsule(canvas, px, py, rightEnd, rightEndY, thick, fill)
+
         val halfWidth = bodyWidth / 2f
         canvas.drawRoundRect(x - halfWidth, bodyTop, x + halfWidth, centerY, corner, corner, fill)
     }

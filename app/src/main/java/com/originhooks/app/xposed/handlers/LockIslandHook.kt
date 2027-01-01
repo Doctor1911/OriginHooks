@@ -26,6 +26,7 @@ import android.view.WindowManager
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
 import io.github.libxposed.api.XposedInterface
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -74,6 +75,7 @@ class LockIslandHook(
     @Volatile private var autoHideUnlockedMs: Long = DEFAULT_UNLOCKED_HOLD_MS
     @Volatile private var windowShown: Boolean = false
     @Volatile private var registeredReceiver: BroadcastReceiver? = null
+    @Volatile private var nativeIslandReapply: (() -> Unit)? = null
     private val started = AtomicBoolean(false)
     private val receiverRegistered = AtomicBoolean(false)
     private val installedSystemUi = AtomicBoolean(false)
@@ -81,6 +83,9 @@ class LockIslandHook(
         Collections.newSetFromMap(WeakHashMap<ClassLoader, Boolean>()),
     )
     private val hookedFaceTypes = Collections.synchronizedSet(
+        Collections.newSetFromMap(WeakHashMap<Class<*>, Boolean>()),
+    )
+    private val hookedNativeIslandTypes = Collections.synchronizedSet(
         Collections.newSetFromMap(WeakHashMap<Class<*>, Boolean>()),
     )
     private val faceViews = Collections.synchronizedSet(
@@ -321,6 +326,102 @@ class LockIslandHook(
         } else {
             hookedFaceTypes.remove(cls)
         }
+        installNativeIslandHooks(classLoader)
+    }
+
+    /**
+     * vivo's native SmartIsland capsule is wider (130dp) than the compact lock capsule and
+     * keeps showing its face-scan glyph behind our overlay on OriginOS 5. Hide the native
+     * island window while the lock-screen overlay is active, then let it return on unlock.
+     */
+    private fun installNativeIslandHooks(classLoader: ClassLoader) {
+        val controllerCls = runCatching {
+            Class.forName(NATIVE_ISLAND_CONTROLLER, false, classLoader)
+        }.getOrNull() ?: return
+        if (!hookedNativeIslandTypes.add(controllerCls)) return
+        val stateCls = runCatching {
+            Class.forName(NATIVE_ISLAND_STATE, false, classLoader)
+        }.getOrNull() ?: run {
+            hookedNativeIslandTypes.remove(controllerCls)
+            return
+        }
+        val keyguardField = runCatching {
+            stateCls.getDeclaredField("mKeyguardShowing").apply { isAccessible = true }
+        }.getOrNull() ?: run {
+            hookedNativeIslandTypes.remove(controllerCls)
+            return
+        }
+        val contextField = runCatching {
+            controllerCls.getDeclaredField("mContext").apply { isAccessible = true }
+        }.getOrNull() ?: run {
+            hookedNativeIslandTypes.remove(controllerCls)
+            return
+        }
+        val islandField = runCatching {
+            controllerCls.getDeclaredField("mIslandView").apply { isAccessible = true }
+        }.getOrNull() ?: run {
+            hookedNativeIslandTypes.remove(controllerCls)
+            return
+        }
+        val visibleField = runCatching {
+            controllerCls.getDeclaredField("mVisible").apply { isAccessible = true }
+        }.getOrNull()
+        val currentStateField = runCatching {
+            controllerCls.getDeclaredField("mCurrentState").apply { isAccessible = true }
+        }.getOrNull()
+        val applyMethod = runCatching {
+            controllerCls.getDeclaredMethod("apply", stateCls).apply { isAccessible = true }
+        }.getOrNull()
+        val methods = runCatching {
+            controllerCls.declaredMethods.filter { it.name == "applyVisible" && it.parameterCount == 1 }
+        }.getOrDefault(emptyList())
+        var hooked = 0
+        for (method in methods) {
+            runCatching {
+                method.isAccessible = true
+                module.hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept { chain ->
+                        val res = chain.proceed()
+                        if (cleanedUp) return@intercept res
+                        val controller = chain.thisObject ?: return@intercept res
+                        val ctx = runCatching { contextField.get(controller) as? Context }.getOrNull()
+                        if (ctx != null) start(ctx)
+                        val island = runCatching { islandField.get(controller) as? View }.getOrNull()
+                            ?: return@intercept res
+                        if (applyMethod != null && currentStateField != null) {
+                            val controllerRef = WeakReference(controller)
+                            nativeIslandReapply = {
+                                val ctrl = controllerRef.get()
+                                if (ctrl != null) {
+                                    val freshState = runCatching { currentStateField.get(ctrl) }.getOrNull()
+                                    if (freshState != null) {
+                                        runCatching { applyMethod.invoke(ctrl, freshState) }
+                                    }
+                                }
+                            }
+                        }
+                        val locked = runCatching { keyguardField.getBoolean(null) }.getOrDefault(false)
+                        if (enabled && locked) {
+                            if (island.visibility != View.GONE) {
+                                island.visibility = View.GONE
+                            }
+                            if (visibleField != null) {
+                                runCatching { visibleField.setBoolean(controller, false) }
+                            }
+                        }
+                        res
+                    }
+                hooked++
+            }.onFailure {
+                module.log(Log.WARN, TAG, "NATIVE_ISLAND_HOOK_ERROR ${it.message}")
+            }
+        }
+        if (hooked > 0) {
+            module.log(Log.INFO, TAG, "LockIsland native island hide hook installed ($hooked hooks)")
+        } else {
+            hookedNativeIslandTypes.remove(controllerCls)
+        }
     }
 
     fun onRemotePrefsChanged(key: String?) {
@@ -369,6 +470,7 @@ class LockIslandHook(
                     syncShowingFromKeyguard(null)
                     update()
                 }
+                runCatching { nativeIslandReapply?.invoke() }
             } else if (enabled) {
                 update()
             }
@@ -410,10 +512,14 @@ class LockIslandHook(
             if (oldReceiver != null) {
                 runCatching { app?.unregisterReceiver(oldReceiver) }
             }
+            val reapplyNative = nativeIslandReapply
+            nativeIslandReapply = null
+            runCatching { reapplyNative?.invoke() }
             started.set(false)
             installedSystemUi.set(false)
             installedPluginLoaders.clear()
             hookedFaceTypes.clear()
+            hookedNativeIslandTypes.clear()
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             cleanup.run()
@@ -915,6 +1021,10 @@ class LockIslandHook(
             "com.android.systemui.statusbar.policy.KeyguardStateControllerImpl"
         private const val FACE_VIEW =
             "com.vivo.systemuiplugin.keyguard.theme.view.VivoFaceUnlockView"
+        private const val NATIVE_ISLAND_CONTROLLER =
+            "com.vivo.island.controller.IslandWindowControllerImpl"
+        private const val NATIVE_ISLAND_STATE =
+            "com.vivo.island.controller.IslandWindowState"
         private const val TYPE_NAVIGATION_BAR_PANEL = 2024
         private const val LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS = 3
         private const val FLAG_LAYOUT_NO_LIMITS = 512

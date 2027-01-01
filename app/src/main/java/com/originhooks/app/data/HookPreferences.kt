@@ -133,6 +133,9 @@ object HookPreferences {
     const val KEY_ISLAND_SYS_BATTERY_PREVIEW_TS = "island_sys_battery_preview_ts"
     const val KEY_ISLAND_OS7_SPRING = "island_os7_spring"
     const val KEY_ISLAND_CONTENT_SWITCH_ANIM = "island_content_switch_anim"
+    const val KEY_ISLAND_TIMER_STYLE = "island_timer_style"
+    const val ISLAND_TIMER_STYLE_SMOOTH = "smooth"
+    const val ISLAND_TIMER_STYLE_CLASSIC = "classic"
     const val KEY_ISLAND_SPRING_PRESET = "island_spring_preset"
     const val KEY_ISLAND_SPRING_SPEED = "island_spring_speed"
     const val KEY_ISLAND_SPRING_BOUNCE = "island_spring_bounce"
@@ -1432,6 +1435,16 @@ object HookPreferences {
 
     fun setIslandContentSwitchAnimEnabled(context: Context, service: XposedService?, enabled: Boolean) =
         writeBoolPref(context, service, KEY_ISLAND_CONTENT_SWITCH_ANIM, enabled)
+
+    fun getIslandTimerStyle(context: Context, service: XposedService?): String {
+        val raw = readStringPref(context, service, KEY_ISLAND_TIMER_STYLE, ISLAND_TIMER_STYLE_SMOOTH)
+        return if (raw == ISLAND_TIMER_STYLE_CLASSIC) ISLAND_TIMER_STYLE_CLASSIC else ISLAND_TIMER_STYLE_SMOOTH
+    }
+
+    fun setIslandTimerStyle(context: Context, service: XposedService?, style: String) {
+        val safe = if (style == ISLAND_TIMER_STYLE_CLASSIC) ISLAND_TIMER_STYLE_CLASSIC else ISLAND_TIMER_STYLE_SMOOTH
+        writeStringPref(context, service, KEY_ISLAND_TIMER_STYLE, safe)
+    }
 
     fun getIslandSpringPreset(context: Context, service: XposedService?): String {
         val raw = readStringPref(context, service, KEY_ISLAND_SPRING_PRESET, ISLAND_SPRING_OS7)
