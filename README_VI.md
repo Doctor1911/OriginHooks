@@ -35,7 +35,7 @@
 | 📺 **Nâng cao hiển thị video &amp; Khóa tần số quét** | Mở khóa SDR2HDR + Nội suy MEMC & Siêu nét AISR chip Q1/Nova cho mọi app video, khóa tần số quét theo từng app, tắt tăng sáng HDR và mở khóa thư mục `Android/data` (SAF). |
 | 🎮 **GameCube, Ghi FPS kiểu Scene &amp; ROG HUD** | Nút **Ghi FPS 1 chạm** trực tiếp trong bảng GameCube + xuất báo cáo 6 biểu đồ PNG kiểu Scene, mở rộng GPU/Monster+/Cảm ứng/VAA/MEMC, đo công suất Watt chuẩn pin kép 2S, ROG HUD `30%–130%` & **Extinguish** tắt hẳn nguồn OLED treo game. |
 | 🛡️ **CorePatch (13 mục) &amp; Khóa trình cài đặt** | Bản vá chữ ký PackageManager 100% clean-room MIT (gồm tắt xác minh nhà phát triển Android 16 & `VivoCoreAppsGuard`) + khóa trình cài đặt APK / Session Install theo từng Activity. |
-| ✨ **Studio Giao diện, Giám sát, Setup Card &amp; 11 Mini-Game** | Giao diện kép **Miuix / Material 3 Expressive**, trợ lý nổi **Ellen Joe**, Giám sát & Thống kê hoạt động, xuất ảnh **Setup Card**, 11 mini-game ngoại tuyến (Solitaire có bộ giải & gợi ý thông minh), **8 module TempRoot** & **LSPosed Hot Reload**. |
+| ✨ **Studio Giao diện, Giám sát, Setup Card &amp; 11 Mini-Game** | Giao diện kép **Miuix / Material 3 Expressive**, trợ lý nổi **Ellen Joe**, Giám sát & Thống kê hoạt động, xuất ảnh **Setup Card**, 11 mini-game ngoại tuyến (Solitaire có bộ giải & gợi ý thông minh), **9 module TempRoot** & **LSPosed Hot Reload**. |
 
 ## 📸 Ảnh xem trước
 
@@ -159,7 +159,7 @@
 - **Trung tâm 11 Mini-Game ngoại tuyến**:
   - Nổi bật với **Solitaire** tích hợp bộ phát hiện hết nước đi tự động + **Gợi ý thông minh (`💡 Gợi ý` & tự nhắc khi bí)**, 2048, Dò mìn, Rắn săn mồi, Xếp gạch, Sudoku, Flappy, Lật thẻ, Wordle, Cờ Caro & Phá gạch.
 - **Cài đặt → Gỡ lỗi & Chẩn đoán**: Live Probe + Auto Check-in (không cần Root), Quét sâu Root, Class Reflection Inspector & xuất báo cáo `.txt`.
-- **Tab "Khác"**: **Fake Root Vĩnh Viễn (KSU)** + **8 module TempRoot Việt hóa sẵn** (`VR.ko Killer`, `ViPER4Android RE AIDL Vivo Fix`, `ViPER4Android RE HIDL Vivo Fix v2.1.2`, `Charge Boost V2463A v3581`, `Charge Boost V2425A`, `SmartThermal Monster Unlock`, `Thermal Killer v2.9.12-unlock`, `KernelSU AntiMagica Fix`).
+- **Tab "Khác"**: **Fake Root Vĩnh Viễn (KSU)** + **9 module TempRoot Việt hóa sẵn** (`VR.ko Killer`, `ViPER4Android RE AIDL Vivo Fix`, `ViPER4Android RE HIDL Vivo Fix v2.1.2`, `Charge Boost V2463A v3581`, `Charge Boost V2425A v3579`, `Charge Boost V2352A Z9 Turbo v4.4.1`, `SmartThermal Monster Unlock`, `Thermal Killer v2.9.12-unlock`, `KernelSU AntiMagica Fix`).
 - **Sao lưu & Khôi phục (JSON)**, **Chỉnh cỡ DPI riêng (`75%–125%`)**, **Tự cập nhật Stable/Nightly ngay trong app**, và **12 ngôn ngữ giao diện**.
 
 ## Cách cài đặt & sử dụng
@@ -210,7 +210,7 @@
   </tr>
   <tr>
     <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="72" alt="huyzxr"></a></td>
-    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b> — <i>Cộng tác viên</i><br>Cải tiến Thermal Killer <code>v2.9.12-unlock</code> (<a href="https://github.com/huyzxr/vivo-iqoo-thermal-killer">vivo-iqoo-thermal-killer</a>), tích hợp <a href="https://github.com/huyzxr/About-Phone">About Phone Studio</a> &amp; kiến trúc tự dò R8 OriginOS 5/6 (<a href="https://github.com/huyzxr/OriginGenie-OS6">OriginGenie-OS6</a>).</td>
+    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b> — <i>Cộng tác viên</i><br>Cải tiến Thermal Killer <code>v2.9.12-unlock</code> (<a href="https://github.com/huyzxr/vivo-iqoo-thermal-killer">vivo-iqoo-thermal-killer</a>), tích hợp <a href="https://github.com/huyzxr/About-Phone">About Phone Studio</a>, <a href="https://github.com/huyzxr/v2352a-charge-boost-vi">Tăng tốc sạc iQOO Z9 Turbo</a> (<code>v4.4.1</code>) &amp; kiến trúc tự dò R8 OriginOS 5/6 (<a href="https://github.com/huyzxr/OriginGenie-OS6">OriginGenie-OS6</a>).</td>
   </tr>
   <tr>
     <td><a href="https://github.com/wuhutakeoffyoo"><img src="https://github.com/wuhutakeoffyoo.png?size=160" width="72" alt="wuhutakeoffyoo"></a></td>

@@ -610,7 +610,7 @@ object SpanishStrings : AppStrings {
     override val creditsIntro = "Agradecimiento especial a los proyectos de código abierto, módulos y autores portados o referenciados en OriginHooks:"
     override val creditsList = "Colaboradores:\n" +
         "• @Vaccinator424 (OriginHooks-Fork) — Compatibilidad OriginOS 5 y protección Workbench, Menú de energía Plus y AOSP, señal Dual SIM apilada, giro 3D de carátula, parche de espacios, avisos LSPosed, Lock Island, temporizador suave, Yandex Maps, visualizador Goertzel con retardo, ajuste CRT, corrección gesto atrás OS 5, entrada de Ajustes Neo10, NightPearl AOD, letras .mlrc/Player Lyrics, Google Feed, efectos de ventana/Cask/Cylinder, búsqueda, vistas previas y módulos TempRoot\n" +
-        "• @huyzxr — Thermal Killer v2.9.12-unlock, About Phone Studio y referencia R8 de OriginOS 5/6 (OriginGenie-OS6)\n" +
+        "• @huyzxr — Thermal Killer v2.9.12-unlock, About Phone Studio, Z9 Turbo Charge Boost (v2352a-charge-boost-vi) y referencia R8 de OriginOS 5/6 (OriginGenie-OS6)\n" +
         "• @wuhutakeoffyoo — Desbloqueo de mejora de vídeo (SDR2HDR / Q1/Nova MEMC y AISR) y diagnóstico Heads-Up OS 5\n" +
         "• @bmquang — Contribuciones de la comunidad, efectos personalizados, animaciones y vistas previas\n\n" +
         "Módulos y fuentes de referencia:\n" +
@@ -675,9 +675,15 @@ object SpanishStrings : AppStrings {
     override val tempRootModV4aHidlTitle = "ViPER4Android RE (HIDL · Fix vivo/iQOO)"
     override val tempRootModV4aHidlDesc = "Procesador de audio ViPER4Android Reverse Engineered para dispositivos vivo/iQOO con HIDL Audio HAL clásico (OriginOS 5 / Android 14–15). Parchea automáticamente todos los audio_effects (.xml/.conf) con deviceEffects USB/Submix, bind-mount para TempRoot/KSU y reinicio completo del Audio HAL."
     override val tempRootModV4aHidlNote = "Para dispositivos HIDL (sin AIDL) • Combinar con la app ViPER4Android • Localizado VI"
-    override val tempRootModChargeBoostTitle = "Charge Boost para iQOO Neo (V2463A / V2425A)"
-    override val tempRootModChargeBoostDesc = "Aceleración segura de carga rápida para iQOO Neo 10 Pro+ (V2463A) y iQOO Neo 10 (V2425A, Snapdragon 8 Gen 3, 2 celdas 120 W): inyecta USER_IBAT vía pmic-votable manteniendo todas las protecciones de hardware DCHG_FCC, el límite de árbol de dispositivo de 11500 mA y la doble protección térmica (placa 45–52 °C, batería 40.5–43.5 °C). Detecta el dispositivo automáticamente para instalar el paquete correcto."
-    override val tempRootModChargeBoostNote = "Solo V2463A / V2425A • Seguro para TempRoot (skip_mount) • WebUI VI / EN"
+    override val tempRootModChargeBoostTitle = "Charge Boost iQOO Neo 10 Pro+ (V2463A)"
+    override val tempRootModChargeBoostDesc = "Aceleración segura de carga rápida para iQOO Neo 10 Pro+ (V2463A / Snapdragon 8 Elite / 2 celdas 120 W): ajusta USER_IBAT vía pmic-votable manteniendo todas las protecciones DCHG_FCC, el límite DT de 11500 mA, doble protección térmica y pausa automática con carga directa."
+    override val tempRootModChargeBoostNote = "Solo V2463A (Neo 10 Pro+) • Seguro para TempRoot (skip_mount) • WebUI VI"
+    override val tempRootModChargeBoostV2425Title = "Charge Boost iQOO Neo 10 (V2425A)"
+    override val tempRootModChargeBoostV2425Desc = "Aceleración segura de carga rápida para iQOO Neo 10 (V2425A / Snapdragon 8 Gen 3 / 2 celdas 120 W): inyecta USER_IBAT vía pmic-votable manteniendo todas las protecciones de hardware DCHG_FCC, el límite de device-tree de 11500 mA y doble protección térmica (placa 45–52 °C, batería 40.5–43.5 °C)."
+    override val tempRootModChargeBoostV2425Note = "Solo V2425A (Neo 10) • Seguro para TempRoot (skip_mount) • WebUI VI / EN"
+    override val tempRootModChargeBoostV2352Title = "Charge Boost iQOO Z9 Turbo (V2352A · 80W)"
+    override val tempRootModChargeBoostV2352Desc = "Módulo Turbo 80 W dedicado para iQOO Z9 Turbo (V2352A / Snapdragon 8s Gen 3) por @huyzxr: canal DCHG_FCC 14100 mA DT / 17500 mA OC, 3 perfiles térmicos de batería (43 °C / 49.5 °C / 51 °C), ajuste Turbo 80 W en 1 toque y WebUI iOS 18 Liquid Glass en 4 idiomas con espejo 3D."
+    override val tempRootModChargeBoostV2352Note = "Solo V2352A (Z9 Turbo) • Autor: @huyzxr • Seguro para TempRoot (skip_mount) • WebUI EN / VI / RU / ZH"
     override val tempRootModSmartThermalMonsterTitle = "SmartThermal Monster Unlock (iQOO Neo 10)"
     override val tempRootModSmartThermalMonsterDesc = "Solo para iQOO Neo 10 (PD2425). Desbloquea de forma adaptativa los límites de CPU/GPU (sin frecuencias fijas) y desactiva los límites térmicos de brillo/FPS únicamente en modo Monster (power_save_type 5-8) dentro de juegos seleccionados en Ultra. Los modos Equilibrado/Ahorro se mantienen en stock. Las protecciones de batería/PMIC permanecen intactas. Guardia de emergencia que restaura stock con batería >= 55 °C o CPU >= 108 °C. Soporte de OriginOS 6/7 experimental."
     override val tempRootModSmartThermalMonsterNote = "Solo iQOO Neo 10 (PD2425) • OriginOS 5 estable, OriginOS 6/7 experimental • Solo en modo Monster (Ultra Game Mode) • Bajo tu propio riesgo"

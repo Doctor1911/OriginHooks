@@ -610,7 +610,7 @@ object TraditionalChineseStrings : AppStrings {
     override val creditsIntro = "衷心感謝以下開源專案、模組及作者對 OriginHooks 的啟發與技術支援："
     override val creditsList = "主要貢獻者：\n" +
         "• @Vaccinator424 (OriginHooks-Fork) — OriginOS 5 適配維護、Workbench 保護、增強與 AOSP 電源選單、雙卡訊號堆疊、3D 封面翻轉、通知空隙修補、LSPosed 島通知、島上鎖屏圖示、平滑計時器、Yandex 導航、Goertzel 精確頻段音樂波與延遲、CRT 調校、OS 5 早期返回手勢修復、Neo10 OS 5 設定入口、NightPearl AOD、本機 .mlrc 歌詞與播放器歌詞、Google Feed、視窗特效、Cask 捲動、Cylinder 翻頁、搜尋預覽與 TempRoot 模組\n" +
-        "• @huyzxr — Thermal Killer v2.9.12-unlock、About Phone Studio 與 OriginOS 5/6 動態 R8 識別參考 (OriginGenie-OS6)\n" +
+        "• @huyzxr — Thermal Killer v2.9.12-unlock、About Phone Studio、Z9 Turbo 充電加速 (v2352a-charge-boost-vi) 與 OriginOS 5/6 動態 R8 識別參考 (OriginGenie-OS6)\n" +
         "• @wuhutakeoffyoo — 解鎖影片視效增強與插幀超分（SDR2HDR / Q1·Nova 影片 MEMC 與 AISR）及 OS 5 Heads-Up 診斷\n" +
         "• @bmquang — 社群貢獻、自訂特效、動畫與預覽\n\n" +
         "參考專案與開源模組：\n" +
@@ -675,9 +675,15 @@ object TraditionalChineseStrings : AppStrings {
     override val tempRootModV4aHidlTitle = "ViPER4Android RE（HIDL · vivo/iQOO 修復版）"
     override val tempRootModV4aHidlDesc = "適用於採用 HIDL 音訊 HAL 的 vivo/iQOO 機型（OriginOS 5 / Android 14–15），自動修補全部 audio_effects（.xml/.conf）、USB/Submix 音效與 TempRoot/KSU 掛載，並重新啟動完整音訊 HAL。"
     override val tempRootModV4aHidlNote = "適用於 HIDL（非 AIDL）機型 • 搭配 ViPER4Android 應用程式使用 • 越南語版"
-    override val tempRootModChargeBoostTitle = "iQOO Neo 充電加速（V2463A / V2425A）"
-    override val tempRootModChargeBoostDesc = "適用於 iQOO Neo 10 Pro+（V2463A）與 iQOO Neo 10（V2425A，Snapdragon 8 Gen 3，雙電芯 120W）的安全充電加速：透過 pmic-votable 調節 USER_IBAT，保留全部 DCHG_FCC 硬體保護、11500mA 裝置樹上限及雙溫控保護（主板 45–52°C，電池 40.5–43.5°C）。自動識別機種以安裝對應模組包。"
-    override val tempRootModChargeBoostNote = "僅限 V2463A / V2425A • skip_mount 臨時 Root 安全 • VI / EN WebUI"
+    override val tempRootModChargeBoostTitle = "iQOO Neo 10 Pro+ 充電加速（V2463A）"
+    override val tempRootModChargeBoostDesc = "適用於 iQOO Neo 10 Pro+（V2463A / Snapdragon 8 Elite / 雙電芯 120W）的安全充電加速：透過 pmic-votable 調節 USER_IBAT，保留全部 DCHG_FCC 硬體保護、11500mA 裝置樹上限與雙溫控保護，並在旁路供電開啟時自動暫停加速。"
+    override val tempRootModChargeBoostNote = "僅限 V2463A（Neo 10 Pro+）• skip_mount 臨時 Root 安全 • 越南語 WebUI"
+    override val tempRootModChargeBoostV2425Title = "iQOO Neo 10 充電加速（V2425A）"
+    override val tempRootModChargeBoostV2425Desc = "適用於 iQOO Neo 10（V2425A / Snapdragon 8 Gen 3 / 雙電芯 120W）的安全充電加速：透過 pmic-votable 調節 USER_IBAT，保留全部 DCHG_FCC 硬體保護、11500mA 裝置樹上限及雙溫控保護（主板 45–52°C，電池 40.5–43.5°C）。"
+    override val tempRootModChargeBoostV2425Note = "僅限 V2425A（Neo 10）• skip_mount 臨時 Root 安全 • VI / EN WebUI"
+    override val tempRootModChargeBoostV2352Title = "iQOO Z9 Turbo 充電加速（V2352A · 80W）"
+    override val tempRootModChargeBoostV2352Desc = "@huyzxr 專為 iQOO Z9 Turbo（V2352A / Snapdragon 8s Gen 3）打造的 Turbo 80W 充電加速模組：DCHG_FCC 通道 14100 mA DT / 17500 mA 超頻，3 檔電池溫控（43°C / 49.5°C / 51°C），一鍵 Turbo 80W 預設，支援 4 語言 iOS 18 液態玻璃 WebUI 與高畫質 3D 即時畫面投影。"
+    override val tempRootModChargeBoostV2352Note = "僅限 V2352A（Z9 Turbo）• 作者：@huyzxr • skip_mount 臨時 Root 安全 • EN / VI / RU / ZH WebUI"
     override val tempRootModSmartThermalMonsterTitle = "SmartThermal Monster Unlock（iQOO Neo 10）"
     override val tempRootModSmartThermalMonsterDesc = "僅適用於 iQOO Neo 10（PD2425）。僅在 Ultra 遊戲模式中選取的遊戲、且處於 Monster 模式（power_save_type 5-8）時，自適應解除 CPU/GPU 上限（非固定頻率）並關閉熱控亮度/FPS 限制。均衡/省電模式保持原廠。電池/PMIC 硬體保護保持不變。電池 >= 55°C 或 CPU >= 108°C 時自動恢復原廠。OriginOS 6/7 支援為實驗性。"
     override val tempRootModSmartThermalMonsterNote = "僅限 iQOO Neo 10（PD2425）• OriginOS 5 穩定，OriginOS 6/7 實驗性 • 僅在 Monster 模式（Ultra Game Mode）生效 • 風險自負"

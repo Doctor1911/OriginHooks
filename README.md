@@ -35,7 +35,7 @@
 | 📺 **Video Display Enhance &amp; Per-App Refresh Rate** | Unlock SDR2HDR + Q1/Nova hardware Video MEMC & AISR for all video apps, lock per-app refresh rate, disable HDR boost, and remove SAF `Android/data` storage restrictions. |
 | 🎮 **GameCube, Scene FPS Benchmark &amp; ROG HUD** | 1-tap GameCube **Scene-style FPS Recorder & 6-Chart PNG Report**, expanded GameCube GPU/Monster+/Touch/VAA/MEMC unlocks, 2S dual-cell calibrated Wattage, 30%–130% ROG HUD & **Extinguish** true OLED screen-off AFK mode. |
 | 🛡️ **CorePatch (13 Options) &amp; Installer Locker** | Clean-room MIT PackageManager signature, developer verification & Vivo blocklist patch plus per-Activity APK & Session (`CONFIRM_INSTALL`) installer locking. |
-| ✨ **Theme Studio, Live Monitor, Setup Card &amp; 11 Mini-Games** | Dual **Miuix / Material 3 Expressive** UI, Ellen Joe interactive floating companion, Live Device Monitor & Impact Stats, shareable Setup Cards, 11 offline mini-games (with Solitaire smart solver/hints), **8 TempRoot modules** & **LSPosed Hot Reload**. |
+| ✨ **Theme Studio, Live Monitor, Setup Card &amp; 11 Mini-Games** | Dual **Miuix / Material 3 Expressive** UI, Ellen Joe interactive floating companion, Live Device Monitor & Impact Stats, shareable Setup Cards, 11 offline mini-games (with Solitaire smart solver/hints), **9 TempRoot modules** & **LSPosed Hot Reload**. |
 
 ## 📸 Previews
 
@@ -159,7 +159,7 @@
 - **11 Offline Mini-Games Hub**:
   - Includes **Klondike Solitaire** with async dead-end detection + smart solver hints (`💡 Hint` & auto-hint), 2048, Minesweeper, Snake, Tetris, Sudoku, Flappy, Memory, Wordle, Tic-Tac-Toe & Brick Breaker.
 - **Settings → Debug & Diagnostics**: Live Probe + Auto Check-in (zero root), optional Root Deep Scan, Class Reflection Inspector & single `.txt` report export.
-- **"Extras" Tab**: **Fake Permanent Root (KSU)** + **8 bundled TempRoot modules** (`VR.ko Killer`, `ViPER4Android RE AIDL Vivo Fix`, `ViPER4Android RE HIDL Vivo Fix v2.1.2`, `Charge Boost V2463A v3581`, `Charge Boost V2425A`, `SmartThermal Monster Unlock`, `Thermal Killer v2.9.12-unlock`, `KernelSU AntiMagica Fix`).
+- **"Extras" Tab**: **Fake Permanent Root (KSU)** + **9 bundled TempRoot modules** (`VR.ko Killer`, `ViPER4Android RE AIDL Vivo Fix`, `ViPER4Android RE HIDL Vivo Fix v2.1.2`, `Charge Boost V2463A v3581`, `Charge Boost V2425A v3579`, `Charge Boost V2352A Z9 Turbo v4.4.1`, `SmartThermal Monster Unlock`, `Thermal Killer v2.9.12-unlock`, `KernelSU AntiMagica Fix`).
 - **Backup & Restore (JSON)**, **Per-App Display Scale (`75%–125%`)**, **In-App Stable/Nightly GitHub Updater**, and **12 UI languages**.
 
 ## Quick Setup
@@ -210,7 +210,7 @@
   </tr>
   <tr>
     <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="72" alt="huyzxr"></a></td>
-    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b> — <i>Contributor</i><br>Thermal Killer <code>v2.9.12-unlock</code> improvements (<a href="https://github.com/huyzxr/vivo-iqoo-thermal-killer">vivo-iqoo-thermal-killer</a>), <a href="https://github.com/huyzxr/About-Phone">About Phone Studio</a> integration &amp; OriginOS 5/6 R8 discovery reference (<a href="https://github.com/huyzxr/OriginGenie-OS6">OriginGenie-OS6</a>).</td>
+    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b> — <i>Contributor</i><br>Thermal Killer <code>v2.9.12-unlock</code> improvements (<a href="https://github.com/huyzxr/vivo-iqoo-thermal-killer">vivo-iqoo-thermal-killer</a>), <a href="https://github.com/huyzxr/About-Phone">About Phone Studio</a> integration, <a href="https://github.com/huyzxr/v2352a-charge-boost-vi">iQOO Z9 Turbo Charge Boost</a> (<code>v4.4.1</code>) &amp; OriginOS 5/6 R8 discovery reference (<a href="https://github.com/huyzxr/OriginGenie-OS6">OriginGenie-OS6</a>).</td>
   </tr>
   <tr>
     <td><a href="https://github.com/wuhutakeoffyoo"><img src="https://github.com/wuhutakeoffyoo.png?size=160" width="72" alt="wuhutakeoffyoo"></a></td>
