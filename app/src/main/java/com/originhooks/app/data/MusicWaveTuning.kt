@@ -36,6 +36,14 @@ object MusicWaveTuning {
     fun sanitizeSensitivity(percent: Int): Int =
         percent.coerceIn(MIN_SENSITIVITY_PCT, MAX_SENSITIVITY_PCT)
 
+    // Bar response delay in ms: 0 = bars follow the sound instantly (both attack and
+    // release), larger values smooth both with an exponential time constant of that size.
+    const val MIN_DELAY_MS = 0
+    const val MAX_DELAY_MS = 1000
+    const val DEFAULT_DELAY_MS = 0
+
+    fun sanitizeDelayMs(ms: Int): Int = ms.coerceIn(MIN_DELAY_MS, MAX_DELAY_MS)
+
     /** Default spectrum bounds (same as the original 5-band visualizer). */
     const val DEFAULT_MIN_HZ = 45f
     const val DEFAULT_MAX_HZ = 14000f

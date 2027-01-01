@@ -27,6 +27,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -57,6 +58,7 @@ class IslandMusicWaveRealHook(
     private val bandwidthKey = HookPreferences.KEY_MUSIC_WAVE_BANDWIDTH_PCT
     private val sensitivityKey = HookPreferences.KEY_MUSIC_WAVE_SENSITIVITY_PCT
     private val styleKey = HookPreferences.KEY_MUSIC_WAVE_STYLE
+    private val delayKey = HookPreferences.KEY_MUSIC_WAVE_DELAY_MS
     @Volatile private var enabled: Boolean = false
     @Volatile private var sensitivity: Float = 1f
     @Volatile private var waveStyle: Int = MusicWaveTuning.STYLE_BARS
@@ -93,7 +95,7 @@ class IslandMusicWaveRealHook(
     fun onRemotePrefsChanged(key: String?) {
         if (key != null && key != enabledKey && key != barCountKey && key != freqsKey &&
             key != colorKey && key != exactModeKey && key != bandwidthKey &&
-            key != sensitivityKey && key != styleKey
+            key != sensitivityKey && key != styleKey && key != delayKey
         ) {
             return
         }
@@ -133,6 +135,12 @@ class IslandMusicWaveRealHook(
         val bandwidth = runCatching {
             prefs?.getInt(bandwidthKey, 8) ?: 8
         }.getOrDefault(8).coerceIn(0, 50)
+        val delayMs = MusicWaveTuning.sanitizeDelayMs(
+            runCatching {
+                prefs?.getInt(delayKey, MusicWaveTuning.DEFAULT_DELAY_MS)
+                    ?: MusicWaveTuning.DEFAULT_DELAY_MS
+            }.getOrDefault(MusicWaveTuning.DEFAULT_DELAY_MS),
+        )
         val rawColor = runCatching { prefs?.getString(colorKey, "") }.getOrNull()
         val cleanColor = HookPreferences.normalizeColorHex(rawColor.orEmpty())
         manualBarColor = if (cleanColor.isEmpty()) null else {
@@ -145,7 +153,7 @@ class IslandMusicWaveRealHook(
             runCatching { prefs?.getInt(styleKey, MusicWaveTuning.STYLE_BARS) ?: MusicWaveTuning.STYLE_BARS }
                 .getOrDefault(MusicWaveTuning.STYLE_BARS),
         )
-        MusicWaveCapture.configure(count, freqs, exactMode, bandwidth)
+        MusicWaveCapture.configure(count, freqs, exactMode, bandwidth, delayMs)
         if (enabled) {
             module.log(
                 Log.INFO,
@@ -153,7 +161,7 @@ class IslandMusicWaveRealHook(
                 "config bars=$count freqs=" + freqs.joinToString(",") +
                     " color=" + (manualBarColor?.let { String.format(Locale.US, "#%08X", it) } ?: "auto") +
                     " style=$waveStyle sensitivity=${(sensitivity * 100).roundToInt()}%" +
-                    " exact=$exactMode bandwidth=$bandwidth%",
+                    " exact=$exactMode bandwidth=$bandwidth% delay=${delayMs}ms",
             )
         }
     }
@@ -1173,6 +1181,9 @@ private object MusicWaveCapture {
     private const val AGC_DECAY = 0.978f
     private const val NOISE_FLOOR = 0.8f
     private const val SILENCE_THRESHOLD = 0.6f
+    private const val EXACT_BAND_POINTS = 5
+    private const val SILENCE_DECAY = 0.55f
+    private const val MAX_FRAME_DT_MS = 100L
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val agcHolder = floatArrayOf(AGC_INITIAL)
@@ -1182,6 +1193,7 @@ private object MusicWaveCapture {
         val frequencies: IntArray,
         val exactMode: Boolean,
         val bandwidthPercent: Int,
+        val delayMs: Int,
         val edges: Array<FloatArray>,
     )
 
@@ -1192,29 +1204,40 @@ private object MusicWaveCapture {
         8,
     )
     private var bands = FloatArray(MusicWaveTuning.DEFAULT_BARS)
+    private var lastPublishAt = 0L
     private val mags = FloatArray(512)
     private val scratch = FloatArray(MusicWaveTuning.MAX_BARS)
+    private val hannCache = mutableMapOf<Int, FloatArray>()
 
     fun feed(): WaveFeed = feed
 
     fun currentBarCount(): Int = config.count
 
-    fun configure(count: Int, frequencies: IntArray, exactMode: Boolean, bandwidthPercent: Int) {
+    fun configure(
+        count: Int,
+        frequencies: IntArray,
+        exactMode: Boolean,
+        bandwidthPercent: Int,
+        delayMs: Int,
+    ) {
         val safeCount = MusicWaveTuning.sanitizeBarCount(count)
         val safeFreqs = MusicWaveTuning.parseFrequencies(
             MusicWaveTuning.encodeFrequencies(frequencies),
             safeCount,
         )
         val safeBandwidth = bandwidthPercent.coerceIn(0, 50)
+        val safeDelayMs = MusicWaveTuning.sanitizeDelayMs(delayMs)
         synchronized(this) {
             val old = config
             if (old.count == safeCount && old.frequencies.contentEquals(safeFreqs) &&
-                old.exactMode == exactMode && old.bandwidthPercent == safeBandwidth
+                old.exactMode == exactMode && old.bandwidthPercent == safeBandwidth &&
+                old.delayMs == safeDelayMs
             ) {
                 return
             }
-            config = createConfig(safeCount, safeFreqs, exactMode, safeBandwidth)
+            config = createConfig(safeCount, safeFreqs, exactMode, safeBandwidth, safeDelayMs)
             bands = FloatArray(safeCount)
+            lastPublishAt = 0L
             agcHolder[0] = AGC_INITIAL
             feed.clear(safeCount)
         }
@@ -1225,6 +1248,7 @@ private object MusicWaveCapture {
         frequencies: IntArray,
         exactMode: Boolean,
         bandwidthPercent: Int,
+        delayMs: Int = MusicWaveTuning.DEFAULT_DELAY_MS,
     ): CaptureConfig {
         val safeCount = MusicWaveTuning.sanitizeBarCount(count)
         val safeFreqs = MusicWaveTuning.parseFrequencies(
@@ -1242,6 +1266,7 @@ private object MusicWaveCapture {
             frequencies = safeFreqs,
             exactMode = exactMode,
             bandwidthPercent = bandwidthPercent,
+            delayMs = MusicWaveTuning.sanitizeDelayMs(delayMs),
             edges = edges,
         )
     }
@@ -1378,13 +1403,14 @@ private object MusicWaveCapture {
         val res = runCatching {
             v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                 override fun onWaveFormDataCapture(visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int) {
-                    // Unused: waveform capture is disabled; only FFT data is consumed.
+                    // Feeds exact-mode bars via the Goertzel path; ignored otherwise.
+                    if (waveform != null && waveform.size >= 16) onWaveform(waveform, samplingRate)
                 }
 
                 override fun onFftDataCapture(visualizer: Visualizer?, fft: ByteArray?, samplingRate: Int) {
                     if (fft != null && fft.size >= 16) onFft(fft, samplingRate)
                 }
-            }, Visualizer.getMaxCaptureRate(), false, true)
+            }, Visualizer.getMaxCaptureRate(), true, true)
         }
         if (res.isFailure || res.getOrNull() != 0) {
             runCatching { v.release() }
@@ -1434,6 +1460,8 @@ private object MusicWaveCapture {
         val bins = n / 2
         if (mags.size < bins) return
         val cfg = config
+        // Exact bars are fed by the waveform Goertzel path below, not by FFT bins.
+        if (cfg.exactMode) return
         val count = cfg.count
         val sr = if (samplingRateMilliHz > 0) samplingRateMilliHz / 1000f else 44100f
         val binHz = sr / n
@@ -1444,7 +1472,6 @@ private object MusicWaveCapture {
             val im = fft[k * 2 + 1].toFloat()
             mags[k] = sqrt(re * re + im * im)
         }
-        var frameMax = 0f
         for (j in 0 until count) {
             val edge = cfg.edges.getOrNull(j)
             val f0 = (edge?.getOrNull(0) ?: MusicWaveTuning.DEFAULT_MIN_HZ)
@@ -1474,15 +1501,126 @@ private object MusicWaveCapture {
             // does not lift silent high-frequency bands into a flat wall.
             val eff = max(0f, rawMag - NOISE_FLOOR) * gain
             scratch[j] = eff
-            if (eff > frameMax) frameMax = eff
+        }
+        publishScratch(count)
+    }
+
+    // Exact mode: measure each configured frequency directly on the waveform with a
+    // Hann-windowed Goertzel filter. The platform FFT uses a rectangular window, so a
+    // strong tone leaks across the whole spectrum (sidelobes only ~-13 dB) and single
+    // FFT bins react to frequencies far from their own. The windowed Goertzel at the
+    // exact center frequency only picks up energy at that frequency (Hann sidelobes
+    // fall off steeply), so a bar stays silent for tones at other frequencies.
+    private fun onWaveform(waveform: ByteArray, samplingRateMilliHz: Int) {
+        val cfg = config
+        if (!cfg.exactMode) return
+        val count = cfg.count
+        if (count <= 0) return
+        val sr = if (samplingRateMilliHz > 0) samplingRateMilliHz / 1000f else 44100f
+        if (sr <= 0f) return
+        val window = hannWindow(waveform.size)
+        for (j in 0 until count) {
+            val edge = cfg.edges.getOrNull(j)
+            val f0 = edge?.getOrNull(0) ?: cfg.frequencies[j].toFloat()
+            val f1 = edge?.getOrNull(1) ?: f0
+            val mag = exactBandMagnitude(waveform, window, sr, f0, f1)
+            val gain = MusicWaveTuning.tilt(j, count)
+            scratch[j] = max(0f, mag - NOISE_FLOOR) * gain
+        }
+        publishScratch(count)
+    }
+
+    // Average Goertzel magnitude over the bar's exact band (a single frequency when the
+    // configured bandwidth is 0%). Returns an amplitude in waveform sample units.
+    private fun exactBandMagnitude(
+        waveform: ByteArray,
+        window: FloatArray,
+        sampleRate: Float,
+        f0: Float,
+        f1: Float,
+    ): Float {
+        val low = min(f0, f1).coerceIn(0f, sampleRate / 2f)
+        val high = max(f0, f1).coerceIn(low, sampleRate / 2f)
+        if (high <= low) {
+            return goertzelMagnitude(waveform, window, sampleRate, low)
+        }
+        var sum = 0f
+        for (p in 0 until EXACT_BAND_POINTS) {
+            val freq = low + (high - low) * p / (EXACT_BAND_POINTS - 1f)
+            sum += goertzelMagnitude(waveform, window, sampleRate, freq)
+        }
+        return sum / EXACT_BAND_POINTS
+    }
+
+    private fun goertzelMagnitude(
+        waveform: ByteArray,
+        window: FloatArray,
+        sampleRate: Float,
+        frequency: Float,
+    ): Float {
+        if (frequency <= 0f || frequency >= sampleRate / 2f) return 0f
+        val omega = 2.0 * PI * frequency / sampleRate
+        val coeff = (2.0 * cos(omega)).toFloat()
+        var sPrev = 0f
+        var sPrev2 = 0f
+        var windowSum = 0f
+        for (i in waveform.indices) {
+            val w = window[i]
+            // Waveform samples are unsigned 8-bit with 128 as the silence center.
+            val x = ((waveform[i].toInt() and 0xFF) - 128).toFloat() * w
+            windowSum += w
+            val s = x + coeff * sPrev - sPrev2
+            sPrev2 = sPrev
+            sPrev = s
+        }
+        if (windowSum <= 0f) return 0f
+        val power = sPrev * sPrev + sPrev2 * sPrev2 - coeff * sPrev * sPrev2
+        val magnitude = sqrt(max(0f, power))
+        // For a sine of amplitude A at this frequency, magnitude ~= A * windowSum / 2.
+        return 2f * magnitude / windowSum
+    }
+
+    private fun hannWindow(size: Int): FloatArray {
+        synchronized(hannCache) {
+            hannCache[size]?.let { return it }
+            val window = FloatArray(size) { i ->
+                (0.5 - 0.5 * cos(2.0 * PI * i / (size - 1f))).toFloat()
+            }
+            hannCache[size] = window
+            return window
+        }
+    }
+
+    private fun publishScratch(count: Int) {
+        var frameMax = 0f
+        for (j in 0 until count) {
+            if (scratch[j] > frameMax) frameMax = scratch[j]
         }
         val now = System.currentTimeMillis()
         lastCallbackAt = now
         frames++
+        // Response delay: exponential smoothing of both attack and release. A delay of
+        // 0 keeps the legacy instant behaviour; dt is clamped so a long pause does not
+        // suddenly snap the bars on the next frame.
+        val delayMs = config.delayMs
+        val dtMs = synchronized(this) {
+            val dt = if (lastPublishAt > 0L) {
+                (now - lastPublishAt).coerceIn(0L, MAX_FRAME_DT_MS)
+            } else {
+                0L
+            }
+            lastPublishAt = now
+            dt
+        }
         if (frameMax < SILENCE_THRESHOLD) {
             synchronized(this) {
                 if (bands.size != count) bands = FloatArray(count)
-                for (j in 0 until count) bands[j] *= 0.55f
+                if (delayMs <= 0) {
+                    for (j in 0 until count) bands[j] *= SILENCE_DECAY
+                } else {
+                    val keep = exp(-dtMs.toDouble() / delayMs).toFloat()
+                    for (j in 0 until count) bands[j] *= keep
+                }
                 feed.set(bands)
             }
             return
@@ -1493,9 +1631,15 @@ private object MusicWaveCapture {
         val norm = max(agc, AGC_MIN)
         synchronized(this) {
             if (bands.size != count) bands = FloatArray(count)
+            val alpha = if (delayMs <= 0 || dtMs <= 0L) {
+                1f
+            } else {
+                (1.0 - exp(-dtMs.toDouble() / delayMs)).toFloat()
+            }
             for (j in 0 until count) {
                 val x = min(1f, scratch[j] / norm)
-                bands[j] = Math.pow(x.toDouble(), 0.72).toFloat()
+                val target = Math.pow(x.toDouble(), 0.72).toFloat()
+                bands[j] += alpha * (target - bands[j])
             }
             feed.set(bands)
         }

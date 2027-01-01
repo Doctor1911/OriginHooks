@@ -1387,6 +1387,8 @@ object RussianStrings : AppStrings {
     override val musicWaveBandwidthDesc = "Насколько широкая полоса вокруг частоты столбика. 0% — ровно одна частота."
     override val musicWaveSensitivityTitle = "Чувствительность"
     override val musicWaveSensitivityDesc = "Насколько сильно столбики реагируют на музыку."
+    override val musicWaveDelayTitle = "Задержка столбиков"
+    override val musicWaveDelayDesc = "Низкие значения — столбики реагируют и опускаются мгновенно, со звуком; высокие — с задержкой и более плавно."
     override val musicWaveStyleTitle = "Стиль визуализатора"
     override val musicWaveStyleDesc = "Форма визуализатора: столбики, линия, круг или точки."
     override val musicWaveStyleBars = "Столбики"

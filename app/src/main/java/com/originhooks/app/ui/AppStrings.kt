@@ -1464,6 +1464,8 @@ interface AppStrings {
     val musicWaveBandwidthDesc: String
     val musicWaveSensitivityTitle: String
     val musicWaveSensitivityDesc: String
+    val musicWaveDelayTitle: String
+    val musicWaveDelayDesc: String
     val musicWaveStyleTitle: String
     val musicWaveStyleDesc: String
     val musicWaveStyleBars: String
@@ -3636,6 +3638,8 @@ object VietnameseStrings : AppStrings {
     override val musicWaveBandwidthDesc = "Dải quanh tần số của thanh rộng bao nhiêu. 0% là đúng một tần số."
     override val musicWaveSensitivityTitle = "Độ nhạy"
     override val musicWaveSensitivityDesc = "Điều chỉnh mức độ phản ứng của các thanh với nhạc."
+    override val musicWaveDelayTitle = "Độ trễ phản hồi của các thanh"
+    override val musicWaveDelayDesc = "Giá trị thấp: các thanh phản ứng và rơi xuống ngay lập tức theo âm thanh; giá trị cao: phản ứng có độ trễ và mượt hơn."
     override val musicWaveStyleTitle = "Kiểu visualizer"
     override val musicWaveStyleDesc = "Hình dạng visualizer: thanh, đường, vòng tròn hoặc chấm."
     override val musicWaveStyleBars = "Thanh"
@@ -5719,6 +5723,8 @@ object EnglishStrings : AppStrings {
     override val musicWaveBandwidthDesc = "How wide the band around the bar frequency is. 0% means a single frequency."
     override val musicWaveSensitivityTitle = "Sensitivity"
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
+    override val musicWaveDelayTitle = "Bar response delay"
+    override val musicWaveDelayDesc = "Low values make bars react and fall instantly with the sound; high values add lag and smoothing."
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"

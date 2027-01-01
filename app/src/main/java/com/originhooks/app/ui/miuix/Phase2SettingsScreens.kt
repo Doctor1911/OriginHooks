@@ -1506,6 +1506,9 @@ private fun MusicVisualizerSettingsSubScreen(
     var waveSensitivity by remember {
         mutableIntStateOf(HookPreferences.getMusicIslandVisualizerSensitivity(context, service))
     }
+    var waveDelayMs by remember {
+        mutableIntStateOf(HookPreferences.getMusicIslandVisualizerDelayMs(context, service))
+    }
     var waveExactMode by remember {
         mutableStateOf(HookPreferences.isMusicIslandVisualizerExactMode(context, service))
     }
@@ -1730,6 +1733,59 @@ private fun MusicVisualizerSettingsSubScreen(
                                 },
                                 valueRange = MusicWaveTuning.MIN_SENSITIVITY_PCT.toFloat()..
                                     MusicWaveTuning.MAX_SENSITIVITY_PCT.toFloat(),
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.musicWaveDelayTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${waveDelayMs} ms",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = strings.musicWaveDelayDesc,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Slider(
+                                value = waveDelayMs.toFloat().coerceIn(
+                                    MusicWaveTuning.MIN_DELAY_MS.toFloat(),
+                                    MusicWaveTuning.MAX_DELAY_MS.toFloat(),
+                                ),
+                                onValueChange = { raw ->
+                                    val snapped = ((raw / 10f).roundToInt() * 10).coerceIn(
+                                        MusicWaveTuning.MIN_DELAY_MS,
+                                        MusicWaveTuning.MAX_DELAY_MS,
+                                    )
+                                    if (snapped != waveDelayMs) {
+                                        waveDelayMs = snapped
+                                        HookPreferences.setMusicIslandVisualizerDelayMs(
+                                            context,
+                                            service,
+                                            snapped,
+                                        )
+                                    }
+                                },
+                                valueRange = MusicWaveTuning.MIN_DELAY_MS.toFloat()..MusicWaveTuning.MAX_DELAY_MS.toFloat(),
                             )
                         }
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
