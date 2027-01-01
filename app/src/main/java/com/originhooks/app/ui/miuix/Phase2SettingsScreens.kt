@@ -51,6 +51,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -1433,6 +1434,18 @@ private fun MusicVisualizerSettingsSubScreen(
     var waveColorHex by remember {
         mutableStateOf(HookPreferences.getMusicIslandVisualizerColor(context, service))
     }
+    var waveStyle by remember {
+        mutableIntStateOf(HookPreferences.getMusicIslandVisualizerStyle(context, service))
+    }
+    var waveSensitivity by remember {
+        mutableIntStateOf(HookPreferences.getMusicIslandVisualizerSensitivity(context, service))
+    }
+    var waveExactMode by remember {
+        mutableStateOf(HookPreferences.isMusicIslandVisualizerExactMode(context, service))
+    }
+    var waveBandwidth by remember {
+        mutableIntStateOf(HookPreferences.getMusicIslandVisualizerBandwidth(context, service))
+    }
     var editingWaveBar by remember { mutableIntStateOf(-1) }
     var showColorPicker by remember { mutableStateOf(false) }
 
@@ -1555,6 +1568,170 @@ private fun MusicVisualizerSettingsSubScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = strings.musicWaveStyleTitle,
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = strings.musicWaveStyleDesc,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val styles = listOf(
+                                    MusicWaveTuning.STYLE_BARS to strings.musicWaveStyleBars,
+                                    MusicWaveTuning.STYLE_LINE to strings.musicWaveStyleLine,
+                                    MusicWaveTuning.STYLE_CIRCLE to strings.musicWaveStyleCircle,
+                                    MusicWaveTuning.STYLE_DOTS to strings.musicWaveStyleDots,
+                                )
+                                for ((style, label) in styles) {
+                                    WaveStyleChip(
+                                        label = label,
+                                        selected = waveStyle == style,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            if (waveStyle != style) {
+                                                waveStyle = style
+                                                HookPreferences.setMusicIslandVisualizerStyle(
+                                                    context,
+                                                    service,
+                                                    style,
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.musicWaveSensitivityTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${waveSensitivity}%",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = strings.musicWaveSensitivityDesc,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Slider(
+                                value = waveSensitivity.toFloat().coerceIn(
+                                    MusicWaveTuning.MIN_SENSITIVITY_PCT.toFloat(),
+                                    MusicWaveTuning.MAX_SENSITIVITY_PCT.toFloat(),
+                                ),
+                                onValueChange = { raw ->
+                                    val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(
+                                        MusicWaveTuning.MIN_SENSITIVITY_PCT,
+                                        MusicWaveTuning.MAX_SENSITIVITY_PCT,
+                                    )
+                                    if (snapped != waveSensitivity) {
+                                        waveSensitivity = snapped
+                                        HookPreferences.setMusicIslandVisualizerSensitivity(
+                                            context,
+                                            service,
+                                            snapped,
+                                        )
+                                    }
+                                },
+                                valueRange = MusicWaveTuning.MIN_SENSITIVITY_PCT.toFloat()..
+                                    MusicWaveTuning.MAX_SENSITIVITY_PCT.toFloat(),
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            title = strings.musicWaveExactModeTitle,
+                            summary = strings.musicWaveExactModeDesc,
+                            checked = waveExactMode,
+                            onCheckedChange = { checked ->
+                                waveExactMode = checked
+                                HookPreferences.setMusicIslandVisualizerExactMode(
+                                    context,
+                                    service,
+                                    checked,
+                                )
+                            },
+                        )
+                        if (waveExactMode) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = strings.musicWaveBandwidthTitle,
+                                        style = MiuixTheme.textStyles.body1,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "${waveBandwidth}%",
+                                        style = MiuixTheme.textStyles.body2,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.primary,
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = strings.musicWaveBandwidthDesc,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Slider(
+                                    value = waveBandwidth.toFloat().coerceIn(0f, 50f),
+                                    onValueChange = { raw ->
+                                        val snapped = raw.roundToInt().coerceIn(0, 50)
+                                        if (snapped != waveBandwidth) {
+                                            waveBandwidth = snapped
+                                            HookPreferences.setMusicIslandVisualizerBandwidth(
+                                                context,
+                                                service,
+                                                snapped,
+                                            )
+                                        }
+                                    },
+                                    valueRange = 0f..50f,
+                                )
+                            }
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
                                 .padding(start = 16.dp, end = 16.dp, top = 12.dp),
                         ) {
                             Text(
@@ -1570,7 +1747,11 @@ private fun MusicVisualizerSettingsSubScreen(
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
-                        val waveEdges = MusicWaveTuning.bandEdges(waveFreqs.toIntArray())
+                        val waveEdges = if (waveExactMode) {
+                            MusicWaveTuning.narrowBandEdges(waveFreqs.toIntArray(), waveBandwidth)
+                        } else {
+                            MusicWaveTuning.bandEdges(waveFreqs.toIntArray())
+                        }
                         waveFreqs.forEachIndexed { index, freqHz ->
                             val edge = waveEdges.getOrNull(index)
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -1699,8 +1880,12 @@ private fun MusicVisualizerSettingsSubScreen(
                     }
                     if (parsedFreq != null) {
                         val previewFreqs = waveFreqs.toMutableList().also { it[editWaveIndex] = parsedFreq }
-                        val previewEdge = MusicWaveTuning.bandEdges(previewFreqs.toIntArray())
-                            .getOrNull(editWaveIndex)
+                        val previewEdges = if (waveExactMode) {
+                            MusicWaveTuning.narrowBandEdges(previewFreqs.toIntArray(), waveBandwidth)
+                        } else {
+                            MusicWaveTuning.bandEdges(previewFreqs.toIntArray())
+                        }
+                        val previewEdge = previewEdges.getOrNull(editWaveIndex)
                         if (previewEdge != null) {
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -1763,6 +1948,36 @@ private fun MusicVisualizerSettingsSubScreen(
                 HookPreferences.setMusicIslandVisualizerColor(context, service, clean)
                 showColorPicker = false
             },
+        )
+    }
+}
+
+@Composable
+private fun WaveStyleChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (selected) MiuixTheme.colorScheme.primary
+                else MiuixTheme.colorScheme.surfaceVariant,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote1,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) MiuixTheme.colorScheme.onPrimary
+            else MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
         )
     }
 }
