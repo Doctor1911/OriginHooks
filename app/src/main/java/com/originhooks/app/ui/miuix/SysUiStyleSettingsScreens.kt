@@ -887,6 +887,9 @@ fun FreestyleControlCenterSettingsScreen(
     val strings = LocalAppStrings.current
     val service = OriginHooksApplication.currentService
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+    var tapLaunchApp by remember {
+        mutableStateOf(HookPreferences.isMusicIslandVisualizerTapLaunchApp(context, service))
+    }
 
     Scaffold(
         topBar = {
@@ -921,6 +924,20 @@ fun FreestyleControlCenterSettingsScreen(
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     ScopeStatusRow(FeatureRegistry.PKG_SYSTEMUI, isSystemUiScopeGranted)
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = strings.musicWaveTapLaunchAppTitle,
+                        summary = strings.musicWaveTapLaunchAppDesc,
+                        checked = tapLaunchApp,
+                        onCheckedChange = { checked ->
+                            tapLaunchApp = checked
+                            HookPreferences.setMusicIslandVisualizerTapLaunchApp(
+                                context,
+                                service,
+                                checked,
+                            )
+                        },
+                    )
                 }
             }
             item {

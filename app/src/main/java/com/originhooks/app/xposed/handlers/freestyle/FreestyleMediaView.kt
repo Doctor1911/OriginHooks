@@ -48,6 +48,12 @@ internal class FreestyleMediaView(
 
     var metrics: FreestyleControlCenterHook.Metrics? = null
 
+    // Native media-output corner button (top-right), kept visible+scaled by
+    // MediaDecor under this overlay. Taps landing on its (scaled) bounds are
+    // forwarded to it instead of the generic tile tap.
+    var cornerClickTarget: View? = null
+    var cornerSizePx = 0f
+
     private val sessions: MediaSessionManager? = runCatching {
         context.getSystemService(MediaSessionManager::class.java)
     }.getOrNull()
@@ -84,6 +90,7 @@ internal class FreestyleMediaView(
     private val textRect = RectF()
     private val trackRect = RectF()
     private val volumeRect = RectF()
+    private val cornerRect = RectF()
 
     private val prev = MediaBtn(KIND_PREV)
     private val play = MediaBtn(KIND_PLAY)
@@ -92,12 +99,15 @@ internal class FreestyleMediaView(
 
     private var downX = 0f
     private var downY = 0f
+    private var downTimeMs = 0L
     private var pressedButton: MediaBtn? = null
     private var seeking = false
     private var seekFraction = 0f
     private var adjustingVolume = false
     private var volumeFraction = 0f
     private var tapCandidate = false
+    private var cornerPressed = false
+    private var cornerDownSent = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
 
     private val callback = object : MediaController.Callback() {
@@ -188,7 +198,21 @@ internal class FreestyleMediaView(
         val w = width.toFloat()
         val h = height.toFloat()
         val cell = (metrics?.cell?.toFloat() ?: (h / max(1, sizeClass.h))).coerceAtLeast(1f)
-        val pad = 0.21f * cell
+        // Scale elements with the actual tile size so enlarged tiles do not keep
+        // normal-size art/text/buttons floating in a large card.
+        val u = max(cell, min(w / max(1, sizeClass.w), h / max(1, sizeClass.h)))
+        val pad = 0.21f * u
+        // Keep title/artist clear of the scaled native corner button at
+        // the top-right (it overlaps the text block in enlarged tiles).
+        // Inset is a fraction of the corner zone: the visible glyph
+        // circle occupies only its right portion, and a full-zone inset
+        // would squeeze the title out entirely in 4x4 tiles.
+        val cornerInset = if (cornerClickTarget != null) {
+            val side = if (cornerSizePx > 0f) cornerSizePx else 0.62f * u
+            side * 0.45f
+        } else {
+            0f
+        }
         trackRect.setEmpty()
         volumeRect.setEmpty()
 
@@ -197,56 +221,62 @@ internal class FreestyleMediaView(
                 val artSide = h - 1.5f * pad
                 val artL = 0.75f * pad
                 artRect.set(artL, (h - artSide) / 2f, artL + artSide, (h + artSide) / 2f)
-                val br = 0.19f * cell
+                val br = 0.19f * u
                 val cy = h / 2f
                 next.r = br; next.x = w - pad - br; next.y = cy
                 play.r = br; play.x = next.x - 2.6f * br; play.y = cy
                 buttons = listOf(play, next)
                 textRect.set(artRect.right + 0.6f * pad, 0f, play.x - 1.4f * br, h)
-                titlePaint.textSize = 0.145f * cell
-                subtitlePaint.textSize = 0.125f * cell
+                titlePaint.textSize = 0.145f * u
+                subtitlePaint.textSize = 0.125f * u
             }
             sizeClass.h <= 2 -> {
-                val artEnd = pad + 0.92f * cell
+                val artEnd = pad + 0.88f * u
                 artRect.set(pad, pad, artEnd, artEnd)
                 val right = w - pad
-                textRect.set(artRect.right + 0.75f * pad, artRect.top, right, artRect.bottom)
-                val trackTop = artRect.bottom + 0.95f * pad
-                trackRect.set(pad, trackTop, right, trackTop + 0.045f * cell)
-                val br = 0.2f * cell
-                val btnY = h - pad - 0.9f * br
+                textRect.set(artRect.right + 0.75f * pad, artRect.top, right - cornerInset, artRect.bottom)
+                val trackTop = artRect.bottom + 0.55f * pad
+                trackRect.set(pad, trackTop, right, trackTop + 0.045f * u)
+                val br = 0.2f * u
+                // Buttons sit lower (play bottom near the tile edge) so the seekbar
+                // and its time labels stay clear of the transport glyphs.
+                val btnY = h - pad * 0.55f - 1.15f * br
                 val cx = w / 2f
                 play.r = 1.15f * br; play.x = cx; play.y = btnY
                 prev.r = br; prev.x = cx - 3.6f * br; prev.y = btnY
                 next.r = br; next.x = cx + 3.6f * br; next.y = btnY
                 buttons = listOf(prev, play, next)
-                titlePaint.textSize = 0.15f * cell
-                subtitlePaint.textSize = 0.13f * cell
+                titlePaint.textSize = 0.15f * u
+                subtitlePaint.textSize = 0.13f * u
             }
             else -> {
                 val pad4 = 1.2f * pad
-                val artEnd = pad4 + min(1.75f * cell, 0.42f * h)
+                val artEnd = pad4 + min(1.75f * u, 0.42f * h)
                 artRect.set(pad4, pad4, artEnd, artEnd)
                 val right = w - pad4
-                textRect.set(artRect.right + pad, artRect.top, right, artRect.bottom)
+                textRect.set(artRect.right + pad, artRect.top, right - cornerInset, artRect.bottom)
                 val volY = h - 1.6f * pad
-                val volInset = 0.32f * cell
-                val volHalfH = 0.03f * cell
+                val volInset = 0.32f * u
+                val volHalfH = 0.03f * u
                 volumeRect.set(pad4 + volInset, volY - volHalfH, right - volInset, volY + volHalfH)
-                val br = 0.27f * cell
+                val br = 0.27f * u
                 val btnY = (artRect.bottom + volY) / 2f + 0.18f * cell
                 val trackTop = btnY - 2.9f * br
-                trackRect.set(pad4, trackTop, right, trackTop + 0.05f * cell)
+                trackRect.set(pad4, trackTop, right, trackTop + 0.05f * u)
                 val cx = w / 2f
                 play.r = 1.15f * br; play.x = cx; play.y = btnY
                 prev.r = br; prev.x = cx - 3.8f * br; prev.y = btnY
                 next.r = br; next.x = cx + 3.8f * br; next.y = btnY
                 buttons = listOf(prev, play, next)
-                titlePaint.textSize = 0.19f * cell
-                subtitlePaint.textSize = 0.155f * cell
+                titlePaint.textSize = 0.19f * u
+                subtitlePaint.textSize = 0.155f * u
             }
         }
-        smallPaint.textSize = 0.1f * cell
+        smallPaint.textSize = 0.1f * u
+        // Scaled native corner button sits in the top-right corner; its bounds
+        // (growing inward from that corner) define the tap-forwarding zone.
+        val cornerSide = if (cornerSizePx > 0f) cornerSizePx else 0.62f * u
+        cornerRect.set(w - cornerSide, 0f, w, cornerSide)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -453,22 +483,38 @@ internal class FreestyleMediaView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 layoutParts()
-                downX = x; downY = y
+                downX = x; downY = y; downTimeMs = event.downTime
                 tapCandidate = true
-                val hit = buttons.firstOrNull { hypot((x - it.x).toDouble(), (y - it.y).toDouble()) <= it.r * 1.9 }
+                val cell = metrics?.cell?.toFloat() ?: 168f
+                // Corner (media-output) zone wins first: it is the scaled native
+                // button sitting under this overlay at the top-right.
+                cornerPressed = cornerClickTarget != null && cornerRect.contains(x, y)
+                if (cornerPressed) {
+                    // Forward DOWN immediately (with screen/raw coords) so
+                    // the native long-press timer for the media-output
+                    // sheet can fire while held; UP is forwarded on release.
+                    cornerDownSent = engine.dispatchMediaDownToNative(this, event.downTime, x, y)
+                }
+                // The seek band wins over the (generous) button hit radius: with
+                // play sitting just below the track, a tap meant for the seekbar
+                // near the center must not toggle playback instead.
+                val inSeekBand = !cornerPressed && !trackRect.isEmpty && abs(y - trackRect.centerY()) < cell * 0.17f &&
+                    x in (trackRect.left - 20f)..(trackRect.right + 20f) && position().second > 0L
+                val hit = if (cornerPressed || inSeekBand) {
+                    null
+                } else {
+                    buttons.firstOrNull { hypot((x - it.x).toDouble(), (y - it.y).toDouble()) <= it.r * 2.3 }
+                }
                 hit?.pressed = true
                 pressedButton = hit
-                val cell = metrics?.cell?.toFloat() ?: 168f
-                if (hit == null && !trackRect.isEmpty && abs(y - trackRect.centerY()) < cell * 0.17f &&
-                    x in (trackRect.left - 20f)..(trackRect.right + 20f)
-                ) {
+                if (inSeekBand) {
                     if (position().second > 0L) {
                         seeking = true
                         seekFraction = ((x - trackRect.left) / trackRect.width()).coerceIn(0f, 1f)
                         parent?.requestDisallowInterceptTouchEvent(true)
                     }
                 }
-                if (pressedButton == null && !seeking && !volumeRect.isEmpty &&
+                if (!cornerPressed && pressedButton == null && !seeking && !volumeRect.isEmpty &&
                     abs(y - volumeRect.centerY()) < cell * 0.2f && controller != null
                 ) {
                     adjustingVolume = true
@@ -494,6 +540,11 @@ internal class FreestyleMediaView(
                 }
                 if (hypot((x - downX).toDouble(), (y - downY).toDouble()) > slop) {
                     tapCandidate = false
+                    if (cornerDownSent) {
+                        engine.dispatchMediaCancelToNative(this, downTimeMs, downX, downY)
+                        cornerDownSent = false
+                    }
+                    cornerPressed = false
                     pressedButton?.pressed = false
                     pressedButton = null
                     invalidate()
@@ -505,6 +556,8 @@ internal class FreestyleMediaView(
                 val btn = pressedButton
                 pressedButton = null
                 btn?.pressed = false
+                val cornerTap = cornerPressed && tapCandidate
+                cornerPressed = false
                 when {
                     seeking -> {
                         seeking = false
@@ -512,8 +565,17 @@ internal class FreestyleMediaView(
                         if (dur > 0L) controller?.transportControls?.seekTo((dur * seekFraction).toLong())
                     }
                     adjustingVolume -> adjustingVolume = false
+                    cornerTap -> {
+                        val handled = if (cornerDownSent) {
+                            cornerDownSent = false
+                            engine.dispatchMediaUpToNative(this, downTimeMs, event.eventTime, x, y)
+                        } else {
+                            engine.dispatchMediaTapToNative(this, downTimeMs, event.eventTime, x, y)
+                        }
+                        if (!handled) cornerClickTarget?.performClick()
+                    }
                     btn != null && tapCandidate -> pressButton(btn)
-                    tapCandidate -> openApp()
+                    tapCandidate -> engine.onMediaOverlayTap(this, downTimeMs, event.eventTime, x, y)
                 }
                 invalidate()
                 return true
@@ -521,6 +583,11 @@ internal class FreestyleMediaView(
             MotionEvent.ACTION_CANCEL -> {
                 pressedButton?.pressed = false
                 pressedButton = null
+                if (cornerDownSent) {
+                    engine.dispatchMediaCancelToNative(this, downTimeMs, downX, downY)
+                    cornerDownSent = false
+                }
+                cornerPressed = false
                 seeking = false
                 adjustingVolume = false
                 invalidate()
@@ -545,21 +612,26 @@ internal class FreestyleMediaView(
         }
     }
 
-    private fun openApp() {
+    internal fun openApp() {
         val ctrl = controller ?: return
-        val sent = runCatching {
-            val pi = ctrl.sessionActivity
-            if (pi != null) {
-                pi.send()
-                true
-            } else {
-                false
+        // Prefer a plain launch intent over the sessionActivity PendingIntent: on
+        // Android 15 a PendingIntent whose creator did not opt in to background
+        // launches by other apps is silently BAL-blocked when sent from SystemUI
+        // (abort due to BAL_BLOCK in logcat), while a direct startActivity from
+        // this visible SystemUI window is allowed — the same path the native
+        // tile click takes. The PendingIntent is only a fallback (send() does
+        // not report BAL aborts, so it cannot be tried first reliably).
+        var launched = false
+        runCatching {
+            val intent = context.packageManager.getLaunchIntentForPackage(ctrl.packageName)
+            if (intent != null) {
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                launched = true
             }
-        }.getOrDefault(false)
-        if (!sent) {
-            val intent = context.packageManager.getLaunchIntentForPackage(ctrl.packageName) ?: return
-            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(intent) }
+        }
+        if (!launched) {
+            runCatching { ctrl.sessionActivity?.send() }
         }
         runCatching {
             val svc = context.getSystemService("statusbar") ?: return

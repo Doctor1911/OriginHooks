@@ -1382,6 +1382,8 @@ object JapaneseStrings : AppStrings {
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
     override val musicWaveDelayTitle = "バーの応答遅延"
     override val musicWaveDelayDesc = "低い値では音に合わせて即座に反応・下降し、高い値では遅延と滑らかさが増します。"
+    override val musicWaveTapLaunchAppTitle = "拡大したプレイヤーをタップして音楽アプリを開く"
+    override val musicWaveTapLaunchAppDesc = "オフ（既定）：拡大したプレイヤーをタップすると通常サイズのタイルのようにネイティブOrigin Playerが展開します。オン：タップで音楽アプリが開きます。"
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"

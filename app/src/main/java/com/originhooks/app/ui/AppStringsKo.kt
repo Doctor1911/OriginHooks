@@ -1382,6 +1382,8 @@ object KoreanStrings : AppStrings {
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
     override val musicWaveDelayTitle = "막대 응답 지연"
     override val musicWaveDelayDesc = "낮은 값은 소리에 맞춰 즉시 반응하고 내려오며, 높은 값은 지연과 부드러운 전환을 추가합니다."
+    override val musicWaveTapLaunchAppTitle = "확대된 플레이어 탭 시 음악 앱 열기"
+    override val musicWaveTapLaunchAppDesc = "꺼짐(기본값): 확대된 플레이어를 탭하면 일반 크기 타일처럼 네이티브 Origin Player가 열립니다. 켜짐: 탭하면 음악 앱이 열립니다."
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"

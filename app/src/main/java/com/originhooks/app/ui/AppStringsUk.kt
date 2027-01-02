@@ -1382,6 +1382,8 @@ object UkrainianStrings : AppStrings {
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
     override val musicWaveDelayTitle = "Затримка відгуку стовпчиків"
     override val musicWaveDelayDesc = "Низькі значення — стовпчики реагують і спадають миттєво; високі — додають плавність і затримку."
+    override val musicWaveTapLaunchAppTitle = "Відкривати застосунок музики за торканням збільшеного плеєра"
+    override val musicWaveTapLaunchAppDesc = "Вимкнено (типово): торкання збільшеного плеєра розгортає нативний Origin Player, як плитку звичайного розміру. Увімкнено: торкання відкриває застосунок музики."
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"

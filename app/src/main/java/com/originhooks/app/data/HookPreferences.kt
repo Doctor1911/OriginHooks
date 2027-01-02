@@ -219,6 +219,7 @@ object HookPreferences {
     const val KEY_MUSIC_WAVE_SENSITIVITY_PCT = "music_wave_sensitivity_pct"
     const val KEY_MUSIC_WAVE_STYLE = "music_wave_style"
     const val KEY_MUSIC_WAVE_DELAY_MS = "music_wave_delay_ms"
+    const val KEY_MUSIC_WAVE_TAP_LAUNCH_APP = "music_wave_tap_launch_app"
     const val KEY_BADGE_ALL_APPS = "badge_all_apps"
     const val KEY_BADGE_APP_LIST = "badge_app_list"
     const val KEY_MULTI_AUDIO_ALL_APPS = "multi_audio_all_apps"
@@ -1793,6 +1794,12 @@ object HookPreferences {
 
     fun setMusicIslandVisualizerDelayMs(context: Context, service: XposedService?, ms: Int) =
         writeIntPref(context, service, KEY_MUSIC_WAVE_DELAY_MS, MusicWaveTuning.sanitizeDelayMs(ms))
+
+    fun isMusicIslandVisualizerTapLaunchApp(context: Context, service: XposedService?): Boolean =
+        readBoolPref(context, service, KEY_MUSIC_WAVE_TAP_LAUNCH_APP, false)
+
+    fun setMusicIslandVisualizerTapLaunchApp(context: Context, service: XposedService?, enabled: Boolean) =
+        writeBoolPref(context, service, KEY_MUSIC_WAVE_TAP_LAUNCH_APP, enabled)
 
     fun getMusicIslandVisualizerStyle(context: Context, service: XposedService?): Int =
         MusicWaveTuning.sanitizeStyle(

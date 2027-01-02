@@ -1382,6 +1382,8 @@ object IndonesianStrings : AppStrings {
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
     override val musicWaveDelayTitle = "Jeda respons batang"
     override val musicWaveDelayDesc = "Nilai rendah membuat batang bereaksi dan turun seketika; nilai tinggi menambah jeda dan kehalusan."
+    override val musicWaveTapLaunchAppTitle = "Buka aplikasi musik saat mengetuk pemutar yang diperbesar"
+    override val musicWaveTapLaunchAppDesc = "Nonaktif (default): mengetuk pemutar yang diperbesar akan memperluas Origin Player asli, seperti ubin berukuran normal. Aktif: ketukan membuka aplikasi musik."
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"
