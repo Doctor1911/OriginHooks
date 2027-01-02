@@ -1,8 +1,11 @@
 package com.originhooks.app.xposed.handlers.freestyle
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import java.util.Locale
 
@@ -453,6 +456,38 @@ internal object FsVectorGlyphs {
                 rect.set(-r * 0.82f, -r * 0.82f, r * 0.82f, r * 0.82f)
                 canvas.drawArc(rect, -52f, 284f, false, strokePaint)
                 canvas.drawLine(0f, -r * 0.95f, 0f, -r * 0.12f, strokePaint)
+            }
+            "settings" -> {
+                // Stock OriginOS QS header gear: filled hexagon nut with a
+                // circular hole. Always white: the control-center header
+                // background is dark in both light and dark themes, so the
+                // caller-provided theme color (which goes dark in the light
+                // theme) must not be used for this glyph.
+                // Drawn via clip+rect instead of drawPath: Vivo's QS panel
+                // recolors pure-white path fills to the theme text color
+                // (black in the light theme), which turned this glyph
+                // black; rect/circle fills bypass that path recoloring.
+                // The hole is punched with CLEAR inside a saveLayer so it
+                // stays transparent over whatever is beneath.
+                val gearPath = Path()
+                for (i in 0 until 6) {
+                    val rad = Math.toRadians(-90.0 + i * 60.0)
+                    val px = kotlin.math.cos(rad).toFloat() * r * 0.92f
+                    val py = kotlin.math.sin(rad).toFloat() * r * 0.92f
+                    if (i == 0) gearPath.moveTo(px, py) else gearPath.lineTo(px, py)
+                }
+                gearPath.close()
+                val gearPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                gearPaint.style = Paint.Style.FILL
+                gearPaint.color = Color.WHITE
+                val layerRect = RectF(-r, -r, r, r)
+                canvas.saveLayer(layerRect, null)
+                canvas.clipPath(gearPath)
+                canvas.drawRect(-r, -r, r, r, gearPaint)
+                gearPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+                canvas.drawCircle(0f, 0f, r * 0.34f, gearPaint)
+                gearPaint.xfermode = null
+                canvas.restore()
             }
             "near_me" -> {
                 path.rewind()

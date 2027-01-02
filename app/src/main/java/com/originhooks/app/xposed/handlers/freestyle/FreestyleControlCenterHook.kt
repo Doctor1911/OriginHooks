@@ -4,6 +4,7 @@ import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -150,6 +151,9 @@ class FreestyleControlCenterHook(
 
     @Volatile
     private var iosHeader: FreestyleIosHeader? = null
+
+    @Volatile
+    private var settingsButton: SettingsGearButton? = null
 
     @Volatile
     private var labelLayer: LabelLayer? = null
@@ -413,6 +417,10 @@ class FreestyleControlCenterHook(
                 labelLayer?.let { l -> (l.parent as? ViewGroup)?.removeView(l) }
             }
             labelLayer = null
+            runCatching {
+                settingsButton?.let { b -> (b.parent as? ViewGroup)?.removeView(b) }
+            }
+            settingsButton = null
             runCatching { restoreAll() }
             runCatching { requestLayoutAll() }
             iotRef = WeakReference(null)
@@ -3078,6 +3086,7 @@ class FreestyleControlCenterHook(
         if (!isActive() || host == null) {
             labelLayer?.let { (it.parent as? ViewGroup)?.removeView(it) }
             labelLayer = null
+            syncSettingsButton()
             return
         }
         val cur = labelLayer
@@ -3091,6 +3100,7 @@ class FreestyleControlCenterHook(
             cur.visibility = View.VISIBLE
             iotRef.get()?.let { iotDecors[it]?.onLabelLayerReady() }
         }
+        syncSettingsButton()
     }
 
     private fun syncIosHeader() {
@@ -3117,6 +3127,80 @@ class FreestyleControlCenterHook(
         val hdr = FreestyleIosHeader(panel.context, panel, this)
         host.addView(hdr, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         iosHeader = hdr
+    }
+
+    // Small gear button in the panel header, right of Vivo's "+" edit
+    // button, opening system Settings. Non-iOS mode only (the iOS
+    // header draws its own buttons, including this gear).
+    @SuppressLint("ViewConstructor")
+    private inner class SettingsGearButton(context: Context) : View(context) {
+        init {
+            isClickable = true
+            isFocusable = false
+            contentDescription = "Settings"
+            setOnClickListener { openSystemSettings(context) }
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> alpha = 0.55f
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> alpha = 1f
+            }
+            return super.onTouchEvent(event)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val s = min(width, height) * 0.66f
+            FsVectorGlyphs.draw(canvas, "settings", width / 2f, height / 2f, s, Color.WHITE)
+        }
+    }
+
+    private fun syncSettingsButton() {
+        val panel = panelRef.get()
+        val host = panel?.parent as? ViewGroup
+        if (!isActive() || isIosStyle || host == null || panel == null) {
+            settingsButton?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            settingsButton = null
+            return
+        }
+        val density = host.resources.displayMetrics.density
+        val size = (48 * density).roundToInt().coerceAtLeast(1)
+        val cur = settingsButton
+        val btn: SettingsGearButton
+        if (cur == null || cur.parent !== host) {
+            cur?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            btn = SettingsGearButton(host.context)
+            settingsButton = btn
+            host.addView(btn, ViewGroup.LayoutParams(size, size))
+        } else {
+            btn = cur
+        }
+        val gap = (8 * density).roundToInt()
+        val hostLoc = IntArray(2)
+        host.getLocationInWindow(hostLoc)
+        val editBtn = panel.rootView?.let { findByIdName(it, "vivo_icon_edit") }
+        if (editBtn != null && editBtn.width > 0 && editBtn.isAttachedToWindow) {
+            val loc = IntArray(2)
+            editBtn.getLocationInWindow(loc)
+            btn.translationX = (loc[0] + editBtn.width + gap - hostLoc[0]).toFloat()
+            btn.translationY = (loc[1] + editBtn.height / 2 - size / 2 - hostLoc[1]).toFloat()
+        } else {
+            btn.translationX = (size + (12 * density).roundToInt()).toFloat()
+            btn.translationY = (28 * density).toFloat()
+        }
+        if (btn.visibility != View.VISIBLE) btn.visibility = View.VISIBLE
+    }
+
+    internal fun openSystemSettings(context: Context) {
+        runCatching {
+            val intent = Intent(android.provider.Settings.ACTION_SETTINGS)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+        runCatching {
+            val svc = context.getSystemService("statusbar") ?: return
+            svc.javaClass.getMethod("collapsePanels").invoke(svc)
+        }
     }
 
     internal fun headerEdit(panel: ViewGroup) {

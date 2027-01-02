@@ -52,6 +52,7 @@ internal class FreestyleIosHeader(
     private val tmpLocB = IntArray(2)
     private val tmpOrigin = FloatArray(2)
     private var plusX = 0f
+    private var gearX = 0f
     private var powerX = 0f
     private var topY = 0f
     private var pressed = 0
@@ -116,6 +117,14 @@ internal class FreestyleIosHeader(
 
     private fun enforce() {
         if (visibility != VISIBLE) return
+        // Native panel layout can re-add its header views above this
+        // overlay on open (stock gear drawn black over our white glyph);
+        // stay topmost in the host.
+        (parent as? ViewGroup)?.let { host ->
+            if (host.indexOfChild(this) != host.childCount - 1) {
+                bringToFront()
+            }
+        }
         if (headerInner == null || statusContainer == null) {
             find()
         }
@@ -248,11 +257,13 @@ internal class FreestyleIosHeader(
         val btnR = 15f * density
         val inset = 0.6f * btnR
         plusX = leftX + inset
+        gearX = plusX + btnR * 3.4f
         powerX = rightX - inset
         topY = 40f * density
 
         val alphaInt = (shown * 255f).toInt().coerceIn(0, 255)
         drawHeaderButton(canvas, btnId = 1, cx = plusX, glyph = "add", btnR = btnR, alphaInt = alphaInt)
+        drawHeaderButton(canvas, btnId = 4, cx = gearX, glyph = "settings", btnR = btnR, alphaInt = alphaInt)
         drawHeaderButton(canvas, btnId = 2, cx = powerX, glyph = "power_settings_new", btnR = btnR, alphaInt = alphaInt)
 
         val svc = services
@@ -313,6 +324,7 @@ internal class FreestyleIosHeader(
                 val slop = 26f * density
                 pressed = when {
                     hypot((x - plusX).toDouble(), (y - topY).toDouble()) < slop -> 1
+                    hypot((x - gearX).toDouble(), (y - topY).toDouble()) < slop -> 4
                     hypot((x - powerX).toDouble(), (y - topY).toDouble()) < slop -> 2
                     !pillRect.isEmpty && pillRect.contains(x, y) -> 3
                     else -> 0
@@ -328,6 +340,7 @@ internal class FreestyleIosHeader(
                     val slop = 32f * density
                     val inside = when (pressed) {
                         1 -> hypot((x - plusX).toDouble(), (y - topY).toDouble()) < slop
+                        4 -> hypot((x - gearX).toDouble(), (y - topY).toDouble()) < slop
                         2 -> hypot((x - powerX).toDouble(), (y - topY).toDouble()) < slop
                         3 -> !pillRect.isEmpty && pillRect.contains(x, y)
                         else -> false
@@ -346,6 +359,7 @@ internal class FreestyleIosHeader(
                 if (fired != 0) performHapticFeedback(1)
                 when (fired) {
                     1 -> engine.headerEdit(panel)
+                    4 -> engine.openSystemSettings(context)
                     2 -> showPowerMenu()
                     3 -> runCatching {
                         services?.let { s ->
@@ -375,22 +389,24 @@ internal class FreestyleIosHeader(
         return true
     }
 
-    private fun drawHeaderButton(
-        canvas: Canvas,
-        btnId: Int,
-        cx: Float,
-        glyph: String,
-        btnR: Float,
-        alphaInt: Int,
-    ) {
-        val pT = if (pressed == btnId) pressT else 0f
-        if (pT > 0.01f) {
-            fillPaint.color = Color.argb((50f * pT * shown).toInt().coerceIn(0, 255), 255, 255, 255)
-            canvas.drawCircle(cx, topY, 1.25f * btnR, fillPaint)
+        private fun drawHeaderButton(
+            canvas: Canvas,
+            btnId: Int,
+            cx: Float,
+            glyph: String,
+            btnR: Float,
+            alphaInt: Int,
+        ) {
+            val pT = if (pressed == btnId) pressT else 0f
+            if (pT > 0.01f) {
+                fillPaint.color = Color.argb((50f * pT * shown).toInt().coerceIn(0, 255), 255, 255, 255)
+                canvas.drawCircle(cx, topY, 1.25f * btnR, fillPaint)
+            }
+            // Settings gear must stay light in both themes; other header
+            // buttons keep the adaptive white-based color.
+            val color = (alphaInt shl 24) or 0x00FFFFFF
+            FsVectorGlyphs.draw(canvas, glyph, cx, topY, 21f * density * (1f - pT * 0.1f), color)
         }
-        val color = (alphaInt shl 24) or 0x00FFFFFF
-        FsVectorGlyphs.draw(canvas, glyph, cx, topY, 21f * density * (1f - pT * 0.1f), color)
-    }
 
     private fun hiddenButtonsContain(x: Float, y: Float): Boolean {
         val hidden = headerInner ?: return false

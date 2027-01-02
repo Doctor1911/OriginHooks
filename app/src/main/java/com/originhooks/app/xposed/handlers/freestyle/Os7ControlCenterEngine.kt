@@ -1226,6 +1226,7 @@ internal class Os7ControlCenterEngine(
         private val tmpLocA = IntArray(2)
         private val tmpLocB = IntArray(2)
         private var plusX = 0f
+        private var gearX = 0f
         private var powerX = 0f
         private var topY = 0f
         private var pressed = 0
@@ -1465,11 +1466,13 @@ internal class Os7ControlCenterEngine(
             val btnR = 15f * density
             val inset = 0.6f * btnR
             plusX = leftX + inset
+            gearX = plusX + btnR * 3.4f
             powerX = rightX - inset
             topY = 40f * density
 
             val alphaInt = (shown * 255f).toInt().coerceIn(0, 255)
             drawHeaderButton(canvas, btnId = 1, cx = plusX, glyph = "add", btnR = btnR, alphaInt = alphaInt)
+            drawHeaderButton(canvas, btnId = 4, cx = gearX, glyph = "settings", btnR = btnR, alphaInt = alphaInt)
             drawHeaderButton(canvas, btnId = 2, cx = powerX, glyph = "power_settings_new", btnR = btnR, alphaInt = alphaInt)
 
             val svc = services
@@ -1530,6 +1533,7 @@ internal class Os7ControlCenterEngine(
                     val slop = 26f * density
                     pressed = when {
                         hypot((x - plusX).toDouble(), (y - topY).toDouble()) < slop -> 1
+                        hypot((x - gearX).toDouble(), (y - topY).toDouble()) < slop -> 4
                         hypot((x - powerX).toDouble(), (y - topY).toDouble()) < slop -> 2
                         !pillRect.isEmpty && pillRect.contains(x, y) -> 3
                         else -> 0
@@ -1543,6 +1547,7 @@ internal class Os7ControlCenterEngine(
                         val slop = 32f * density
                         val inside = when (pressed) {
                             1 -> hypot((x - plusX).toDouble(), (y - topY).toDouble()) < slop
+                            4 -> hypot((x - gearX).toDouble(), (y - topY).toDouble()) < slop
                             2 -> hypot((x - powerX).toDouble(), (y - topY).toDouble()) < slop
                             3 -> !pillRect.isEmpty && pillRect.contains(x, y)
                             else -> false
@@ -1561,6 +1566,7 @@ internal class Os7ControlCenterEngine(
                     if (fired != 0) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     when (fired) {
                         1 -> os7.triggerContainerEditMode(container)
+                        4 -> host.openSystemSettings(context)
                         2 -> showPowerMenu()
                         3 -> runCatching {
                             services?.let { s ->
