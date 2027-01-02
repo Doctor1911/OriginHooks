@@ -1382,6 +1382,8 @@ object UkrainianStrings : AppStrings {
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
     override val musicWaveDelayTitle = "Затримка відгуку стовпчиків"
     override val musicWaveDelayDesc = "Низькі значення — стовпчики реагують і спадають миттєво; високі — додають плавність і затримку."
+    override val musicWaveMinBrightnessTitle = "Мінімальна яскравість стовпчиків (Авто)"
+    override val musicWaveMinBrightnessDesc = "В авто-режимі темні кольори обкладинки освітлюються щонайменше до цієї яскравості, щоб стовпчики не губилися на чорному острові. 0% — вимкнено."
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"

@@ -1382,6 +1382,8 @@ object SpanishStrings : AppStrings {
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
     override val musicWaveDelayTitle = "Retardo de respuesta de barras"
     override val musicWaveDelayDesc = "Valores bajos hacen que las barras reaccionen y caigan al instante; valores altos suavizan el movimiento."
+    override val musicWaveMinBrightnessTitle = "Brillo mínimo de barras (Auto)"
+    override val musicWaveMinBrightnessDesc = "En modo de color automático, los colores oscuros del álbum se aclaran como mínimo hasta esta luminosidad para que las barras se vean en la isla negra. 0% lo desactiva."
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"

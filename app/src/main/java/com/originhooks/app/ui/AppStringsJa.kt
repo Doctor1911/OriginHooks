@@ -1382,6 +1382,8 @@ object JapaneseStrings : AppStrings {
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
     override val musicWaveDelayTitle = "バーの応答遅延"
     override val musicWaveDelayDesc = "低い値では音に合わせて即座に反応・下降し、高い値では遅延と滑らかさが増します。"
+    override val musicWaveMinBrightnessTitle = "バーの最小明度（自動）"
+    override val musicWaveMinBrightnessDesc = "自動カラーモードでは、暗いアルバムカラーをこの明度以上に明るくし、黒いIsland上でバーを見やすくします。0%で無効。"
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"

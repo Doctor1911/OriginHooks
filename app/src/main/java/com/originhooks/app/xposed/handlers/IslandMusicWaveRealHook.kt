@@ -59,7 +59,9 @@ class IslandMusicWaveRealHook(
     private val sensitivityKey = HookPreferences.KEY_MUSIC_WAVE_SENSITIVITY_PCT
     private val styleKey = HookPreferences.KEY_MUSIC_WAVE_STYLE
     private val delayKey = HookPreferences.KEY_MUSIC_WAVE_DELAY_MS
+    private val minBrightnessKey = HookPreferences.KEY_MUSIC_WAVE_MIN_BRIGHTNESS_PCT
     @Volatile private var enabled: Boolean = false
+    @Volatile private var minBrightnessPct: Int = MusicWaveTuning.DEFAULT_BRIGHTNESS_PCT
     @Volatile private var sensitivity: Float = 1f
     @Volatile private var waveStyle: Int = MusicWaveTuning.STYLE_BARS
     @Volatile private var manualBarColor: Int? = null
@@ -95,7 +97,7 @@ class IslandMusicWaveRealHook(
     fun onRemotePrefsChanged(key: String?) {
         if (key != null && key != enabledKey && key != barCountKey && key != freqsKey &&
             key != colorKey && key != exactModeKey && key != bandwidthKey &&
-            key != sensitivityKey && key != styleKey && key != delayKey
+            key != sensitivityKey && key != styleKey && key != delayKey && key != minBrightnessKey
         ) {
             return
         }
@@ -141,6 +143,12 @@ class IslandMusicWaveRealHook(
                     ?: MusicWaveTuning.DEFAULT_DELAY_MS
             }.getOrDefault(MusicWaveTuning.DEFAULT_DELAY_MS),
         )
+        minBrightnessPct = MusicWaveTuning.sanitizeMinBrightnessPct(
+            runCatching {
+                prefs?.getInt(minBrightnessKey, MusicWaveTuning.DEFAULT_BRIGHTNESS_PCT)
+                    ?: MusicWaveTuning.DEFAULT_BRIGHTNESS_PCT
+            }.getOrDefault(MusicWaveTuning.DEFAULT_BRIGHTNESS_PCT),
+        )
         val rawColor = runCatching { prefs?.getString(colorKey, "") }.getOrNull()
         val cleanColor = HookPreferences.normalizeColorHex(rawColor.orEmpty())
         manualBarColor = if (cleanColor.isEmpty()) null else {
@@ -161,7 +169,7 @@ class IslandMusicWaveRealHook(
                 "config bars=$count freqs=" + freqs.joinToString(",") +
                     " color=" + (manualBarColor?.let { String.format(Locale.US, "#%08X", it) } ?: "auto") +
                     " style=$waveStyle sensitivity=${(sensitivity * 100).roundToInt()}%" +
-                    " exact=$exactMode bandwidth=$bandwidth% delay=${delayMs}ms",
+                    " exact=$exactMode bandwidth=$bandwidth% delay=${delayMs}ms minBright=$minBrightnessPct%",
             )
         }
     }
@@ -234,7 +242,7 @@ class IslandMusicWaveRealHook(
                             arr[i] = if (list.size == 1) first
                             else (evaluator.evaluate(i / 4f, first, second) as Int)
                         }
-                        WaveColorBus.set(arr)
+                        WaveColorBus.set(brightenAutoColors(arr))
                     }
                 }
                 res
@@ -359,8 +367,9 @@ class IslandMusicWaveRealHook(
                     val view = chain.thisObject as? View
                     val colors = runCatching { chain.getArg(0) as? IntArray }.getOrNull()
                     if (enabled && view != null && colors != null && colors.size >= 5 && colors.any { it != 0 }) {
-                        WaveColorBus.set(colors)
-                        runCatching { cls.getMethod("setColors", IntArray::class.java).invoke(view, colors) }
+                        val bright = brightenAutoColors(colors)
+                        WaveColorBus.set(bright)
+                        runCatching { cls.getMethod("setColors", IntArray::class.java).invoke(view, bright) }
                     }
                     res
                 }
@@ -374,7 +383,14 @@ class IslandMusicWaveRealHook(
                     val res = chain.proceed()
                     if (enabled) {
                         val colors = runCatching { chain.getArg(0) as? IntArray }.getOrNull()
-                        if (colors != null) WaveColorBus.set(colors)
+                        if (colors != null) {
+                            val bright = brightenAutoColors(colors)
+                            WaveColorBus.set(bright)
+                            runCatching {
+                                val v = chain.thisObject as? View
+                                if (v != null) colorsField?.set(v, bright)
+                            }
+                        }
                     }
                     res
                 }
@@ -394,6 +410,60 @@ class IslandMusicWaveRealHook(
         }
     }
 
+    // Auto colors come from album art; dark covers yield near-black bars that vanish
+    // on the black island. Raise HSL lightness to the configured floor (hue and
+    // saturation preserved, alpha kept). Manual colors and a 0% floor pass through.
+    private fun brightenAutoColors(colors: IntArray): IntArray {
+        if (manualBarColor != null || minBrightnessPct <= 0) return colors
+        val floor = minBrightnessPct / 100f
+        return IntArray(colors.size) { i ->
+            val c = colors[i]
+            if (c == 0 || Color.alpha(c) == 0) c else brightenColor(c, floor)
+        }
+    }
+
+    // Manual RGB<->HSL (android.graphics.Color.RGBToHSL/HSLToColor are hidden APIs).
+    private fun brightenColor(color: Int, minLightness: Float): Int {
+        val r = Color.red(color) / 255f
+        val g = Color.green(color) / 255f
+        val b = Color.blue(color) / 255f
+        val maxC = maxOf(r, g, b)
+        val minC = minOf(r, g, b)
+        val delta = maxC - minC
+        var lightness = (maxC + minC) / 2f
+        if (lightness >= minLightness) return color
+        val saturation = when {
+            delta == 0f -> 0f
+            lightness < 0.5f -> delta / (maxC + minC)
+            else -> delta / (2f - maxC - minC)
+        }
+        val hue = when {
+            delta == 0f -> 0f
+            maxC == r -> ((g - b) / delta % 6f + 6f) % 6f * 60f
+            maxC == g -> ((b - r) / delta + 2f) * 60f
+            else -> ((r - g) / delta + 4f) * 60f
+        }
+        lightness = minLightness
+        val chroma = (1f - kotlin.math.abs(2f * lightness - 1f)) * saturation
+        val x = chroma * (1f - kotlin.math.abs((hue / 60f) % 2f - 1f))
+        val m = lightness - chroma / 2f
+        val (rr, gg, bb) = when {
+            hue < 60f -> Triple(chroma, x, 0f)
+            hue < 120f -> Triple(x, chroma, 0f)
+            hue < 180f -> Triple(0f, chroma, x)
+            hue < 240f -> Triple(0f, x, chroma)
+            hue < 300f -> Triple(x, 0f, chroma)
+            else -> Triple(chroma, 0f, x)
+        }
+        val alpha = Color.alpha(color)
+        return Color.argb(
+            alpha,
+            ((rr + m) * 255f).roundToInt().coerceIn(0, 255),
+            ((gg + m) * 255f).roundToInt().coerceIn(0, 255),
+            ((bb + m) * 255f).roundToInt().coerceIn(0, 255),
+        )
+    }
+
     private fun applyColors(view: View, cls: Class<*>, animatorField: Field?, colorsField: Field?) {
         runCatching {
             val anim = animatorField?.get(view)
@@ -401,8 +471,9 @@ class IslandMusicWaveRealHook(
                 ?: (colorsField?.get(view) as? IntArray)
                 ?: return
             if (colors.size >= 5 && colors.any { it != 0 }) {
-                WaveColorBus.set(colors)
-                cls.getMethod("setColors", IntArray::class.java).invoke(view, colors)
+                val bright = brightenAutoColors(colors)
+                WaveColorBus.set(bright)
+                cls.getMethod("setColors", IntArray::class.java).invoke(view, bright)
             }
         }
     }
