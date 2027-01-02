@@ -1477,6 +1477,8 @@ interface AppStrings {
     val musicWaveSensitivityDesc: String
     val musicWaveDelayTitle: String
     val musicWaveDelayDesc: String
+    val musicWaveMinBrightnessTitle: String
+    val musicWaveMinBrightnessDesc: String
     val musicWaveStyleTitle: String
     val musicWaveStyleDesc: String
     val musicWaveStyleBars: String
@@ -4007,6 +4009,8 @@ object VietnameseStrings : AppStrings {
     override val musicWaveSensitivityDesc = "Điều chỉnh mức độ phản ứng của các thanh với nhạc."
     override val musicWaveDelayTitle = "Độ trễ phản hồi của các thanh"
     override val musicWaveDelayDesc = "Giá trị thấp: các thanh phản ứng và rơi xuống ngay lập tức theo âm thanh; giá trị cao: phản ứng có độ trễ và mượt hơn."
+    override val musicWaveMinBrightnessTitle = "Độ sáng tối thiểu của thanh (Tự động)"
+    override val musicWaveMinBrightnessDesc = "Ở chế độ màu tự động, các màu bìa album tối được làm sáng lên tối thiểu tới mức này để các thanh không bị chìm trên đảo đen. 0% là tắt."
     override val musicWaveStyleTitle = "Kiểu visualizer"
     override val musicWaveStyleDesc = "Hình dạng visualizer: thanh, đường, vòng tròn hoặc chấm."
     override val musicWaveStyleBars = "Thanh"
@@ -6436,6 +6440,8 @@ object EnglishStrings : AppStrings {
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
     override val musicWaveDelayTitle = "Bar response delay"
     override val musicWaveDelayDesc = "Low values make bars react and fall instantly with the sound; high values add lag and smoothing."
+    override val musicWaveMinBrightnessTitle = "Minimum bar brightness (Auto)"
+    override val musicWaveMinBrightnessDesc = "In Auto color mode, dark album colors are brightened to at least this lightness so bars stay visible on the black island. 0% disables."
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"

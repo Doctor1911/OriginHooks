@@ -1382,6 +1382,8 @@ object TraditionalChineseStrings : AppStrings {
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
     override val musicWaveDelayTitle = "長條反應延遲"
     override val musicWaveDelayDesc = "較低數值會隨聲音即時跳動與回落；較高數值會增加延遲並讓動態更平滑。"
+    override val musicWaveMinBrightnessTitle = "柱最低亮度（自動）"
+    override val musicWaveMinBrightnessDesc = "在自動顏色模式下，深色專輯顏色會被提升到至少此亮度，避免柱在黑色靈動島上看不見。0% 為關閉。"
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"

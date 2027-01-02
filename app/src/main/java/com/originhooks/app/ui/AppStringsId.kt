@@ -1382,6 +1382,8 @@ object IndonesianStrings : AppStrings {
     override val musicWaveSensitivityDesc = "Scales how strongly the bars react to the music."
     override val musicWaveDelayTitle = "Jeda respons batang"
     override val musicWaveDelayDesc = "Nilai rendah membuat batang bereaksi dan turun seketika; nilai tinggi menambah jeda dan kehalusan."
+    override val musicWaveMinBrightnessTitle = "Kecerahan minimum bilah (Otomatis)"
+    override val musicWaveMinBrightnessDesc = "Dalam mode warna Otomatis, warna album gelap dicerahkan hingga setidaknya kecerahan ini agar bilah terlihat di pulau hitam. 0% menonaktifkan."
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"
