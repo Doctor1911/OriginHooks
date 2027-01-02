@@ -141,6 +141,8 @@ class ControlCenterMediaArtFillHook(
         var textWatcher: TextWatcher? = null
         var isDefaultResource: Boolean = false
         var lastShownBitmapRef: WeakReference<Bitmap?> = WeakReference(null)
+        var lastRawBitmapRef: WeakReference<Bitmap?> = WeakReference(null)
+        var lastUpgradedBitmapRef: WeakReference<Bitmap?> = WeakReference(null)
         var savedTitleColors: ColorStateList? = null
         var savedAuthorColors: ColorStateList? = null
         var contrastOverridden: Boolean = false
@@ -727,7 +729,20 @@ class ControlCenterMediaArtFillHook(
 
         val sourceForMatch = if (trimBarsEnabled) trimBlackBarsCached(rawBitmap) else rawBitmap
         val upgraded = if (hiResEnabled) {
-            findHiResSessionBitmap(host.context, rawBitmap, sourceForMatch)
+            val cachedRaw = card.lastRawBitmapRef.get()
+            val cachedUpgraded = card.lastUpgradedBitmapRef.get()
+            if (rawBitmap === cachedRaw && cachedUpgraded != null && !cachedUpgraded.isRecycled) {
+                cachedUpgraded
+            } else {
+                val found = findHiResSessionBitmap(host.context, rawBitmap, sourceForMatch)
+                if (rawBitmap !== cachedRaw) {
+                    card.lastRawBitmapRef = WeakReference(rawBitmap)
+                    card.lastUpgradedBitmapRef = WeakReference(found)
+                } else if (found != null) {
+                    card.lastUpgradedBitmapRef = WeakReference(found)
+                }
+                found
+            }
         } else {
             null
         }
@@ -761,7 +776,11 @@ class ControlCenterMediaArtFillHook(
                 val prevDrawable = BitmapDrawable(host.resources, prevShown)
                 val nextDrawable = BitmapDrawable(host.resources, finalBitmap)
                 val transition = TransitionDrawable(arrayOf(prevDrawable, nextDrawable))
-                transition.isCrossFadeEnabled = true
+                // Keep the previous frame fully opaque underneath the incoming
+                // one. Cross-fade mode fades both layers at once, briefly
+                // lowering combined opacity and letting the native tile bleed
+                // through as a bright pulse on every refresh.
+                transition.isCrossFadeEnabled = false
                 bgImage.setImageDrawable(transition)
                 transition.startTransition(CROSSFADE_DURATION_MS)
             } else {

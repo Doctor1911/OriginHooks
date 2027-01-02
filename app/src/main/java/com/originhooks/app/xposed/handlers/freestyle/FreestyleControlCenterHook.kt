@@ -244,7 +244,7 @@ class FreestyleControlCenterHook(
 
     fun installPlugin(pluginClassLoader: ClassLoader) {
         refreshPrefs(notifyLayout = false)
-        val targetsList = listOf(TILE_LAYOUT, FIX_LAYOUT, CUSTOM_LAYOUT, SCROLL_CONTAINER, PANEL, PANEL_ANIMATOR, TILE_VIEW, TILE_VIEW_IMPL, BLUETOOTH_TILE)
+        val targetsList = listOf(TILE_LAYOUT, FIX_LAYOUT, CUSTOM_LAYOUT, SCROLL_CONTAINER, PANEL, PANEL_ANIMATOR, TILE_VIEW, TILE_VIEW_IMPL, BLUETOOTH_TILE, FAKE_MUSIC_DETAIL)
         var legacyGridFound = false
         var pluginQsPresent = false
         for (name in targetsList) {
@@ -648,6 +648,25 @@ class FreestyleControlCenterHook(
                 }
                 module.log(Log.INFO, TAG, "Hooked ${cls.simpleName}.handleStateChanged/showOrHideTileName")
             }
+            FAKE_MUSIC_DETAIL -> {
+                for (m in methods) {
+                    if (m.name != "showWithAnim" && m.name != "hideWithAnim") continue
+                    runCatching {
+                        module.hook(m)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept { chain ->
+                                val res = chain.proceed()
+                                if (!cleanedUp && shouldSuppressNativeMediaTransition()) {
+                                    (chain.thisObject as? View)?.let { v ->
+                                        runCatching { suppressFakeMediaTransition(v) }
+                                    }
+                                }
+                                res
+                            }
+                    }
+                }
+                module.log(Log.INFO, TAG, "Hooked ${cls.simpleName}.showWithAnim/hideWithAnim")
+            }
             BLUETOOTH_TILE -> {
                 for (m in methods) {
                     if (m.name != "getSecondaryLabel") continue
@@ -672,6 +691,27 @@ class FreestyleControlCenterHook(
                 module.log(Log.INFO, TAG, "Hooked ${cls.simpleName}.getSecondaryLabel (battery % + locale fix)")
             }
         }
+    }
+
+    private fun shouldSuppressNativeMediaTransition(): Boolean {
+        if (!enabled || !isActive()) return false
+        return mediaDecors.values.any { it.hasVisibleOverlay() }
+    }
+
+    // Vivo's FakeMusicDetailLayout morphs a native gray copy of the QS media
+    // tile into the full player before the real MusicCard window shows. When
+    // our Freestyle overlay is active that fake tile replaces the full-bleed
+    // album art and flashes gray, so skip the fake morph while keeping the
+    // real MusicCard open/close flow untouched.
+    private fun suppressFakeMediaTransition(v: View) {
+        val animator = runCatching {
+            findField(v.javaClass, "mAnimatorSet")?.get(v) as? android.animation.Animator
+        }.getOrNull()
+        runCatching { animator?.cancel() }
+        runCatching {
+            (findField(v.javaClass, "mFrom")?.get(v) as? View)?.visibility = View.VISIBLE
+        }
+        runCatching { v.visibility = View.GONE }
     }
 
     private fun fixBluetoothBatteryLabel(tile: Any?, raw: String): String? {
@@ -2827,6 +2867,11 @@ class FreestyleControlCenterHook(
 
         fun isOverlay(v: View): Boolean = overlay === v
 
+        fun hasVisibleOverlay(): Boolean {
+            val ov = overlay ?: return false
+            return ov.parent != null && ov.visibility == View.VISIBLE && ov.alpha > 0.01f
+        }
+
         fun performNativeClick(): Boolean = root.performClick()
 
         // Replay the overlay tap (overlay-local coordinates) into the native media
@@ -3881,6 +3926,7 @@ class FreestyleControlCenterHook(
         private const val TILE_VIEW = "com.vivo.systemuiplugin.systemui.qs.VivoQSTileView"
         private const val TILE_VIEW_IMPL = "com.vivo.systemuiplugin.systemui.qs.tileimpl.VivoSuperQSTileViewImpl"
         private const val BLUETOOTH_TILE = "com.vivo.systemuiplugin.systemui.qs.tiles.VivoBluetoothTile"
+        private const val FAKE_MUSIC_DETAIL = "com.vivo.systemuiplugin.systemui.qs.music.FakeMusicDetailLayout"
         private val BROKEN_PCT_REGEX = Regex("(\\d{1,2}[.,]\\d{3}|\\d{3,5})%")
 
         private val IOS_ORDER = listOf(
