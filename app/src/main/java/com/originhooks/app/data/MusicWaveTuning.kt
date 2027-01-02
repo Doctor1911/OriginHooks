@@ -44,6 +44,15 @@ object MusicWaveTuning {
 
     fun sanitizeDelayMs(ms: Int): Int = ms.coerceIn(MIN_DELAY_MS, MAX_DELAY_MS)
 
+    // Minimum HSL lightness (percent) enforced for Auto bar colors: dark album art
+    // otherwise yields near-black bars that vanish on the black island. 0 disables.
+    const val MIN_BRIGHTNESS_PCT = 0
+    const val MAX_BRIGHTNESS_PCT = 80
+    const val DEFAULT_BRIGHTNESS_PCT = 45
+
+    fun sanitizeMinBrightnessPct(percent: Int): Int =
+        percent.coerceIn(MIN_BRIGHTNESS_PCT, MAX_BRIGHTNESS_PCT)
+
     /** Default spectrum bounds (same as the original 5-band visualizer). */
     const val DEFAULT_MIN_HZ = 45f
     const val DEFAULT_MAX_HZ = 14000f
