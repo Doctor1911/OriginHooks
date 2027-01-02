@@ -1384,6 +1384,8 @@ object PortugueseStrings : AppStrings {
     override val musicWaveDelayDesc = "Valores baixos fazem as barras reagir e cair na hora; valores altos adicionam atraso e suavização."
     override val musicWaveMinBrightnessTitle = "Brilho mínimo das barras (Automático)"
     override val musicWaveMinBrightnessDesc = "No modo de cor automático, cores escuras do álbum são clareadas pelo menos até esta luminosidade para as barras aparecerem na ilha preta. 0% desativa."
+    override val musicWaveTapLaunchAppTitle = "Abrir o app de música ao tocar no player ampliado"
+    override val musicWaveTapLaunchAppDesc = "Desligado (padrão): tocar no player ampliado expande o Origin Player nativo, como um bloco de tamanho normal. Ligado: o toque abre o app de música."
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"

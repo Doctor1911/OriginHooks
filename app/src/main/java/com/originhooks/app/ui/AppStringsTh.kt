@@ -1384,6 +1384,8 @@ object ThaiStrings : AppStrings {
     override val musicWaveDelayDesc = "ค่าต่ำทำให้แท่งเสียงตอบสนองและลดลงทันทีตามเสียง ค่าสูงจะเพิ่มความหน่วงและความนุ่มนวล"
     override val musicWaveMinBrightnessTitle = "ความสว่างขั้นต่ำของแท่ง (อัตโนมัติ)"
     override val musicWaveMinBrightnessDesc = "ในโหมดสีอัตโนมัติ สีปกอัลบั้มที่มืดจะถูกทำให้สว่างขึ้นอย่างน้อยเท่านี้เพื่อให้แท่งมองเห็นบนเกาะสีดำ 0% ปิดการทำงาน"
+    override val musicWaveTapLaunchAppTitle = "เปิดแอปเพลงเมื่อแตะเครื่องเล่นที่ขยาย"
+    override val musicWaveTapLaunchAppDesc = "ปิด (ค่าเริ่มต้น): แตะเครื่องเล่นที่ขยายจะขยาย Origin Player ดั้งเดิมเหมือนไทล์ขนาดปกติ เปิด: แตะจะเปิดแอปเพลง"
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"

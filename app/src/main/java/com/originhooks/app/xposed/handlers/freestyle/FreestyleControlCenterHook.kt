@@ -35,6 +35,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import com.originhooks.app.data.HookPreferences
 import com.originhooks.app.model.FeatureRegistry
@@ -102,6 +103,11 @@ class FreestyleControlCenterHook(
     @Volatile
     internal var isIosStyle = false
         private set
+
+    // Visualizer setting: enlarged media tile tap opens the music app instead of
+    // expanding the native OriginOS player (default off = native behaviour).
+    @Volatile
+    private var tapLaunchApp = false
 
     @Volatile
     private var enabled = false
@@ -306,7 +312,8 @@ class FreestyleControlCenterHook(
         if (key == null ||
             key == HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_FREESTYLE_CONTROL_CENTER) ||
             key == HookPreferences.featureEnabledKey(FeatureRegistry.FEATURE_IOS26_CONTROL_CENTER) ||
-            key == HookPreferences.KEY_FREESTYLE_RESET_TOKEN
+            key == HookPreferences.KEY_FREESTYLE_RESET_TOKEN ||
+            key == HookPreferences.KEY_MUSIC_WAVE_TAP_LAUNCH_APP
         ) {
             if (Looper.myLooper() == Looper.getMainLooper()) {
                 refreshPrefs(notifyLayout = true)
@@ -333,6 +340,11 @@ class FreestyleControlCenterHook(
             false,
         ) ?: false
         enabled = freestyleEnabled || isIosStyle
+        val prevTapLaunch = tapLaunchApp
+        tapLaunchApp = prefs?.getBoolean(HookPreferences.KEY_MUSIC_WAVE_TAP_LAUNCH_APP, false) ?: false
+        if (tapLaunchApp != prevTapLaunch) {
+            module.log(Log.INFO, TAG, "tapLaunchApp=$tapLaunchApp")
+        }
         os7Engine.updatePrefs(freestyleEnabled, isIosStyle, notify = notifyLayout)
 
         val resetToken = prefs?.getLong(HookPreferences.KEY_FREESTYLE_RESET_TOKEN, 0L) ?: 0L
@@ -1456,7 +1468,7 @@ class FreestyleControlCenterHook(
     private fun applySize(item: Item, w: Int, h: Int, target: FsSize?) {
         val effTarget = target ?: item.nativeSize
         when (item.kind) {
-            FsKind.TILE -> tileDecor(item.view)?.apply(w, h, effTarget)
+            FsKind.TILE -> tileDecor(item.view)?.apply(w, h, effTarget, item.nativeSize)
             FsKind.MEDIA -> mediaDecor(item).apply(w, h, effTarget)
             FsKind.FOCUS -> {
                 val effH = if (!isIosStyle && effTarget == FsSize.S1x1 && item.nativeH > 0) {
@@ -1600,6 +1612,76 @@ class FreestyleControlCenterHook(
     private fun treeDecor(item: Item): TreeDecor =
         treeDecors.getOrPut(item.view) { TreeDecor(item.view, item.nativeW, item.nativeH, item.kind) }
 
+    // Enlarged media tile tap routing: by default re-dispatch the tap into the
+    // native media player view (stock OriginOS player expansion, same as a
+    // normal-size tile tap on the artwork); only when the tap-launch setting is
+    // on do we open the music app from the overlay instead.
+
+
+    internal fun onMediaOverlayTap(
+        overlay: FreestyleMediaView,
+        downTime: Long,
+        upTime: Long,
+        x: Float,
+        y: Float,
+    ) {
+        module.log(Log.INFO, TAG, "onMediaOverlayTap tapLaunchApp=$tapLaunchApp")
+        if (tapLaunchApp) {
+            overlay.openApp()
+            return
+        }
+        val decor = mediaDecors.values.firstOrNull { it.isOverlay(overlay) }
+        if (decor != null && decor.dispatchNativeTap(downTime, upTime, x, y)) return
+        if (decor != null && decor.performNativeClick()) return
+        overlay.openApp()
+    }
+
+    // Corner (media-output) taps always go to the native player at the same
+    // coordinates: Vivo handles them inside the playerView touch routing
+    // (controller.handleTouchEvent checks the corner rect), not via a click
+    // listener on the corner container, so performClick() alone is a no-op.
+    internal fun dispatchMediaTapToNative(
+        overlay: FreestyleMediaView,
+        downTime: Long,
+        upTime: Long,
+        x: Float,
+        y: Float,
+    ): Boolean {
+        val decor = mediaDecors.values.firstOrNull { it.isOverlay(overlay) } ?: return false
+        return decor.dispatchNativeTap(downTime, upTime, x, y)
+    }
+
+    internal fun dispatchMediaDownToNative(
+        overlay: FreestyleMediaView,
+        downTime: Long,
+        x: Float,
+        y: Float,
+    ): Boolean {
+        val decor = mediaDecors.values.firstOrNull { it.isOverlay(overlay) } ?: return false
+        return decor.dispatchNativeDown(downTime, x, y)
+    }
+
+    internal fun dispatchMediaUpToNative(
+        overlay: FreestyleMediaView,
+        downTime: Long,
+        upTime: Long,
+        x: Float,
+        y: Float,
+    ): Boolean {
+        val decor = mediaDecors.values.firstOrNull { it.isOverlay(overlay) } ?: return false
+        return decor.dispatchNativeUp(downTime, upTime, x, y)
+    }
+
+    internal fun dispatchMediaCancelToNative(
+        overlay: FreestyleMediaView,
+        downTime: Long,
+        x: Float,
+        y: Float,
+    ): Boolean {
+        val decor = mediaDecors.values.firstOrNull { it.isOverlay(overlay) } ?: return false
+        return decor.dispatchNativeCancel(downTime, x, y)
+    }
+
     private fun mediaDecor(item: Item): MediaDecor =
         mediaDecors.getOrPut(item.view) { MediaDecor(item) }
 
@@ -1623,6 +1705,24 @@ class FreestyleControlCenterHook(
         private val iconGravity = iconLp.gravity
         private val iconMarginL = iconLp.leftMargin
         private val iconMarginT = iconLp.topMargin
+        private val origIconLayerType: Int = icon.layerType
+        private val origTileLayerType: Int = tile.layerType
+        private val origFrameLayerType: Int = frame.layerType
+        private val origBgLayerType: Int = bg.layerType
+        private var iconImageView: ImageView? = null
+        private var origIvLayerType: Int = View.LAYER_TYPE_NONE
+        private var ivResolved = false
+
+        private fun resolveIconImageView() {
+            if (ivResolved) return
+            val found = (icon as? ImageView)
+                ?: findDescendant(icon, 0) { it is ImageView } as? ImageView
+                ?: return
+            iconImageView = found
+            origIvLayerType = found.layerType
+            ivResolved = true
+        }
+
         private var nativeW = if (frameW > 0) frameW else tile.width
         private var nativeH = if (frameH > 0) frameH else tile.height
         private val origOutline: ViewOutlineProvider? = bg.outlineProvider
@@ -1657,8 +1757,14 @@ class FreestyleControlCenterHook(
             }
         }
 
-        fun apply(w: Int, h: Int, targetSize: FsSize) {
+        fun apply(w: Int, h: Int, targetSize: FsSize, nativeSize: FsSize? = null) {
             val m = metrics ?: return
+            // Native frame size from cell metrics, not the captured lp: after
+            // a hot reload (no process restart) the captured frame/icon lps
+            // may already carry a previous hook's enlarged values, which
+            // would make the growth factor collapse to 1.
+            val nativeFrameW = nativeSize?.let { m.w(it.w) } ?: nativeW
+            val nativeFrameH = nativeSize?.let { m.h(it.h) } ?: nativeH
             if (nativeW <= 0 && tile.width > 0) {
                 nativeW = tile.width
             }
@@ -1679,9 +1785,13 @@ class FreestyleControlCenterHook(
                 targetSize == FsSize.S1x1 &&
                 abs(w - m.cell) <= 2 &&
                 abs(h - m.cellH) <= 2
-            val isExactNativeFrame = abs(w - nativeW) <= 1 && abs(h - nativeH) <= 1
+            val isExactNativeFrame = abs(w - nativeFrameW) <= 1 && abs(h - nativeFrameH) <= 1
             enforceLabelHidden()
-            if (isNativeFreestyle1x1 || isExactNativeFrame) {
+            // A native-sized multi-cell tile (e.g. stock 2x1 Bluetooth) still
+            // gets the centered-icon treatment below; only true 1x1 tiles
+            // keep the fully native layout via restore().
+            val centerOnlyAtNative = isExactNativeFrame && targetSize != FsSize.S1x1
+            if (isNativeFreestyle1x1 || (isExactNativeFrame && !centerOnlyAtNative)) {
                 restore(keepLabelHidden = true)
                 return
             }
@@ -1689,7 +1799,7 @@ class FreestyleControlCenterHook(
             val tall = ((h - m.cellH).toFloat() / (m.cellH + m.gapV).coerceAtLeast(1)).coerceIn(0f, 1f)
             val newCellSide = min(m.cell, m.cellH)
             val newGrow = max(wide, tall)
-            if (newGrow > 0.01f) {
+            if (!centerOnlyAtNative && newGrow > 0.01f) {
                 labelDecors.add(this)
             } else {
                 labelDecors.remove(this)
@@ -1717,13 +1827,39 @@ class FreestyleControlCenterHook(
             bg.layoutParams.height = h
             (bg.layoutParams as? FrameLayout.LayoutParams)?.gravity = 17
 
-            val iw = if (iconW > 0) iconW else nativeW
-            val ih = if (iconH > 0) iconH else nativeH
-            iconLp.width = iw
-            iconLp.height = ih
+            val iw0 = if (iconW > 0) iconW else nativeW
+            val ih0 = if (iconH > 0) iconH else nativeH
+            // Center the icon in every non-1x1 tile and scale it with the
+            // tile (uniform factor limited by the smaller axis ratio) via
+            // a transform on mIcon. Layout-size growth alone does not
+            // grow every tile's glyph (VivoQSIconViewImpl re-measures its
+            // child at intrinsic size for some tiles), and the native
+            // bind resets scaleType/matrix after our apply — the container
+            // transform is the only scaling that survives all tiles.
+            // Hardware layers are disabled on the whole tile->icon chain
+            // while scaled so no ancestor rasterizes the glyph at native
+            // size into a texture that then gets stretched.
+            var iconScaleFactor = min(
+                w.toFloat() / nativeFrameW.coerceAtLeast(1),
+                h.toFloat() / nativeFrameH.coerceAtLeast(1),
+            ).coerceIn(1f, 4f)
+            if (iw0 > 0) iconScaleFactor = min(iconScaleFactor, w.toFloat() / iw0)
+            if (ih0 > 0) iconScaleFactor = min(iconScaleFactor, h.toFloat() / ih0)
+            iconScaleFactor = iconScaleFactor.coerceIn(1f, 4f)
+            iconLp.width = iw0
+            iconLp.height = ih0
             iconLp.gravity = 8388659
-            iconLp.leftMargin = lerp((w - iw) / 2f, (m.cell - iw) / 2f, wide).roundToInt()
-            iconLp.topMargin = lerp((h - ih) / 2f, (m.cellH - ih) / 2f, tall).roundToInt()
+            iconLp.leftMargin = ((w - iw0) / 2f).roundToInt().coerceAtLeast(0)
+            iconLp.topMargin = ((h - ih0) / 2f).roundToInt().coerceAtLeast(0)
+            icon.scaleX = iconScaleFactor
+            icon.scaleY = iconScaleFactor
+            val chainLayer = if (iconScaleFactor > 1.01f) View.LAYER_TYPE_NONE else null
+            tile.setLayerType(chainLayer ?: origTileLayerType, null)
+            frame.setLayerType(chainLayer ?: origFrameLayerType, null)
+            bg.setLayerType(chainLayer ?: origBgLayerType, null)
+            icon.setLayerType(chainLayer ?: origIconLayerType, null)
+            resolveIconImageView()
+            iconImageView?.setLayerType(chainLayer ?: origIvLayerType, null)
 
             radius = min(min(w, h) / 2f, cellSide / 2f)
             if (!resized) {
@@ -1768,6 +1904,14 @@ class FreestyleControlCenterHook(
             iconLp.gravity = iconGravity
             iconLp.leftMargin = iconMarginL
             iconLp.topMargin = iconMarginT
+            icon.scaleX = 1f
+            icon.scaleY = 1f
+            icon.setLayerType(origIconLayerType, null)
+            tile.setLayerType(origTileLayerType, null)
+            frame.setLayerType(origFrameLayerType, null)
+            bg.setLayerType(origBgLayerType, null)
+            resolveIconImageView()
+            iconImageView?.setLayerType(origIvLayerType, null)
             bg.outlineProvider = origOutline
             bg.clipToOutline = origClip
             val restoreW = frame.layoutParams.width.takeIf { it > 0 }?.toFloat() ?: nativeW.toFloat()
@@ -2549,6 +2693,30 @@ class FreestyleControlCenterHook(
                 "rl_bottom_parent",
             ).mapNotNull { findByIdName(root, it) }.distinct()
         }
+        private var cornerIcon: View? = null
+
+        // Resolved lazily but not cached while missing: the fallback needs a
+        // laid-out tile to locate the top-right icon, which a one-shot lazy
+        // evaluated before first layout would miss forever.
+        private fun resolveCornerIcon(): View? {
+            cornerIcon?.let { return it }
+            val found = findByIdName(root, "right_corner_container")
+                ?: findDescendant(root, 0) { v ->
+                    if (v !is android.widget.ImageView || root.width <= 0 || root.height <= 0) {
+                        false
+                    } else {
+                        val loc = IntArray(2)
+                        v.getLocationOnScreen(loc)
+                        val rLoc = IntArray(2)
+                        root.getLocationOnScreen(rLoc)
+                        val cx = loc[0] - rLoc[0] + v.width / 2
+                        val cy = loc[1] - rLoc[1] + v.height / 2
+                        cx > root.width * 0.78f && cy < root.height * 0.32f
+                    }
+                }
+            cornerIcon = found
+            return found
+        }
 
         private fun syncClipPath(w: Int, h: Int) {
             if (w <= 0 || h <= 0) return
@@ -2564,6 +2732,21 @@ class FreestyleControlCenterHook(
         fun apply(w: Int, h: Int, target: FsSize) {
             tree.apply(w, h)
             syncClipPath(w, h)
+            // Native corner icons keep their fixed dp size when the tile grows;
+            // scale them with the tile (geometric mean of the w/h ratios, so a
+            // 4x2 tile does not stretch the icon only horizontally) growing
+            // inward from the top-right corner.
+            val iconScale = kotlin.math.sqrt(
+                (w.toFloat() / nativeW.coerceAtLeast(1)) * (h.toFloat() / nativeH.coerceAtLeast(1)),
+            ).coerceIn(1f, 2.2f)
+            resolveCornerIcon()?.let { icon ->
+                if (icon.width > 0) {
+                    icon.pivotX = icon.width.toFloat()
+                    icon.pivotY = 0f
+                }
+                icon.scaleX = iconScale
+                icon.scaleY = iconScale
+            }
             val m = metrics ?: return
             val frac = max(
                 abs(w - m.w(2)).toFloat() / (m.cell + m.gapH).coerceAtLeast(1),
@@ -2593,19 +2776,139 @@ class FreestyleControlCenterHook(
             ov.alpha = frac
             ov.visibility = if (frac <= 0.001f) View.GONE else View.VISIBLE
             contentViews.forEach { it.alpha = 1f - frac }
+            // The media-output corner button is not part of the faded native
+            // content: the overlay has no equivalent, so keep it visible (and
+            // scaled above) in enlarged tiles instead of fading it away. It
+            // lives inside top_parent, whose alpha would multiply to 0, so
+            // keep the parent opaque and fade only its other children
+            // (album/title/author) instead.
+            resolveCornerIcon()?.let { corner ->
+                corner.alpha = 1f
+                val parent = corner.parent as? ViewGroup
+                if (parent != null && parent in contentViews) {
+                    parent.alpha = 1f
+                    for (i in 0 until parent.childCount) {
+                        val child = parent.getChildAt(i)
+                        if (child !== corner) child.alpha = 1f - frac
+                    }
+                }
+                ov.cornerClickTarget = corner
+                // Measure-independent: layoutParams width exists before the
+                // first layout pass, measured width may still be 0 there.
+                val cornerBaseW = corner.layoutParams?.width?.takeIf { it > 0 } ?: corner.width
+                ov.cornerSizePx = cornerBaseW * iconScale
+            }
         }
 
         fun restore(detachView: Boolean = true) {
             tree.apply(nativeW, nativeH)
             syncClipPath(nativeW, nativeH)
+            resolveCornerIcon()?.let { icon ->
+                icon.scaleX = 1f
+                icon.scaleY = 1f
+            }
             overlay?.visibility = View.GONE
             if (detachView) detachOverlay()
             contentViews.forEach { it.alpha = 1f }
+            // Undo the per-child fade applied around the corner button.
+            resolveCornerIcon()?.let { corner ->
+                (corner.parent as? ViewGroup)?.let { parent ->
+                    for (i in 0 until parent.childCount) {
+                        parent.getChildAt(i).alpha = 1f
+                    }
+                }
+            }
         }
 
         fun detachOverlay() {
             overlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
             overlay = null
+        }
+
+        fun isOverlay(v: View): Boolean = overlay === v
+
+        fun performNativeClick(): Boolean = root.performClick()
+
+        // Replay the overlay tap (overlay-local coordinates) into the native media
+        // player view so its own touch handling decides — stock player expansion on
+        // artwork taps, transport/seek handling elsewhere — identical to a tap on
+        // the tile at native size where no overlay is present.
+        fun dispatchNativeTap(downTime: Long, upTime: Long, x: Float, y: Float): Boolean {
+            val pv = playerView ?: return false
+            val pt = mapToPlayer(x, y) ?: return false
+            val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, pt[0], pt[1], 0)
+            val up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, pt[0], pt[1], 0)
+            val downHandled = pv.dispatchTouchEvent(down)
+            val upHandled = pv.dispatchTouchEvent(up)
+            down.recycle()
+            up.recycle()
+            return downHandled || upHandled
+        }
+
+        // Split down/up replay for the corner button: Vivo's long-press on
+        // the media-output corner compares SCREEN coordinates (rawX/rawY)
+        // against the corner container rect and needs real elapsed time
+        // between DOWN and UP. Events are dispatched directly to the native
+        // player view with raw=screen and local=view coordinates.
+        fun dispatchNativeDown(downTime: Long, x: Float, y: Float): Boolean =
+            dispatchCornerEvent(downTime, downTime, MotionEvent.ACTION_DOWN, x, y)
+
+        fun dispatchNativeUp(downTime: Long, upTime: Long, x: Float, y: Float): Boolean =
+            dispatchCornerEvent(downTime, upTime, MotionEvent.ACTION_UP, x, y)
+
+        fun dispatchNativeCancel(downTime: Long, x: Float, y: Float): Boolean =
+            dispatchCornerEvent(downTime, downTime, MotionEvent.ACTION_CANCEL, x, y)
+
+        // The native corner hit-test (ControlCenterMediaPlayerView.
+        // isLongClickRightCornerIndicator) uses the unscaled layout bounds of the
+        // corner container, while we scale that view up visually for enlarged
+        // tiles. Route corner presses to the unscaled container's center so
+        // taps anywhere on the scaled icon reach the native button.
+        private fun cornerTarget(): FloatArray? {
+            val pv = playerView ?: return null
+            val corner = resolveCornerIcon() ?: return null
+            if (corner.width <= 0 || corner.height <= 0) return null
+            val cLoc = IntArray(2)
+            corner.getLocationOnScreen(cLoc)
+            val pLoc = IntArray(2)
+            pv.getLocationOnScreen(pLoc)
+            val sx = cLoc[0] + corner.width / 2f
+            val sy = cLoc[1] + corner.height / 2f
+            val lx = sx - pLoc[0]
+            val ly = sy - pLoc[1]
+            if (lx < 0f || ly < 0f || lx >= pv.width || ly >= pv.height) return null
+            return floatArrayOf(lx, ly, sx, sy)
+        }
+
+        private fun dispatchCornerEvent(
+            downTime: Long,
+            eventTime: Long,
+            action: Int,
+            x: Float,
+            y: Float,
+        ): Boolean {
+            val pv = playerView ?: return false
+            val pt = cornerTarget() ?: mapToPlayer(x, y) ?: return false
+            val ev = MotionEvent.obtain(downTime, eventTime, action, pt[2], pt[3], 0)
+            ev.offsetLocation(pt[0] - pt[2], pt[1] - pt[3])
+            ev.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            val handled = pv.dispatchTouchEvent(ev)
+            ev.recycle()
+            return handled
+        }
+
+        // Returns [localX, localY, screenX, screenY] in playerView coordinates.
+        private fun mapToPlayer(x: Float, y: Float): FloatArray? {
+            val pv = playerView ?: return null
+            val ov = overlay ?: return null
+            val oLoc = IntArray(2)
+            ov.getLocationOnScreen(oLoc)
+            val pLoc = IntArray(2)
+            pv.getLocationOnScreen(pLoc)
+            val dx = x + (oLoc[0] - pLoc[0]).toFloat()
+            val dy = y + (oLoc[1] - pLoc[1]).toFloat()
+            if (dx < 0f || dy < 0f || dx >= pv.width || dy >= pv.height) return null
+            return floatArrayOf(dx, dy, (oLoc[0] + x).toFloat(), (oLoc[1] + y).toFloat())
         }
     }
 
@@ -2746,6 +3049,10 @@ class FreestyleControlCenterHook(
                 innerRoot?.layoutParams?.let { it.width == w && it.height == h } != false
             if (modified && lpMatches && lastW == w && lastH == h && abs(lastRadius - radius) < 0.5f) {
                 adaptInnerContent(w, m, target)
+                // Inner content (padding/visibility/text state) may have changed even
+                // at the same size; without a relayout it stayed stale until the
+                // panel was collapsed and reopened.
+                container.forceLayout()
                 return
             }
             modified = true
@@ -2882,6 +3189,16 @@ class FreestyleControlCenterHook(
                     }
                 }
             }
+            // Native state text (e.g. the Wi-Fi-off hint) is swapped in-place by
+            // Vivo while the panel stays open; without forcing a relayout of the
+            // tips subtree (and invalidating it for the label layer's pre-draw
+            // signature check) the resized card kept showing the previous
+            // state's text/width until the panel was collapsed and reopened.
+            sv.forceLayout()
+            tipsView?.forceLayout()
+            titleTv?.forceLayout()
+            tipsView?.invalidate()
+            labelLayer?.invalidate()
         }
 
         fun onLabelLayerReady() {

@@ -1384,6 +1384,8 @@ object UkrainianStrings : AppStrings {
     override val musicWaveDelayDesc = "Низькі значення — стовпчики реагують і спадають миттєво; високі — додають плавність і затримку."
     override val musicWaveMinBrightnessTitle = "Мінімальна яскравість стовпчиків (Авто)"
     override val musicWaveMinBrightnessDesc = "В авто-режимі темні кольори обкладинки освітлюються щонайменше до цієї яскравості, щоб стовпчики не губилися на чорному острові. 0% — вимкнено."
+    override val musicWaveTapLaunchAppTitle = "Відкривати застосунок музики за торканням збільшеного плеєра"
+    override val musicWaveTapLaunchAppDesc = "Вимкнено (типово): торкання збільшеного плеєра розгортає нативний Origin Player, як плитку звичайного розміру. Увімкнено: торкання відкриває застосунок музики."
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"

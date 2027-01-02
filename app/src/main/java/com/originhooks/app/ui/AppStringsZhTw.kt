@@ -1384,6 +1384,8 @@ object TraditionalChineseStrings : AppStrings {
     override val musicWaveDelayDesc = "較低數值會隨聲音即時跳動與回落；較高數值會增加延遲並讓動態更平滑。"
     override val musicWaveMinBrightnessTitle = "柱最低亮度（自動）"
     override val musicWaveMinBrightnessDesc = "在自動顏色模式下，深色專輯顏色會被提升到至少此亮度，避免柱在黑色靈動島上看不見。0% 為關閉。"
+    override val musicWaveTapLaunchAppTitle = "點擊放大播放器時開啟音樂應用程式"
+    override val musicWaveTapLaunchAppDesc = "關閉（預設）：點擊放大播放器會展開原生 Origin Player，如同一般尺寸的磚塊。開啟：點擊會開啟音樂應用程式。"
     override val musicWaveStyleTitle = "Visualizer style"
     override val musicWaveStyleDesc = "Shape of the visualizer: bars, line, circle or dots."
     override val musicWaveStyleBars = "Bars"
